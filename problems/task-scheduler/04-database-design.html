@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Task Scheduler | Learn System Design</title>
+  <meta name="description" content="Database Design for Task Scheduler system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Task Scheduler">
+  <meta property="og:description" content="Database Design for Task Scheduler system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/task-scheduler/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/task-scheduler/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Task Scheduler",
+    "description": "Database Design for Task Scheduler system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/task-scheduler/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Task Scheduler</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Task Scheduler</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/task-scheduler/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/task-scheduler/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/task-scheduler/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/task-scheduler/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/task-scheduler/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/task-scheduler/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/task-scheduler/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/task-scheduler/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/task-scheduler/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/task-scheduler/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/task-scheduler/">Task Scheduler</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 6 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Task Scheduler - Database Design</h1>
+<h2 id="section-0">PostgreSQL Schema</h2>
+<h3 id="section-1">Tasks Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> tasks (
+    task_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    task_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    task_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- one_time, recurring, cron</span>
+    
+    <span class="hljs-comment">-- Scheduling</span>
+    schedule_expression <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),  <span class="hljs-comment">-- Cron expression or interval</span>
+    timezone <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;UTC&#x27;</span>,
+    next_execution_time <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span>,
+    last_execution_time <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Task configuration</span>
+    payload JSONB <span class="hljs-keyword">NOT NULL</span>,
+    timeout_seconds <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">300</span>,
+    max_retries <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">3</span>,
+    retry_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    priority <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;medium&#x27;</span>,  <span class="hljs-comment">-- high, medium, low</span>
+    
+    <span class="hljs-comment">-- Status</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;scheduled&#x27;</span>,  <span class="hljs-comment">-- scheduled, running, completed, failed, cancelled</span>
+    enabled <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    
+    <span class="hljs-comment">-- Metadata</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    created_by <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    tags JSONB,
+    
+    <span class="hljs-comment">-- Indexes</span>
+    INDEX idx_next_execution (next_execution_time, status, enabled) <span class="hljs-keyword">WHERE</span> enabled <span class="hljs-operator">=</span> <span class="hljs-literal">TRUE</span>,
+    INDEX idx_status (status, updated_at),
+    INDEX idx_task_type (task_type),
+    INDEX idx_created_by (created_by)
+);
+
+<span class="hljs-comment">-- Example tasks</span>
+<span class="hljs-keyword">INSERT INTO</span> tasks (task_name, task_type, schedule_expression, next_execution_time, payload)
+<span class="hljs-keyword">VALUES</span> 
+  (<span class="hljs-string">&#x27;daily_report&#x27;</span>, <span class="hljs-string">&#x27;cron&#x27;</span>, <span class="hljs-string">&#x27;0 0 * * *&#x27;</span>, <span class="hljs-string">&#x27;2024-01-09 00:00:00&#x27;</span>, <span class="hljs-string">&#x27;{&quot;report_type&quot;: &quot;daily&quot;}&#x27;</span>),
+  (<span class="hljs-string">&#x27;health_check&#x27;</span>, <span class="hljs-string">&#x27;recurring&#x27;</span>, <span class="hljs-string">&#x27;*/5 * * * *&#x27;</span>, <span class="hljs-string">&#x27;2024-01-08 10:05:00&#x27;</span>, <span class="hljs-string">&#x27;{&quot;endpoint&quot;: &quot;/health&quot;}&#x27;</span>),
+  (<span class="hljs-string">&#x27;send_reminder&#x27;</span>, <span class="hljs-string">&#x27;one_time&#x27;</span>, <span class="hljs-keyword">NULL</span>, <span class="hljs-string">&#x27;2024-01-08 14:00:00&#x27;</span>, <span class="hljs-string">&#x27;{&quot;user_id&quot;: 123, &quot;message&quot;: &quot;Meeting at 2 PM&quot;}&#x27;</span>);</code></pre></div><h3 id="section-2">Task Executions Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> task_executions (
+    execution_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    task_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> tasks(task_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    
+    <span class="hljs-comment">-- Execution details</span>
+    worker_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    started_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span>,
+    completed_at <span class="hljs-type">TIMESTAMP</span>,
+    duration_ms <span class="hljs-type">INTEGER</span>,
+    
+    <span class="hljs-comment">-- Result</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- success, failed, timeout, cancelled</span>
+    <span class="hljs-keyword">result</span> JSONB,
+    error_message TEXT,
+    
+    <span class="hljs-comment">-- Retry information</span>
+    retry_number <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    is_retry <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    
+    INDEX idx_task_executions (task_id, started_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_worker (worker_id, started_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_status_time (status, started_at <span class="hljs-keyword">DESC</span>)
+) <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">RANGE</span> (started_at);
+
+<span class="hljs-comment">-- Create monthly partitions</span>
+<span class="hljs-keyword">CREATE TABLE</span> task_executions_2024_01 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> task_executions
+    <span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-01-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>);
+
+<span class="hljs-keyword">CREATE TABLE</span> task_executions_2024_02 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> task_executions
+    <span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-03-01&#x27;</span>);</code></pre></div><h3 id="section-3">Task Dependencies Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> task_dependencies (
+    dependency_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    task_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> tasks(task_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    depends_on_task_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> tasks(task_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    
+    <span class="hljs-comment">-- Dependency configuration</span>
+    dependency_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;success&#x27;</span>,  <span class="hljs-comment">-- success, completion, any</span>
+    
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-keyword">UNIQUE</span> (task_id, depends_on_task_id),
+    INDEX idx_task_deps (task_id),
+    INDEX idx_depends_on (depends_on_task_id)
+);
+
+<span class="hljs-comment">-- Example: Report generation depends on data processing</span>
+<span class="hljs-keyword">INSERT INTO</span> task_dependencies (task_id, depends_on_task_id, dependency_type)
+<span class="hljs-keyword">VALUES</span> 
+  (<span class="hljs-string">&#x27;report_task_id&#x27;</span>, <span class="hljs-string">&#x27;data_processing_task_id&#x27;</span>, <span class="hljs-string">&#x27;success&#x27;</span>);</code></pre></div><h3 id="section-4">Workers Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> workers (
+    worker_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">PRIMARY KEY</span>,
+    worker_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    
+    <span class="hljs-comment">-- Worker status</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>,  <span class="hljs-comment">-- active, inactive, draining</span>
+    capacity <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">10</span>,  <span class="hljs-comment">-- Max concurrent tasks</span>
+    current_load <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    
+    <span class="hljs-comment">-- Health</span>
+    last_heartbeat <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span>,
+    started_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-comment">-- Metadata</span>
+    hostname <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    ip_address INET,
+    version <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+    tags JSONB,
+    
+    INDEX idx_status_heartbeat (status, last_heartbeat <span class="hljs-keyword">DESC</span>)
+);
+
+<span class="hljs-comment">-- Worker heartbeat update</span>
+<span class="hljs-keyword">UPDATE</span> workers 
+<span class="hljs-keyword">SET</span> last_heartbeat <span class="hljs-operator">=</span> NOW(), current_load <span class="hljs-operator">=</span> <span class="hljs-number">5</span>
+<span class="hljs-keyword">WHERE</span> worker_id <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;worker-1&#x27;</span>;
+
+<span class="hljs-comment">-- Find available workers</span>
+<span class="hljs-keyword">SELECT</span> worker_id, capacity <span class="hljs-operator">-</span> current_load <span class="hljs-keyword">as</span> available_capacity
+<span class="hljs-keyword">FROM</span> workers
+<span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;active&#x27;</span>
+  <span class="hljs-keyword">AND</span> last_heartbeat <span class="hljs-operator">&gt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;30 seconds&#x27;</span>
+  <span class="hljs-keyword">AND</span> current_load <span class="hljs-operator">&lt;</span> capacity
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> available_capacity <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">10</span>;</code></pre></div><h3 id="section-5">Task Locks Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> task_locks (
+    task_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">REFERENCES</span> tasks(task_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    worker_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    locked_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    expires_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span>,
+    
+    INDEX idx_expires (expires_at)
+);
+
+<span class="hljs-comment">-- Acquire lock</span>
+<span class="hljs-keyword">INSERT INTO</span> task_locks (task_id, worker_id, expires_at)
+<span class="hljs-keyword">VALUES</span> (<span class="hljs-string">&#x27;task-uuid&#x27;</span>, <span class="hljs-string">&#x27;worker-1&#x27;</span>, NOW() <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;5 minutes&#x27;</span>)
+<span class="hljs-keyword">ON</span> CONFLICT (task_id) DO NOTHING
+RETURNING task_id;
+
+<span class="hljs-comment">-- Release lock</span>
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> task_locks <span class="hljs-keyword">WHERE</span> task_id <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;task-uuid&#x27;</span> <span class="hljs-keyword">AND</span> worker_id <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;worker-1&#x27;</span>;
+
+<span class="hljs-comment">-- Cleanup expired locks</span>
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> task_locks <span class="hljs-keyword">WHERE</span> expires_at <span class="hljs-operator">&lt;</span> NOW();</code></pre></div><h2 id="section-6">Redis Data Structures</h2>
+<h3 id="section-7">Task Queue (Priority Queues)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># High priority queue</span>
+<span class="hljs-attribute">ZADD</span> task_queue:high {timestamp} {task_id}
+
+<span class="hljs-comment"># Medium priority queue</span>
+<span class="hljs-attribute">ZADD</span> task_queue:medium {timestamp} {task_id}
+
+<span class="hljs-comment"># Low priority queue</span>
+<span class="hljs-attribute">ZADD</span> task_queue:low {timestamp} {task_id}
+
+<span class="hljs-comment"># Pop tasks ready for execution</span>
+<span class="hljs-attribute">ZRANGEBYSCORE</span> task_queue:high <span class="hljs-number">0</span> {current_timestamp} LIMIT <span class="hljs-number">0</span> <span class="hljs-number">100</span>
+
+<span class="hljs-comment"># Remove executed task</span>
+<span class="hljs-attribute">ZREM</span> task_queue:high {task_id}</code></pre></div><h3 id="section-8">Task Locks (Distributed Locking)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Acquire lock with expiration
+SET task:lock:{task_id} {worker_id} NX EX <span class="hljs-number">300</span>
+
+# Check lock ownership
+GET task:lock:{task_id}
+
+# Extend lock <span class="hljs-keyword">for</span> long-running tasks
+EXPIRE task:lock:{task_id} <span class="hljs-number">300</span>
+
+# Release lock
+DEL task:lock:{task_id}
+
+# Lua script <span class="hljs-keyword">for</span> atomic lock acquisition
+EVAL <span class="hljs-comment">&quot;</span>
+  local key = KEYS[<span class="hljs-number">1</span>]
+  local worker_id = ARGV[<span class="hljs-number">1</span>]
+  local ttl = tonumber(ARGV[<span class="hljs-number">2</span>])
+  
+  local current = redis.<span class="hljs-keyword">call</span>(<span class="hljs-string">&#x27;GET&#x27;</span>, key)
+  <span class="hljs-keyword">if</span> current == false then
+    redis.<span class="hljs-keyword">call</span>(<span class="hljs-string">&#x27;SET&#x27;</span>, key, worker_id, <span class="hljs-string">&#x27;EX&#x27;</span>, ttl)
+    <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>
+  <span class="hljs-keyword">elseif</span> current == worker_id then
+    redis.<span class="hljs-keyword">call</span>(<span class="hljs-string">&#x27;EXPIRE&#x27;</span>, key, ttl)
+    <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>
+  <span class="hljs-keyword">else</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>
+  end
+<span class="hljs-comment">&quot; 1 task:lock:task-123 worker-1 300</span></code></pre></div><h3 id="section-9">Worker Registry</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Register worker with heartbeat</span>
+<span class="hljs-attribute">HSET</span> worker:{worker_id} status active capacity <span class="hljs-number">10</span> current_load <span class="hljs-number">0</span>
+<span class="hljs-attribute">EXPIRE</span> worker:{worker_id} <span class="hljs-number">60</span>
+
+<span class="hljs-comment"># Update heartbeat</span>
+<span class="hljs-attribute">EXPIRE</span> worker:{worker_id} <span class="hljs-number">60</span>
+
+<span class="hljs-comment"># Get all active workers</span>
+<span class="hljs-attribute">KEYS</span> worker:*
+
+<span class="hljs-comment"># Worker capacity tracking</span>
+<span class="hljs-attribute">HINCRBY</span> worker:{worker_id} current_load <span class="hljs-number">1</span>
+<span class="hljs-attribute">HINCRBY</span> worker:{worker_id} current_load -<span class="hljs-number">1</span></code></pre></div><h3 id="section-10">Task Cache (Hot Tasks)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Cache task details</span>
+HSET task:<span class="hljs-keyword">cache:{task_id} </span>payload {<span class="hljs-keyword">json} </span><span class="hljs-keyword">schedule </span>{cron} priority high
+EXPIRE task:<span class="hljs-keyword">cache:{task_id} </span><span class="hljs-number">3600</span>
+
+<span class="hljs-comment"># Get cached task</span>
+HGETALL task:<span class="hljs-keyword">cache:{task_id}
+</span>
+<span class="hljs-comment"># Invalidate cache</span>
+DEL task:<span class="hljs-keyword">cache:{task_id}</span></code></pre></div><h2 id="section-11">Time-Series Data (InfluxDB)</h2>
+<h3 id="section-12">Task Execution Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-influxdb"># <span class="hljs-keyword">Write</span> execution metrics
+task_execution,task_id=task<span class="hljs-number">-123</span>,worker_id=worker<span class="hljs-number">-1</span>,status=success duration=<span class="hljs-number">5000</span>,retry_count=<span class="hljs-number">0</span> <span class="hljs-number">1704708000000000000</span>
+
+# Query average execution <span class="hljs-type">time</span>
+<span class="hljs-keyword">SELECT</span> MEAN(duration) 
+<span class="hljs-keyword">FROM</span> task_execution 
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">time</span> &gt; now() - <span class="hljs-number">24</span>h 
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> task_id
+
+# Query success rate
+<span class="hljs-keyword">SELECT</span> COUNT(duration) 
+<span class="hljs-keyword">FROM</span> task_execution 
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">time</span> &gt; now() - <span class="hljs-number">24</span>h 
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> status
+
+# Query P99 latency
+<span class="hljs-keyword">SELECT</span> PERCENTILE(duration, <span class="hljs-number">99</span>) 
+<span class="hljs-keyword">FROM</span> task_execution 
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">time</span> &gt; now() - <span class="hljs-number">1</span>h</code></pre></div><h3 id="section-13">Worker Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-influxdb"><span class="hljs-comment"># Write worker metrics</span>
+<span class="hljs-attribute">worker_metrics</span>,worker_id=worker-<span class="hljs-number">1</span> cpu_usage=<span class="hljs-number">45</span>.<span class="hljs-number">2</span>,memory_usage=<span class="hljs-number">60</span>.<span class="hljs-number">5</span>,tasks_running=<span class="hljs-number">5</span> <span class="hljs-number">1704708000000000000</span>
+
+<span class="hljs-comment"># Query worker utilization</span>
+<span class="hljs-attribute">SELECT</span> MEAN(cpu_usage), MEAN(memory_usage) 
+<span class="hljs-attribute">FROM</span> worker_metrics 
+<span class="hljs-attribute">WHERE</span> time &gt; now() - <span class="hljs-number">1</span>h 
+<span class="hljs-attribute">GROUP</span> BY worker_id</code></pre></div><h2 id="section-14">Data Retention and Archival</h2>
+<h3 id="section-15">Retention Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Delete old task executions (keep 90 days)</span>
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> task_executions
+<span class="hljs-keyword">WHERE</span> started_at <span class="hljs-operator">&lt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;90 days&#x27;</span>;
+
+<span class="hljs-comment">-- Archive completed one-time tasks (keep 30 days)</span>
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> tasks
+<span class="hljs-keyword">WHERE</span> task_type <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;one_time&#x27;</span>
+  <span class="hljs-keyword">AND</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;completed&#x27;</span>
+  <span class="hljs-keyword">AND</span> updated_at <span class="hljs-operator">&lt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;30 days&#x27;</span>;
+
+<span class="hljs-comment">-- Cleanup cancelled tasks</span>
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> tasks
+<span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;cancelled&#x27;</span>
+  <span class="hljs-keyword">AND</span> updated_at <span class="hljs-operator">&lt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;7 days&#x27;</span>;</code></pre></div><h3 id="section-16">Archival Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Create archive table</span>
+<span class="hljs-keyword">CREATE TABLE</span> task_executions_archive (
+    <span class="hljs-keyword">LIKE</span> task_executions INCLUDING <span class="hljs-keyword">ALL</span>
+);
+
+<span class="hljs-comment">-- Move old data to archive</span>
+<span class="hljs-keyword">INSERT INTO</span> task_executions_archive
+<span class="hljs-keyword">SELECT</span> <span class="hljs-operator">*</span> <span class="hljs-keyword">FROM</span> task_executions
+<span class="hljs-keyword">WHERE</span> started_at <span class="hljs-operator">&lt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;90 days&#x27;</span>;
+
+<span class="hljs-comment">-- Compress and export to S3</span>
+<span class="hljs-keyword">COPY</span> (<span class="hljs-keyword">SELECT</span> <span class="hljs-operator">*</span> <span class="hljs-keyword">FROM</span> task_executions_archive)
+<span class="hljs-keyword">TO</span> PROGRAM <span class="hljs-string">&#x27;gzip &gt; /tmp/executions_2023.csv.gz&#x27;</span>
+<span class="hljs-keyword">WITH</span> CSV HEADER;
+
+<span class="hljs-comment">-- Upload to S3</span>
+aws s3 cp <span class="hljs-operator">/</span>tmp<span class="hljs-operator">/</span>executions_2023.csv.gz s3:<span class="hljs-operator">/</span><span class="hljs-operator">/</span>task<span class="hljs-operator">-</span>scheduler<span class="hljs-operator">-</span>archive<span class="hljs-operator">/</span><span class="hljs-number">2023</span><span class="hljs-operator">/</span></code></pre></div><h2 id="section-17">Backup and Recovery</h2>
+<h3 id="section-18">Backup Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-bash"><span class="hljs-comment"># Daily full backup</span>
+pg_dump -Fc task_scheduler &gt; backup_$(<span class="hljs-built_in">date</span> +%Y%m%d).dump
+
+<span class="hljs-comment"># Continuous archiving (WAL)</span>
+archive_mode = on
+archive_command = <span class="hljs-string">&#x27;aws s3 cp %p s3://backups/wal/%f&#x27;</span>
+
+<span class="hljs-comment"># Point-in-time recovery</span>
+restore_command = <span class="hljs-string">&#x27;aws s3 cp s3://backups/wal/%f %p&#x27;</span>
+recovery_target_time = <span class="hljs-string">&#x27;2024-01-08 10:00:00&#x27;</span></code></pre></div><h3 id="section-19">Redis Persistence</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># RDB snapshots</span>
+<span class="hljs-attribute">save</span> <span class="hljs-number">900</span> <span class="hljs-number">1</span>      # After <span class="hljs-number">900</span> sec if at least <span class="hljs-number">1</span> key changed
+<span class="hljs-attribute">save</span> <span class="hljs-number">300</span> <span class="hljs-number">10</span>     # After <span class="hljs-number">300</span> sec if at least <span class="hljs-number">10</span> keys changed
+<span class="hljs-attribute">save</span> <span class="hljs-number">60</span> <span class="hljs-number">10000</span>   # After <span class="hljs-number">60</span> sec if at least <span class="hljs-number">10000</span> keys changed
+
+<span class="hljs-comment"># AOF (Append Only File)</span>
+<span class="hljs-attribute">appendonly</span> yes
+<span class="hljs-attribute">appendfsync</span> everysec
+
+<span class="hljs-comment"># Backup to S3</span>
+<span class="hljs-attribute">redis</span>-cli --rdb /tmp/dump.rdb
+<span class="hljs-attribute">aws</span> s3 cp /tmp/dump.rdb s3://backups/redis/$(date +%Y%m%d)/</code></pre></div><p>This database design provides efficient storage, fast queries, and reliable data management for distributed task scheduling at scale.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/task-scheduler/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/task-scheduler/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">PostgreSQL Schema</a>
+<a href="#section-1" class="toc-link toc-link--sub">Tasks Table</a>
+<a href="#section-2" class="toc-link toc-link--sub">Task Executions Table</a>
+<a href="#section-3" class="toc-link toc-link--sub">Task Dependencies Table</a>
+<a href="#section-4" class="toc-link toc-link--sub">Workers Table</a>
+<a href="#section-5" class="toc-link toc-link--sub">Task Locks Table</a>
+<a href="#section-6" class="toc-link ">Redis Data Structures</a>
+<a href="#section-7" class="toc-link toc-link--sub">Task Queue (Priority Queues)</a>
+<a href="#section-8" class="toc-link toc-link--sub">Task Locks (Distributed Locking)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Worker Registry</a>
+<a href="#section-10" class="toc-link toc-link--sub">Task Cache (Hot Tasks)</a>
+<a href="#section-11" class="toc-link ">Time-Series Data (InfluxDB)</a>
+<a href="#section-12" class="toc-link toc-link--sub">Task Execution Metrics</a>
+<a href="#section-13" class="toc-link toc-link--sub">Worker Metrics</a>
+<a href="#section-14" class="toc-link ">Data Retention and Archival</a>
+<a href="#section-15" class="toc-link toc-link--sub">Retention Policies</a>
+<a href="#section-16" class="toc-link toc-link--sub">Archival Strategy</a>
+<a href="#section-17" class="toc-link ">Backup and Recovery</a>
+<a href="#section-18" class="toc-link toc-link--sub">Backup Strategy</a>
+<a href="#section-19" class="toc-link toc-link--sub">Redis Persistence</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

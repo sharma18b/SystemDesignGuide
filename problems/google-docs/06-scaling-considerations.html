@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scaling Considerations — Google Docs | Learn System Design</title>
+  <meta name="description" content="Scaling Considerations for Google Docs system design. Part 6 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scaling Considerations — Google Docs">
+  <meta property="og:description" content="Scaling Considerations for Google Docs system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/google-docs/06-scaling-considerations.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/google-docs/06-scaling-considerations.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scaling Considerations — Google Docs",
+    "description": "Scaling Considerations for Google Docs system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/google-docs/06-scaling-considerations.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Google Docs</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-messaging" class="gen-sidebar-back">← Messaging & Real-time Collaboration</a>
+        <h2 class="gen-sidebar-title">Google Docs</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/google-docs/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/google-docs/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/google-docs/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/google-docs/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/google-docs/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/google-docs/06-scaling-considerations.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scaling Considerations</span></a>
+<a href="/problems/google-docs/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/google-docs/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/google-docs/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/google-docs/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/google-docs/">Google Docs</a> › Scaling Considerations
+        </nav>
+        <h1 class="gen-title">Scaling Considerations</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 6 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Scaling Considerations for Google Docs</h1>
+<h2 id="section-0">Overview</h2>
+<p>Scaling a collaborative document editing system to support 100M+ daily active users with real-time synchronization requires careful consideration of operational transform servers, document distribution, and global infrastructure.</p>
+<h2 id="section-1">1. Operational Transform Server Scaling</h2>
+<h3 id="section-2">Challenge: OT Computation Complexity</h3>
+<ul>
+<li><strong>Problem</strong>: O(n²) complexity for n concurrent operations</li>
+<li><strong>Impact</strong>: 100 concurrent editors = 10,000 transform operations</li>
+<li><strong>Bottleneck</strong>: Single OT server becomes CPU-bound at 50-100 concurrent editors</li>
+</ul>
+<h3 id="section-3">Solution: Hierarchical OT Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│                    Global OT Coordinator                 │
+│              (Handles cross-region conflicts)            │
+└─────────────────────────────────────────────────────────┘
+                            │
+        ┌───────────────────┼───────────────────┐
+        ▼                   ▼                   ▼
+┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+│ Regional OT  │    │ Regional OT  │    │ Regional OT  │
+│   Server     │    │   Server     │    │   Server     │
+│  (US-East)   │    │  (EU-West)   │    │  (AP-South)  │
+└──────────────┘    └──────────────┘    └──────────────┘
+        │                   │                   │
+    ┌───┴───┐           ┌───┴───┐           ┌───┴───┐
+    ▼       ▼           ▼       ▼           ▼       ▼
+  OT-1    OT-2        OT-3    OT-4        OT-5    OT-6
+  (50     (50         (50     (50         (50     (50
+  <span class="hljs-built_in">users</span>)  <span class="hljs-built_in">users</span>)      <span class="hljs-built_in">users</span>)  <span class="hljs-built_in">users</span>)      <span class="hljs-built_in">users</span>)  <span class="hljs-built_in">users</span>)</code></pre></div><p><strong>Implementation Strategy</strong>:</p>
+<ul>
+<li><strong>Document Affinity</strong>: Pin document to specific OT server</li>
+<li><strong>Load-Based Routing</strong>: Route new editors to least-loaded server</li>
+<li><strong>Hot Document Detection</strong>: Identify documents with &gt;50 concurrent editors</li>
+<li><strong>Dynamic Splitting</strong>: Split hot documents across multiple OT servers with coordination layer</li>
+</ul>
+<h3 id="section-4">OT Server Capacity Planning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Single OT Server Capacity</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">50 concurrent editors (optimal)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100 concurrent editors (maximum)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">500 operations/second processing rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">16 CPU cores, 64GB RAM</span>
+
+<span class="hljs-attribute">Cluster Sizing</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100M DAU × 5% concurrent = 5M concurrent users</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Average 3 users per document = 1.67M active documents</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">1% hot documents (&gt;10 editors) = 16,700 hot documents</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot documents need 16,700 × 2 = 33,400 OT servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Regular documents need 1.65M / 50 = 33,000 OT servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~66,000 OT servers globally</span></code></pre></div><h2 id="section-5">2. Document Sharding and Distribution</h2>
+<h3 id="section-6">Sharding Strategy: Document ID-Based</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Shard key: document_id</span>
+<span class="hljs-comment">-- Sharding function: HASH(document_id) % num_shards</span>
+
+Shard Distribution:
+<span class="hljs-operator">-</span> <span class="hljs-number">1</span> billion documents
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>,<span class="hljs-number">000</span> shards
+<span class="hljs-operator">-</span> <span class="hljs-number">100</span>,<span class="hljs-number">000</span> documents <span class="hljs-keyword">per</span> shard
+<span class="hljs-operator">-</span> Shard size: <span class="hljs-operator">~</span><span class="hljs-number">50</span>GB (<span class="hljs-number">500</span>KB avg document)</code></pre></div><h3 id="section-7">Hot Shard Problem</h3>
+<p><strong>Detection</strong>:</p>
+<ul>
+<li>Monitor QPS per shard (threshold: 10,000 QPS)</li>
+<li>Track concurrent editors per shard</li>
+<li>Identify celebrity documents (viral docs with 1000+ editors)</li>
+</ul>
+<p><strong>Mitigation</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│                    Hot Document Handling                 │
+└─────────────────────────────────────────────────────────┘
+
+<span class="hljs-number">1</span>. Read Replicas:
+   Primary Shard → Read Replica <span class="hljs-number">1</span> (<span class="hljs-keyword">read</span>-<span class="hljs-keyword">only</span>)
+                → Read Replica <span class="hljs-number">2</span> (<span class="hljs-keyword">read</span>-<span class="hljs-keyword">only</span>)
+                → Read Replica <span class="hljs-number">3</span> (<span class="hljs-keyword">read</span>-<span class="hljs-keyword">only</span>)
+
+<span class="hljs-number">2</span>. Caching Layer:
+   - Cache document content in Redis (TTL: <span class="hljs-number">5</span> minutes)
+   - Cache recent operations in memory
+   - Serve <span class="hljs-number">90</span>% of reads from cache
+
+<span class="hljs-number">3</span>. Rate Limiting:
+   - Limit <span class="hljs-keyword">new</span> editors <span class="hljs-keyword">to</span> <span class="hljs-number">1000</span> per document
+   - Queue additional editors with <span class="hljs-string">&quot;view-only&quot;</span> <span class="hljs-keyword">mode</span>
+   - Upgrade <span class="hljs-keyword">to</span> <span class="hljs-keyword">edit</span> <span class="hljs-keyword">mode</span> when slots available</code></pre></div><h2 id="section-8">3. Global Distribution Architecture</h2>
+<h3 id="section-9">Multi-Region Deployment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌──────────────────────────────────────────────────────────┐
+│                    Global Load Balancer                   │
+│              (GeoDNS + Anycast Routing)                   │
+└──────────────────────────────────────────────────────────┘
+                            │
+        ┌───────────────────┼───────────────────┐
+        ▼                   ▼                   ▼
+┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+│   US Region  │    │   EU Region  │    │  Asia Region │
+│              │    │              │    │              │
+│ • 5 zones    │    │ • 4 zones    │    │ • 6 zones    │
+│ • 40% <span class="hljs-built_in">users</span>  │    │ • 30% <span class="hljs-built_in">users</span>  │    │ • 30% <span class="hljs-built_in">users</span>  │
+└──────────────┘    └──────────────┘    └──────────────┘</code></pre></div><h3 id="section-10">Cross-Region Synchronization</h3>
+<p><strong>Challenge</strong>: Speed of light latency</p>
+<ul>
+<li>US-East to EU-West: ~80ms RTT</li>
+<li>US-East to Asia-Pacific: ~180ms RTT</li>
+<li>EU-West to Asia-Pacific: ~200ms RTT</li>
+</ul>
+<p><strong>Strategy</strong>: Regional OT with Global Coordination</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">User in US edits document:
+<span class="hljs-bullet">1.</span> Operation sent to US Regional OT Server (5ms)
+<span class="hljs-bullet">2.</span> Operation applied locally and acknowledged (10ms)
+<span class="hljs-bullet">3.</span> Operation replicated to Spanner (cross-region) (50-100ms)
+<span class="hljs-bullet">4.</span> Other regions pull updates asynchronously (100-200ms)
+
+Result:
+<span class="hljs-bullet">-</span> Local users see changes in 15ms
+<span class="hljs-bullet">-</span> Remote users see changes in 100-200ms
+<span class="hljs-bullet">-</span> Acceptable for collaborative editing</code></pre></div><h2 id="section-11">4. WebSocket Connection Scaling</h2>
+<h3 id="section-12">Connection Distribution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Target</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5M concurrent WebSocket connections</span>
+
+<span class="hljs-attribute">Per Server Capacity</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">50,000 connections per server (C5.4xlarge)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">8 vCPUs, 32GB RAM</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Network bandwidth: 5 Gbps</span>
+
+<span class="hljs-attribute">Required Servers</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">5M / 50K = 100 WebSocket servers per region</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">3 regions × 100 = 300 servers globally</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Add 50% buffer = 450 servers total</span></code></pre></div><h3 id="section-13">Connection Management Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Sticky session routing</span>
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">getWebSocketServer</span> = (<span class="hljs-params">userId</span>) =&gt; {
+  <span class="hljs-keyword">const</span> hash = <span class="hljs-title function_">murmurhash</span>(userId);
+  <span class="hljs-keyword">const</span> serverIndex = hash % numServers;
+  <span class="hljs-keyword">return</span> webSocketServers[serverIndex];
+};
+
+<span class="hljs-comment">// Connection pooling</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">WebSocketPool</span> {
+  <span class="hljs-title function_">constructor</span>(<span class="hljs-params">maxConnections = <span class="hljs-number">50000</span></span>) {
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">connections</span> = <span class="hljs-keyword">new</span> <span class="hljs-title class_">Map</span>();
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">maxConnections</span> = maxConnections;
+  }
+  
+  <span class="hljs-title function_">addConnection</span>(<span class="hljs-params">userId, ws</span>) {
+    <span class="hljs-keyword">if</span> (<span class="hljs-variable language_">this</span>.<span class="hljs-property">connections</span>.<span class="hljs-property">size</span> &gt;= <span class="hljs-variable language_">this</span>.<span class="hljs-property">maxConnections</span>) {
+      <span class="hljs-keyword">throw</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Error</span>(<span class="hljs-string">&#x27;Connection limit reached&#x27;</span>);
+    }
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">connections</span>.<span class="hljs-title function_">set</span>(userId, ws);
+  }
+  
+  <span class="hljs-title function_">removeConnection</span>(<span class="hljs-params">userId</span>) {
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">connections</span>.<span class="hljs-title function_">delete</span>(userId);
+  }
+  
+  <span class="hljs-title function_">broadcast</span>(<span class="hljs-params">documentId, operation</span>) {
+    <span class="hljs-comment">// Send to all users editing this document</span>
+    <span class="hljs-keyword">const</span> editors = <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">getDocumentEditors</span>(documentId);
+    editors.<span class="hljs-title function_">forEach</span>(<span class="hljs-function"><span class="hljs-params">userId</span> =&gt;</span> {
+      <span class="hljs-keyword">const</span> ws = <span class="hljs-variable language_">this</span>.<span class="hljs-property">connections</span>.<span class="hljs-title function_">get</span>(userId);
+      <span class="hljs-keyword">if</span> (ws &amp;&amp; ws.<span class="hljs-property">readyState</span> === <span class="hljs-title class_">WebSocket</span>.<span class="hljs-property">OPEN</span>) {
+        ws.<span class="hljs-title function_">send</span>(<span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>(operation));
+      }
+    });
+  }
+}</code></pre></div><h2 id="section-14">5. Database Scaling</h2>
+<h3 id="section-15">Spanner Scaling for Document State</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Configuration</span>:
+<span class="hljs-literal">-</span> 3 regions (US, EU, Asia)
+<span class="hljs-literal">-</span> 5 nodes per region
+<span class="hljs-literal">-</span> 15 nodes total
+<span class="hljs-literal">-</span> 10TB storage per node
+<span class="hljs-literal">-</span> 150TB total capacity
+
+<span class="hljs-attribute">Capacity</span>:
+<span class="hljs-literal">-</span> 1 billion documents × 100KB avg = 100TB
+<span class="hljs-literal">-</span> Fits within 150TB capacity
+<span class="hljs-literal">-</span> Headroom for growth: 50TB
+
+<span class="hljs-attribute">Performance</span>:
+<span class="hljs-literal">-</span> 10,000 QPS per node
+<span class="hljs-literal">-</span> 15 nodes × 10K = 150,000 QPS total
+<span class="hljs-literal">-</span> Actual load: 50,000 QPS (33% utilization)</code></pre></div><h3 id="section-16">Bigtable Scaling for Revision History</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Configuration</span>:
+<span class="hljs-literal">-</span> 3 clusters (US, EU, Asia)
+<span class="hljs-literal">-</span> 30 nodes per cluster
+<span class="hljs-literal">-</span> 90 nodes total
+<span class="hljs-literal">-</span> 8TB SSD per node
+<span class="hljs-literal">-</span> 720TB total capacity
+
+<span class="hljs-attribute">Capacity</span>:
+<span class="hljs-literal">-</span> 1 billion documents × 50 revisions avg = 50B revisions
+<span class="hljs-literal">-</span> 50B × 10KB avg = 500TB
+<span class="hljs-literal">-</span> Fits within 720TB capacity
+
+<span class="hljs-attribute">Performance</span>:
+<span class="hljs-literal">-</span> 10,000 QPS per node (reads)
+<span class="hljs-literal">-</span> 90 nodes × 10K = 900,000 QPS total
+<span class="hljs-literal">-</span> Actual load: 100,000 QPS (11% utilization)</code></pre></div><h3 id="section-17">Redis Scaling for OT State</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Configuration:
+- Redis Cluster with 100 shards
+- 3 replicas per shard
+- 300 Redis instances total
+- 64GB RAM per<span class="hljs-built_in"> instance
+</span>- 19.2TB total memory
+
+Capacity:
+- 1.67M active documents × 10KB state = 16.7GB
+- Fits easily in 19.2TB capacity
+- 99.9% memory available for caching
+
+Performance:
+- 100,000 ops/sec per<span class="hljs-built_in"> instance
+</span>- 300 instances × 100K = 30M ops/sec
+- Actual load: 5M ops/sec (17% utilization)</code></pre></div><h2 id="section-18">6. Caching Strategy</h2>
+<h3 id="section-19">Multi-Level Cache Hierarchy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">L1 Cache (Client-Side)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">IndexedDB for offline document storage</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100MB per user</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit rate: 60%</span>
+
+<span class="hljs-attribute">L2 Cache (Redis)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Document content (TTL: 5 minutes)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recent operations (TTL: 1 minute)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User presence (TTL: 30 seconds)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit rate: 35%</span>
+
+<span class="hljs-attribute">L3 Cache (CDN)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Static assets (images, fonts)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Document exports (PDF, DOCX)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit rate: 90%</span>
+
+<span class="hljs-attribute">Overall Cache Hit Rate</span><span class="hljs-punctuation">:</span> <span class="hljs-string">95%</span>
+<span class="hljs-attribute">Database Load Reduction</span><span class="hljs-punctuation">:</span> <span class="hljs-string">20x</span></code></pre></div><h3 id="section-20">Cache Invalidation Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Write-through cache for document updates</span>
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">updateDocument</span>(<span class="hljs-params">docId, operation</span>) {
+  <span class="hljs-comment">// 1. Apply operation to database</span>
+  <span class="hljs-keyword">await</span> spanner.<span class="hljs-title function_">applyOperation</span>(docId, operation);
+  
+  <span class="hljs-comment">// 2. Invalidate cache</span>
+  <span class="hljs-keyword">await</span> redis.<span class="hljs-title function_">del</span>(<span class="hljs-string">`doc:<span class="hljs-subst">${docId}</span>`</span>);
+  
+  <span class="hljs-comment">// 3. Broadcast to active editors</span>
+  <span class="hljs-keyword">await</span> <span class="hljs-title function_">broadcastOperation</span>(docId, operation);
+  
+  <span class="hljs-comment">// 4. Update cache with new version (optional)</span>
+  <span class="hljs-keyword">const</span> newDoc = <span class="hljs-keyword">await</span> spanner.<span class="hljs-title function_">getDocument</span>(docId);
+  <span class="hljs-keyword">await</span> redis.<span class="hljs-title function_">setex</span>(<span class="hljs-string">`doc:<span class="hljs-subst">${docId}</span>`</span>, <span class="hljs-number">300</span>, <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>(newDoc));
+}</code></pre></div><h2 id="section-21">7. Autoscaling Configuration</h2>
+<h3 id="section-22">OT Server Autoscaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">autoscaling:</span>
+  <span class="hljs-attr">metric:</span> <span class="hljs-string">cpu_utilization</span>
+  <span class="hljs-attr">target:</span> <span class="hljs-number">70</span><span class="hljs-string">%</span>
+  <span class="hljs-attr">min_instances:</span> <span class="hljs-number">1000</span>
+  <span class="hljs-attr">max_instances:</span> <span class="hljs-number">100000</span>
+  <span class="hljs-attr">scale_up:</span>
+    <span class="hljs-attr">threshold:</span> <span class="hljs-number">80</span><span class="hljs-string">%</span>
+    <span class="hljs-attr">cooldown:</span> <span class="hljs-string">60s</span>
+    <span class="hljs-attr">increment:</span> <span class="hljs-number">10</span><span class="hljs-string">%</span>
+  <span class="hljs-attr">scale_down:</span>
+    <span class="hljs-attr">threshold:</span> <span class="hljs-number">50</span><span class="hljs-string">%</span>
+    <span class="hljs-attr">cooldown:</span> <span class="hljs-string">300s</span>
+    <span class="hljs-attr">decrement:</span> <span class="hljs-number">5</span><span class="hljs-string">%</span></code></pre></div><h3 id="section-23">WebSocket Server Autoscaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">autoscaling:</span>
+  <span class="hljs-attr">metric:</span> <span class="hljs-string">connection_count</span>
+  <span class="hljs-attr">target:</span> <span class="hljs-number">40000</span>  <span class="hljs-comment"># 80% of 50K capacity</span>
+  <span class="hljs-attr">min_instances:</span> <span class="hljs-number">100</span>
+  <span class="hljs-attr">max_instances:</span> <span class="hljs-number">1000</span>
+  <span class="hljs-attr">scale_up:</span>
+    <span class="hljs-attr">threshold:</span> <span class="hljs-number">45000</span>
+    <span class="hljs-attr">cooldown:</span> <span class="hljs-string">30s</span>
+    <span class="hljs-attr">increment:</span> <span class="hljs-number">20</span><span class="hljs-string">%</span>
+  <span class="hljs-attr">scale_down:</span>
+    <span class="hljs-attr">threshold:</span> <span class="hljs-number">30000</span>
+    <span class="hljs-attr">cooldown:</span> <span class="hljs-string">600s</span>
+    <span class="hljs-attr">decrement:</span> <span class="hljs-number">10</span><span class="hljs-string">%</span></code></pre></div><h2 id="section-24">8. Performance Optimization</h2>
+<h3 id="section-25">Operation Batching</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Batch multiple operations to reduce network overhead</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">OperationBatcher</span> {
+  <span class="hljs-title function_">constructor</span>(<span class="hljs-params">flushInterval = <span class="hljs-number">50</span></span>) {
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">operations</span> = [];
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">flushInterval</span> = flushInterval;
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">timer</span> = <span class="hljs-literal">null</span>;
+  }
+  
+  <span class="hljs-title function_">addOperation</span>(<span class="hljs-params">op</span>) {
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">operations</span>.<span class="hljs-title function_">push</span>(op);
+    
+    <span class="hljs-keyword">if</span> (!<span class="hljs-variable language_">this</span>.<span class="hljs-property">timer</span>) {
+      <span class="hljs-variable language_">this</span>.<span class="hljs-property">timer</span> = <span class="hljs-built_in">setTimeout</span>(<span class="hljs-function">() =&gt;</span> <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">flush</span>(), <span class="hljs-variable language_">this</span>.<span class="hljs-property">flushInterval</span>);
+    }
+    
+    <span class="hljs-comment">// Flush immediately if batch is large</span>
+    <span class="hljs-keyword">if</span> (<span class="hljs-variable language_">this</span>.<span class="hljs-property">operations</span>.<span class="hljs-property">length</span> &gt;= <span class="hljs-number">10</span>) {
+      <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">flush</span>();
+    }
+  }
+  
+  <span class="hljs-title function_">flush</span>(<span class="hljs-params"></span>) {
+    <span class="hljs-keyword">if</span> (<span class="hljs-variable language_">this</span>.<span class="hljs-property">operations</span>.<span class="hljs-property">length</span> === <span class="hljs-number">0</span>) <span class="hljs-keyword">return</span>;
+    
+    <span class="hljs-keyword">const</span> batch = <span class="hljs-variable language_">this</span>.<span class="hljs-property">operations</span>;
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">operations</span> = [];
+    <span class="hljs-built_in">clearTimeout</span>(<span class="hljs-variable language_">this</span>.<span class="hljs-property">timer</span>);
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">timer</span> = <span class="hljs-literal">null</span>;
+    
+    <span class="hljs-comment">// Send batch to server</span>
+    <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">sendBatch</span>(batch);
+  }
+}</code></pre></div><h3 id="section-26">Compression</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Compress operations before transmission</span>
+<span class="hljs-keyword">const</span> <span class="hljs-title function_">compressOperation</span> = (<span class="hljs-params">operation</span>) =&gt; {
+  <span class="hljs-keyword">const</span> json = <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>(operation);
+  <span class="hljs-keyword">const</span> compressed = pako.<span class="hljs-title function_">deflate</span>(json);
+  <span class="hljs-keyword">return</span> compressed;
+};
+
+<span class="hljs-comment">// Typical compression ratios:</span>
+<span class="hljs-comment">// - Text operations: 5:1</span>
+<span class="hljs-comment">// - JSON metadata: 3:1</span>
+<span class="hljs-comment">// - Network bandwidth savings: 70%</span></code></pre></div><h2 id="section-27">9. Monitoring and Alerting</h2>
+<h3 id="section-28">Key Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Performance Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Operation latency (p50, p95, p99)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">WebSocket connection count</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">OT server CPU utilization</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Database query latency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit rate</span>
+
+<span class="hljs-attribute">Business Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Active documents</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Concurrent editors per document</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Operations per second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Document creation rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User engagement time</span>
+
+<span class="hljs-attribute">Alerts</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">OT server CPU &gt; 80% (scale up)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">WebSocket connections &gt; 45K per server (scale up)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Operation latency p99 &gt; 500ms (investigate)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit rate &lt; 90% (tune cache)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Database errors &gt; 0.1% (critical)</span></code></pre></div><h2 id="section-29">10. Cost Optimization</h2>
+<h3 id="section-30">Infrastructure Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Compute:
+- OT servers: <span class="hljs-number">66</span>,<span class="hljs-number">000</span> × <span class="hljs-variable">$150</span> = <span class="hljs-variable">$9</span><span class="hljs-number">.9</span>M
+- WebSocket servers: <span class="hljs-number">450</span> × <span class="hljs-variable">$150</span> = <span class="hljs-variable">$67</span><span class="hljs-number">.5</span>K
+- API servers: <span class="hljs-number">1</span>,<span class="hljs-number">000</span> × <span class="hljs-variable">$150</span> = <span class="hljs-variable">$150K</span>
+Total Compute: <span class="hljs-variable">$10</span><span class="hljs-number">.1</span>M/month
+
+Storage:
+- Spanner: <span class="hljs-number">150</span><span class="hljs-keyword">TB</span> × <span class="hljs-variable">$300</span>/<span class="hljs-keyword">TB</span> = <span class="hljs-variable">$45K</span>
+- Bigtable: <span class="hljs-number">720</span><span class="hljs-keyword">TB</span> × <span class="hljs-variable">$170</span>/<span class="hljs-keyword">TB</span> = <span class="hljs-variable">$122K</span>
+- Redis: <span class="hljs-number">19</span><span class="hljs-number">.2</span><span class="hljs-keyword">TB</span> × <span class="hljs-variable">$500</span>/<span class="hljs-keyword">TB</span> = <span class="hljs-variable">$9</span><span class="hljs-number">.6</span>M
+Total Storage: <span class="hljs-variable">$9</span><span class="hljs-number">.8</span>M/month
+
+Network:
+- Egress: <span class="hljs-number">10</span>PB × <span class="hljs-variable">$50</span>/<span class="hljs-keyword">TB</span> = <span class="hljs-variable">$500K</span>
+- Cross-region: <span class="hljs-number">5</span>PB × <span class="hljs-variable">$20</span>/<span class="hljs-keyword">TB</span> = <span class="hljs-variable">$100K</span>
+Total Network: <span class="hljs-variable">$600K</span>/month
+
+Grand Total: <span class="hljs-variable">$20</span><span class="hljs-number">.5</span>M/month
+Cost per DAU: <span class="hljs-variable">$0</span><span class="hljs-number">.205</span></code></pre></div><h3 id="section-31">Optimization Strategies</h3>
+<ol>
+<li><strong>Reserved Instances</strong>: 40% savings on compute</li>
+<li><strong>Spot Instances</strong>: Use for non-critical OT servers</li>
+<li><strong>Compression</strong>: Reduce storage and network costs by 70%</li>
+<li><strong>Tiered Storage</strong>: Move old revisions to cold storage</li>
+<li><strong>Regional Optimization</strong>: Deploy more capacity in high-usage regions</li>
+</ol>
+<h2 id="section-32">Summary</h2>
+<p>Scaling Google Docs to 100M+ DAU requires:</p>
+<ul>
+<li><strong>66,000 OT servers</strong> for real-time collaboration</li>
+<li><strong>Hierarchical OT architecture</strong> to handle hot documents</li>
+<li><strong>Multi-region deployment</strong> with regional OT coordination</li>
+<li><strong>450 WebSocket servers</strong> for 5M concurrent connections</li>
+<li><strong>Spanner + Bigtable</strong> for globally distributed storage</li>
+<li><strong>Multi-level caching</strong> achieving 95% cache hit rate</li>
+<li><strong>Autoscaling</strong> based on CPU and connection metrics</li>
+<li><strong>$20.5M/month</strong> infrastructure cost ($0.205 per DAU)</li>
+</ul>
+<p>The key to scaling is distributing OT computation, using regional coordination for global documents, and aggressive caching to reduce database load.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/google-docs/05-api-design.html" class="gen-page-btn gen-page-prev">← API Design</a>
+        <a href="/problems/google-docs/07-tradeoffs-alternatives.html" class="gen-page-btn gen-page-next">Trade-offs & Alternatives →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">1. Operational Transform Server Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Challenge: OT Computation Complexity</a>
+<a href="#section-3" class="toc-link toc-link--sub">Solution: Hierarchical OT Architecture</a>
+<a href="#section-4" class="toc-link toc-link--sub">OT Server Capacity Planning</a>
+<a href="#section-5" class="toc-link ">2. Document Sharding and Distribution</a>
+<a href="#section-6" class="toc-link toc-link--sub">Sharding Strategy: Document ID-Based</a>
+<a href="#section-7" class="toc-link toc-link--sub">Hot Shard Problem</a>
+<a href="#section-8" class="toc-link ">3. Global Distribution Architecture</a>
+<a href="#section-9" class="toc-link toc-link--sub">Multi-Region Deployment</a>
+<a href="#section-10" class="toc-link toc-link--sub">Cross-Region Synchronization</a>
+<a href="#section-11" class="toc-link ">4. WebSocket Connection Scaling</a>
+<a href="#section-12" class="toc-link toc-link--sub">Connection Distribution</a>
+<a href="#section-13" class="toc-link toc-link--sub">Connection Management Strategy</a>
+<a href="#section-14" class="toc-link ">5. Database Scaling</a>
+<a href="#section-15" class="toc-link toc-link--sub">Spanner Scaling for Document State</a>
+<a href="#section-16" class="toc-link toc-link--sub">Bigtable Scaling for Revision History</a>
+<a href="#section-17" class="toc-link toc-link--sub">Redis Scaling for OT State</a>
+<a href="#section-18" class="toc-link ">6. Caching Strategy</a>
+<a href="#section-19" class="toc-link toc-link--sub">Multi-Level Cache Hierarchy</a>
+<a href="#section-20" class="toc-link toc-link--sub">Cache Invalidation Strategy</a>
+<a href="#section-21" class="toc-link ">7. Autoscaling Configuration</a>
+<a href="#section-22" class="toc-link toc-link--sub">OT Server Autoscaling</a>
+<a href="#section-23" class="toc-link toc-link--sub">WebSocket Server Autoscaling</a>
+<a href="#section-24" class="toc-link ">8. Performance Optimization</a>
+<a href="#section-25" class="toc-link toc-link--sub">Operation Batching</a>
+<a href="#section-26" class="toc-link toc-link--sub">Compression</a>
+<a href="#section-27" class="toc-link ">9. Monitoring and Alerting</a>
+<a href="#section-28" class="toc-link toc-link--sub">Key Metrics</a>
+<a href="#section-29" class="toc-link ">10. Cost Optimization</a>
+<a href="#section-30" class="toc-link toc-link--sub">Infrastructure Costs (Monthly)</a>
+<a href="#section-31" class="toc-link toc-link--sub">Optimization Strategies</a>
+<a href="#section-32" class="toc-link ">Summary</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

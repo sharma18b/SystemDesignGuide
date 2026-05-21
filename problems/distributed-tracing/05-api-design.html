@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Design — Distributed Tracing | Learn System Design</title>
+  <meta name="description" content="API Design for Distributed Tracing system design. Part 5 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="API Design — Distributed Tracing">
+  <meta property="og:description" content="API Design for Distributed Tracing system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/distributed-tracing/05-api-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/distributed-tracing/05-api-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "API Design — Distributed Tracing",
+    "description": "API Design for Distributed Tracing system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/distributed-tracing/05-api-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Distributed Tracing</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Distributed Tracing</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/distributed-tracing/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/distributed-tracing/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/distributed-tracing/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/distributed-tracing/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/distributed-tracing/05-api-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>API Design</span></a>
+<a href="/problems/distributed-tracing/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/distributed-tracing/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/distributed-tracing/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/distributed-tracing/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/distributed-tracing/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/distributed-tracing/">Distributed Tracing</a> › API Design
+        </nav>
+        <h1 class="gen-title">API Design</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 5 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Tracing System - API Design</h1>
+<h2 id="section-0">Overview</h2>
+<p>The API surface of a distributed tracing system serves three distinct user groups: instrumented services (submitting spans), developers (querying traces for debugging), and platform teams (managing configuration and monitoring system health). The design must support high-throughput ingestion with minimal latency impact on applications, while providing rich query capabilities for trace analysis. We follow OpenTelemetry standards for interoperability with the broader observability ecosystem.</p>
+<hr>
+<h2 id="section-1">Span Ingestion API</h2>
+<h3 id="section-2">OpenTelemetry Protocol (OTLP) - Primary Ingestion</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-protobuf"><span class="hljs-comment">// gRPC service definition (preferred for high-throughput)</span>
+<span class="hljs-keyword">service </span><span class="hljs-title class_">TraceService</span> {
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> Export(ExportTraceServiceRequest) <span class="hljs-keyword">returns</span> (ExportTraceServiceResponse)</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">ExportTraceServiceRequest</span> {
+  <span class="hljs-keyword">repeated</span> ResourceSpans resource_spans = <span class="hljs-number">1</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">ResourceSpans</span> {
+  Resource resource = <span class="hljs-number">1</span>;
+  <span class="hljs-keyword">repeated</span> ScopeSpans scope_spans = <span class="hljs-number">2</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">ScopeSpans</span> {
+  InstrumentationScope scope = <span class="hljs-number">1</span>;
+  <span class="hljs-keyword">repeated</span> Span spans = <span class="hljs-number">2</span>;
+}</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"># HTTP/JSON equivalent (for environments without gRPC support)
+POST /v1/traces
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;api-key&gt;
+<span class="hljs-attribute">X-Tenant-ID</span><span class="hljs-punctuation">: </span>team-payments
+
+{
+  &quot;resourceSpans&quot;: [
+    {
+      &quot;resource&quot;: {
+        &quot;attributes&quot;: [
+          { &quot;key&quot;: &quot;service.name&quot;, &quot;value&quot;: { &quot;stringValue&quot;: &quot;order-service&quot; } },
+          { &quot;key&quot;: &quot;service.version&quot;, &quot;value&quot;: { &quot;stringValue&quot;: &quot;2.1.0&quot; } },
+          { &quot;key&quot;: &quot;host.name&quot;, &quot;value&quot;: { &quot;stringValue&quot;: &quot;prod-order-7b4f9&quot; } },
+          { &quot;key&quot;: &quot;deployment.environment&quot;, &quot;value&quot;: { &quot;stringValue&quot;: &quot;production&quot; } }
+        ]
+      },
+      &quot;scopeSpans&quot;: [
+        {
+          &quot;scope&quot;: {
+            &quot;name&quot;: &quot;io.opentelemetry.contrib.http&quot;,
+            &quot;version&quot;: &quot;1.24.0&quot;
+          },
+          &quot;spans&quot;: [
+            {
+              &quot;traceId&quot;: &quot;5b8aa5a2d2c872e8321cf37308d69df2&quot;,
+              &quot;spanId&quot;: &quot;051581bf3cb55c13&quot;,
+              &quot;parentSpanId&quot;: &quot;ab1f3c9e7d2b4a5f&quot;,
+              &quot;name&quot;: &quot;GET /api/orders/{id}&quot;,
+              &quot;kind&quot;: 2,
+              &quot;startTimeUnixNano&quot;: &quot;1705312200000000000&quot;,
+              &quot;endTimeUnixNano&quot;: &quot;1705312200150000000&quot;,
+              &quot;attributes&quot;: [
+                { &quot;key&quot;: &quot;http.method&quot;, &quot;value&quot;: { &quot;stringValue&quot;: &quot;GET&quot; } },
+                { &quot;key&quot;: &quot;http.status_code&quot;, &quot;value&quot;: { &quot;intValue&quot;: &quot;200&quot; } },
+                { &quot;key&quot;: &quot;http.url&quot;, &quot;value&quot;: { &quot;stringValue&quot;: &quot;/api/orders/12345&quot; } }
+              ],
+              &quot;events&quot;: [
+                {
+                  &quot;timeUnixNano&quot;: &quot;1705312200050000000&quot;,
+                  &quot;name&quot;: &quot;cache.miss&quot;,
+                  &quot;attributes&quot;: [
+                    { &quot;key&quot;: &quot;cache.key&quot;, &quot;value&quot;: { &quot;stringValue&quot;: &quot;order:12345&quot; } }
+                  ]
+                }
+              ],
+              &quot;status&quot;: { &quot;code&quot;: 1 }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+# Response
+<span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">200</span> OK
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+<span class="language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;partialSuccess&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;rejectedSpans&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;errorMessage&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></span></code></pre></div><h3 id="section-3">Jaeger Thrift Format (Legacy Compatibility)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/traces
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/x-thrift
+<span class="hljs-attribute">X-Jaeger-Batch-Size</span><span class="hljs-punctuation">: </span>100
+
+# Binary Thrift payload containing jaeger.thrift Batch structure
+# Used by older Jaeger clients and agents</code></pre></div><h3 id="section-4">Zipkin JSON Format (Compatibility)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v2/spans
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+[
+  {
+    &quot;traceId&quot;: &quot;5b8aa5a2d2c872e8321cf37308d69df2&quot;,
+    &quot;id&quot;: &quot;051581bf3cb55c13&quot;,
+    &quot;parentId&quot;: &quot;ab1f3c9e7d2b4a5f&quot;,
+    &quot;name&quot;: &quot;get /api/orders/{id}&quot;,
+    &quot;timestamp&quot;: 1705312200000000,
+    &quot;duration&quot;: 150000,
+    &quot;kind&quot;: &quot;SERVER&quot;,
+    &quot;localEndpoint&quot;: {
+      &quot;serviceName&quot;: &quot;order-service&quot;,
+      &quot;ipv4&quot;: &quot;10.0.1.42&quot;,
+      &quot;port&quot;: 8080
+    },
+    &quot;remoteEndpoint&quot;: {
+      &quot;serviceName&quot;: &quot;api-gateway&quot;,
+      &quot;ipv4&quot;: &quot;10.0.1.10&quot;
+    },
+    &quot;tags&quot;: {
+      &quot;http.method&quot;: &quot;GET&quot;,
+      &quot;http.status_code&quot;: &quot;200&quot;
+    }
+  }
+]
+
+# Response
+<span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">202</span> Accepted</code></pre></div><h3 id="section-5">Ingestion Response Codes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">200 </span>OK: All spans accepted
+<span class="hljs-symbol">202 </span>Accepted: Spans queued <span class="hljs-keyword">for</span> processing (async)
+<span class="hljs-symbol">207 </span>Multi-Status: Partial success (some spans rejected)
+<span class="hljs-symbol">400 </span>Bad Request: Malformed payload
+<span class="hljs-symbol">401 </span>Unauthorized: Invalid API <span class="hljs-keyword">key</span>
+<span class="hljs-symbol">413 </span>Payload Too Large: Batch exceeds <span class="hljs-number">5</span>MB limit
+<span class="hljs-symbol">429 </span>Too Many Requests: Rate limit exceeded (include Retry-After header)
+<span class="hljs-symbol">503 </span>Service Unavailable: Collector overloaded (client should buffer <span class="hljs-keyword">and</span> retry)</code></pre></div><hr>
+<h2 id="section-6">Trace Query API</h2>
+<h3 id="section-7">Get Trace by ID</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/traces/{traceId}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+# Optional parameters
+?raw=false          # If true, return raw spans without assembly
+&amp;max_spans=1000     # Limit spans returned for very large traces
+
+# Response 200 OK
+{
+  &quot;traceId&quot;: &quot;5b8aa5a2d2c872e8321cf37308d69df2&quot;,
+  &quot;spans&quot;: [
+    {
+      &quot;spanId&quot;: &quot;051581bf3cb55c13&quot;,
+      &quot;parentSpanId&quot;: &quot;ab1f3c9e7d2b4a5f&quot;,
+      &quot;operationName&quot;: &quot;GET /api/orders/{id}&quot;,
+      &quot;serviceName&quot;: &quot;order-service&quot;,
+      &quot;serviceColor&quot;: &quot;#4CAF50&quot;,
+      &quot;startTime&quot;: 1705312200000000,
+      &quot;duration&quot;: 150000,
+      &quot;tags&quot;: [
+        { &quot;key&quot;: &quot;http.method&quot;, &quot;value&quot;: &quot;GET&quot;, &quot;type&quot;: &quot;string&quot; },
+        { &quot;key&quot;: &quot;http.status_code&quot;, &quot;value&quot;: 200, &quot;type&quot;: &quot;int64&quot; }
+      ],
+      &quot;logs&quot;: [
+        {
+          &quot;timestamp&quot;: 1705312200050000,
+          &quot;fields&quot;: [
+            { &quot;key&quot;: &quot;event&quot;, &quot;value&quot;: &quot;cache.miss&quot; },
+            { &quot;key&quot;: &quot;cache.key&quot;, &quot;value&quot;: &quot;order:12345&quot; }
+          ]
+        }
+      ],
+      &quot;warnings&quot;: [],
+      &quot;childSpanCount&quot;: 3
+    }
+  ],
+  &quot;traceMetadata&quot;: {
+    &quot;duration&quot;: 245000,
+    &quot;spanCount&quot;: 7,
+    &quot;serviceCount&quot;: 4,
+    &quot;services&quot;: [
+      { &quot;name&quot;: &quot;api-gateway&quot;, &quot;spanCount&quot;: 1 },
+      { &quot;name&quot;: &quot;order-service&quot;, &quot;spanCount&quot;: 2 },
+      { &quot;name&quot;: &quot;payment-service&quot;, &quot;spanCount&quot;: 2 },
+      { &quot;name&quot;: &quot;inventory-service&quot;, &quot;spanCount&quot;: 2 }
+    ],
+    &quot;depth&quot;: 4,
+    &quot;hasErrors&quot;: false
+  }
+}</code></pre></div><h3 id="section-8">Search Traces</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/traces
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+# Query Parameters
+?service=order-service           # Required: filter by service
+&amp;operation=GET /api/orders/{id}  # Optional: filter by operation
+&amp;start=1705312200000000          # Required: start time (epoch microseconds)
+&amp;end=1705398600000000            # Required: end time
+&amp;minDuration=100ms               # Optional: minimum trace duration
+&amp;maxDuration=5s                  # Optional: maximum trace duration
+&amp;tags=http.status_code:500       # Optional: tag filter (repeatable)
+&amp;tags=error:true                 # Multiple tags are AND-ed
+&amp;limit=20                        # Results per page (max 100)
+&amp;offset=0                        # Pagination offset
+
+# Response 200 OK
+{
+  &quot;traces&quot;: [
+    {
+      &quot;traceId&quot;: &quot;5b8aa5a2d2c872e8321cf37308d69df2&quot;,
+      &quot;rootService&quot;: &quot;api-gateway&quot;,
+      &quot;rootOperation&quot;: &quot;GET /api/orders/{id}&quot;,
+      &quot;startTime&quot;: 1705312200000000,
+      &quot;duration&quot;: 245000,
+      &quot;spanCount&quot;: 7,
+      &quot;serviceCount&quot;: 4,
+      &quot;services&quot;: [
+        { &quot;name&quot;: &quot;api-gateway&quot;, &quot;spanCount&quot;: 1 },
+        { &quot;name&quot;: &quot;order-service&quot;, &quot;spanCount&quot;: 2 }
+      ],
+      &quot;hasErrors&quot;: false
+    }
+  ],
+  &quot;total&quot;: 1523,
+  &quot;limit&quot;: 20,
+  &quot;offset&quot;: 0
+}</code></pre></div><h3 id="section-9">Advanced Search (Structured Query)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/traces/search
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+{
+  &quot;query&quot;: {
+    &quot;service&quot;: &quot;order-service&quot;,
+    &quot;operation&quot;: &quot;GET /api/orders/{id}&quot;,
+    &quot;timeRange&quot;: {
+      &quot;start&quot;: &quot;2024-01-15T00:00:00Z&quot;,
+      &quot;end&quot;: &quot;2024-01-15T23:59:59Z&quot;
+    },
+    &quot;duration&quot;: {
+      &quot;min&quot;: &quot;100ms&quot;,
+      &quot;max&quot;: &quot;5s&quot;
+    },
+    &quot;tags&quot;: {
+      &quot;http.status_code&quot;: &quot;500&quot;,
+      &quot;customer.tier&quot;: &quot;premium&quot;
+    },
+    &quot;hasError&quot;: true,
+    &quot;minSpanCount&quot;: 5
+  },
+  &quot;sort&quot;: {
+    &quot;field&quot;: &quot;duration&quot;,
+    &quot;order&quot;: &quot;desc&quot;
+  },
+  &quot;pagination&quot;: {
+    &quot;limit&quot;: 20,
+    &quot;cursor&quot;: &quot;eyJsYXN0X3RyYWNlIjoiYWJjMTIzIn0=&quot;
+  }
+}
+
+# Response 200 OK
+{
+  &quot;traces&quot;: [...],
+  &quot;total&quot;: 342,
+  &quot;cursor&quot;: &quot;eyJsYXN0X3RyYWNlIjoiZGVmNDU2In0=&quot;
+}</code></pre></div><hr>
+<h2 id="section-10">Service Dependency API</h2>
+<h3 id="section-11">Get Service Graph</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/dependencies
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+?start=1705312200000000
+&amp;end=1705398600000000
+&amp;service=order-service    # Optional: focus on specific service
+
+# Response 200 OK
+{
+  &quot;nodes&quot;: [
+    {
+      &quot;service&quot;: &quot;api-gateway&quot;,
+      &quot;type&quot;: &quot;HTTP&quot;,
+      &quot;spanCount&quot;: 150000,
+      &quot;errorRate&quot;: 0.002
+    },
+    {
+      &quot;service&quot;: &quot;order-service&quot;,
+      &quot;type&quot;: &quot;HTTP&quot;,
+      &quot;spanCount&quot;: 120000,
+      &quot;errorRate&quot;: 0.005
+    },
+    {
+      &quot;service&quot;: &quot;payment-service&quot;,
+      &quot;type&quot;: &quot;gRPC&quot;,
+      &quot;spanCount&quot;: 80000,
+      &quot;errorRate&quot;: 0.001
+    }
+  ],
+  &quot;edges&quot;: [
+    {
+      &quot;source&quot;: &quot;api-gateway&quot;,
+      &quot;target&quot;: &quot;order-service&quot;,
+      &quot;protocol&quot;: &quot;HTTP&quot;,
+      &quot;callCount&quot;: 120000,
+      &quot;errorCount&quot;: 600,
+      &quot;avgDurationMs&quot;: 45.2,
+      &quot;p99DurationMs&quot;: 250.0
+    },
+    {
+      &quot;source&quot;: &quot;order-service&quot;,
+      &quot;target&quot;: &quot;payment-service&quot;,
+      &quot;protocol&quot;: &quot;gRPC&quot;,
+      &quot;callCount&quot;: 80000,
+      &quot;errorCount&quot;: 80,
+      &quot;avgDurationMs&quot;: 30.5,
+      &quot;p99DurationMs&quot;: 180.0
+    }
+  ],
+  &quot;timeRange&quot;: {
+    &quot;start&quot;: &quot;2024-01-15T00:00:00Z&quot;,
+    &quot;end&quot;: &quot;2024-01-15T23:59:59Z&quot;
+  }
+}</code></pre></div><h3 id="section-12">Get Service Operations</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/services/{serviceName}/operations
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+# Response 200 OK
+{
+  &quot;service&quot;: &quot;order-service&quot;,
+  &quot;operations&quot;: [
+    {
+      &quot;name&quot;: &quot;GET /api/orders/{id}&quot;,
+      &quot;spanKind&quot;: &quot;SERVER&quot;,
+      &quot;avgDuration&quot;: 45200,
+      &quot;callRate&quot;: 500.0,
+      &quot;errorRate&quot;: 0.005,
+      &quot;lastSeen&quot;: &quot;2024-01-15T23:59:00Z&quot;
+    },
+    {
+      &quot;name&quot;: &quot;POST /api/orders&quot;,
+      &quot;spanKind&quot;: &quot;SERVER&quot;,
+      &quot;avgDuration&quot;: 120000,
+      &quot;callRate&quot;: 100.0,
+      &quot;errorRate&quot;: 0.01,
+      &quot;lastSeen&quot;: &quot;2024-01-15T23:58:00Z&quot;
+    }
+  ]
+}</code></pre></div><hr>
+<h2 id="section-13">Analytics API</h2>
+<h3 id="section-14">Latency Percentiles Over Time</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/analytics/latency
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+?service=order-service
+&amp;operation=GET /api/orders/{id}
+&amp;start=1705312200000000
+&amp;end=1705398600000000
+&amp;granularity=5m              # Bucket size: 1m, 5m, 15m, 1h, 1d
+&amp;percentiles=50,95,99        # Which percentiles to compute
+
+# Response 200 OK
+{
+  &quot;service&quot;: &quot;order-service&quot;,
+  &quot;operation&quot;: &quot;GET /api/orders/{id}&quot;,
+  &quot;granularity&quot;: &quot;5m&quot;,
+  &quot;dataPoints&quot;: [
+    {
+      &quot;timestamp&quot;: &quot;2024-01-15T10:00:00Z&quot;,
+      &quot;p50&quot;: 42000,
+      &quot;p95&quot;: 180000,
+      &quot;p99&quot;: 450000,
+      &quot;count&quot;: 2500,
+      &quot;errorCount&quot;: 12
+    },
+    {
+      &quot;timestamp&quot;: &quot;2024-01-15T10:05:00Z&quot;,
+      &quot;p50&quot;: 45000,
+      &quot;p95&quot;: 200000,
+      &quot;p99&quot;: 520000,
+      &quot;count&quot;: 2600,
+      &quot;errorCount&quot;: 8
+    }
+  ]
+}</code></pre></div><h3 id="section-15">RED Metrics (Rate, Errors, Duration)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/analytics/red
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+?service=order-service
+&amp;start=1705312200000000
+&amp;end=1705398600000000
+&amp;granularity=1m
+
+# Response 200 OK
+{
+  &quot;service&quot;: &quot;order-service&quot;,
+  &quot;metrics&quot;: [
+    {
+      &quot;timestamp&quot;: &quot;2024-01-15T10:00:00Z&quot;,
+      &quot;rate&quot;: 520.5,
+      &quot;errorRate&quot;: 0.005,
+      &quot;duration&quot;: {
+        &quot;avg&quot;: 48000,
+        &quot;p50&quot;: 42000,
+        &quot;p95&quot;: 180000,
+        &quot;p99&quot;: 450000
+      }
+    }
+  ]
+}</code></pre></div><h3 id="section-16">Error Analysis</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/analytics/errors
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+?service=order-service
+&amp;start=1705312200000000
+&amp;end=1705398600000000
+&amp;groupBy=operation,status_code
+
+# Response 200 OK
+{
+  &quot;errorGroups&quot;: [
+    {
+      &quot;operation&quot;: &quot;POST /api/orders&quot;,
+      &quot;statusCode&quot;: 500,
+      &quot;count&quot;: 145,
+      &quot;percentage&quot;: 0.8,
+      &quot;firstSeen&quot;: &quot;2024-01-15T08:30:00Z&quot;,
+      &quot;lastSeen&quot;: &quot;2024-01-15T10:15:00Z&quot;,
+      &quot;exampleTraceIds&quot;: [
+        &quot;5b8aa5a2d2c872e8321cf37308d69df2&quot;,
+        &quot;7c9bb6b3e3d983f9432dg48419e70eg3&quot;
+      ]
+    }
+  ]
+}</code></pre></div><hr>
+<h2 id="section-17">Comparison API</h2>
+<h3 id="section-18">Compare Traces</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/traces/compare
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+{
+  &quot;baselineTraceId&quot;: &quot;5b8aa5a2d2c872e8321cf37308d69df2&quot;,
+  &quot;comparisonTraceId&quot;: &quot;7c9bb6b3e3d983f9432dg48419e70eg3&quot;
+}
+
+# Response 200 OK
+{
+  &quot;baseline&quot;: {
+    &quot;traceId&quot;: &quot;5b8aa5a2...&quot;,
+    &quot;duration&quot;: 150000,
+    &quot;spanCount&quot;: 7
+  },
+  &quot;comparison&quot;: {
+    &quot;traceId&quot;: &quot;7c9bb6b3...&quot;,
+    &quot;duration&quot;: 450000,
+    &quot;spanCount&quot;: 9
+  },
+  &quot;differences&quot;: {
+    &quot;durationDelta&quot;: 300000,
+    &quot;additionalSpans&quot;: [
+      {
+        &quot;service&quot;: &quot;payment-service&quot;,
+        &quot;operation&quot;: &quot;retry-payment&quot;,
+        &quot;duration&quot;: 200000
+      }
+    ],
+    &quot;slowerSpans&quot;: [
+      {
+        &quot;service&quot;: &quot;order-service&quot;,
+        &quot;operation&quot;: &quot;validate-inventory&quot;,
+        &quot;baselineDuration&quot;: 20000,
+        &quot;comparisonDuration&quot;: 80000,
+        &quot;delta&quot;: 60000
+      }
+    ]
+  }
+}</code></pre></div><h3 id="section-19">Detect Regressions</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/analytics/regressions
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
+
+{
+  &quot;service&quot;: &quot;order-service&quot;,
+  &quot;operation&quot;: &quot;GET /api/orders/{id}&quot;,
+  &quot;baselineWindow&quot;: {
+    &quot;start&quot;: &quot;2024-01-14T00:00:00Z&quot;,
+    &quot;end&quot;: &quot;2024-01-14T23:59:59Z&quot;
+  },
+  &quot;comparisonWindow&quot;: {
+    &quot;start&quot;: &quot;2024-01-15T00:00:00Z&quot;,
+    &quot;end&quot;: &quot;2024-01-15T23:59:59Z&quot;
+  },
+  &quot;thresholds&quot;: {
+    &quot;p50DeltaPercent&quot;: 20,
+    &quot;p99DeltaPercent&quot;: 50,
+    &quot;errorRateDeltaPercent&quot;: 100
+  }
+}
+
+# Response 200 OK
+{
+  &quot;regressions&quot;: [
+    {
+      &quot;metric&quot;: &quot;p99_latency&quot;,
+      &quot;baseline&quot;: 250000,
+      &quot;current&quot;: 520000,
+      &quot;deltaPercent&quot;: 108,
+      &quot;severity&quot;: &quot;HIGH&quot;,
+      &quot;possibleCauses&quot;: [
+        {
+          &quot;service&quot;: &quot;inventory-service&quot;,
+          &quot;operation&quot;: &quot;check-stock&quot;,
+          &quot;baselineP99&quot;: 50000,
+          &quot;currentP99&quot;: 200000,
+          &quot;contribution&quot;: 0.65
+        }
+      ]
+    }
+  ]
+}</code></pre></div><hr>
+<h2 id="section-20">Admin API</h2>
+<h3 id="section-21">Sampling Configuration</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/admin/sampling
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin-token&gt;
+
+# Response 200 OK
+{
+  &quot;defaultStrategy&quot;: {
+    &quot;type&quot;: &quot;probabilistic&quot;,
+    &quot;param&quot;: 0.01
+  },
+  &quot;serviceStrategies&quot;: [
+    {
+      &quot;service&quot;: &quot;api-gateway&quot;,
+      &quot;type&quot;: &quot;ratelimiting&quot;,
+      &quot;param&quot;: 5.0
+    },
+    {
+      &quot;service&quot;: &quot;payment-service&quot;,
+      &quot;type&quot;: &quot;probabilistic&quot;,
+      &quot;param&quot;: 0.1
+    }
+  ],
+  &quot;operationStrategies&quot;: [
+    {
+      &quot;service&quot;: &quot;order-service&quot;,
+      &quot;operation&quot;: &quot;/health&quot;,
+      &quot;type&quot;: &quot;probabilistic&quot;,
+      &quot;param&quot;: 0.001
+    }
+  ]
+}
+
+PUT /api/v1/admin/sampling
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin-token&gt;
+
+{
+  &quot;defaultStrategy&quot;: {
+    &quot;type&quot;: &quot;probabilistic&quot;,
+    &quot;param&quot;: 0.01
+  },
+  &quot;serviceStrategies&quot;: [
+    {
+      &quot;service&quot;: &quot;payment-service&quot;,
+      &quot;type&quot;: &quot;probabilistic&quot;,
+      &quot;param&quot;: 0.5
+    }
+  ]
+}</code></pre></div><h3 id="section-22">Retention Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/admin/retention
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin-token&gt;
+
+# Response 200 OK
+{
+  &quot;policies&quot;: [
+    {
+      &quot;name&quot;: &quot;default&quot;,
+      &quot;duration&quot;: &quot;7d&quot;,
+      &quot;appliesTo&quot;: &quot;all&quot;
+    },
+    {
+      &quot;name&quot;: &quot;errors&quot;,
+      &quot;duration&quot;: &quot;30d&quot;,
+      &quot;condition&quot;: &quot;status_code = ERROR&quot;
+    },
+    {
+      &quot;name&quot;: &quot;slow-traces&quot;,
+      &quot;duration&quot;: &quot;14d&quot;,
+      &quot;condition&quot;: &quot;duration &gt; 5s&quot;
+    }
+  ]
+}</code></pre></div><hr>
+<h2 id="section-23">SDK / Client Library Interface</h2>
+<h3 id="section-24">Auto-Instrumentation (Zero-Code)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-java"><span class="hljs-comment">// Java - OpenTelemetry auto-instrumentation agent</span>
+<span class="hljs-comment">// Run with: java -javaagent:opentelemetry-javaagent.jar -jar myapp.jar</span>
+<span class="hljs-comment">// Automatically instruments: HTTP clients, JDBC, gRPC, Kafka, Redis</span>
+
+<span class="hljs-comment">// Configuration via environment variables:</span>
+<span class="hljs-comment">// OTEL_SERVICE_NAME=order-service</span>
+<span class="hljs-comment">// OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4317</span>
+<span class="hljs-comment">// OTEL_TRACES_SAMPLER=parentbased_traceidratio</span>
+<span class="hljs-comment">// OTEL_TRACES_SAMPLER_ARG=0.01</span></code></pre></div><h3 id="section-25">Manual Instrumentation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Python SDK - Manual span creation</span>
+<span class="hljs-keyword">from</span> opentelemetry <span class="hljs-keyword">import</span> trace
+<span class="hljs-keyword">from</span> opentelemetry.sdk.trace <span class="hljs-keyword">import</span> TracerProvider
+<span class="hljs-keyword">from</span> opentelemetry.sdk.trace.export <span class="hljs-keyword">import</span> BatchSpanProcessor
+<span class="hljs-keyword">from</span> opentelemetry.exporter.otlp.proto.grpc.trace_exporter <span class="hljs-keyword">import</span> OTLPSpanExporter
+
+<span class="hljs-comment"># Setup</span>
+provider = TracerProvider()
+processor = BatchSpanProcessor(
+    OTLPSpanExporter(endpoint=<span class="hljs-string">&quot;http://collector:4317&quot;</span>),
+    max_queue_size=<span class="hljs-number">2048</span>,
+    max_export_batch_size=<span class="hljs-number">512</span>,
+    schedule_delay_millis=<span class="hljs-number">5000</span>
+)
+provider.add_span_processor(processor)
+trace.set_tracer_provider(provider)
+
+tracer = trace.get_tracer(<span class="hljs-string">&quot;order-service&quot;</span>, <span class="hljs-string">&quot;2.1.0&quot;</span>)
+
+<span class="hljs-comment"># Creating spans</span>
+<span class="hljs-meta">@tracer.start_as_current_span(<span class="hljs-params"><span class="hljs-string">&quot;process_order&quot;</span></span>)</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">process_order</span>(<span class="hljs-params">order_id: <span class="hljs-built_in">str</span></span>):
+    span = trace.get_current_span()
+    span.set_attribute(<span class="hljs-string">&quot;order.id&quot;</span>, order_id)
+    span.set_attribute(<span class="hljs-string">&quot;order.type&quot;</span>, <span class="hljs-string">&quot;standard&quot;</span>)
+
+    <span class="hljs-keyword">try</span>:
+        result = validate_inventory(order_id)
+        span.set_attribute(<span class="hljs-string">&quot;inventory.available&quot;</span>, result.available)
+        <span class="hljs-keyword">return</span> result
+    <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+        span.set_status(trace.StatusCode.ERROR, <span class="hljs-built_in">str</span>(e))
+        span.record_exception(e)
+        <span class="hljs-keyword">raise</span>
+
+<span class="hljs-comment"># Context propagation across services</span>
+<span class="hljs-keyword">from</span> opentelemetry.propagators <span class="hljs-keyword">import</span> inject, extract
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">call_downstream_service</span>(<span class="hljs-params">url, payload</span>):
+    headers = {}
+    inject(headers)  <span class="hljs-comment"># Injects traceparent header</span>
+    response = requests.post(url, json=payload, headers=headers)
+    <span class="hljs-keyword">return</span> response
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handle_incoming_request</span>(<span class="hljs-params">request</span>):
+    context = extract(request.headers)  <span class="hljs-comment"># Extracts trace context</span>
+    <span class="hljs-keyword">with</span> tracer.start_as_current_span(<span class="hljs-string">&quot;handle_request&quot;</span>, context=context):
+        <span class="hljs-keyword">return</span> process(request)</code></pre></div><h3 id="section-26">Go SDK Example</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-go"><span class="hljs-keyword">package</span> main
+
+<span class="hljs-keyword">import</span> (
+    <span class="hljs-string">&quot;context&quot;</span>
+    <span class="hljs-string">&quot;go.opentelemetry.io/otel&quot;</span>
+    <span class="hljs-string">&quot;go.opentelemetry.io/otel/attribute&quot;</span>
+    <span class="hljs-string">&quot;go.opentelemetry.io/otel/trace&quot;</span>
+)
+
+<span class="hljs-keyword">var</span> tracer = otel.Tracer(<span class="hljs-string">&quot;order-service&quot;</span>)
+
+<span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">ProcessOrder</span><span class="hljs-params">(ctx context.Context, orderID <span class="hljs-type">string</span>)</span></span> <span class="hljs-type">error</span> {
+    ctx, span := tracer.Start(ctx, <span class="hljs-string">&quot;ProcessOrder&quot;</span>,
+        trace.WithAttributes(
+            attribute.String(<span class="hljs-string">&quot;order.id&quot;</span>, orderID),
+        ),
+    )
+    <span class="hljs-keyword">defer</span> span.End()
+
+    <span class="hljs-comment">// Child span for database call</span>
+    ctx, dbSpan := tracer.Start(ctx, <span class="hljs-string">&quot;db.query&quot;</span>,
+        trace.WithSpanKind(trace.SpanKindClient),
+    )
+    dbSpan.SetAttributes(
+        attribute.String(<span class="hljs-string">&quot;db.system&quot;</span>, <span class="hljs-string">&quot;postgresql&quot;</span>),
+        attribute.String(<span class="hljs-string">&quot;db.statement&quot;</span>, <span class="hljs-string">&quot;SELECT * FROM orders WHERE id = $1&quot;</span>),
+    )
+    result, err := db.QueryContext(ctx, <span class="hljs-string">&quot;SELECT * FROM orders WHERE id = $1&quot;</span>, orderID)
+    <span class="hljs-keyword">if</span> err != <span class="hljs-literal">nil</span> {
+        dbSpan.RecordError(err)
+        dbSpan.SetStatus(codes.Error, err.Error())
+    }
+    dbSpan.End()
+
+    <span class="hljs-keyword">return</span> <span class="hljs-literal">nil</span>
+}</code></pre></div><hr>
+<h2 id="section-27">Rate Limiting and Backpressure</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Ingestion Rate <span class="hljs-params">Limits:</span>
+<span class="hljs-operator">-</span> Per API <span class="hljs-params">key:</span> <span class="hljs-number">100</span>,<span class="hljs-number">000</span> spans<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Per <span class="hljs-params">service:</span> <span class="hljs-number">50</span>,<span class="hljs-number">000</span> spans<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Per collector <span class="hljs-params">instance:</span> <span class="hljs-number">500</span>,<span class="hljs-number">000</span> spans<span class="hljs-symbol">/sec</span> total
+<span class="hljs-operator">-</span> Burst <span class="hljs-params">allowance:</span> <span class="hljs-number">2</span>x rate for <span class="hljs-number">30</span> seconds
+
+Query Rate <span class="hljs-params">Limits:</span>
+<span class="hljs-operator">-</span> Per <span class="hljs-params">user:</span> <span class="hljs-number">100</span> queries<span class="hljs-symbol">/min</span>
+<span class="hljs-operator">-</span> Per <span class="hljs-params">organization:</span> <span class="hljs-number">1</span>,<span class="hljs-number">000</span> queries<span class="hljs-symbol">/min</span>
+<span class="hljs-operator">-</span> Complex queries (aggregations): <span class="hljs-number">10</span><span class="hljs-symbol">/min</span> per user
+
+Backpressure <span class="hljs-params">Signals:</span>
+<span class="hljs-operator">-</span> HTTP <span class="hljs-number">429</span> <span class="hljs-keyword">with</span> Retry-After header
+<span class="hljs-operator">-</span> gRPC RESOURCE_EXHAUSTED status
+<span class="hljs-operator">-</span> Exponential backoff <span class="hljs-params">recommended:</span> <span class="hljs-number">1</span>s, <span class="hljs-number">2</span>s, <span class="hljs-number">4</span>s, <span class="hljs-number">8</span>s (max <span class="hljs-number">60</span>s)</code></pre></div><p>This API design provides a complete interface for distributed tracing that is compatible with OpenTelemetry standards while offering rich query and analytics capabilities for production debugging workflows.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/distributed-tracing/04-database-design.html" class="gen-page-btn gen-page-prev">← Database Design</a>
+        <a href="/problems/distributed-tracing/06-scaling-considerations.html" class="gen-page-btn gen-page-next">Scaling Considerations →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Span Ingestion API</a>
+<a href="#section-2" class="toc-link toc-link--sub">OpenTelemetry Protocol (OTLP) - Primary Ingestion</a>
+<a href="#section-3" class="toc-link toc-link--sub">Jaeger Thrift Format (Legacy Compatibility)</a>
+<a href="#section-4" class="toc-link toc-link--sub">Zipkin JSON Format (Compatibility)</a>
+<a href="#section-5" class="toc-link toc-link--sub">Ingestion Response Codes</a>
+<a href="#section-6" class="toc-link ">Trace Query API</a>
+<a href="#section-7" class="toc-link toc-link--sub">Get Trace by ID</a>
+<a href="#section-8" class="toc-link toc-link--sub">Search Traces</a>
+<a href="#section-9" class="toc-link toc-link--sub">Advanced Search (Structured Query)</a>
+<a href="#section-10" class="toc-link ">Service Dependency API</a>
+<a href="#section-11" class="toc-link toc-link--sub">Get Service Graph</a>
+<a href="#section-12" class="toc-link toc-link--sub">Get Service Operations</a>
+<a href="#section-13" class="toc-link ">Analytics API</a>
+<a href="#section-14" class="toc-link toc-link--sub">Latency Percentiles Over Time</a>
+<a href="#section-15" class="toc-link toc-link--sub">RED Metrics (Rate, Errors, Duration)</a>
+<a href="#section-16" class="toc-link toc-link--sub">Error Analysis</a>
+<a href="#section-17" class="toc-link ">Comparison API</a>
+<a href="#section-18" class="toc-link toc-link--sub">Compare Traces</a>
+<a href="#section-19" class="toc-link toc-link--sub">Detect Regressions</a>
+<a href="#section-20" class="toc-link ">Admin API</a>
+<a href="#section-21" class="toc-link toc-link--sub">Sampling Configuration</a>
+<a href="#section-22" class="toc-link toc-link--sub">Retention Policies</a>
+<a href="#section-23" class="toc-link ">SDK / Client Library Interface</a>
+<a href="#section-24" class="toc-link toc-link--sub">Auto-Instrumentation (Zero-Code)</a>
+<a href="#section-25" class="toc-link toc-link--sub">Manual Instrumentation</a>
+<a href="#section-26" class="toc-link toc-link--sub">Go SDK Example</a>
+<a href="#section-27" class="toc-link ">Rate Limiting and Backpressure</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

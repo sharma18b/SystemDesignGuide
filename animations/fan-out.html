@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Fan-out Strategies</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 700px;
+  max-height: 450px;
+  width: 100%;
+  height: 450px;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+}
+.header {
+  text-align: center;
+  margin-bottom: 8px;
+}
+.header h2 {
+  font-size: 14px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+.header h1 {
+  font-size: 18px;
+  color: #f1f5f9;
+  margin-top: 2px;
+}
+.btn-pause {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 4px 10px;
+  font-size: 10px;
+  background: #334155;
+  color: #e2e8f0;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.btn-pause:hover { background: #475569; }
+.toggle-bar {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.toggle-btn {
+  padding: 5px 14px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.toggle-btn.active {
+  background: #22d3ee;
+  color: #0f172a;
+  border-color: #22d3ee;
+}
+.comparison {
+  display: flex;
+  gap: 12px;
+  height: calc(100% - 110px);
+}
+.side {
+  flex: 1;
+  background: #0f172a;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+.side-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+.side-title.push {
+  color: #fb923c;
+  background: rgba(251, 146, 60, 0.1);
+}
+.side-title.pull {
+  color: #a78bfa;
+  background: rgba(167, 139, 250, 0.1);
+}
+.side-subtitle {
+  font-size: 9px;
+  color: #64748b;
+  text-align: center;
+  margin-bottom: 8px;
+}
+.diagram {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.source-node {
+  width: 50px;
+  height: 30px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  position: absolute;
+}
+.source-node.user {
+  background: #22d3ee;
+  color: #0f172a;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.inbox-row {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-around;
+  padding: 0 4px;
+}
+.inbox {
+  width: 36px;
+  height: 24px;
+  border-radius: 4px;
+  background: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  color: #94a3b8;
+  transition: all 0.3s;
+  border: 1px solid #475569;
+}
+.inbox.active {
+  border-color: #22d3ee;
+  box-shadow: 0 0 6px rgba(34, 211, 238, 0.3);
+}
+.inbox.writing {
+  background: #fb923c;
+  color: #0f172a;
+  border-color: #fb923c;
+}
+.inbox.reading {
+  background: #a78bfa;
+  color: #0f172a;
+  border-color: #a78bfa;
+}
+.arrow-line {
+  position: absolute;
+  width: 2px;
+  background: #475569;
+  transform-origin: top center;
+  opacity: 0;
+  transition: opacity 0.3s, background 0.3s;
+}
+.arrow-line.active-push {
+  opacity: 1;
+  background: #fb923c;
+  box-shadow: 0 0 4px rgba(251, 146, 60, 0.5);
+}
+.arrow-line.active-pull {
+  opacity: 1;
+  background: #a78bfa;
+  box-shadow: 0 0 4px rgba(167, 139, 250, 0.5);
+}
+.latency-bar {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #1e293b;
+}
+.latency-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9px;
+  margin-bottom: 3px;
+}
+.latency-label { color: #64748b; }
+.latency-value {
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 9px;
+}
+.latency-value.fast {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.1);
+}
+.latency-value.slow {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.1);
+}
+.latency-value.medium {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+}
+.message-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  opacity: 0;
+  transition: all 0.1s linear;
+}
+.message-dot.push { background: #fb923c; }
+.message-dot.pull { background: #a78bfa; }
+.cost-indicator {
+  text-align: center;
+  font-size: 9px;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.cost-indicator.expensive {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.08);
+}
+.cost-indicator.cheap {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.08);
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Push vs Pull feed generation</h2>
+    <h1>Fan-out Strategies</h1>
+  </div>
+  <button class="btn-pause" id="pauseBtn">⏸ Pause</button>
+  <div class="toggle-bar">
+    <button class="toggle-btn active" id="btnNormal">Normal User Posts</button>
+    <button class="toggle-btn" id="btnCeleb">Celebrity Posts (1M followers)</button>
+  </div>
+  <div class="comparison">
+    <div class="side" id="pushSide">
+      <div class="side-title push">Fan-out on Write (Push)</div>
+      <div class="side-subtitle">Post → Write to ALL follower timelines</div>
+      <div class="diagram" id="pushDiagram">
+        <div class="source-node user">Post</div>
+        <div class="inbox-row" id="pushInboxes"></div>
+      </div>
+      <div class="latency-bar">
+        <div class="latency-row">
+          <span class="latency-label">Write latency:</span>
+          <span class="latency-value" id="pushWriteLatency">--</span>
+        </div>
+        <div class="latency-row">
+          <span class="latency-label">Read latency:</span>
+          <span class="latency-value" id="pushReadLatency">--</span>
+        </div>
+      </div>
+      <div class="cost-indicator" id="pushCost"></div>
+    </div>
+    <div class="side" id="pullSide">
+      <div class="side-title pull">Fan-out on Read (Pull)</div>
+      <div class="side-subtitle">Open feed → Fetch from ALL followed users</div>
+      <div class="diagram" id="pullDiagram">
+        <div class="source-node user">Feed</div>
+        <div class="inbox-row" id="pullInboxes"></div>
+      </div>
+      <div class="latency-bar">
+        <div class="latency-row">
+          <span class="latency-label">Write latency:</span>
+          <span class="latency-value" id="pullWriteLatency">--</span>
+        </div>
+        <div class="latency-row">
+          <span class="latency-label">Read latency:</span>
+          <span class="latency-value" id="pullReadLatency">--</span>
+        </div>
+      </div>
+      <div class="cost-indicator" id="pullCost"></div>
+    </div>
+  </div>
+</div>
+<script>
+let paused = false;
+let mode = 'normal'; // 'normal' or 'celebrity'
+let animationId = null;
+
+const followers = ['F1', 'F2', 'F3', 'F4', 'F5'];
+const sources = ['U1', 'U2', 'U3', 'U4', 'U5'];
+
+function createInboxes(containerId, labels) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  labels.forEach(label => {
+    const box = document.createElement('div');
+    box.className = 'inbox';
+    box.textContent = label;
+    container.appendChild(box);
+  });
+}
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+async function animatePush() {
+  const inboxes = document.querySelectorAll('#pushInboxes .inbox');
+  const delay = mode === 'celebrity' ? 400 : 150;
+  
+  for (let i = 0; i < inboxes.length; i++) {
+    if (paused) { await waitForUnpause(); }
+    inboxes[i].classList.add('writing');
+    await sleep(delay);
+  }
+  await sleep(300);
+  inboxes.forEach(box => box.classList.remove('writing'));
+}
+
+async function animatePull() {
+  const inboxes = document.querySelectorAll('#pullInboxes .inbox');
+  const delay = mode === 'celebrity' ? 100 : 300;
+  
+  for (let i = 0; i < inboxes.length; i++) {
+    if (paused) { await waitForUnpause(); }
+    inboxes[i].classList.add('reading');
+    await sleep(delay);
+  }
+  await sleep(300);
+  inboxes.forEach(box => box.classList.remove('reading'));
+}
+
+function updateLatencies() {
+  const pushWrite = document.getElementById('pushWriteLatency');
+  const pushRead = document.getElementById('pushReadLatency');
+  const pullWrite = document.getElementById('pullWriteLatency');
+  const pullRead = document.getElementById('pullReadLatency');
+  const pushCost = document.getElementById('pushCost');
+  const pullCost = document.getElementById('pullCost');
+
+  if (mode === 'celebrity') {
+    pushWrite.textContent = '~5000ms';
+    pushWrite.className = 'latency-value slow';
+    pushRead.textContent = '~2ms';
+    pushRead.className = 'latency-value fast';
+    pullWrite.textContent = '~2ms';
+    pullWrite.className = 'latency-value fast';
+    pullRead.textContent = '~50ms';
+    pullRead.className = 'latency-value medium';
+    pushCost.textContent = '⚠ Expensive: 1M writes per post';
+    pushCost.className = 'cost-indicator expensive';
+    pullCost.textContent = '✓ Cheap: 1 write per post';
+    pullCost.className = 'cost-indicator cheap';
+  } else {
+    pushWrite.textContent = '~15ms';
+    pushWrite.className = 'latency-value fast';
+    pushRead.textContent = '~2ms';
+    pushRead.className = 'latency-value fast';
+    pullWrite.textContent = '~2ms';
+    pullWrite.className = 'latency-value fast';
+    pullRead.textContent = '~80ms';
+    pullRead.className = 'latency-value slow';
+    pushCost.textContent = '✓ Fast: 200 writes per post';
+    pushCost.className = 'cost-indicator cheap';
+    pullCost.textContent = '⚠ Slow: fetch from many sources';
+    pullCost.className = 'cost-indicator expensive';
+  }
+}
+
+function waitForUnpause() {
+  return new Promise(resolve => {
+    const check = setInterval(() => {
+      if (!paused) { clearInterval(check); resolve(); }
+    }, 100);
+  });
+}
+
+async function runAnimation() {
+  while (true) {
+    if (paused) { await waitForUnpause(); }
+    updateLatencies();
+    
+    // Animate both sides
+    await Promise.all([animatePush(), animatePull()]);
+    await sleep(1500);
+  }
+}
+
+document.getElementById('pauseBtn').addEventListener('click', () => {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ Play' : '⏸ Pause';
+});
+
+document.getElementById('btnNormal').addEventListener('click', () => {
+  mode = 'normal';
+  document.getElementById('btnNormal').classList.add('active');
+  document.getElementById('btnCeleb').classList.remove('active');
+  updateLatencies();
+});
+
+document.getElementById('btnCeleb').addEventListener('click', () => {
+  mode = 'celebrity';
+  document.getElementById('btnCeleb').classList.add('active');
+  document.getElementById('btnNormal').classList.remove('active');
+  updateLatencies();
+});
+
+// Initialize
+createInboxes('pushInboxes', followers);
+createInboxes('pullInboxes', sources);
+updateLatencies();
+runAnimation();
+</script>
+</body>
+</html>

@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Unique Id Generator | Learn System Design</title>
+  <meta name="description" content="Architecture for Unique Id Generator system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Unique Id Generator">
+  <meta property="og:description" content="Architecture for Unique Id Generator system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/unique-id-generator/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/unique-id-generator/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Unique Id Generator",
+    "description": "Architecture for Unique Id Generator system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/unique-id-generator/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Unique Id Generator</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Unique Id Generator</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/unique-id-generator/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/unique-id-generator/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/unique-id-generator/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/unique-id-generator/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/unique-id-generator/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/unique-id-generator/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/unique-id-generator/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/unique-id-generator/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/unique-id-generator/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/unique-id-generator/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/unique-id-generator/">Unique Id Generator</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 8 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <div class="gen-animation-embed"><iframe src="/animations/raft-consensus.html" title="Raft Consensus" loading="lazy" sandbox="allow-scripts"></iframe></div>
+      <article class="gen-article markdown-content">
+        <h1>Distributed Unique ID Generator - System Architecture</h1>
+<h2 id="section-0">High-Level Architecture Overview</h2>
+<h3 id="section-1">System Architecture Principles</h3>
+<ul>
+<li><strong>Coordination-Free Design</strong>: No inter-node communication required</li>
+<li><strong>Stateless Nodes</strong>: Each node operates independently</li>
+<li><strong>Time-Based Ordering</strong>: Leverage timestamps for sortability</li>
+<li><strong>Horizontal Scalability</strong>: Add nodes without coordination</li>
+<li><strong>High Availability</strong>: No single point of failure</li>
+<li><strong>Low Latency</strong>: Sub-millisecond ID generation</li>
+</ul>
+<h3 id="section-2">Core Architecture Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                     Client Applications                      │
+│  (Web Services, Mobile Apps, Microservices, Databases)      │
+└─────────────────┬───────────────────────────────────────────┘
+                  │
+                  ▼
+┌─────────────────────────────────────────────────────────────┐
+│                    Load Balancer Layer                       │
+│         (HAProxy, NGINX, AWS ALB, Geographic Routing)        │
+└─────────────────┬───────────────────────────────────────────┘
+                  │
+        ┌─────────┴─────────┬─────────────┬─────────────┐
+        │                   │             │             │
+        ▼                   ▼             ▼             ▼
+┌──────────────┐   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
+│ ID Generator │   │ ID Generator │   │ ID Generator │   │ ID Generator │
+│   <span class="hljs-keyword">Node</span> <span class="hljs-title">1</span>     │   │   <span class="hljs-keyword">Node</span> <span class="hljs-title">2</span>     │   │   <span class="hljs-keyword">Node</span> <span class="hljs-title">3</span>     │   │   <span class="hljs-keyword">Node</span> <span class="hljs-title">N</span>     │
+│ Worker ID: <span class="hljs-number">1</span> │   │ Worker ID: <span class="hljs-number">2</span> │   │ Worker ID: <span class="hljs-number">3</span> │   │ Worker ID: N │
+└──────┬───────┘   └──────┬───────┘   └──────┬───────┘   └──────┬───────┘
+       │                  │                  │                  │
+       └──────────────────┴──────────────────┴──────────────────┘
+                                  │
+                                  ▼
+                    ┌──────────────────────────┐
+                    │   Configuration Store    │
+                    │  (Zookeeper, etcd, Consul)│
+                    │   (Optional for dynamic  │
+                    │    worker ID assignment) │
+                    └──────────────────────────┘
+                                  │
+                                  ▼
+                    ┌──────────────────────────┐
+                    │   Monitoring &amp; Metrics   │
+                    │  (Prometheus, Grafana)   │
+                    └──────────────────────────┘</code></pre></div><h2 id="section-3">Snowflake ID Format Design</h2>
+<h3 id="section-4">64-Bit ID Structure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">┌─────────────────────────────────────────────────────────────┐</span>
+<span class="hljs-string">│</span>                     <span class="hljs-number">64</span><span class="hljs-string">-bit</span> <span class="hljs-string">Snowflake</span> <span class="hljs-string">ID</span>                      <span class="hljs-string">│</span>
+<span class="hljs-string">├──────┬──────────────────────────┬──────────┬──────────┬─────┤</span>
+<span class="hljs-string">│</span> <span class="hljs-string">Sign</span> <span class="hljs-string">│</span>      <span class="hljs-string">Timestamp</span> <span class="hljs-string">(41)</span>      <span class="hljs-string">│</span> <span class="hljs-string">DC</span> <span class="hljs-string">(5)</span>   <span class="hljs-string">│</span> <span class="hljs-string">Worker(5)│Seq(12)│</span>
+<span class="hljs-string">│</span>  <span class="hljs-number">1</span>   <span class="hljs-string">│</span>    <span class="hljs-number">41</span> <span class="hljs-string">bits</span> <span class="hljs-string">=</span> <span class="hljs-number">69</span> <span class="hljs-string">years</span>    <span class="hljs-string">│</span> <span class="hljs-number">5</span> <span class="hljs-string">bits</span>   <span class="hljs-string">│</span> <span class="hljs-number">5</span> <span class="hljs-string">bits</span>   <span class="hljs-string">│12</span> <span class="hljs-string">bits│</span>
+<span class="hljs-string">│</span>      <span class="hljs-string">│</span>                          <span class="hljs-string">│</span> <span class="hljs-number">32</span> <span class="hljs-string">DCs</span>   <span class="hljs-string">│32</span> <span class="hljs-string">workers│4096/ms│</span>
+<span class="hljs-string">└──────┴──────────────────────────┴──────────┴──────────┴─────┘</span>
+
+<span class="hljs-attr">Bit Allocation:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Bit 63:</span> <span class="hljs-string">Sign</span> <span class="hljs-string">bit</span> <span class="hljs-string">(always</span> <span class="hljs-number">0</span> <span class="hljs-string">for</span> <span class="hljs-string">positive</span> <span class="hljs-string">numbers)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Bits 62-22:</span> <span class="hljs-string">Timestamp</span> <span class="hljs-string">(milliseconds</span> <span class="hljs-string">since</span> <span class="hljs-string">custom</span> <span class="hljs-string">epoch)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Bits 21-17:</span> <span class="hljs-string">Datacenter</span> <span class="hljs-string">ID</span> <span class="hljs-string">(0-31)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Bits 16-12:</span> <span class="hljs-string">Worker</span> <span class="hljs-string">ID</span> <span class="hljs-string">(0-31)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Bits 11-0:</span> <span class="hljs-string">Sequence</span> <span class="hljs-string">number</span> <span class="hljs-string">(0-4095)</span>
+
+<span class="hljs-attr">Example ID:</span> <span class="hljs-number">1234567890123456789</span>
+<span class="hljs-attr">Binary:</span> <span class="hljs-number">0001 </span><span class="hljs-number">0001 </span><span class="hljs-number">0001 </span><span class="hljs-number">0110 </span><span class="hljs-number">1010 </span><span class="hljs-number">0111 </span><span class="hljs-number">0011 </span><span class="hljs-number">1100 </span><span class="hljs-number">1010 </span><span class="hljs-number">0111 </span><span class="hljs-number">0011 </span><span class="hljs-number">1100 </span><span class="hljs-number">1010 </span><span class="hljs-number">0101</span>
+        <span class="hljs-string">│</span>    <span class="hljs-string">└───────</span> <span class="hljs-string">Timestamp</span> <span class="hljs-string">──────┘</span> <span class="hljs-string">│DC│</span> <span class="hljs-string">│Wkr│</span> <span class="hljs-string">│─</span> <span class="hljs-string">Sequence</span> <span class="hljs-string">─│</span></code></pre></div><h3 id="section-5">ID Generation Algorithm</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">SnowflakeIDGenerator</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, datacenter_id, worker_id, epoch=<span class="hljs-number">1609459200000</span></span>):
+        <span class="hljs-variable language_">self</span>.datacenter_id = datacenter_id  <span class="hljs-comment"># 0-31</span>
+        <span class="hljs-variable language_">self</span>.worker_id = worker_id          <span class="hljs-comment"># 0-31</span>
+        <span class="hljs-variable language_">self</span>.epoch = epoch                  <span class="hljs-comment"># Custom epoch (2021-01-01)</span>
+        <span class="hljs-variable language_">self</span>.sequence = <span class="hljs-number">0</span>
+        <span class="hljs-variable language_">self</span>.last_timestamp = -<span class="hljs-number">1</span>
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">generate_id</span>(<span class="hljs-params">self</span>):
+        timestamp = <span class="hljs-variable language_">self</span>.current_timestamp()
+        
+        <span class="hljs-comment"># Handle clock moving backwards</span>
+        <span class="hljs-keyword">if</span> timestamp &lt; <span class="hljs-variable language_">self</span>.last_timestamp:
+            <span class="hljs-keyword">raise</span> Exception(<span class="hljs-string">f&quot;Clock moved backwards. Refusing to generate ID&quot;</span>)
+        
+        <span class="hljs-comment"># Same millisecond - increment sequence</span>
+        <span class="hljs-keyword">if</span> timestamp == <span class="hljs-variable language_">self</span>.last_timestamp:
+            <span class="hljs-variable language_">self</span>.sequence = (<span class="hljs-variable language_">self</span>.sequence + <span class="hljs-number">1</span>) &amp; <span class="hljs-number">0xFFF</span>  <span class="hljs-comment"># 12-bit mask</span>
+            
+            <span class="hljs-comment"># Sequence overflow - wait for next millisecond</span>
+            <span class="hljs-keyword">if</span> <span class="hljs-variable language_">self</span>.sequence == <span class="hljs-number">0</span>:
+                timestamp = <span class="hljs-variable language_">self</span>.wait_next_millis(<span class="hljs-variable language_">self</span>.last_timestamp)
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-comment"># New millisecond - reset sequence</span>
+            <span class="hljs-variable language_">self</span>.sequence = <span class="hljs-number">0</span>
+        
+        <span class="hljs-variable language_">self</span>.last_timestamp = timestamp
+        
+        <span class="hljs-comment"># Construct ID</span>
+        <span class="hljs-built_in">id</span> = ((timestamp - <span class="hljs-variable language_">self</span>.epoch) &lt;&lt; <span class="hljs-number">22</span>) | \
+             (<span class="hljs-variable language_">self</span>.datacenter_id &lt;&lt; <span class="hljs-number">17</span>) | \
+             (<span class="hljs-variable language_">self</span>.worker_id &lt;&lt; <span class="hljs-number">12</span>) | \
+             <span class="hljs-variable language_">self</span>.sequence
+        
+        <span class="hljs-keyword">return</span> <span class="hljs-built_in">id</span>
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">current_timestamp</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-keyword">return</span> <span class="hljs-built_in">int</span>(time.time() * <span class="hljs-number">1000</span>)  <span class="hljs-comment"># Milliseconds</span>
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">wait_next_millis</span>(<span class="hljs-params">self, last_timestamp</span>):
+        timestamp = <span class="hljs-variable language_">self</span>.current_timestamp()
+        <span class="hljs-keyword">while</span> timestamp &lt;= last_timestamp:
+            timestamp = <span class="hljs-variable language_">self</span>.current_timestamp()
+        <span class="hljs-keyword">return</span> timestamp</code></pre></div><h2 id="section-6">Alternative ID Generation Strategies</h2>
+<h3 id="section-7">Instagram-Style IDs</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                     64-bit Instagram ID                      │
+├──────────────────────────────────┬──────────────────────────┤
+│      Timestamp (41 bits)         │   Shard ID + Sequence    │
+│   Milliseconds since epoch       │   (23 bits combined)     │
+└──────────────────────────────────┴──────────────────────────┘
+
+<span class="hljs-attribute">Advantages</span>:
+<span class="hljs-literal">-</span> Simpler structure (no datacenter/worker split)
+<span class="hljs-literal">-</span> More sequence space (23 bits vs 12 bits)
+<span class="hljs-literal">-</span> Shard-aware for database partitioning
+
+<span class="hljs-attribute">Disadvantages</span>:
+<span class="hljs-literal">-</span> Less metadata embedded
+<span class="hljs-literal">-</span> Harder to debug (no explicit worker ID)</code></pre></div><h3 id="section-8">UUID v1 (Time-Based)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                     128-bit UUID v1                          │
+├──────────────┬──────────────┬──────────────┬────────────────┤
+│ Time Low(32) │Time Mid(16)  │Time High(16) │Clock+Node(64)  │
+│              │              │ + Version    │                │
+└──────────────┴──────────────┴──────────────┴────────────────┘
+
+<span class="hljs-attribute">Advantages</span>:
+<span class="hljs-literal">-</span> Standardized format (RFC 4122)
+<span class="hljs-literal">-</span> 128-bit space (virtually unlimited)
+<span class="hljs-literal">-</span> Includes MAC address for uniqueness
+
+<span class="hljs-attribute">Disadvantages</span>:
+<span class="hljs-literal">-</span> Larger storage (16 bytes vs 8 bytes)
+<span class="hljs-literal">-</span> Privacy concerns (MAC address exposure)
+<span class="hljs-literal">-</span> Not sortable in standard form</code></pre></div><h3 id="section-9">ULID (Universally Unique Lexicographically Sortable ID)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">┌─────────────────────────────────────────────────────────────┐
+│                     128-bit ULID                             │
+├──────────────────────────────────┬──────────────────────────┤
+│      Timestamp (48 bits)         │   Randomness (80 bits)   │
+│   Milliseconds since epoch       │   Cryptographically      │
+│                                  │   secure random          │
+└──────────────────────────────────┴──────────────────────────┘
+
+String Representation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">01ARZ3NDEKTSV4RRFFQ69G5FAV</span>
+                       <span class="hljs-attribute">└─ Timestamp ─┘└─ Randomness ─┘
+
+Advantages</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lexicographically sortable</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Case-insensitive base32 encoding</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No coordination required</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">128-bit space</span>
+
+<span class="hljs-attribute">Disadvantages</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Larger storage than Snowflake</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Random component (no embedded metadata)</span></code></pre></div><h2 id="section-10">Multi-Datacenter Architecture</h2>
+<h3 id="section-11">Geographic Distribution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                    <span class="hljs-keyword">Global</span> Architecture                       │
+└─────────────────────────────────────────────────────────────┘
+
+┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐
+│   US-East DC     │  │   EU-West DC     │  │   APAC DC        │
+│   DC ID: <span class="hljs-number">0</span>       │  │   DC ID: <span class="hljs-number">1</span>       │  │   DC ID: <span class="hljs-number">2</span>       │
+├──────────────────┤  ├──────────────────┤  ├──────────────────┤
+│ Worker <span class="hljs-number">0</span><span class="hljs-number">-9</span>       │  │ Worker <span class="hljs-number">0</span><span class="hljs-number">-9</span>       │  │ Worker <span class="hljs-number">0</span><span class="hljs-number">-9</span>       │
+│ (<span class="hljs-number">10</span> nodes)       │  │ (<span class="hljs-number">10</span> nodes)       │  │ (<span class="hljs-number">10</span> nodes)       │
+│                  │  │                  │  │                  │
+│ <span class="hljs-keyword">Load</span> Balancer    │  │ <span class="hljs-keyword">Load</span> Balancer    │  │ <span class="hljs-keyword">Load</span> Balancer    │
+│ Health Checks    │  │ Health Checks    │  │ Health Checks    │
+│ Monitoring       │  │ Monitoring       │  │ Monitoring       │
+└──────────────────┘  └──────────────────┘  └──────────────────┘
+         │                     │                     │
+         └─────────────────────┴─────────────────────┘
+                               │
+                    ┌──────────┴──────────┐
+                    │  <span class="hljs-keyword">Global</span> Monitoring  │
+                    │  &amp; <span class="hljs-keyword">Configuration</span>    │
+                    └─────────────────────┘</code></pre></div><h3 id="section-12">Datacenter Failover Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-built_in">Normal</span> <span class="hljs-variable">Operation</span><span class="hljs-operator">:</span>
+<span class="hljs-variable">Client</span> → <span class="hljs-variable">GeoDNS</span> → <span class="hljs-built_in">Nearest</span> <span class="hljs-variable">DC</span> → <span class="hljs-variable">ID</span> <span class="hljs-variable">Generator</span>
+
+<span class="hljs-variable">Datacenter</span> <span class="hljs-built_in">Failure</span><span class="hljs-operator">:</span>
+<span class="hljs-variable">Client</span> → <span class="hljs-variable">GeoDNS</span> → <span class="hljs-built_in">Next</span> <span class="hljs-built_in">Nearest</span> <span class="hljs-variable">DC</span> → <span class="hljs-variable">ID</span> <span class="hljs-variable">Generator</span>
+                  <span class="hljs-punctuation">(</span><span class="hljs-built_in">Automatic</span> <span class="hljs-variable">failover</span><span class="hljs-punctuation">)</span>
+
+<span class="hljs-variable">Benefits</span><span class="hljs-operator">:</span>
+<span class="hljs-operator">-</span> <span class="hljs-variable">No</span> <span class="hljs-variable">coordination</span> <span class="hljs-variable">between</span> <span class="hljs-variable">DCs</span>
+<span class="hljs-operator">-</span> <span class="hljs-variable">Independent</span> <span class="hljs-variable">operation</span>
+<span class="hljs-operator">-</span> <span class="hljs-built_in">Automatic</span> <span class="hljs-variable">geographic</span> <span class="hljs-variable">routing</span>
+<span class="hljs-operator">-</span> <span class="hljs-variable">Graceful</span> <span class="hljs-variable">degradation</span></code></pre></div><h2 id="section-13">Worker ID Management</h2>
+<h3 id="section-14">Static Worker ID Assignment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Configuration File (config.yaml):
+<span class="hljs-attribute">datacenter_id</span>: 0
+<span class="hljs-attribute">worker_id</span>: 5
+<span class="hljs-attribute">epoch</span>: 1609459200000  <span class="hljs-comment"># 2021-01-01 00:00:00 UTC</span>
+<span class="hljs-attribute">port</span>: 8080
+
+<span class="hljs-attribute">Advantages</span>:
+<span class="hljs-literal">-</span> Simple configuration
+<span class="hljs-literal">-</span> No external dependencies
+<span class="hljs-literal">-</span> Fast startup
+<span class="hljs-literal">-</span> Predictable behavior
+
+<span class="hljs-attribute">Disadvantages</span>:
+<span class="hljs-literal">-</span> Manual management
+<span class="hljs-literal">-</span> Risk of conflicts
+<span class="hljs-literal">-</span> Difficult to scale dynamically</code></pre></div><h3 id="section-15">Dynamic Worker ID Assignment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│              Dynamic Worker ID Assignment Flow               │
+└─────────────────────────────────────────────────────────────┘
+
+<span class="hljs-number">1</span>. <span class="hljs-keyword">Node</span> <span class="hljs-title">Startup</span>
+   ├─→ Connect to Zookeeper/etcd
+   ├─→ Request available worker ID
+   ├─→ Create ephemeral <span class="hljs-keyword">node</span><span class="hljs-title">: /workers</span>/dc0/worker5
+   └─→ <span class="hljs-literal">Start</span> ID generation
+
+<span class="hljs-number">2</span>. <span class="hljs-keyword">Node</span> <span class="hljs-title">Operation</span>
+   ├─→ Maintain heartbeat to coordination service
+   ├─→ Renew ephemeral <span class="hljs-keyword">node</span> <span class="hljs-title">lease</span>
+   └─→ <span class="hljs-literal">Monitor</span> for worker ID conflicts
+
+<span class="hljs-number">3</span>. <span class="hljs-keyword">Node</span> <span class="hljs-title">Shutdown</span>
+   ├─→ Graceful shutdown signal
+   ├─→ <span class="hljs-literal">Stop</span> accepting new requests
+   ├─→ Complete <span class="hljs-keyword">in</span>-flight requests
+   ├─→ Release worker ID (delete ephemeral <span class="hljs-keyword">node</span><span class="hljs-title">)
+   └─→ Exit</span>
+
+<span class="hljs-number">4</span>. <span class="hljs-keyword">Node</span> <span class="hljs-title">Failure</span>
+   ├─→ Heartbeat timeout
+   ├─→ Ephemeral <span class="hljs-keyword">node</span> <span class="hljs-title">deleted</span> automatically
+   ├─→ Worker ID becomes available
+   └─→ New <span class="hljs-keyword">node</span> <span class="hljs-title">can</span> claim ID after grace period
+
+Zookeeper Structure:
+/id-generator
+  /datacenters
+    /dc0
+      /workers
+        /worker0 (ephemeral, <span class="hljs-keyword">node</span><span class="hljs-title">: server1</span>.example.com)
+        /worker1 (ephemeral, <span class="hljs-keyword">node</span><span class="hljs-title">: server2</span>.example.com)
+        /worker2 (ephemeral, <span class="hljs-keyword">node</span><span class="hljs-title">: server3</span>.example.com)
+    /dc1
+      /workers
+        /worker0 (ephemeral, <span class="hljs-keyword">node</span><span class="hljs-title">: server4</span>.example.com)</code></pre></div><h2 id="section-16">Clock Synchronization and Time Management</h2>
+<h3 id="section-17">NTP Synchronization Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                  NTP Synchronization Layer                   │
+└─────────────────────────────────────────────────────────────┘
+
+┌──────────────┐  ┌──────────────┐  ┌──────────────┐
+│ NTP Server 1 │  │ NTP Server 2 │  │ NTP Server 3 │
+│ (Primary)    │  │ (Secondary)  │  │ (Tertiary)   │
+└──────┬───────┘  └──────┬───────┘  └──────┬───────┘
+       │                 │                 │
+       └─────────────────┴─────────────────┘
+                         │
+              ┌──────────┴──────────┐
+              │   ID Generator Node │
+              │   - ntpd daemon     │
+              │   - Clock<span class="hljs-built_in"> monitor </span>  │
+              │   - Drift detection │
+              └─────────────────────┘
+
+Clock Monitoring:
+- Check clock drift every 10 seconds
+- Alert<span class="hljs-built_in"> if </span>drift &gt; 100ms
+- Refuse ID generation<span class="hljs-built_in"> if </span>drift &gt; 1 second
+- Log all clock adjustments</code></pre></div><h3 id="section-18">Handling Clock Regression</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">ClockManager</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.last_timestamp = <span class="hljs-number">0</span>
+        <span class="hljs-variable language_">self</span>.clock_regression_count = <span class="hljs-number">0</span>
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_timestamp</span>(<span class="hljs-params">self</span>):
+        current = <span class="hljs-built_in">int</span>(time.time() * <span class="hljs-number">1000</span>)
+        
+        <span class="hljs-keyword">if</span> current &lt; <span class="hljs-variable language_">self</span>.last_timestamp:
+            <span class="hljs-comment"># Clock moved backwards</span>
+            regression = <span class="hljs-variable language_">self</span>.last_timestamp - current
+            <span class="hljs-variable language_">self</span>.clock_regression_count += <span class="hljs-number">1</span>
+            
+            <span class="hljs-keyword">if</span> regression &lt; <span class="hljs-number">5</span>:  <span class="hljs-comment"># Less than 5ms</span>
+                <span class="hljs-comment"># Small regression - wait it out</span>
+                time.sleep(regression / <span class="hljs-number">1000.0</span>)
+                <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.last_timestamp
+            <span class="hljs-keyword">elif</span> regression &lt; <span class="hljs-number">1000</span>:  <span class="hljs-comment"># Less than 1 second</span>
+                <span class="hljs-comment"># Medium regression - use last timestamp</span>
+                logging.warning(<span class="hljs-string">f&quot;Clock regression: <span class="hljs-subst">{regression}</span>ms&quot;</span>)
+                <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.last_timestamp
+            <span class="hljs-keyword">else</span>:
+                <span class="hljs-comment"># Large regression - refuse to generate</span>
+                <span class="hljs-keyword">raise</span> ClockRegressionError(
+                    <span class="hljs-string">f&quot;Clock moved backwards by <span class="hljs-subst">{regression}</span>ms&quot;</span>
+                )
+        
+        <span class="hljs-variable language_">self</span>.last_timestamp = current
+        <span class="hljs-keyword">return</span> current</code></pre></div><h2 id="section-19">API Design and Service Interface</h2>
+<h3 id="section-20">REST API Endpoints</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-built_in">GET</span> /api/v1/id
+- Generate single ID
+- Response: {<span class="hljs-string">&quot;id&quot;</span>: 1234567890123456789}
+
+<span class="hljs-built_in">GET</span> /api/v1/ids?<span class="hljs-attribute">count</span>=100
+- Generate multiple IDs
+- Response: {<span class="hljs-string">&quot;ids&quot;</span>: [123<span class="hljs-built_in">..</span>., 456<span class="hljs-built_in">..</span>., 789<span class="hljs-built_in">..</span>.]}
+
+<span class="hljs-built_in">GET</span> /api/v1/parse?<span class="hljs-attribute">id</span>=1234567890123456789
+- Parse ID components
+- Response: {
+    <span class="hljs-string">&quot;timestamp&quot;</span>: <span class="hljs-string">&quot;2024-01-03T19:30:00Z&quot;</span>,
+    <span class="hljs-string">&quot;datacenter_id&quot;</span>: 0,
+    <span class="hljs-string">&quot;worker_id&quot;</span>: 5,
+    <span class="hljs-string">&quot;sequence&quot;</span>: 42
+  }
+
+<span class="hljs-built_in">GET</span> /api/v1<span class="hljs-built_in">/health
+</span>-<span class="hljs-built_in"> Health </span>check endpoint
+- Response: {
+    <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;healthy&quot;</span>,
+    <span class="hljs-string">&quot;worker_id&quot;</span>: 5,
+    <span class="hljs-string">&quot;datacenter_id&quot;</span>: 0,
+    <span class="hljs-string">&quot;uptime_seconds&quot;</span>: 86400,
+    <span class="hljs-string">&quot;ids_generated&quot;</span>: 1000000
+  }
+
+<span class="hljs-built_in">GET</span> /api/v1/metrics
+- Prometheus metrics endpoint
+- Response: Prometheus format metrics</code></pre></div><h3 id="section-21">gRPC Service Definition</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-protobuf">syntax = <span class="hljs-string">&quot;proto3&quot;</span>;
+
+<span class="hljs-keyword">service </span><span class="hljs-title class_">IDGenerator</span> {
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> GenerateID(GenerateIDRequest) <span class="hljs-keyword">returns</span> (GenerateIDResponse)</span>;
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> GenerateBatch(GenerateBatchRequest) <span class="hljs-keyword">returns</span> (GenerateBatchResponse)</span>;
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> ParseID(ParseIDRequest) <span class="hljs-keyword">returns</span> (ParseIDResponse)</span>;
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> HealthCheck(HealthCheckRequest) <span class="hljs-keyword">returns</span> (HealthCheckResponse)</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">GenerateIDRequest</span> {}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">GenerateIDResponse</span> {
+  <span class="hljs-type">int64</span> id = <span class="hljs-number">1</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">GenerateBatchRequest</span> {
+  <span class="hljs-type">int32</span> count = <span class="hljs-number">1</span>;  <span class="hljs-comment">// Number of IDs to generate</span>
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">GenerateBatchResponse</span> {
+  <span class="hljs-keyword">repeated</span> <span class="hljs-type">int64</span> ids = <span class="hljs-number">1</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">ParseIDRequest</span> {
+  <span class="hljs-type">int64</span> id = <span class="hljs-number">1</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">ParseIDResponse</span> {
+  <span class="hljs-type">int64</span> timestamp_ms = <span class="hljs-number">1</span>;
+  <span class="hljs-type">int32</span> datacenter_id = <span class="hljs-number">2</span>;
+  <span class="hljs-type">int32</span> worker_id = <span class="hljs-number">3</span>;
+  <span class="hljs-type">int32</span> sequence = <span class="hljs-number">4</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">HealthCheckRequest</span> {}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">HealthCheckResponse</span> {
+  <span class="hljs-type">string</span> status = <span class="hljs-number">1</span>;
+  <span class="hljs-type">int32</span> worker_id = <span class="hljs-number">2</span>;
+  <span class="hljs-type">int32</span> datacenter_id = <span class="hljs-number">3</span>;
+  <span class="hljs-type">int64</span> uptime_seconds = <span class="hljs-number">4</span>;
+  <span class="hljs-type">int64</span> ids_generated = <span class="hljs-number">5</span>;
+}</code></pre></div><h2 id="section-22">Monitoring and Observability</h2>
+<h3 id="section-23">Key Metrics to Track</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Performance Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">id_generation_latency_ms (histogram)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">id_generation_rate (counter)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">sequence_overflow_count (counter)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">clock_regression_count (counter)</span>
+
+<span class="hljs-attribute">Resource Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">cpu_usage_percent (gauge)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">memory_usage_bytes (gauge)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">goroutines_count (gauge)</span>
+
+<span class="hljs-attribute">Health Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">uptime_seconds (gauge)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">last_id_timestamp (gauge)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">clock_drift_ms (gauge)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">ntp_sync_status (gauge)</span>
+
+<span class="hljs-attribute">Business Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">total_ids_generated (counter)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">ids_per_second (gauge)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">error_rate (counter)</span></code></pre></div><h3 id="section-24">Alerting Rules</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">alerts:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">HighClockDrift</span>
+    <span class="hljs-attr">condition:</span> <span class="hljs-string">clock_drift_ms</span> <span class="hljs-string">&gt;</span> <span class="hljs-number">100</span>
+    <span class="hljs-attr">severity:</span> <span class="hljs-string">warning</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">Page</span> <span class="hljs-string">on-call</span> <span class="hljs-string">engineer</span>
+    
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">ClockRegression</span>
+    <span class="hljs-attr">condition:</span> <span class="hljs-string">clock_regression_count</span> <span class="hljs-string">&gt;</span> <span class="hljs-number">10</span> <span class="hljs-string">in</span> <span class="hljs-string">1m</span>
+    <span class="hljs-attr">severity:</span> <span class="hljs-string">critical</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">Page</span> <span class="hljs-string">on-call</span> <span class="hljs-string">engineer</span>
+    
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">SequenceOverflow</span>
+    <span class="hljs-attr">condition:</span> <span class="hljs-string">sequence_overflow_count</span> <span class="hljs-string">&gt;</span> <span class="hljs-number">100</span> <span class="hljs-string">in</span> <span class="hljs-string">1m</span>
+    <span class="hljs-attr">severity:</span> <span class="hljs-string">warning</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">Scale</span> <span class="hljs-string">up</span> <span class="hljs-string">workers</span>
+    
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">HighLatency</span>
+    <span class="hljs-attr">condition:</span> <span class="hljs-string">p99(id_generation_latency_ms)</span> <span class="hljs-string">&gt;</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">severity:</span> <span class="hljs-string">warning</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">Investigate</span> <span class="hljs-string">performance</span></code></pre></div><p>This comprehensive architecture provides a robust, scalable, and efficient foundation for distributed unique ID generation across multiple datacenters with high availability and low latency.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/unique-id-generator/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/unique-id-generator/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture Overview</a>
+<a href="#section-1" class="toc-link toc-link--sub">System Architecture Principles</a>
+<a href="#section-2" class="toc-link toc-link--sub">Core Architecture Components</a>
+<a href="#section-3" class="toc-link ">Snowflake ID Format Design</a>
+<a href="#section-4" class="toc-link toc-link--sub">64-Bit ID Structure</a>
+<a href="#section-5" class="toc-link toc-link--sub">ID Generation Algorithm</a>
+<a href="#section-6" class="toc-link ">Alternative ID Generation Strategies</a>
+<a href="#section-7" class="toc-link toc-link--sub">Instagram-Style IDs</a>
+<a href="#section-8" class="toc-link toc-link--sub">UUID v1 (Time-Based)</a>
+<a href="#section-9" class="toc-link toc-link--sub">ULID (Universally Unique Lexicographically Sortable ID)</a>
+<a href="#section-10" class="toc-link ">Multi-Datacenter Architecture</a>
+<a href="#section-11" class="toc-link toc-link--sub">Geographic Distribution</a>
+<a href="#section-12" class="toc-link toc-link--sub">Datacenter Failover Strategy</a>
+<a href="#section-13" class="toc-link ">Worker ID Management</a>
+<a href="#section-14" class="toc-link toc-link--sub">Static Worker ID Assignment</a>
+<a href="#section-15" class="toc-link toc-link--sub">Dynamic Worker ID Assignment</a>
+<a href="#section-16" class="toc-link ">Clock Synchronization and Time Management</a>
+<a href="#section-17" class="toc-link toc-link--sub">NTP Synchronization Architecture</a>
+<a href="#section-18" class="toc-link toc-link--sub">Handling Clock Regression</a>
+<a href="#section-19" class="toc-link ">API Design and Service Interface</a>
+<a href="#section-20" class="toc-link toc-link--sub">REST API Endpoints</a>
+<a href="#section-21" class="toc-link toc-link--sub">gRPC Service Definition</a>
+<a href="#section-22" class="toc-link ">Monitoring and Observability</a>
+<a href="#section-23" class="toc-link toc-link--sub">Key Metrics to Track</a>
+<a href="#section-24" class="toc-link toc-link--sub">Alerting Rules</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

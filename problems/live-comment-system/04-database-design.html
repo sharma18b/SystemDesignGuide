@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Live Comment System | Learn System Design</title>
+  <meta name="description" content="Database Design for Live Comment System system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Live Comment System">
+  <meta property="og:description" content="Database Design for Live Comment System system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/live-comment-system/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/live-comment-system/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Live Comment System",
+    "description": "Database Design for Live Comment System system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/live-comment-system/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Live Comment System</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-messaging" class="gen-sidebar-back">← Messaging & Real-time Collaboration</a>
+        <h2 class="gen-sidebar-title">Live Comment System</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/live-comment-system/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/live-comment-system/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/live-comment-system/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/live-comment-system/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/live-comment-system/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/live-comment-system/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/live-comment-system/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/live-comment-system/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/live-comment-system/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/live-comment-system/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/live-comment-system/">Live Comment System</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Database Design - Live Comment System</h1>
+<h2 id="section-0">Database Architecture Overview</h2>
+<h3 id="section-1">Multi-Database Strategy</h3>
+<p><strong>Polyglot Persistence Approach</strong>:
+The live comment system employs a multi-database architecture optimized for different data access patterns and consistency requirements:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Database Distribution:
+├── Cassandra (<span class="hljs-keyword">Primary</span> Comment Storage)
+│   ├── High write throughput (<span class="hljs-number">500</span>K<span class="hljs-operator">+</span> writes<span class="hljs-operator">/</span>sec)
+│   ├── <span class="hljs-type">Time</span><span class="hljs-operator">-</span>series optimized partitioning
+│   └── Eventual consistency model
+├── PostgreSQL (<span class="hljs-keyword">User</span> <span class="hljs-operator">&amp;</span> Event Metadata)
+│   ├── ACID compliance <span class="hljs-keyword">for</span> critical data
+│   ├── Complex queries <span class="hljs-keyword">and</span> analytics
+│   └── Strong consistency guarantees
+├── Redis (<span class="hljs-type">Real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span> Caching <span class="hljs-operator">&amp;</span> Sessions)
+│   ├── Sub<span class="hljs-operator">-</span>millisecond read latency
+│   ├── WebSocket session management
+│   └── <span class="hljs-type">Real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span> comment streams
+└── ClickHouse (Analytics <span class="hljs-operator">&amp;</span> Aggregations)
+    ├── <span class="hljs-keyword">Column</span><span class="hljs-operator">-</span>oriented analytics
+    ├── <span class="hljs-type">Real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span> metrics computation
+    └── <span class="hljs-type">Time</span><span class="hljs-operator">-</span>series aggregations</code></pre></div><h2 id="section-2">Cassandra Schema Design</h2>
+<h3 id="section-3">Comment Storage Schema</h3>
+<p><strong>Primary Comment Table</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Comments table optimized for time-series writes</span>
+<span class="hljs-keyword">CREATE TABLE</span> comments (
+    event_id UUID,
+    comment_time <span class="hljs-type">TIMESTAMP</span>,
+    comment_id UUID,
+    user_id UUID,
+    content TEXT,
+    parent_comment_id UUID,
+    reply_count <span class="hljs-type">INT</span>,
+    like_count <span class="hljs-type">INT</span>,
+    moderation_status TEXT,
+    moderation_reason TEXT,
+    client_metadata MAP<span class="hljs-operator">&lt;</span>TEXT, TEXT<span class="hljs-operator">&gt;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> ((event_id), comment_time, comment_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (comment_time <span class="hljs-keyword">DESC</span>, comment_id <span class="hljs-keyword">ASC</span>)
+<span class="hljs-keyword">AND</span> compaction <span class="hljs-operator">=</span> {
+    <span class="hljs-string">&#x27;class&#x27;</span>: <span class="hljs-string">&#x27;TimeWindowCompactionStrategy&#x27;</span>,
+    <span class="hljs-string">&#x27;compaction_window_unit&#x27;</span>: <span class="hljs-string">&#x27;HOURS&#x27;</span>,
+    <span class="hljs-string">&#x27;compaction_window_size&#x27;</span>: <span class="hljs-number">1</span>
+}
+<span class="hljs-keyword">AND</span> gc_grace_seconds <span class="hljs-operator">=</span> <span class="hljs-number">86400</span>;
+
+<span class="hljs-comment">-- Comments by user for user history</span>
+<span class="hljs-keyword">CREATE TABLE</span> comments_by_user (
+    user_id UUID,
+    comment_time <span class="hljs-type">TIMESTAMP</span>,
+    event_id UUID,
+    comment_id UUID,
+    content TEXT,
+    moderation_status TEXT,
+    <span class="hljs-keyword">PRIMARY KEY</span> ((user_id), comment_time, comment_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (comment_time <span class="hljs-keyword">DESC</span>, comment_id <span class="hljs-keyword">ASC</span>);
+
+<span class="hljs-comment">-- Popular comments materialized view</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> popular_comments <span class="hljs-keyword">AS</span>
+    <span class="hljs-keyword">SELECT</span> event_id, comment_id, user_id, content, like_count, comment_time
+    <span class="hljs-keyword">FROM</span> comments
+    <span class="hljs-keyword">WHERE</span> event_id <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span> 
+    <span class="hljs-keyword">AND</span> comment_time <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span> 
+    <span class="hljs-keyword">AND</span> comment_id <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span>
+    <span class="hljs-keyword">AND</span> like_count <span class="hljs-operator">&gt;</span> <span class="hljs-number">10</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> ((event_id), like_count, comment_time, comment_id)
+    <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (like_count <span class="hljs-keyword">DESC</span>, comment_time <span class="hljs-keyword">DESC</span>);</code></pre></div><p><strong>Partitioning Strategy</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">CassandraPartitioningStrategy</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.partition_size_target = <span class="hljs-number">100_000_000</span>  <span class="hljs-comment"># 100MB per partition</span>
+        <span class="hljs-variable language_">self</span>.time_window_hours = <span class="hljs-number">1</span>  <span class="hljs-comment"># 1-hour time windows</span>
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">calculate_partitioning_scheme</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Calculate optimal partitioning for comment data
+        &quot;&quot;&quot;</span>
+        partitioning_config = {
+            <span class="hljs-string">&#x27;primary_partition_key&#x27;</span>: <span class="hljs-string">&#x27;event_id&#x27;</span>,
+            <span class="hljs-string">&#x27;clustering_keys&#x27;</span>: [<span class="hljs-string">&#x27;comment_time&#x27;</span>, <span class="hljs-string">&#x27;comment_id&#x27;</span>],
+            <span class="hljs-string">&#x27;time_window_strategy&#x27;</span>: {
+                <span class="hljs-string">&#x27;window_size&#x27;</span>: <span class="hljs-string">&#x27;1_hour&#x27;</span>,
+                <span class="hljs-string">&#x27;retention_policy&#x27;</span>: <span class="hljs-string">&#x27;30_days&#x27;</span>,
+                <span class="hljs-string">&#x27;compaction_strategy&#x27;</span>: <span class="hljs-string">&#x27;TimeWindowCompactionStrategy&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;secondary_indexes&#x27;</span>: [
+                <span class="hljs-string">&#x27;user_id_index&#x27;</span>,
+                <span class="hljs-string">&#x27;moderation_status_index&#x27;</span>,
+                <span class="hljs-string">&#x27;parent_comment_id_index&#x27;</span>
+            ]
+        }
+        <span class="hljs-keyword">return</span> partitioning_config
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_data_modeling_patterns</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Cassandra-specific data modeling patterns
+        &quot;&quot;&quot;</span>
+        patterns = {
+            <span class="hljs-string">&#x27;query_driven_design&#x27;</span>: {
+                <span class="hljs-string">&#x27;comments_by_event_time&#x27;</span>: <span class="hljs-string">&#x27;Primary access pattern&#x27;</span>,
+                <span class="hljs-string">&#x27;comments_by_user&#x27;</span>: <span class="hljs-string">&#x27;User history queries&#x27;</span>,
+                <span class="hljs-string">&#x27;popular_comments&#x27;</span>: <span class="hljs-string">&#x27;Trending content queries&#x27;</span>,
+                <span class="hljs-string">&#x27;moderated_comments&#x27;</span>: <span class="hljs-string">&#x27;Admin dashboard queries&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;denormalization_strategy&#x27;</span>: {
+                <span class="hljs-string">&#x27;duplicate_user_info&#x27;</span>: <span class="hljs-string">&#x27;Avoid joins for display&#x27;</span>,
+                <span class="hljs-string">&#x27;precompute_aggregates&#x27;</span>: <span class="hljs-string">&#x27;Like counts, reply counts&#x27;</span>,
+                <span class="hljs-string">&#x27;materialized_views&#x27;</span>: <span class="hljs-string">&#x27;Popular and trending comments&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;write_optimization&#x27;</span>: {
+                <span class="hljs-string">&#x27;batch_writes&#x27;</span>: <span class="hljs-string">&#x27;Group related operations&#x27;</span>,
+                <span class="hljs-string">&#x27;async_updates&#x27;</span>: <span class="hljs-string">&#x27;Non-critical metadata updates&#x27;</span>,
+                <span class="hljs-string">&#x27;ttl_usage&#x27;</span>: <span class="hljs-string">&#x27;Automatic data expiration&#x27;</span>
+            }
+        }
+        <span class="hljs-keyword">return</span> patterns
+
+<span class="hljs-comment"># Data access layer implementation</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">CassandraCommentRepository</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, session</span>):
+        <span class="hljs-variable language_">self</span>.session = session
+        <span class="hljs-variable language_">self</span>.prepared_statements = <span class="hljs-variable language_">self</span>._prepare_statements()
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_prepare_statements</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Prepare frequently used CQL statements
+        &quot;&quot;&quot;</span>
+        <span class="hljs-keyword">return</span> {
+            <span class="hljs-string">&#x27;insert_comment&#x27;</span>: <span class="hljs-variable language_">self</span>.session.prepare(<span class="hljs-string">&quot;&quot;&quot;
+                INSERT INTO comments (
+                    event_id, comment_time, comment_id, user_id, 
+                    content, moderation_status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                USING TTL 2592000
+            &quot;&quot;&quot;</span>),
+            <span class="hljs-string">&#x27;get_recent_comments&#x27;</span>: <span class="hljs-variable language_">self</span>.session.prepare(<span class="hljs-string">&quot;&quot;&quot;
+                SELECT * FROM comments 
+                WHERE event_id = ? 
+                AND comment_time &gt;= ?
+                ORDER BY comment_time DESC
+                LIMIT ?
+            &quot;&quot;&quot;</span>),
+            <span class="hljs-string">&#x27;get_user_comments&#x27;</span>: <span class="hljs-variable language_">self</span>.session.prepare(<span class="hljs-string">&quot;&quot;&quot;
+                SELECT * FROM comments_by_user
+                WHERE user_id = ?
+                AND comment_time &gt;= ?
+                ORDER BY comment_time DESC
+                LIMIT ?
+            &quot;&quot;&quot;</span>)
+        }
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">insert_comment_batch</span>(<span class="hljs-params">self, comments</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Batch insert comments for better performance
+        &quot;&quot;&quot;</span>
+        batch = BatchStatement(consistency_level=ConsistencyLevel.LOCAL_QUORUM)
+        
+        <span class="hljs-keyword">for</span> comment <span class="hljs-keyword">in</span> comments:
+            batch.add(<span class="hljs-variable language_">self</span>.prepared_statements[<span class="hljs-string">&#x27;insert_comment&#x27;</span>], [
+                comment[<span class="hljs-string">&#x27;event_id&#x27;</span>],
+                comment[<span class="hljs-string">&#x27;comment_time&#x27;</span>],
+                comment[<span class="hljs-string">&#x27;comment_id&#x27;</span>],
+                comment[<span class="hljs-string">&#x27;user_id&#x27;</span>],
+                comment[<span class="hljs-string">&#x27;content&#x27;</span>],
+                comment[<span class="hljs-string">&#x27;moderation_status&#x27;</span>],
+                comment[<span class="hljs-string">&#x27;created_at&#x27;</span>]
+            ])
+            
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.session.execute(batch)</code></pre></div><h3 id="section-4">User and Event Metadata (PostgreSQL)</h3>
+<p><strong>User Management Schema</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Users table with comprehensive profile data</span>
+<span class="hljs-keyword">CREATE TABLE</span> users (
+    user_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    username <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    email <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    display_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    avatar_url TEXT,
+    reputation_score <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    moderation_level <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;standard&#x27;</span>,
+    account_status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>,
+    preferences JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    last_active_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE
+);
+
+<span class="hljs-comment">-- User authentication and security</span>
+<span class="hljs-keyword">CREATE TABLE</span> user_auth (
+    user_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">REFERENCES</span> users(user_id),
+    password_hash <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    salt <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    two_factor_enabled <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    two_factor_secret <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    failed_login_attempts <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    locked_until <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    password_changed_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-comment">-- User sessions for WebSocket management</span>
+<span class="hljs-keyword">CREATE TABLE</span> user_sessions (
+    session_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    user_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> users(user_id),
+    connection_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    server_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    event_id UUID,
+    connected_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    last_heartbeat <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    user_agent TEXT,
+    ip_address INET,
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>
+);
+
+<span class="hljs-comment">-- Indexes for performance</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_users_username <span class="hljs-keyword">ON</span> users(username);
+<span class="hljs-keyword">CREATE</span> INDEX idx_users_email <span class="hljs-keyword">ON</span> users(email);
+<span class="hljs-keyword">CREATE</span> INDEX idx_users_last_active <span class="hljs-keyword">ON</span> users(last_active_at);
+<span class="hljs-keyword">CREATE</span> INDEX idx_user_sessions_user_id <span class="hljs-keyword">ON</span> user_sessions(user_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_user_sessions_event_id <span class="hljs-keyword">ON</span> user_sessions(event_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_user_sessions_server_id <span class="hljs-keyword">ON</span> user_sessions(server_id);</code></pre></div><p><strong>Event Management Schema</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Live events that support commenting</span>
+<span class="hljs-keyword">CREATE TABLE</span> events (
+    event_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    title <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    description TEXT,
+    event_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- &#x27;sports&#x27;, &#x27;news&#x27;, &#x27;entertainment&#x27;</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;scheduled&#x27;</span>, <span class="hljs-comment">-- &#x27;scheduled&#x27;, &#x27;live&#x27;, &#x27;ended&#x27;</span>
+    start_time <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span>,
+    end_time <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    timezone <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;UTC&#x27;</span>,
+    max_participants <span class="hljs-type">INTEGER</span>,
+    moderation_level <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;standard&#x27;</span>,
+    comment_settings JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    analytics_config JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    created_by UUID <span class="hljs-keyword">REFERENCES</span> users(user_id),
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-comment">-- Event moderation rules and settings</span>
+<span class="hljs-keyword">CREATE TABLE</span> event_moderation_rules (
+    rule_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    event_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> events(event_id),
+    rule_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- &#x27;rate_limit&#x27;, &#x27;content_filter&#x27;, &#x27;user_restriction&#x27;</span>
+    rule_config JSONB <span class="hljs-keyword">NOT NULL</span>,
+    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-comment">-- Event participant tracking</span>
+<span class="hljs-keyword">CREATE TABLE</span> event_participants (
+    event_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> events(event_id),
+    user_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> users(user_id),
+    joined_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    left_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    participation_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;viewer&#x27;</span>, <span class="hljs-comment">-- &#x27;viewer&#x27;, &#x27;commenter&#x27;, &#x27;moderator&#x27;</span>
+    comment_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    last_comment_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    <span class="hljs-keyword">PRIMARY KEY</span> (event_id, user_id)
+);
+
+<span class="hljs-comment">-- Indexes for event queries</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_events_status <span class="hljs-keyword">ON</span> events(status);
+<span class="hljs-keyword">CREATE</span> INDEX idx_events_start_time <span class="hljs-keyword">ON</span> events(start_time);
+<span class="hljs-keyword">CREATE</span> INDEX idx_events_type <span class="hljs-keyword">ON</span> events(event_type);
+<span class="hljs-keyword">CREATE</span> INDEX idx_event_participants_event_id <span class="hljs-keyword">ON</span> event_participants(event_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_event_participants_user_id <span class="hljs-keyword">ON</span> event_participants(user_id);</code></pre></div><h2 id="section-5">Redis Schema Design</h2>
+<h3 id="section-6">Real-Time Data Structures</h3>
+<p><strong>WebSocket Session Management</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">RedisSessionManager</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, redis_client</span>):
+        <span class="hljs-variable language_">self</span>.redis = redis_client
+        <span class="hljs-variable language_">self</span>.session_ttl = <span class="hljs-number">3600</span>  <span class="hljs-comment"># 1 hour</span>
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">design_session_data_structures</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Redis data structures for session management
+        &quot;&quot;&quot;</span>
+        data_structures = {
+            <span class="hljs-string">&#x27;user_sessions&#x27;</span>: {
+                <span class="hljs-string">&#x27;type&#x27;</span>: <span class="hljs-string">&#x27;hash&#x27;</span>,
+                <span class="hljs-string">&#x27;key_pattern&#x27;</span>: <span class="hljs-string">&#x27;session:{user_id}&#x27;</span>,
+                <span class="hljs-string">&#x27;fields&#x27;</span>: [
+                    <span class="hljs-string">&#x27;connection_id&#x27;</span>, <span class="hljs-string">&#x27;server_id&#x27;</span>, <span class="hljs-string">&#x27;event_id&#x27;</span>,
+                    <span class="hljs-string">&#x27;connected_at&#x27;</span>, <span class="hljs-string">&#x27;last_heartbeat&#x27;</span>, <span class="hljs-string">&#x27;status&#x27;</span>
+                ],
+                <span class="hljs-string">&#x27;ttl&#x27;</span>: <span class="hljs-variable language_">self</span>.session_ttl
+            },
+            <span class="hljs-string">&#x27;server_connections&#x27;</span>: {
+                <span class="hljs-string">&#x27;type&#x27;</span>: <span class="hljs-string">&#x27;set&#x27;</span>,
+                <span class="hljs-string">&#x27;key_pattern&#x27;</span>: <span class="hljs-string">&#x27;server:{server_id}:connections&#x27;</span>,
+                <span class="hljs-string">&#x27;purpose&#x27;</span>: <span class="hljs-string">&#x27;Track connections per server&#x27;</span>,
+                <span class="hljs-string">&#x27;ttl&#x27;</span>: <span class="hljs-variable language_">self</span>.session_ttl
+            },
+            <span class="hljs-string">&#x27;event_participants&#x27;</span>: {
+                <span class="hljs-string">&#x27;type&#x27;</span>: <span class="hljs-string">&#x27;sorted_set&#x27;</span>,
+                <span class="hljs-string">&#x27;key_pattern&#x27;</span>: <span class="hljs-string">&#x27;event:{event_id}:participants&#x27;</span>,
+                <span class="hljs-string">&#x27;score&#x27;</span>: <span class="hljs-string">&#x27;join_timestamp&#x27;</span>,
+                <span class="hljs-string">&#x27;purpose&#x27;</span>: <span class="hljs-string">&#x27;Real-time participant list&#x27;</span>,
+                <span class="hljs-string">&#x27;ttl&#x27;</span>: <span class="hljs-number">86400</span>  <span class="hljs-comment"># 24 hours</span>
+            },
+            <span class="hljs-string">&#x27;user_presence&#x27;</span>: {
+                <span class="hljs-string">&#x27;type&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>,
+                <span class="hljs-string">&#x27;key_pattern&#x27;</span>: <span class="hljs-string">&#x27;presence:{user_id}&#x27;</span>,
+                <span class="hljs-string">&#x27;values&#x27;</span>: [<span class="hljs-string">&#x27;online&#x27;</span>, <span class="hljs-string">&#x27;away&#x27;</span>, <span class="hljs-string">&#x27;offline&#x27;</span>],
+                <span class="hljs-string">&#x27;ttl&#x27;</span>: <span class="hljs-number">300</span>  <span class="hljs-comment"># 5 minutes</span>
+            }
+        }
+        <span class="hljs-keyword">return</span> data_structures
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_session_operations</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Core session management operations
+        &quot;&quot;&quot;</span>
+        operations = {
+            <span class="hljs-string">&#x27;create_session&#x27;</span>: <span class="hljs-variable language_">self</span>._create_user_session,
+            <span class="hljs-string">&#x27;update_heartbeat&#x27;</span>: <span class="hljs-variable language_">self</span>._update_session_heartbeat,
+            <span class="hljs-string">&#x27;get_session&#x27;</span>: <span class="hljs-variable language_">self</span>._get_user_session,
+            <span class="hljs-string">&#x27;cleanup_expired&#x27;</span>: <span class="hljs-variable language_">self</span>._cleanup_expired_sessions,
+            <span class="hljs-string">&#x27;get_server_load&#x27;</span>: <span class="hljs-variable language_">self</span>._get_server_connection_count
+        }
+        <span class="hljs-keyword">return</span> operations
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_create_user_session</span>(<span class="hljs-params">self, user_id, connection_data</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Create new user session in Redis
+        &quot;&quot;&quot;</span>
+        session_key = <span class="hljs-string">f&quot;session:<span class="hljs-subst">{user_id}</span>&quot;</span>
+        server_key = <span class="hljs-string">f&quot;server:<span class="hljs-subst">{connection_data[<span class="hljs-string">&#x27;server_id&#x27;</span>]}</span>:connections&quot;</span>
+        event_key = <span class="hljs-string">f&quot;event:<span class="hljs-subst">{connection_data[<span class="hljs-string">&#x27;event_id&#x27;</span>]}</span>:participants&quot;</span>
+        presence_key = <span class="hljs-string">f&quot;presence:<span class="hljs-subst">{user_id}</span>&quot;</span>
+        
+        pipeline = <span class="hljs-variable language_">self</span>.redis.pipeline()
+        
+        <span class="hljs-comment"># Store session data</span>
+        pipeline.hset(session_key, mapping={
+            <span class="hljs-string">&#x27;connection_id&#x27;</span>: connection_data[<span class="hljs-string">&#x27;connection_id&#x27;</span>],
+            <span class="hljs-string">&#x27;server_id&#x27;</span>: connection_data[<span class="hljs-string">&#x27;server_id&#x27;</span>],
+            <span class="hljs-string">&#x27;event_id&#x27;</span>: connection_data[<span class="hljs-string">&#x27;event_id&#x27;</span>],
+            <span class="hljs-string">&#x27;connected_at&#x27;</span>: time.time(),
+            <span class="hljs-string">&#x27;last_heartbeat&#x27;</span>: time.time(),
+            <span class="hljs-string">&#x27;status&#x27;</span>: <span class="hljs-string">&#x27;active&#x27;</span>
+        })
+        pipeline.expire(session_key, <span class="hljs-variable language_">self</span>.session_ttl)
+        
+        <span class="hljs-comment"># Add to server connection set</span>
+        pipeline.sadd(server_key, user_id)
+        pipeline.expire(server_key, <span class="hljs-variable language_">self</span>.session_ttl)
+        
+        <span class="hljs-comment"># Add to event participants</span>
+        pipeline.zadd(event_key, {user_id: time.time()})
+        pipeline.expire(event_key, <span class="hljs-number">86400</span>)
+        
+        <span class="hljs-comment"># Set user presence</span>
+        pipeline.<span class="hljs-built_in">set</span>(presence_key, <span class="hljs-string">&#x27;online&#x27;</span>, ex=<span class="hljs-number">300</span>)
+        
+        <span class="hljs-keyword">return</span> pipeline.execute()</code></pre></div><p><strong>Real-Time Comment Streams</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">RedisCommentStreams</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, redis_client</span>):
+        <span class="hljs-variable language_">self</span>.redis = redis_client
+        <span class="hljs-variable language_">self</span>.stream_maxlen = <span class="hljs-number">10000</span>  <span class="hljs-comment"># Keep last 10K comments</span>
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_comment_streaming</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Redis Streams for real-time comment delivery
+        &quot;&quot;&quot;</span>
+        stream_config = {
+            <span class="hljs-string">&#x27;event_comment_stream&#x27;</span>: {
+                <span class="hljs-string">&#x27;key_pattern&#x27;</span>: <span class="hljs-string">&#x27;stream:event:{event_id}:comments&#x27;</span>,
+                <span class="hljs-string">&#x27;maxlen&#x27;</span>: <span class="hljs-variable language_">self</span>.stream_maxlen,
+                <span class="hljs-string">&#x27;consumer_groups&#x27;</span>: [
+                    <span class="hljs-string">&#x27;websocket_delivery&#x27;</span>,
+                    <span class="hljs-string">&#x27;moderation_pipeline&#x27;</span>,
+                    <span class="hljs-string">&#x27;analytics_processing&#x27;</span>
+                ]
+            },
+            <span class="hljs-string">&#x27;user_mention_stream&#x27;</span>: {
+                <span class="hljs-string">&#x27;key_pattern&#x27;</span>: <span class="hljs-string">&#x27;stream:user:{user_id}:mentions&#x27;</span>,
+                <span class="hljs-string">&#x27;maxlen&#x27;</span>: <span class="hljs-number">1000</span>,
+                <span class="hljs-string">&#x27;consumer_groups&#x27;</span>: [<span class="hljs-string">&#x27;notification_delivery&#x27;</span>]
+            },
+            <span class="hljs-string">&#x27;moderation_action_stream&#x27;</span>: {
+                <span class="hljs-string">&#x27;key_pattern&#x27;</span>: <span class="hljs-string">&#x27;stream:moderation:actions&#x27;</span>,
+                <span class="hljs-string">&#x27;maxlen&#x27;</span>: <span class="hljs-number">5000</span>,
+                <span class="hljs-string">&#x27;consumer_groups&#x27;</span>: [<span class="hljs-string">&#x27;audit_logging&#x27;</span>, <span class="hljs-string">&#x27;user_notification&#x27;</span>]
+            }
+        }
+        <span class="hljs-keyword">return</span> stream_config
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">publish_comment_to_stream</span>(<span class="hljs-params">self, event_id, comment_data</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Publish comment to Redis stream for real-time delivery
+        &quot;&quot;&quot;</span>
+        stream_key = <span class="hljs-string">f&quot;stream:event:<span class="hljs-subst">{event_id}</span>:comments&quot;</span>
+        
+        message = {
+            <span class="hljs-string">&#x27;comment_id&#x27;</span>: comment_data[<span class="hljs-string">&#x27;comment_id&#x27;</span>],
+            <span class="hljs-string">&#x27;user_id&#x27;</span>: comment_data[<span class="hljs-string">&#x27;user_id&#x27;</span>],
+            <span class="hljs-string">&#x27;username&#x27;</span>: comment_data[<span class="hljs-string">&#x27;username&#x27;</span>],
+            <span class="hljs-string">&#x27;content&#x27;</span>: comment_data[<span class="hljs-string">&#x27;content&#x27;</span>],
+            <span class="hljs-string">&#x27;timestamp&#x27;</span>: comment_data[<span class="hljs-string">&#x27;timestamp&#x27;</span>],
+            <span class="hljs-string">&#x27;moderation_status&#x27;</span>: comment_data[<span class="hljs-string">&#x27;moderation_status&#x27;</span>],
+            <span class="hljs-string">&#x27;metadata&#x27;</span>: json.dumps(comment_data.get(<span class="hljs-string">&#x27;metadata&#x27;</span>, {}))
+        }
+        
+        <span class="hljs-comment"># Add to stream with automatic trimming</span>
+        message_id = <span class="hljs-variable language_">self</span>.redis.xadd(
+            stream_key, 
+            message, 
+            maxlen=<span class="hljs-variable language_">self</span>.stream_maxlen,
+            approximate=<span class="hljs-literal">True</span>
+        )
+        
+        <span class="hljs-comment"># Set stream expiration</span>
+        <span class="hljs-variable language_">self</span>.redis.expire(stream_key, <span class="hljs-number">86400</span>)  <span class="hljs-comment"># 24 hours</span>
+        
+        <span class="hljs-keyword">return</span> message_id
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">consume_comment_stream</span>(<span class="hljs-params">self, event_id, consumer_group, consumer_name</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Consume comments from Redis stream
+        &quot;&quot;&quot;</span>
+        stream_key = <span class="hljs-string">f&quot;stream:event:<span class="hljs-subst">{event_id}</span>:comments&quot;</span>
+        
+        <span class="hljs-keyword">try</span>:
+            <span class="hljs-comment"># Create consumer group if it doesn&#x27;t exist</span>
+            <span class="hljs-variable language_">self</span>.redis.xgroup_create(
+                stream_key, 
+                consumer_group, 
+                <span class="hljs-built_in">id</span>=<span class="hljs-string">&#x27;0&#x27;</span>, 
+                mkstream=<span class="hljs-literal">True</span>
+            )
+        <span class="hljs-keyword">except</span> ResponseError:
+            <span class="hljs-keyword">pass</span>  <span class="hljs-comment"># Group already exists</span>
+        
+        <span class="hljs-comment"># Read new messages</span>
+        messages = <span class="hljs-variable language_">self</span>.redis.xreadgroup(
+            consumer_group,
+            consumer_name,
+            {stream_key: <span class="hljs-string">&#x27;&gt;&#x27;</span>},
+            count=<span class="hljs-number">100</span>,
+            block=<span class="hljs-number">1000</span>  <span class="hljs-comment"># 1 second timeout</span>
+        )
+        
+        <span class="hljs-keyword">return</span> messages</code></pre></div><h2 id="section-7">ClickHouse Analytics Schema</h2>
+<h3 id="section-8">Real-Time Analytics Tables</h3>
+<p><strong>Comment Analytics Schema</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Comment events for real-time analytics</span>
+<span class="hljs-keyword">CREATE TABLE</span> comment_events (
+    event_id UUID,
+    comment_id UUID,
+    user_id UUID,
+    event_timestamp DateTime64(<span class="hljs-number">3</span>),
+    action_type LowCardinality(String), <span class="hljs-comment">-- &#x27;submit&#x27;, &#x27;like&#x27;, &#x27;reply&#x27;, &#x27;moderate&#x27;</span>
+    content_length UInt32,
+    moderation_status LowCardinality(String),
+    user_reputation UInt32,
+    event_type LowCardinality(String),
+    client_platform LowCardinality(String),
+    geo_country LowCardinality(String),
+    geo_region String,
+    processing_latency_ms UInt32,
+    delivery_count UInt32
+) ENGINE <span class="hljs-operator">=</span> MergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(event_timestamp)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (event_id, event_timestamp, comment_id)
+TTL event_timestamp <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">90</span> <span class="hljs-keyword">DAY</span>;
+
+<span class="hljs-comment">-- Aggregated metrics materialized view</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> comment_metrics_hourly
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(hour_timestamp)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (event_id, hour_timestamp, action_type)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    event_id,
+    toStartOfHour(event_timestamp) <span class="hljs-keyword">as</span> hour_timestamp,
+    action_type,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> event_count,
+    uniq(user_id) <span class="hljs-keyword">as</span> unique_users,
+    <span class="hljs-built_in">avg</span>(content_length) <span class="hljs-keyword">as</span> avg_content_length,
+    <span class="hljs-built_in">avg</span>(processing_latency_ms) <span class="hljs-keyword">as</span> avg_processing_latency,
+    <span class="hljs-built_in">sum</span>(delivery_count) <span class="hljs-keyword">as</span> total_deliveries
+<span class="hljs-keyword">FROM</span> comment_events
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> event_id, hour_timestamp, action_type;
+
+<span class="hljs-comment">-- Real-time dashboard queries</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> live_event_stats
+ENGINE <span class="hljs-operator">=</span> ReplacingMergeTree()
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (event_id, update_timestamp)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    event_id,
+    now() <span class="hljs-keyword">as</span> update_timestamp,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> total_comments,
+    uniq(user_id) <span class="hljs-keyword">as</span> active_commenters,
+    countIf(action_type <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;submit&#x27;</span> <span class="hljs-keyword">AND</span> event_timestamp <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">MINUTE</span>) <span class="hljs-keyword">as</span> comments_last_minute,
+    countIf(moderation_status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;blocked&#x27;</span>) <span class="hljs-keyword">as</span> blocked_comments,
+    <span class="hljs-built_in">avg</span>(processing_latency_ms) <span class="hljs-keyword">as</span> avg_latency
+<span class="hljs-keyword">FROM</span> comment_events
+<span class="hljs-keyword">WHERE</span> event_timestamp <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">HOUR</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> event_id;</code></pre></div><h2 id="section-9">Data Consistency and Replication</h2>
+<h3 id="section-10">Multi-Region Replication Strategy</h3>
+<p><strong>Cassandra Multi-DC Setup</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">CassandraReplicationStrategy</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.datacenters = [<span class="hljs-string">&#x27;us-east&#x27;</span>, <span class="hljs-string">&#x27;us-west&#x27;</span>, <span class="hljs-string">&#x27;eu-west&#x27;</span>, <span class="hljs-string">&#x27;ap-southeast&#x27;</span>]
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">configure_keyspace_replication</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Configure keyspace replication across regions
+        &quot;&quot;&quot;</span>
+        replication_config = {
+            <span class="hljs-string">&#x27;class&#x27;</span>: <span class="hljs-string">&#x27;NetworkTopologyStrategy&#x27;</span>,
+            <span class="hljs-string">&#x27;us-east&#x27;</span>: <span class="hljs-number">3</span>,      <span class="hljs-comment"># 3 replicas in US East</span>
+            <span class="hljs-string">&#x27;us-west&#x27;</span>: <span class="hljs-number">3</span>,      <span class="hljs-comment"># 3 replicas in US West  </span>
+            <span class="hljs-string">&#x27;eu-west&#x27;</span>: <span class="hljs-number">2</span>,      <span class="hljs-comment"># 2 replicas in EU West</span>
+            <span class="hljs-string">&#x27;ap-southeast&#x27;</span>: <span class="hljs-number">2</span>  <span class="hljs-comment"># 2 replicas in AP Southeast</span>
+        }
+        
+        keyspace_cql = <span class="hljs-string">f&quot;&quot;&quot;
+        CREATE KEYSPACE IF NOT EXISTS live_comments
+        WITH REPLICATION = <span class="hljs-subst">{replication_config}</span>
+        AND DURABLE_WRITES = true;
+        &quot;&quot;&quot;</span>
+        
+        <span class="hljs-keyword">return</span> keyspace_cql
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_consistency_levels</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Define consistency levels for different operations
+        &quot;&quot;&quot;</span>
+        consistency_strategy = {
+            <span class="hljs-string">&#x27;comment_writes&#x27;</span>: {
+                <span class="hljs-string">&#x27;consistency_level&#x27;</span>: <span class="hljs-string">&#x27;LOCAL_QUORUM&#x27;</span>,
+                <span class="hljs-string">&#x27;rationale&#x27;</span>: <span class="hljs-string">&#x27;Fast writes with local consistency&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;comment_reads&#x27;</span>: {
+                <span class="hljs-string">&#x27;consistency_level&#x27;</span>: <span class="hljs-string">&#x27;LOCAL_ONE&#x27;</span>,
+                <span class="hljs-string">&#x27;rationale&#x27;</span>: <span class="hljs-string">&#x27;Fastest reads, eventual consistency acceptable&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;user_profile_writes&#x27;</span>: {
+                <span class="hljs-string">&#x27;consistency_level&#x27;</span>: <span class="hljs-string">&#x27;QUORUM&#x27;</span>,
+                <span class="hljs-string">&#x27;rationale&#x27;</span>: <span class="hljs-string">&#x27;Strong consistency for user data&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;analytics_writes&#x27;</span>: {
+                <span class="hljs-string">&#x27;consistency_level&#x27;</span>: <span class="hljs-string">&#x27;ONE&#x27;</span>,
+                <span class="hljs-string">&#x27;rationale&#x27;</span>: <span class="hljs-string">&#x27;Best effort, performance over consistency&#x27;</span>
+            }
+        }
+        <span class="hljs-keyword">return</span> consistency_strategy
+
+<span class="hljs-comment"># PostgreSQL streaming replication</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PostgreSQLReplication</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.primary_region = <span class="hljs-string">&#x27;us-east&#x27;</span>
+        <span class="hljs-variable language_">self</span>.replica_regions = [<span class="hljs-string">&#x27;us-west&#x27;</span>, <span class="hljs-string">&#x27;eu-west&#x27;</span>]
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">configure_streaming_replication</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Configure PostgreSQL streaming replication
+        &quot;&quot;&quot;</span>
+        replication_config = {
+            <span class="hljs-string">&#x27;synchronous_standby_names&#x27;</span>: <span class="hljs-string">&#x27;us-west,eu-west&#x27;</span>,
+            <span class="hljs-string">&#x27;synchronous_commit&#x27;</span>: <span class="hljs-string">&#x27;remote_apply&#x27;</span>,
+            <span class="hljs-string">&#x27;wal_level&#x27;</span>: <span class="hljs-string">&#x27;replica&#x27;</span>,
+            <span class="hljs-string">&#x27;max_wal_senders&#x27;</span>: <span class="hljs-number">10</span>,
+            <span class="hljs-string">&#x27;wal_keep_segments&#x27;</span>: <span class="hljs-number">100</span>,
+            <span class="hljs-string">&#x27;hot_standby&#x27;</span>: <span class="hljs-string">&#x27;on&#x27;</span>,
+            <span class="hljs-string">&#x27;hot_standby_feedback&#x27;</span>: <span class="hljs-string">&#x27;on&#x27;</span>
+        }
+        <span class="hljs-keyword">return</span> replication_config</code></pre></div><p>This comprehensive database design provides the foundation for handling massive scale while maintaining performance and consistency appropriate for a live comment system&#39;s requirements.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/live-comment-system/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/live-comment-system/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Database Architecture Overview</a>
+<a href="#section-1" class="toc-link toc-link--sub">Multi-Database Strategy</a>
+<a href="#section-2" class="toc-link ">Cassandra Schema Design</a>
+<a href="#section-3" class="toc-link toc-link--sub">Comment Storage Schema</a>
+<a href="#section-4" class="toc-link toc-link--sub">User and Event Metadata (PostgreSQL)</a>
+<a href="#section-5" class="toc-link ">Redis Schema Design</a>
+<a href="#section-6" class="toc-link toc-link--sub">Real-Time Data Structures</a>
+<a href="#section-7" class="toc-link ">ClickHouse Analytics Schema</a>
+<a href="#section-8" class="toc-link toc-link--sub">Real-Time Analytics Tables</a>
+<a href="#section-9" class="toc-link ">Data Consistency and Replication</a>
+<a href="#section-10" class="toc-link toc-link--sub">Multi-Region Replication Strategy</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

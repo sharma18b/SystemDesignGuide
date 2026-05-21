@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI/ML System Design — System Design Fundamentals | Learn System Design</title>
+  <meta name="description" content="AI/ML System Design - comprehensive guide for system design interview preparation. Covers essential concepts, real-world examples, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AI/ML System Design — System Design Fundamentals">
+  <meta property="og:url" content="https://learnsystemdesign.in/fundamentals/ai-ml-system-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/fundamentals/ai-ml-system-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "AI/ML System Design — System Design Fundamentals",
+    "description": "Comprehensive guide to AI/ML System Design for system design interviews.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"}
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page generated-page--fundamentals" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/fundamentals/" class="gen-nav-brand">← <span>Fundamentals</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">🤖 AI/ML System Design</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout gen-layout--fundamentals">
+    <main class="gen-main gen-main--wide">
+      <header class="gen-header gen-header--fundamentals">
+        <div class="gen-badge">🤖 AI/ML</div>
+        <h1 class="gen-title">AI/ML System Design</h1>
+        <div class="gen-meta">
+          <span>📖 17 min read</span>
+          <span>🧠 Complete Guide</span>
+        </div>
+      </header>
+
+      <article class="gen-article markdown-content">
+        <h1>AI/ML System Design: Complete Guide for 2025-2026 Interviews</h1>
+<h2 id="section-0">Overview</h2>
+<p>AI/ML system design is now a <strong>critical</strong> interview topic. With the explosion of LLMs, RAG systems, and AI-powered features, companies expect candidates to understand how to build, serve, and scale ML systems in production.</p>
+<p><strong>This section covers:</strong> LLM serving, RAG pipelines, vector databases, embeddings, feature stores, model serving patterns, recommendation systems, and cost optimization.</p>
+<hr>
+<h2 id="section-1">1. LLM Serving Architecture</h2>
+<h3 id="section-2">The Challenge</h3>
+<p>LLMs are massive (7B-405B+ parameters) and computationally expensive. Serving them requires specialized infrastructure.</p>
+<h3 id="section-3">Model Sharding Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Single GPU Memory: <span class="hljs-number">80</span>GB (A100) <span class="hljs-keyword">or</span> <span class="hljs-number">192</span>GB (H200)
+Model Size: LLaMA <span class="hljs-number">70</span>B = ~<span class="hljs-number">140</span>GB <span class="hljs-keyword">in</span> FP16
+
+Strategy <span class="hljs-number">1</span>: Tensor Parallelism (<span class="hljs-keyword">within</span> a node)
+┌─────────────────────────────────────────┐
+│ Single Layer split across GPUs           │
+│                                          │
+│ GPU <span class="hljs-number">0</span>: [W_0:n/<span class="hljs-number">2</span>]  GPU <span class="hljs-number">1</span>: [W_n/<span class="hljs-number">2</span>:n]     │
+│         ↕ AllReduce ↕                    │
+│ <span class="hljs-keyword">Each</span> GPU computes partial result         │
+│ Combine via AllReduce                    │
+└─────────────────────────────────────────┘
+Best <span class="hljs-keyword">for</span>: Latency-sensitive (reduces per-layer <span class="hljs-type">time</span>)
+
+Strategy <span class="hljs-number">2</span>: Pipeline Parallelism (across nodes)
+┌──────────┐   ┌──────────┐   ┌──────────┐
+│ GPU <span class="hljs-number">0</span>     │──►│ GPU <span class="hljs-number">1</span>     │──►│ GPU <span class="hljs-number">2</span>     │
+│ Layers <span class="hljs-number">0</span><span class="hljs-number">-9</span>│   │Layers10<span class="hljs-number">-19</span>│   │Layers20<span class="hljs-number">-29</span>│
+└──────────┘   └──────────┘   └──────────┘
+Best <span class="hljs-keyword">for</span>: Throughput (pipeline multiple requests)
+
+Strategy <span class="hljs-number">3</span>: Data Parallelism (replicas)
+┌──────────┐  ┌──────────┐  ┌──────────┐
+│ <span class="hljs-keyword">Replica</span> <span class="hljs-number">0</span> │  │ <span class="hljs-keyword">Replica</span> <span class="hljs-number">1</span> │  │ <span class="hljs-keyword">Replica</span> <span class="hljs-number">2</span> │
+│ <span class="hljs-keyword">Full</span> Model│  │ <span class="hljs-keyword">Full</span> Model│  │ <span class="hljs-keyword">Full</span> Model│
+└──────────┘  └──────────┘  └──────────┘
+     ↑              ↑              ↑
+     └──── <span class="hljs-keyword">Load</span> Balancer ──────────┘
+Best <span class="hljs-keyword">for</span>: Scaling throughput <span class="hljs-keyword">with</span> smaller models</code></pre></div><h3 id="section-4">KV Cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Problem:</span> Autoregressive generation recomputes attention for all previous tokens
+
+Without KV <span class="hljs-keyword">Cache:
+</span>  Token <span class="hljs-number">1</span>: compute attention over [<span class="hljs-number">1</span>]
+  Token <span class="hljs-number">2</span>: compute attention over [<span class="hljs-number">1</span>, <span class="hljs-number">2</span>]
+  Token <span class="hljs-number">3</span>: compute attention over [<span class="hljs-number">1</span>, <span class="hljs-number">2</span>, <span class="hljs-number">3</span>]  ← redundant!
+  ...
+  Token N: compute attention over [<span class="hljs-number">1</span>, <span class="hljs-number">2</span>, ..., N]  ← O(N²) total
+
+With KV <span class="hljs-keyword">Cache:
+</span>  Token <span class="hljs-number">1</span>: compute <span class="hljs-built_in">K1</span>, <span class="hljs-built_in">V1</span>, store in <span class="hljs-keyword">cache
+</span>  Token <span class="hljs-number">2</span>: compute K2, V2, attend to <span class="hljs-keyword">cached </span>[<span class="hljs-built_in">K1</span>,<span class="hljs-built_in">V1</span>] + [K2,V2]
+  Token <span class="hljs-number">3</span>: compute K3, V3, attend to <span class="hljs-keyword">cached </span>[<span class="hljs-built_in">K1</span>,<span class="hljs-built_in">V1</span>,K2,V2] + [K3,V3]
+  ...
+  Token N: only compute KN, VN, attend to all <span class="hljs-keyword">cached </span> ← O(N) per token
+
+KV <span class="hljs-keyword">Cache </span>size per request:
+  = <span class="hljs-number">2</span> × num_layers × hidden_dim × seq_length × <span class="hljs-keyword">bytes_per_param
+</span>  
+  GPT<span class="hljs-number">-4</span> class (<span class="hljs-number">128</span> layers, <span class="hljs-number">12288</span> hidden, <span class="hljs-number">8</span>K <span class="hljs-built_in">context</span>, FP16):
+  = <span class="hljs-number">2</span> × <span class="hljs-number">128</span> × <span class="hljs-number">12288</span> × <span class="hljs-number">8192</span> × <span class="hljs-number">2</span> <span class="hljs-keyword">bytes </span>≈ <span class="hljs-number">52</span>GB per request!
+  
+  This is why <span class="hljs-built_in">context</span> length is expensive.</code></pre></div><h3 id="section-5">Batching Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Static <span class="hljs-keyword">Batching:
+</span>  <span class="hljs-keyword">Wait </span>for N requests, process together
+<span class="hljs-symbol">  Problem:</span> all requests <span class="hljs-keyword">wait </span>for longest sequence
+
+Continuous <span class="hljs-keyword">Batching </span>(vLLM, TGI):
+  ┌─────────────────────────────────────┐
+  │ Iteration <span class="hljs-number">1</span>: [Req1_tok5, Req2_tok3, Req3_tok1]  │
+  │ Iteration <span class="hljs-number">2</span>: [Req1_tok6, Req2_tok4, Req3_tok2]  │
+  │ Iteration <span class="hljs-number">3</span>: [Req1_DONE, Req2_tok5, Req3_tok3]  │
+  │ Iteration <span class="hljs-number">4</span>: [Req4_tok1, Req2_tok6, Req3_tok4]  │ ← Req4 <span class="hljs-keyword">joins!
+</span>  └─────────────────────────────────────┘
+  
+  Requests <span class="hljs-keyword">join/leave </span><span class="hljs-keyword">batch </span>dynamically
+  No <span class="hljs-keyword">waiting </span>for slowest request
+  <span class="hljs-number">2</span><span class="hljs-number">-5</span>× throughput improvement over static <span class="hljs-keyword">batching</span></code></pre></div><h3 id="section-6">Serving Stack</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────┐
+│                   API Gateway                     │
+│            (rate limiting, auth)                  │
+├─────────────────────────────────────────────────┤
+│              Request Router                       │
+│    (model selection, prompt routing)             │
+├─────────────────────────────────────────────────┤
+│           Inference Engine                        │
+│    (vLLM / TensorRT-LLM / TGI)                  │
+│    • Continuous batching                         │
+│    • PagedAttention (KV cache management)        │
+│    • Speculative decoding                        │
+├─────────────────────────────────────────────────┤
+│              GPU Cluster                          │
+│    (A100/H100/H200, NVLink, InfiniBand)         │
+└─────────────────────────────────────────────────┘</code></pre></div><hr>
+<h2 id="section-7">2. RAG (Retrieval-Augmented Generation) Pipeline</h2>
+<h3 id="section-8">Why RAG?</h3>
+<p>LLMs have knowledge cutoffs and hallucinate. RAG grounds responses in actual documents.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Without <span class="hljs-params">RAG:</span>
+  <span class="hljs-params">User:</span> <span class="hljs-string">&quot;What&#x27;s our refund policy?&quot;</span>
+  <span class="hljs-params">LLM:</span> <span class="hljs-string">&quot;I think your refund policy is...&quot;</span> (hallucination)
+
+With <span class="hljs-params">RAG:</span>
+  <span class="hljs-params">User:</span> <span class="hljs-string">&quot;What&#x27;s our refund policy?&quot;</span>
+  <span class="hljs-params">System:</span> [retrieves actual policy document]
+  <span class="hljs-params">LLM:</span> <span class="hljs-string">&quot;According to your policy document, refunds are...&quot;</span> (grounded)</code></pre></div><h3 id="section-9">Complete RAG Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                     INGESTION PIPELINE                        │
+│                                                               │
+│  Documents ──► Chunking ──► Embedding ──► Vector <span class="hljs-keyword">DB</span>          │
+│  (PDF,HTML,    (512-1024    (OpenAI,      (Pinecone,         │
+│   Markdown)    tokens)      Cohere)       Weaviate)          │
+└─────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────┐
+│                     <span class="hljs-keyword">QUERY</span> PIPELINE                            │
+│                                                               │
+│  User <span class="hljs-keyword">Query</span>                                                   │
+│      │                                                        │
+│      ▼                                                        │
+│  <span class="hljs-keyword">Query</span> Embedding ──► Vector <span class="hljs-keyword">Search</span> ──► Top-K Chunks          │
+│      │                                      │                 │
+│      │              ┌───────────────────────┘                 │
+│      ▼              ▼                                         │
+│  ┌──────────────────────────────────┐                        │
+│  │ Prompt: &quot;Given this context:      │                        │
+│  │ {retrieved_chunks}                │                        │
+│  │ Answer this question:             │                        │
+│  │ {user_query}&quot;                     │                        │
+│  └──────────────────────────────────┘                        │
+│      │                                                        │
+│      ▼                                                        │
+│  LLM Response (grounded <span class="hljs-keyword">in</span> retrieved context)                │
+└─────────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-10">Chunking Strategies</h3>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Chunk Size</th>
+<th>Overlap</th>
+<th>Best For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fixed-size</td>
+<td>512 tokens</td>
+<td>50-100 tokens</td>
+<td>General purpose</td>
+</tr>
+<tr>
+<td>Sentence-based</td>
+<td>Variable</td>
+<td>1-2 sentences</td>
+<td>Conversational content</td>
+</tr>
+<tr>
+<td>Paragraph-based</td>
+<td>Variable</td>
+<td>None</td>
+<td>Well-structured docs</td>
+</tr>
+<tr>
+<td>Semantic</td>
+<td>Variable</td>
+<td>None</td>
+<td>Mixed content types</td>
+</tr>
+<tr>
+<td>Recursive (LangChain)</td>
+<td>512-1024</td>
+<td>100-200</td>
+<td>Code + text</td>
+</tr>
+</tbody></table>
+<h3 id="section-11">Advanced RAG Techniques</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">1. Hybrid Search (Dense + Sparse):
+   Score = α × vector_similarity + (1-α) × BM25_score
+   Combines semantic understanding with keyword matching
+
+2. Re-ranking:
+   Query → Retrieve top-100 → Re-rank with cross-encoder → Return top-10
+   Cross-encoder is more accurate but slower (can&#x27;t pre-compute)
+
+3. Query Expansion:
+   Original: <span class="hljs-string">&quot;How to fix memory leaks?&quot;</span>
+   Expanded: <span class="hljs-string">&quot;How to fix memory leaks? memory management garbage collection heap&quot;</span>
+   
+4. Hypothetical Document Embedding (HyDE):
+   Generate hypothetical answer → embed that → search for similar real docs
+
+5. Multi-query RAG:
+   Break complex question into<span class="hljs-built_in"> sub-questions
+</span>   Retrieve for each<span class="hljs-built_in"> sub-question
+</span>   Synthesize<span class="hljs-keyword"> final</span> answer from all retrieved context</code></pre></div><h3 id="section-12">RAG Evaluation Metrics</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>What It Measures</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Retrieval Recall@K</td>
+<td>% of relevant docs in top-K</td>
+<td>&gt;80%</td>
+</tr>
+<tr>
+<td>Retrieval Precision@K</td>
+<td>% of top-K that are relevant</td>
+<td>&gt;60%</td>
+</tr>
+<tr>
+<td>Faithfulness</td>
+<td>Does answer match retrieved context?</td>
+<td>&gt;90%</td>
+</tr>
+<tr>
+<td>Answer Relevancy</td>
+<td>Does answer address the question?</td>
+<td>&gt;85%</td>
+</tr>
+<tr>
+<td>Context Relevancy</td>
+<td>Is retrieved context relevant?</td>
+<td>&gt;70%</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-13">3. Vector Databases</h2>
+<h3 id="section-14">Why Vector Databases?</h3>
+<p>Traditional databases search by exact match or range. Vector databases search by <strong>similarity</strong> in high-dimensional space.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Traditional DB: <span class="hljs-keyword">SELECT</span> * <span class="hljs-keyword">FROM</span> docs <span class="hljs-keyword">WHERE</span> <span class="hljs-built_in">title</span> = <span class="hljs-string">&#x27;refund policy&#x27;</span>
+Vector DB: Find documents semantically similar <span class="hljs-keyword">to</span> <span class="hljs-string">&quot;how do I get my money back&quot;</span></code></pre></div><h3 id="section-15">Comparison of Vector Databases</h3>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Type</th>
+<th>Strengths</th>
+<th>Weaknesses</th>
+<th>Best For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pinecone</td>
+<td>Managed SaaS</td>
+<td>Zero-ops, fast, scalable</td>
+<td>Cost, vendor lock-in</td>
+<td>Startups, quick deployment</td>
+</tr>
+<tr>
+<td>Weaviate</td>
+<td>Open-source</td>
+<td>Hybrid search, modules</td>
+<td>Memory-heavy</td>
+<td>Multi-modal search</td>
+</tr>
+<tr>
+<td>Milvus</td>
+<td>Open-source</td>
+<td>High performance, GPU</td>
+<td>Complex operations</td>
+<td>Large-scale production</td>
+</tr>
+<tr>
+<td>pgvector</td>
+<td>PostgreSQL ext</td>
+<td>Familiar, ACID, joins</td>
+<td>Limited scale</td>
+<td>Small-medium datasets</td>
+</tr>
+<tr>
+<td>Qdrant</td>
+<td>Open-source</td>
+<td>Rust performance, filtering</td>
+<td>Newer ecosystem</td>
+<td>Filtered similarity search</td>
+</tr>
+<tr>
+<td>Chroma</td>
+<td>Open-source</td>
+<td>Simple API, embedded</td>
+<td>Not for production scale</td>
+<td>Prototyping, small apps</td>
+</tr>
+</tbody></table>
+<h3 id="section-16">When to Use Which</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">&lt; <span class="hljs-number">1</span>M vectors + existing PostgreSQL → pgvector
+&lt; <span class="hljs-number">10</span>M vectors + need managed service → Pinecone
+&gt; <span class="hljs-number">10</span>M vectors + need control → Milvus <span class="hljs-keyword">or</span> Qdrant
+Need hybrid <span class="hljs-built_in">search</span> (<span class="hljs-built_in">vector</span> + <span class="hljs-function"><span class="hljs-keyword">keyword</span>) → <span class="hljs-title">Weaviate</span>
+<span class="hljs-title">Prototyping</span> / <span class="hljs-title">local</span> <span class="hljs-title">dev</span> → <span class="hljs-title">Chroma</span></span></code></pre></div><h3 id="section-17">Scaling Vector Search</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">10M</span> vectors × <span class="hljs-number">1536</span> dimensions × <span class="hljs-number">4</span> bytes = ~<span class="hljs-number">60</span>GB raw data
+<span class="hljs-attribute">With</span> index overhead: ~<span class="hljs-number">100</span>-<span class="hljs-number">150</span>GB
+
+<span class="hljs-attribute">Options</span>:
+<span class="hljs-attribute">1</span>. Vertical scaling: Single node with enough RAM (up to ~<span class="hljs-number">100</span>M vectors)
+<span class="hljs-attribute">2</span>. Sharding: Distribute vectors across nodes by partition key
+<span class="hljs-attribute">3</span>. Tiered storage: Hot vectors in memory, cold <span class="hljs-literal">on</span> SSD</code></pre></div><hr>
+<h2 id="section-18">4. Embedding Generation and Indexing</h2>
+<h3 id="section-19">Embedding Models</h3>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Dimensions</th>
+<th>Context</th>
+<th>Speed</th>
+<th>Quality</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OpenAI text-embedding-3-small</td>
+<td>1536</td>
+<td>8191 tokens</td>
+<td>Fast</td>
+<td>Good</td>
+</tr>
+<tr>
+<td>OpenAI text-embedding-3-large</td>
+<td>3072</td>
+<td>8191 tokens</td>
+<td>Medium</td>
+<td>Best</td>
+</tr>
+<tr>
+<td>Cohere embed-v3</td>
+<td>1024</td>
+<td>512 tokens</td>
+<td>Fast</td>
+<td>Very Good</td>
+</tr>
+<tr>
+<td>BGE-large-en</td>
+<td>1024</td>
+<td>512 tokens</td>
+<td>Self-hosted</td>
+<td>Very Good</td>
+</tr>
+<tr>
+<td>E5-mistral-7b</td>
+<td>4096</td>
+<td>32K tokens</td>
+<td>Slow</td>
+<td>Excellent</td>
+</tr>
+</tbody></table>
+<h3 id="section-20">Vector Index Types</h3>
+<h4>HNSW (Hierarchical Navigable Small World)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Multi-layer graph structure:
+
+Layer <span class="hljs-number">2</span>: <span class="hljs-selector-attr">[A]</span> ─────────────────── <span class="hljs-selector-attr">[D]</span>        (few nodes, long edges)
+Layer <span class="hljs-number">1</span>: <span class="hljs-selector-attr">[A]</span> ──── <span class="hljs-selector-attr">[B]</span> ──── <span class="hljs-selector-attr">[C]</span> ── <span class="hljs-selector-attr">[D]</span>      (more nodes)
+Layer <span class="hljs-number">0</span>: <span class="hljs-selector-attr">[A]</span> <span class="hljs-selector-attr">[B]</span> <span class="hljs-selector-attr">[C]</span> <span class="hljs-selector-attr">[D]</span> <span class="hljs-selector-attr">[E]</span> <span class="hljs-selector-attr">[F]</span> <span class="hljs-selector-attr">[G]</span> <span class="hljs-selector-attr">[H]</span>  (<span class="hljs-attribute">all</span> nodes, short edges)
+
+Search: Start at <span class="hljs-attribute">top</span> layer, greedily descend
+  - Top layers: fast coarse navigation
+  - Bottom layers: precise local search
+
+Performance:
+  - Build <span class="hljs-selector-tag">time</span>: <span class="hljs-built_in">O</span>(N × log N)
+  - Search <span class="hljs-selector-tag">time</span>: <span class="hljs-built_in">O</span>(log N)
+  - Memory: <span class="hljs-built_in">O</span>(N × M) where M = max connections per node
+  - Recall@<span class="hljs-number">10</span>: <span class="hljs-number">95</span>-<span class="hljs-number">99%</span> typical</code></pre></div><p><strong>Best for:</strong> Low-latency search, moderate dataset sizes (fits in RAM)</p>
+<h4>IVF (Inverted File Index)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> <span class="hljs-keyword">Cluster</span> vectors <span class="hljs-keyword">into</span> K centroids (K-means)
+<span class="hljs-number">2.</span> At query <span class="hljs-type">time</span>, find nearest nprobe centroids
+<span class="hljs-number">3.</span> <span class="hljs-keyword">Search</span> <span class="hljs-keyword">only</span> vectors <span class="hljs-keyword">in</span> those clusters
+
+┌─────────┐  ┌─────────┐  ┌─────────┐  ┌─────────┐
+│<span class="hljs-keyword">Cluster</span> <span class="hljs-number">0</span> │  │<span class="hljs-keyword">Cluster</span> <span class="hljs-number">1</span> │  │<span class="hljs-keyword">Cluster</span> <span class="hljs-number">2</span> │  │<span class="hljs-keyword">Cluster</span> <span class="hljs-number">3</span> │
+│ •••••    │  │ ••••     │  │ •••••••  │  │ ••       │
+│ ••       │  │ •••      │  │ ••       │  │ •••••    │
+└─────────┘  └─────────┘  └─────────┘  └─────────┘
+
+Query: Find nearest centroid(s) → <span class="hljs-keyword">search</span> <span class="hljs-keyword">only</span> those clusters
+  nprobe=<span class="hljs-number">1</span>: Fast but may miss results
+  nprobe=<span class="hljs-number">10</span>: Slower but higher recall</code></pre></div><p><strong>Best for:</strong> Large datasets, tunable speed/accuracy tradeoff</p>
+<h4>PQ (Product Quantization)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Compress</span> vectors by splitting into subvectors and quantizing each:
+
+<span class="hljs-symbol">Original</span>: [<span class="hljs-number">0.1</span>, <span class="hljs-number">0.3</span>, <span class="hljs-number">0.5</span>, <span class="hljs-number">0.7</span>, <span class="hljs-number">0.2</span>, <span class="hljs-number">0.4</span>, <span class="hljs-number">0.6</span>, <span class="hljs-number">0.8</span>]  (<span class="hljs-number">32</span> bytes in <span class="hljs-symbol">FP32</span>)
+<span class="hljs-symbol">Split</span>:    [<span class="hljs-number">0.1</span>, <span class="hljs-number">0.3</span>] [<span class="hljs-number">0.5</span>, <span class="hljs-number">0.7</span>] [<span class="hljs-number">0.2</span>, <span class="hljs-number">0.4</span>] [<span class="hljs-number">0.6</span>, <span class="hljs-number">0.8</span>]  (<span class="hljs-number">4</span> subvectors)
+<span class="hljs-symbol">Quantize</span>: [code_23]  [code_45]  [code_12]  [code_67]     (<span class="hljs-number">4</span> bytes!)
+
+<span class="hljs-symbol">Compression</span>: <span class="hljs-number">8</span>× reduction (<span class="hljs-number">32</span> bytes → <span class="hljs-number">4</span> bytes)
+<span class="hljs-symbol">Trade</span>-off: ~<span class="hljs-number">5</span><span class="hljs-number">-10</span><span class="hljs-comment">% recall loss for 8× memory savings</span></code></pre></div><p><strong>Best for:</strong> Memory-constrained environments, billion-scale datasets</p>
+<h3 id="section-21">Index Selection Guide</h3>
+<table>
+<thead>
+<tr>
+<th>Dataset Size</th>
+<th>Memory Budget</th>
+<th align="right">Latency Requirement</th>
+<th>Recommended</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&lt; 100K</td>
+<td>Any</td>
+<td align="right">&lt; 10ms</td>
+<td>Flat (brute force)</td>
+</tr>
+<tr>
+<td>100K - 10M</td>
+<td>Fits in RAM</td>
+<td align="right">&lt; 10ms</td>
+<td>HNSW</td>
+</tr>
+<tr>
+<td>1M - 100M</td>
+<td>Limited</td>
+<td align="right">&lt; 50ms</td>
+<td>IVF + PQ</td>
+</tr>
+<tr>
+<td>100M - 1B</td>
+<td>Very limited</td>
+<td align="right">&lt; 100ms</td>
+<td>IVF + PQ + disk</td>
+</tr>
+<tr>
+<td>&gt; 1B</td>
+<td>Distributed</td>
+<td align="right">&lt; 200ms</td>
+<td>Sharded HNSW or IVF</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-22">5. Feature Stores</h2>
+<h3 id="section-23">What Is a Feature Store?</h3>
+<p>A centralized system for managing, storing, and serving ML features consistently across training and inference.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│                    FEATURE STORE                          │
+│                                                           │
+│  ┌─────────────────┐        ┌─────────────────┐         │
+│  │  Offline Store   │        │  Online Store    │         │
+│  │  (S3/BigQuery)   │        │  (Redis/DynamoDB) │        │
+│  │                   │        │                   │        │
+│  │  Historical data  │        │  Latest <span class="hljs-built_in">values</span>    │        │
+│  │  Training jobs    │        │  Low-latency      │        │
+│  │  Batch <span class="hljs-built_in">features</span>   │        │  Real-<span class="hljs-built_in">time</span> serving │       │
+│  └────────┬──────────┘        └────────┬──────────┘       │
+│           │                             │                  │
+│           └──────────┬──────────────────┘                  │
+│                      │                                     │
+│              Feature Registry                              │
+│           (schema, lineage, docs)                          │
+└─────────────────────────────────────────────────────────┘
+         ▲                              ▲
+         │                              │
+    Training Pipeline              Inference Service
+    (<span class="hljs-built_in">batch</span>, historical)            (<span class="hljs-built_in">real</span>-<span class="hljs-built_in">time</span>, latest)</code></pre></div><h3 id="section-24">Online vs Offline Features</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Online Store</th>
+<th>Offline Store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Latency</td>
+<td>&lt; 10ms</td>
+<td>Minutes to hours</td>
+</tr>
+<tr>
+<td>Freshness</td>
+<td>Real-time to minutes</td>
+<td>Hours to days</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Redis, DynamoDB</td>
+<td>S3, BigQuery, Hive</td>
+</tr>
+<tr>
+<td>Use case</td>
+<td>Model inference</td>
+<td>Model training</td>
+</tr>
+<tr>
+<td>Data volume</td>
+<td>Latest values only</td>
+<td>Full history</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Higher (fast storage)</td>
+<td>Lower (bulk storage)</td>
+</tr>
+</tbody></table>
+<h3 id="section-25">Feature Freshness Requirements</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Real-time features (&lt; 1 second)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Current cart contents</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Live session behavior</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Real-time fraud signals</span>
+
+<span class="hljs-attribute">Near-real-time (1 second - 1 hour)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">User&#x27;s recent clicks</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Trending topics</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Current inventory levels</span>
+
+<span class="hljs-attribute">Batch features (hours - days)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">User lifetime value</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Historical purchase patterns</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Aggregated statistics</span></code></pre></div><h3 id="section-26">Popular Feature Stores</h3>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Type</th>
+<th>Best For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Feast</td>
+<td>Open-source</td>
+<td>Kubernetes-native, flexible</td>
+</tr>
+<tr>
+<td>Tecton</td>
+<td>Managed</td>
+<td>Enterprise, real-time features</td>
+</tr>
+<tr>
+<td>Databricks Feature Store</td>
+<td>Managed</td>
+<td>Databricks ecosystem</td>
+</tr>
+<tr>
+<td>Amazon SageMaker FS</td>
+<td>Managed</td>
+<td>AWS-native ML pipelines</td>
+</tr>
+<tr>
+<td>Hopsworks</td>
+<td>Open-source</td>
+<td>Full ML platform</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-27">6. ML Model Serving Patterns</h2>
+<h3 id="section-28">Deployment Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> A/B Testing:
+┌──────────────┐     <span class="hljs-number">90</span>%     ┌─────────────┐
+│   Traffic     │────────────►│  <span class="hljs-keyword">Model</span> v1    │
+│   Router      │             └─────────────┘
+│               │     <span class="hljs-number">10</span>%     ┌─────────────┐
+│               │────────────►│  <span class="hljs-keyword">Model</span> v2    │
+└──────────────┘             └─────────────┘
+Measure: conversion rate, engagement, revenue
+
+<span class="hljs-number">2.</span> Canary Deployment:
+Phase <span class="hljs-number">1</span>: <span class="hljs-number">1</span>% traffic → new <span class="hljs-keyword">model</span> (monitor <span class="hljs-keyword">for</span> errors)
+Phase <span class="hljs-number">2</span>: <span class="hljs-number">10</span>% traffic → new <span class="hljs-keyword">model</span> (monitor metrics)
+Phase <span class="hljs-number">3</span>: <span class="hljs-number">50</span>% traffic → new <span class="hljs-keyword">model</span> (compare to baseline)
+Phase <span class="hljs-number">4</span>: <span class="hljs-number">100</span>% traffic → new <span class="hljs-keyword">model</span> (full rollout)
+
+<span class="hljs-number">3.</span> Shadow Mode:
+┌──────────────┐  <span class="hljs-number">100</span>%  ┌─────────────┐ ──► Response to user
+│   Traffic     │───────►│  <span class="hljs-keyword">Model</span> v1    │
+│               │        └─────────────┘
+│               │  <span class="hljs-number">100</span>%  ┌─────────────┐ ──► <span class="hljs-built_in">Log</span> only (<span class="hljs-keyword">not</span> served)
+│               │───────►│  <span class="hljs-keyword">Model</span> v2    │
+└──────────────┘        └─────────────┘
+Compare predictions offline, <span class="hljs-keyword">no</span> user impact</code></pre></div><h3 id="section-29">Model Serving Infrastructure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────┐
+│              Model Serving Platform               │
+├─────────────────────────────────────────────────┤
+│                                                   │
+│  ┌───────────┐  ┌───────────┐  ┌───────────┐   │
+│  │ Model A    │  │ Model <span class="hljs-keyword">B</span>    │  │ Model C    │   │
+│  │ (<span class="hljs-built_in">v1</span>.<span class="hljs-number">2</span>)     │  │ (<span class="hljs-built_in">v3</span>.<span class="hljs-number">0</span>)     │  │ (<span class="hljs-built_in">v1</span>.<span class="hljs-number">0</span>)     │   │
+│  │ GPU: <span class="hljs-number">1</span>×A10 │  │ GPU: <span class="hljs-number">4</span>×A100│  │ CPU only   │   │
+│  └───────────┘  └───────────┘  └───────────┘   │
+│                                                   │
+│  Features:                                        │
+│  • Auto-scaling (based on QPS/latency)           │
+│  • Model versioning <span class="hljs-keyword">and</span> rollback                 │
+│  • A/<span class="hljs-keyword">B</span> testing <span class="hljs-keyword">and</span> canary                        │
+│  • Monitoring (latency, accuracy, drift)         │
+│  • Batching for throughput                       │
+│                                                   │
+│  Tools: TorchServe, Triton, Seldon, KServe      │
+└─────────────────────────────────────────────────┘</code></pre></div><h3 id="section-30">Monitoring ML Models in Production</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>What to Monitor</th>
+<th>Alert Threshold</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Latency (p50, p99)</td>
+<td>Inference time</td>
+<td>p99 &gt; 200ms</td>
+</tr>
+<tr>
+<td>Throughput</td>
+<td>Requests/second</td>
+<td>&lt; expected baseline</td>
+</tr>
+<tr>
+<td>Error rate</td>
+<td>Failed predictions</td>
+<td>&gt; 0.1%</td>
+</tr>
+<tr>
+<td>Data drift</td>
+<td>Input distribution shift</td>
+<td>KL divergence &gt; threshold</td>
+</tr>
+<tr>
+<td>Prediction drift</td>
+<td>Output distribution shift</td>
+<td>Significant change</td>
+</tr>
+<tr>
+<td>Feature freshness</td>
+<td>Staleness of features</td>
+<td>&gt; SLA</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-31">7. Recommendation System Architecture</h2>
+<h3 id="section-32">Approaches</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│              RECOMMENDATION PIPELINE                          │
+│                                                               │
+│  Stage <span class="hljs-number">1</span>: Candidate <span class="hljs-title function_">Generation</span> <span class="hljs-params">(1M → <span class="hljs-number">1000</span> items)</span>            │
+│  ┌─────────────────────────────────────────────────┐        │
+│  │ • Collaborative <span class="hljs-title function_">Filtering</span> <span class="hljs-params">(user-item matrix)</span>     │        │
+│  │ • Content-Based (item similarity)                │        │
+│  │ • Knowledge <span class="hljs-title function_">Graph</span> <span class="hljs-params">(entity relationships)</span>         │        │
+│  │ • Popular/Trending (fallback)                    │        │
+│  └─────────────────────────────────────────────────┘        │
+│           │                                                   │
+│           ▼                                                   │
+│  Stage <span class="hljs-number">2</span>: Scoring/Ranking (<span class="hljs-number">1000</span> → <span class="hljs-number">100</span> items)                │
+│  ┌─────────────────────────────────────────────────┐        │
+│  │ • Deep learning <span class="hljs-title function_">model</span> <span class="hljs-params">(features + embeddings)</span>    │        │
+│  │ • Multi-objective: relevance, diversity, recency │        │
+│  │ • Business <span class="hljs-title function_">rules</span> <span class="hljs-params">(boost promoted content)</span>        │        │
+│  └─────────────────────────────────────────────────┘        │
+│           │                                                   │
+│           ▼                                                   │
+│  Stage <span class="hljs-number">3</span>: Re-ranking/Filtering (<span class="hljs-number">100</span> → <span class="hljs-number">20</span> items)             │
+│  ┌─────────────────────────────────────────────────┐        │
+│  │ • Diversity <span class="hljs-title function_">injection</span> <span class="hljs-params">(MMR)</span>                      │        │
+│  │ • Freshness boost                               │        │
+│  │ • Content policy filtering                      │        │
+│  │ • Already-seen deduplication                    │        │
+│  └─────────────────────────────────────────────────┘        │
+│           │                                                   │
+│           ▼                                                   │
+│  Final: Serve top-<span class="hljs-number">20</span> recommendations                         │
+└─────────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-33">Collaborative Filtering</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">User-Item Matrix:
+         Item1  Item2  Item3  Item4  Item5
+<span class="hljs-keyword">User</span> <span class="hljs-title">A</span>:  [<span class="hljs-number">5</span>     <span class="hljs-number">3</span>      ?      <span class="hljs-number">1</span>      ?   ]
+<span class="hljs-keyword">User</span> <span class="hljs-title">B</span>:  [<span class="hljs-number">4</span>     ?      <span class="hljs-number">4</span>      <span class="hljs-number">1</span>      ?   ]
+<span class="hljs-keyword">User</span> <span class="hljs-title">C</span>:  [?     <span class="hljs-number">1</span>      ?      <span class="hljs-number">5</span>      <span class="hljs-number">4</span>   ]
+<span class="hljs-keyword">User</span> <span class="hljs-title">D</span>:  [<span class="hljs-number">1</span>     ?      <span class="hljs-number">5</span>      <span class="hljs-number">4</span>      ?   ]
+
+Matrix Factorization (ALS/SVD):
+  <span class="hljs-keyword">User</span> <span class="hljs-title">matrix</span> (N×K) × Item matrix (K×M) ≈ Rating matrix (N×M)
+  K = latent factors (typically <span class="hljs-number">50</span>-<span class="hljs-number">200</span>)
+  
+  Predict <span class="hljs-keyword">User</span> <span class="hljs-title">A</span>&#x27;s rating for Item3:
+  = dot_product(user_A_embedding, item_3_embedding)</code></pre></div><h3 id="section-34">Content-Based Filtering</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Item features → Item embedding → Similarity
+
+<span class="hljs-keyword">User</span> profile = weighted average <span class="hljs-keyword">of</span> liked item embeddings
+Recommendation = items most <span class="hljs-keyword">similar</span> <span class="hljs-keyword">to</span> <span class="hljs-keyword">user</span> profile
+
+Advantages: <span class="hljs-keyword">No</span> cold-<span class="hljs-keyword">start</span> <span class="hljs-keyword">for</span> items (features available immediately)
+Disadvantages: Limited discovery (recommends <span class="hljs-keyword">similar</span> <span class="hljs-keyword">to</span> past)</code></pre></div><h3 id="section-35">Hybrid Approach (Production Standard)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Final<span class="hljs-emphasis">_Score = α × collaborative_</span>score 
+<span class="hljs-bullet">            +</span> β × content<span class="hljs-emphasis">_score 
+            + γ × popularity_</span>score
+<span class="hljs-bullet">            +</span> δ × recency<span class="hljs-emphasis">_score
+            + business_</span>rules<span class="hljs-emphasis">_boost
+
+Weights learned via online A/B testing</span></code></pre></div><h3 id="section-36">Cold Start Solutions</h3>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Solution</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>New user (no history)</td>
+<td>Popular items, demographic-based, onboarding quiz</td>
+</tr>
+<tr>
+<td>New item (no interactions)</td>
+<td>Content-based features, explore/exploit</td>
+</tr>
+<tr>
+<td>New system (no data)</td>
+<td>Editorial curation, import external signals</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-37">8. Cost Optimization for LLM Inference</h2>
+<h3 id="section-38">The Cost Problem</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">GPT</span>-<span class="hljs-number">4</span> API pricing (<span class="hljs-number">2024</span>):
+  <span class="hljs-attribute">Input</span>: $<span class="hljs-number">30</span> per <span class="hljs-number">1</span>M tokens
+  <span class="hljs-attribute">Output</span>: $<span class="hljs-number">60</span> per <span class="hljs-number">1</span>M tokens
+
+<span class="hljs-attribute">At</span> scale (<span class="hljs-number">1</span>M requests/day, <span class="hljs-number">1000</span> tokens avg):
+  <span class="hljs-attribute">Daily</span> cost: <span class="hljs-number">1</span>M × <span class="hljs-number">1000</span> tokens × ($<span class="hljs-number">30</span>+$<span class="hljs-number">60</span>)/<span class="hljs-number">1</span>M = $<span class="hljs-number">90</span>,<span class="hljs-number">000</span>/day
+  <span class="hljs-attribute">Monthly</span>: $<span class="hljs-number">2</span>.<span class="hljs-number">7</span>M
+
+<span class="hljs-attribute">Self</span>-hosted (<span class="hljs-number">8</span>×H100 for <span class="hljs-number">70</span>B model):
+  <span class="hljs-attribute">Hardware</span>: ~$<span class="hljs-number">250</span>K (or $<span class="hljs-number">30</span>K/month cloud rental)
+  <span class="hljs-attribute">Can</span> serve: ~<span class="hljs-number">100</span> requests/second
+  <span class="hljs-attribute">Cost</span> per request: ~$<span class="hljs-number">0</span>.<span class="hljs-number">003</span> (vs $<span class="hljs-number">0</span>.<span class="hljs-number">09</span> for GPT-<span class="hljs-number">4</span>)
+  <span class="hljs-attribute">Break</span>-even: ~<span class="hljs-number">10</span>K requests/day</code></pre></div><h3 id="section-39">Optimization Strategies</h3>
+<h4>1. Prompt Caching</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Many requests share common <span class="hljs-built_in">system</span> prompts <span class="hljs-keyword">or</span> <span class="hljs-built_in">context</span>:
+
+Without caching:
+  Request <span class="hljs-number">1</span>: [System <span class="hljs-built_in">prompt</span> (<span class="hljs-number">2000</span> <span class="hljs-built_in">tokens</span>)] + [User query (<span class="hljs-number">100</span> <span class="hljs-built_in">tokens</span>)]
+  Request <span class="hljs-number">2</span>: [System <span class="hljs-built_in">prompt</span> (<span class="hljs-number">2000</span> <span class="hljs-built_in">tokens</span>)] + [User query (<span class="hljs-number">150</span> <span class="hljs-built_in">tokens</span>)]
+  Total: <span class="hljs-number">4250</span> <span class="hljs-built_in">tokens</span> processed
+
+With <span class="hljs-built_in">prefix</span> caching (vLLM, Anthropic):
+  Request <span class="hljs-number">1</span>: [System <span class="hljs-built_in">prompt</span> (<span class="hljs-number">2000</span> <span class="hljs-built_in">tokens</span>)] + [User query (<span class="hljs-number">100</span> <span class="hljs-built_in">tokens</span>)]
+  Request <span class="hljs-number">2</span>: [CACHED <span class="hljs-built_in">prefix</span>] + [User query (<span class="hljs-number">150</span> <span class="hljs-built_in">tokens</span>)]
+  Total: <span class="hljs-number">2250</span> <span class="hljs-built_in">tokens</span> processed (<span class="hljs-number">47</span><span class="hljs-symbol">%</span> savings)</code></pre></div><h4>2. Model Distillation</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Teacher</span> (large model) → Student (small model)
+
+<span class="hljs-attribute">GPT</span>-<span class="hljs-number">4</span> (expensive, accurate) generates training data
+<span class="hljs-attribute">Fine</span>-tune GPT-<span class="hljs-number">3</span>.<span class="hljs-number">5</span> or Llama-<span class="hljs-number">7</span>B <span class="hljs-literal">on</span> that data
+<span class="hljs-attribute">Deploy</span> smaller model for <span class="hljs-number">90</span>% of requests
+
+<span class="hljs-attribute">Cost</span> reduction: <span class="hljs-number">10</span>-<span class="hljs-number">50</span>× for similar quality <span class="hljs-literal">on</span> specific tasks</code></pre></div><h4>3. Quantization</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">FP32</span> → FP16 → INT8 → INT4
+
+<span class="hljs-attribute">Model</span>: LLaMA <span class="hljs-number">70</span>B
+  <span class="hljs-attribute">FP32</span>: <span class="hljs-number">280</span>GB (impossible <span class="hljs-literal">on</span> single node)
+  <span class="hljs-attribute">FP16</span>: <span class="hljs-number">140</span>GB (<span class="hljs-number">2</span>× A100 <span class="hljs-number">80</span>GB)
+  <span class="hljs-attribute">INT8</span>:  <span class="hljs-number">70</span>GB (<span class="hljs-number">1</span>× A100 <span class="hljs-number">80</span>GB)
+  <span class="hljs-attribute">INT4</span>:  <span class="hljs-number">35</span>GB (<span class="hljs-number">1</span>× A100 <span class="hljs-number">40</span>GB or consumer GPU)
+
+<span class="hljs-attribute">Quality</span> loss:
+  <span class="hljs-attribute">FP16</span>: ~<span class="hljs-number">0</span>% loss
+  <span class="hljs-attribute">INT8</span> (GPTQ/AWQ): <span class="hljs-number">1</span>-<span class="hljs-number">3</span>% loss
+  <span class="hljs-attribute">INT4</span>: <span class="hljs-number">3</span>-<span class="hljs-number">8</span>% loss (acceptable for many tasks)</code></pre></div><h4>4. Routing and Cascading</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌──────────────┐
+│ User Request  │
+└──────┬───────┘
+       │
+       ▼
+┌──────────────┐     Simple query?     ┌─────────────┐
+│   Router      │─────────────────────►│ Small Model  │ (cheap)
+│  (classifier) │                       │ (<span class="hljs-number">7</span>B/<span class="hljs-number">13</span>B)     │
+│               │     Complex query?    └─────────────┘
+│               │─────────────────────►┌─────────────┐
+│               │                       │ Large Model  │ (expensive)
+└──────────────┘                       │ (<span class="hljs-number">70</span>B/GPT-<span class="hljs-number">4</span>)  │
+                                       └─────────────┘
+
+Result: <span class="hljs-number">70%</span> of queries handled by cheap model
+Average cost reduction: <span class="hljs-number">60</span>-<span class="hljs-number">80%</span></code></pre></div><h4>5. Semantic Caching</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Cache LLM responses for semantically similar <span class="hljs-params">queries:</span>
+
+<span class="hljs-params">Query:</span> <span class="hljs-string">&quot;What is the capital of France?&quot;</span>
+→ Generate response, cache <span class="hljs-keyword">with</span> embedding
+
+<span class="hljs-params">Query:</span> <span class="hljs-string">&quot;What&#x27;s France&#x27;s capital city?&quot;</span>
+→ Embedding similarity <span class="hljs-operator">&gt;</span> <span class="hljs-number">0.95</span> → return cached response
+
+Hit <span class="hljs-params">rate:</span> <span class="hljs-number">1</span>0-<span class="hljs-number">30</span>% for customer support, FAQ-style queries
+<span class="hljs-params">Savings:</span> Proportional to hit rate</code></pre></div><h3 id="section-40">Cost Comparison Table</h3>
+<table>
+<thead>
+<tr>
+<th>Optimization</th>
+<th>Effort</th>
+<th>Cost Reduction</th>
+<th>Quality Impact</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Prompt caching</td>
+<td>Low</td>
+<td>20-50%</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Semantic caching</td>
+<td>Medium</td>
+<td>10-30%</td>
+<td>Minimal</td>
+</tr>
+<tr>
+<td>Model routing</td>
+<td>Medium</td>
+<td>50-70%</td>
+<td>1-5% on routed queries</td>
+</tr>
+<tr>
+<td>Quantization (INT8)</td>
+<td>Low</td>
+<td>50% compute</td>
+<td>1-3%</td>
+</tr>
+<tr>
+<td>Distillation</td>
+<td>High</td>
+<td>80-95%</td>
+<td>5-15% (task-specific)</td>
+</tr>
+<tr>
+<td>Batching optimization</td>
+<td>Low</td>
+<td>30-50% throughput</td>
+<td>None</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-41">System Design Interview: AI/ML Questions</h2>
+<h3 id="section-42">Common Questions and Approaches</h3>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Key Components</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Design a chatbot&quot;</td>
+<td>RAG pipeline, LLM serving, conversation memory, guardrails</td>
+</tr>
+<tr>
+<td>&quot;Design a recommendation system&quot;</td>
+<td>Candidate gen, ranking, feature store, A/B testing</td>
+</tr>
+<tr>
+<td>&quot;Design a search engine with AI&quot;</td>
+<td>Embedding search, hybrid retrieval, re-ranking</td>
+</tr>
+<tr>
+<td>&quot;Design an AI code assistant&quot;</td>
+<td>RAG over codebase, streaming, context window management</td>
+</tr>
+<tr>
+<td>&quot;Design a content moderation system&quot;</td>
+<td>Classification model, human-in-loop, confidence thresholds</td>
+</tr>
+<tr>
+<td>&quot;Design a fraud detection system&quot;</td>
+<td>Feature store, real-time scoring, model monitoring</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-43">Interview Cheat Sheet</h2>
+<table>
+<thead>
+<tr>
+<th>When interviewer asks...</th>
+<th>Key points to mention</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;How to serve an LLM?&quot;</td>
+<td>Model sharding, KV cache, continuous batching, vLLM</td>
+</tr>
+<tr>
+<td>&quot;How to reduce hallucination?&quot;</td>
+<td>RAG pipeline, grounding, citation, confidence scores</td>
+</tr>
+<tr>
+<td>&quot;Vector DB choice?&quot;</td>
+<td>pgvector for small, Pinecone for managed, Milvus for scale</td>
+</tr>
+<tr>
+<td>&quot;How to handle LLM costs?&quot;</td>
+<td>Routing, caching, distillation, quantization</td>
+</tr>
+<tr>
+<td>&quot;Cold start for recommendations?&quot;</td>
+<td>Content-based features, popular items, explore/exploit</td>
+</tr>
+<tr>
+<td>&quot;How to evaluate RAG quality?&quot;</td>
+<td>Retrieval recall, faithfulness, answer relevancy</td>
+</tr>
+<tr>
+<td>&quot;Feature freshness?&quot;</td>
+<td>Online store (Redis) for real-time, offline for batch</td>
+</tr>
+<tr>
+<td>&quot;How to deploy new model safely?&quot;</td>
+<td>Shadow mode → canary → A/B test → full rollout</td>
+</tr>
+</tbody></table>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/fundamentals/back-of-envelope-estimation.html" class="gen-page-btn gen-page-prev">← Back-of-Envelope Estimation</a>
+        <a href="/" class="gen-page-btn gen-page-next">Start Problems →</a>
+      </nav>
+    </main>
+
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">1. LLM Serving Architecture</a>
+<a href="#section-2" class="toc-link toc-link--sub">The Challenge</a>
+<a href="#section-3" class="toc-link toc-link--sub">Model Sharding Strategies</a>
+<a href="#section-4" class="toc-link toc-link--sub">KV Cache</a>
+<a href="#section-5" class="toc-link toc-link--sub">Batching Strategies</a>
+<a href="#section-6" class="toc-link toc-link--sub">Serving Stack</a>
+<a href="#section-7" class="toc-link ">2. RAG (Retrieval-Augmented Generation) Pipeline</a>
+<a href="#section-8" class="toc-link toc-link--sub">Why RAG?</a>
+<a href="#section-9" class="toc-link toc-link--sub">Complete RAG Architecture</a>
+<a href="#section-10" class="toc-link toc-link--sub">Chunking Strategies</a>
+<a href="#section-11" class="toc-link toc-link--sub">Advanced RAG Techniques</a>
+<a href="#section-12" class="toc-link toc-link--sub">RAG Evaluation Metrics</a>
+<a href="#section-13" class="toc-link ">3. Vector Databases</a>
+<a href="#section-14" class="toc-link toc-link--sub">Why Vector Databases?</a>
+<a href="#section-15" class="toc-link toc-link--sub">Comparison of Vector Databases</a>
+<a href="#section-16" class="toc-link toc-link--sub">When to Use Which</a>
+<a href="#section-17" class="toc-link toc-link--sub">Scaling Vector Search</a>
+<a href="#section-18" class="toc-link ">4. Embedding Generation and Indexing</a>
+<a href="#section-19" class="toc-link toc-link--sub">Embedding Models</a>
+<a href="#section-20" class="toc-link toc-link--sub">Vector Index Types</a>
+<a href="#section-21" class="toc-link toc-link--sub">Index Selection Guide</a>
+<a href="#section-22" class="toc-link ">5. Feature Stores</a>
+<a href="#section-23" class="toc-link toc-link--sub">What Is a Feature Store?</a>
+<a href="#section-24" class="toc-link toc-link--sub">Online vs Offline Features</a>
+<a href="#section-25" class="toc-link toc-link--sub">Feature Freshness Requirements</a>
+<a href="#section-26" class="toc-link toc-link--sub">Popular Feature Stores</a>
+<a href="#section-27" class="toc-link ">6. ML Model Serving Patterns</a>
+<a href="#section-28" class="toc-link toc-link--sub">Deployment Strategies</a>
+<a href="#section-29" class="toc-link toc-link--sub">Model Serving Infrastructure</a>
+<a href="#section-30" class="toc-link toc-link--sub">Monitoring ML Models in Production</a>
+<a href="#section-31" class="toc-link ">7. Recommendation System Architecture</a>
+<a href="#section-32" class="toc-link toc-link--sub">Approaches</a>
+<a href="#section-33" class="toc-link toc-link--sub">Collaborative Filtering</a>
+<a href="#section-34" class="toc-link toc-link--sub">Content-Based Filtering</a>
+<a href="#section-35" class="toc-link toc-link--sub">Hybrid Approach (Production Standard)</a>
+<a href="#section-36" class="toc-link toc-link--sub">Cold Start Solutions</a>
+<a href="#section-37" class="toc-link ">8. Cost Optimization for LLM Inference</a>
+<a href="#section-38" class="toc-link toc-link--sub">The Cost Problem</a>
+<a href="#section-39" class="toc-link toc-link--sub">Optimization Strategies</a>
+<a href="#section-40" class="toc-link toc-link--sub">Cost Comparison Table</a>
+<a href="#section-41" class="toc-link ">System Design Interview: AI/ML Questions</a>
+<a href="#section-42" class="toc-link toc-link--sub">Common Questions and Approaches</a>
+<a href="#section-43" class="toc-link ">Interview Cheat Sheet</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

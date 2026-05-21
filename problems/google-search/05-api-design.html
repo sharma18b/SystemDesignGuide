@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Design — Google Search | Learn System Design</title>
+  <meta name="description" content="API Design for Google Search system design. Part 5 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="API Design — Google Search">
+  <meta property="og:description" content="API Design for Google Search system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/google-search/05-api-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/google-search/05-api-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "API Design — Google Search",
+    "description": "API Design for Google Search system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/google-search/05-api-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Google Search</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-advanced" class="gen-sidebar-back">← Boss Fight Level Problems</a>
+        <h2 class="gen-sidebar-title">Google Search</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/google-search/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/google-search/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/google-search/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/google-search/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/google-search/05-api-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>API Design</span></a>
+<a href="/problems/google-search/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/google-search/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/google-search/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/google-search/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/google-search/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/google-search/">Google Search</a> › API Design
+        </nav>
+        <h1 class="gen-title">API Design</h1>
+        <div class="gen-meta">
+          <span>📖 5 min read</span>
+          <span>📄 Part 5 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Google Search - API Design</h1>
+<h2 id="section-0">Search API</h2>
+<h3 id="section-1">1. Web Search</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-operator">/</span>search<span class="hljs-operator">?</span>q<span class="hljs-operator">=</span>{query}&amp;start<span class="hljs-operator">=</span>{offset}&amp;num<span class="hljs-operator">=</span>{count}
+
+<span class="hljs-params">Parameters:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">q:</span> Search query (required)
+<span class="hljs-operator">-</span> <span class="hljs-params">start:</span> Result offset (<span class="hljs-params">default:</span> <span class="hljs-number">0</span>)
+<span class="hljs-operator">-</span> <span class="hljs-params">num:</span> Results per page (<span class="hljs-params">default:</span> <span class="hljs-number">10</span>, <span class="hljs-params">max:</span> <span class="hljs-number">100</span>)
+<span class="hljs-operator">-</span> <span class="hljs-params">lr:</span> Language restrict (e.g., lang_en)
+<span class="hljs-operator">-</span> <span class="hljs-params">safe:</span> Safe search (off, medium, high)
+<span class="hljs-operator">-</span> <span class="hljs-params">filter:</span> Duplicate filter (<span class="hljs-number">0</span><span class="hljs-operator">=</span>off, <span class="hljs-number">1</span><span class="hljs-operator">=</span>on)
+
+<span class="hljs-params">Response:</span> <span class="hljs-number">200</span> OK
+{
+  <span class="hljs-string">&quot;searchInformation&quot;</span>: {
+    <span class="hljs-string">&quot;searchTime&quot;</span>: <span class="hljs-number">0.234</span>,
+    <span class="hljs-string">&quot;totalResults&quot;</span>: <span class="hljs-string">&quot;45000000&quot;</span>,
+    <span class="hljs-string">&quot;formattedTotalResults&quot;</span>: <span class="hljs-string">&quot;45,000,000&quot;</span>
+  },
+  <span class="hljs-string">&quot;items&quot;</span>: [
+    {
+      <span class="hljs-string">&quot;title&quot;</span>: <span class="hljs-string">&quot;Machine Learning Tutorial&quot;</span>,
+      <span class="hljs-string">&quot;link&quot;</span>: <span class="hljs-string">&quot;https://example.com/ml-tutorial&quot;</span>,
+      <span class="hljs-string">&quot;snippet&quot;</span>: <span class="hljs-string">&quot;Learn machine learning basics...&quot;</span>,
+      <span class="hljs-string">&quot;displayLink&quot;</span>: <span class="hljs-string">&quot;example.com&quot;</span>,
+      <span class="hljs-string">&quot;formattedUrl&quot;</span>: <span class="hljs-string">&quot;https://example.com › ml-tutorial&quot;</span>,
+      <span class="hljs-string">&quot;pagemap&quot;</span>: {
+        <span class="hljs-string">&quot;cse_thumbnail&quot;</span>: [{
+          <span class="hljs-string">&quot;src&quot;</span>: <span class="hljs-string">&quot;https://example.com/thumb.jpg&quot;</span>,
+          <span class="hljs-string">&quot;width&quot;</span>: <span class="hljs-string">&quot;300&quot;</span>,
+          <span class="hljs-string">&quot;height&quot;</span>: <span class="hljs-string">&quot;168&quot;</span>
+        }],
+        <span class="hljs-string">&quot;metatags&quot;</span>: [{
+          <span class="hljs-string">&quot;og:title&quot;</span>: <span class="hljs-string">&quot;ML Tutorial&quot;</span>,
+          <span class="hljs-string">&quot;og:description&quot;</span>: <span class="hljs-string">&quot;...&quot;</span>,
+          <span class="hljs-string">&quot;article:published_time&quot;</span>: <span class="hljs-string">&quot;2026-01-01&quot;</span>
+        }]
+      }
+    }
+  ],
+  <span class="hljs-string">&quot;queries&quot;</span>: {
+    <span class="hljs-string">&quot;nextPage&quot;</span>: [{
+      <span class="hljs-string">&quot;startIndex&quot;</span>: <span class="hljs-number">11</span>,
+      <span class="hljs-string">&quot;count&quot;</span>: <span class="hljs-number">10</span>
+    }]
+  }
+}</code></pre></div><h3 id="section-2">2. Autocomplete</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">GET</span> /complete/search?q={prefix}&amp;client=chrome
+
+<span class="hljs-symbol">Parameters</span>:
+- q: <span class="hljs-symbol">Query</span> prefix (required)
+- client: <span class="hljs-symbol">Client</span> type
+- hl: <span class="hljs-symbol">Language</span> (e.g., en)
+
+<span class="hljs-symbol">Response</span>: <span class="hljs-number">200</span> <span class="hljs-symbol">OK</span>
+[
+  <span class="hljs-string">&quot;machine learning&quot;</span>,
+  [
+    <span class="hljs-string">&quot;machine learning tutorial&quot;</span>,
+    <span class="hljs-string">&quot;machine learning python&quot;</span>,
+    <span class="hljs-string">&quot;machine learning algorithms&quot;</span>,
+    <span class="hljs-string">&quot;machine learning course&quot;</span>,
+    <span class="hljs-string">&quot;machine learning engineer&quot;</span>
+  ],
+  [],
+  [],
+  {
+    <span class="hljs-string">&quot;google:suggesttype&quot;</span>: [<span class="hljs-string">&quot;QUERY&quot;</span>, <span class="hljs-string">&quot;QUERY&quot;</span>, <span class="hljs-string">&quot;QUERY&quot;</span>, <span class="hljs-string">&quot;QUERY&quot;</span>, <span class="hljs-string">&quot;QUERY&quot;</span>],
+    <span class="hljs-string">&quot;google:suggestrelevance&quot;</span>: [<span class="hljs-number">1400</span>, <span class="hljs-number">1300</span>, <span class="hljs-number">1200</span>, <span class="hljs-number">1100</span>, <span class="hljs-number">1000</span>]
+  }
+]</code></pre></div><h3 id="section-3">3. Image Search</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET /<span class="hljs-built_in">search</span>?q={query}&amp;tbm=isch&amp;start={<span class="hljs-built_in">offset</span>}
+
+Paramete<span class="hljs-symbol">rs:</span>
+- <span class="hljs-symbol">q:</span> <span class="hljs-built_in">Search</span> query
+- <span class="hljs-built_in">t</span><span class="hljs-symbol">bm:</span> <span class="hljs-built_in">Search</span> <span class="hljs-built_in">type</span> (isch=images)
+- sta<span class="hljs-symbol">rt:</span> Result <span class="hljs-built_in">offset</span>
+- <span class="hljs-built_in">t</span><span class="hljs-symbol">bs:</span> <span class="hljs-built_in">Search</span> tools (size, color, <span class="hljs-built_in">type</span>, <span class="hljs-built_in">time</span>)
+- sa<span class="hljs-symbol">fe:</span> Safe <span class="hljs-built_in">search</span>
+
+Respon<span class="hljs-symbol">se:</span> <span class="hljs-number">200</span> OK
+{
+  <span class="hljs-string">&quot;items&quot;</span><span class="hljs-symbol">:</span> [
+    {
+      <span class="hljs-string">&quot;title&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-string">&quot;Machine Learning Diagram&quot;</span>,
+      <span class="hljs-string">&quot;link&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-string">&quot;https://example.com/image.jpg&quot;</span>,
+      <span class="hljs-string">&quot;displayLink&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-string">&quot;example.com&quot;</span>,
+      <span class="hljs-string">&quot;snippet&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-string">&quot;ML architecture diagram&quot;</span>,
+      <span class="hljs-string">&quot;image&quot;</span><span class="hljs-symbol">:</span> {
+        <span class="hljs-string">&quot;contextLink&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-string">&quot;https://example.com/page&quot;</span>,
+        <span class="hljs-string">&quot;height&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-number">800</span>,
+        <span class="hljs-string">&quot;width&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-number">1200</span>,
+        <span class="hljs-string">&quot;byteSize&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-number">156789</span>,
+        <span class="hljs-string">&quot;thumbnailLink&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-string">&quot;https://example.com/thumb.jpg&quot;</span>,
+        <span class="hljs-string">&quot;thumbnailHeight&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-number">100</span>,
+        <span class="hljs-string">&quot;thumbnailWidth&quot;</span><span class="hljs-symbol">:</span> <span class="hljs-number">150</span>
+      }
+    }
+  ]
+}</code></pre></div><h3 id="section-4">4. News Search</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-built_in">GET</span> /search?q={query}&amp;<span class="hljs-attribute">tbm</span>=nws
+
+Parameters:
+- q: Search query
+- tbm: Search<span class="hljs-built_in"> type </span>(<span class="hljs-attribute">nws</span>=news)
+- tbs: Time<span class="hljs-built_in"> filter </span>(qdr:<span class="hljs-attribute">h</span>=hour, qdr:<span class="hljs-attribute">d</span>=day, qdr:<span class="hljs-attribute">w</span>=week)
+- sort: Sort by date <span class="hljs-keyword">or</span> relevance
+
+Response: 200 OK
+{
+  <span class="hljs-string">&quot;items&quot;</span>: [
+    {
+      <span class="hljs-string">&quot;title&quot;</span>: <span class="hljs-string">&quot;Breaking: New ML Breakthrough&quot;</span>,
+      <span class="hljs-string">&quot;link&quot;</span>: <span class="hljs-string">&quot;https://news.example.com/article&quot;</span>,
+      <span class="hljs-string">&quot;snippet&quot;</span>: <span class="hljs-string">&quot;Researchers announce...&quot;</span>,
+      <span class="hljs-string">&quot;source&quot;</span>: <span class="hljs-string">&quot;Tech News&quot;</span>,
+      <span class="hljs-string">&quot;date&quot;</span>: <span class="hljs-string">&quot;2 hours ago&quot;</span>,
+      <span class="hljs-string">&quot;image&quot;</span>: {
+        <span class="hljs-string">&quot;thumbnailLink&quot;</span>: <span class="hljs-string">&quot;https://news.example.com/thumb.jpg&quot;</span>
+      }
+    }
+  ]
+}</code></pre></div><h2 id="section-5">Advanced Search Operators</h2>
+<h3 id="section-6">Search Operators</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Exact Match:
+<span class="hljs-string">&quot;machine learning&quot;</span> - Exact phrase
+
+Site Search:
+<span class="hljs-symbol">site:</span>example.com machine learning - Search within domain
+
+File Type:
+<span class="hljs-symbol">filetype:</span>pdf machine learning - Specific file type
+
+<span class="hljs-symbol">Exclude:</span>
+machine learning -python - Exclude term
+
+<span class="hljs-built_in">OR</span> <span class="hljs-keyword">Operator</span>:
+machine learning <span class="hljs-built_in">OR</span> artificial intelligence
+
+<span class="hljs-symbol">Wildcard:</span>
+machine * learning - Any word between
+
+Number Range:
+camera $<span class="hljs-number">100</span>..$<span class="hljs-number">500</span> - Price range
+
+<span class="hljs-symbol">Related:</span>
+<span class="hljs-symbol">related:</span>example.com - Similar sites
+
+<span class="hljs-symbol">Cache:</span>
+<span class="hljs-symbol">cache:</span>example.com - Cached version
+
+<span class="hljs-symbol">Info:</span>
+<span class="hljs-symbol">info:</span>example.com - Page information</code></pre></div><h2 id="section-7">Indexing API (for Webmasters)</h2>
+<h3 id="section-8">1. Submit URL for Indexing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-operator">/</span>indexing<span class="hljs-operator">/</span>v3<span class="hljs-operator">/</span>urlNotifications:publish
+<span class="hljs-params">Authorization:</span> Bearer {access_token}
+<span class="hljs-params">Content-Type:</span> application<span class="hljs-symbol">/json</span>
+
+<span class="hljs-params">Request:</span>
+{
+  <span class="hljs-string">&quot;url&quot;</span>: <span class="hljs-string">&quot;https://example.com/new-page&quot;</span>,
+  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;URL_UPDATED&quot;</span>
+}
+
+<span class="hljs-params">Response:</span> <span class="hljs-number">200</span> OK
+{
+  <span class="hljs-string">&quot;urlNotificationMetadata&quot;</span>: {
+    <span class="hljs-string">&quot;url&quot;</span>: <span class="hljs-string">&quot;https://example.com/new-page&quot;</span>,
+    <span class="hljs-string">&quot;latestUpdate&quot;</span>: {
+      <span class="hljs-string">&quot;url&quot;</span>: <span class="hljs-string">&quot;https://example.com/new-page&quot;</span>,
+      <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;URL_UPDATED&quot;</span>,
+      <span class="hljs-string">&quot;notifyTime&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span>
+    }
+  }
+}</code></pre></div><h3 id="section-9">2. Check Indexing Status</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-keyword">/indexing/</span>v3/urlNotifications/metadata?<span class="hljs-attr">url</span><span class="hljs-operator">=</span><span class="hljs-punctuation">{</span>url<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">Authorization:</span> <span class="hljs-title class_">Bearer</span> <span class="hljs-punctuation">{</span>access_token<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">
+Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;url&quot;</span>: <span class="hljs-string">&quot;https://example.com/page&quot;</span>,
+  <span class="hljs-string">&quot;latestUpdate&quot;</span>: <span class="hljs-punctuation">{</span>
+    <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;URL_UPDATED&quot;</span>,
+    <span class="hljs-string">&quot;notifyTime&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span>
+  <span class="hljs-punctuation">}</span>,
+  <span class="hljs-string">&quot;latestRemove&quot;</span>: null
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-10">Search Console API</h2>
+<h3 id="section-11">1. Get Search Analytics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-keyword">/webmasters/</span>v3<span class="hljs-keyword">/sites/</span><span class="hljs-punctuation">{</span>siteUrl<span class="hljs-punctuation">}</span>/searchAnalytics/query
+<span class="hljs-symbol">Authorization:</span> <span class="hljs-title class_">Bearer</span> <span class="hljs-punctuation">{</span>access_token<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">
+Request:</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;startDate&quot;</span>: <span class="hljs-string">&quot;2026-01-01&quot;</span>,
+  <span class="hljs-string">&quot;endDate&quot;</span>: <span class="hljs-string">&quot;2026-01-07&quot;</span>,
+  <span class="hljs-string">&quot;dimensions&quot;</span>: [<span class="hljs-string">&quot;query&quot;</span>, <span class="hljs-string">&quot;page&quot;</span>],
+  <span class="hljs-string">&quot;rowLimit&quot;</span>: <span class="hljs-number">1000</span>
+<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">
+Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;rows&quot;</span>: [
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-string">&quot;keys&quot;</span>: [<span class="hljs-string">&quot;machine learning&quot;</span>, <span class="hljs-string">&quot;https://example.com/ml&quot;</span>],
+      <span class="hljs-string">&quot;clicks&quot;</span>: <span class="hljs-number">1234</span>,
+      <span class="hljs-string">&quot;impressions&quot;</span>: <span class="hljs-number">45678</span>,
+      <span class="hljs-string">&quot;ctr&quot;</span>: <span class="hljs-number">0.027</span>,
+      <span class="hljs-string">&quot;position&quot;</span>: <span class="hljs-number">3.5</span>
+    <span class="hljs-punctuation">}</span>
+  ]
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-12">2. Submit Sitemap</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">PUT <span class="hljs-keyword">/webmasters/</span>v3<span class="hljs-keyword">/sites/</span><span class="hljs-punctuation">{</span>siteUrl<span class="hljs-punctuation">}</span><span class="hljs-keyword">/sitemaps/</span><span class="hljs-punctuation">{</span>feedpath<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">Authorization:</span> <span class="hljs-title class_">Bearer</span> <span class="hljs-punctuation">{</span>access_token<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">
+Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;path&quot;</span>: <span class="hljs-string">&quot;https://example.com/sitemap.xml&quot;</span>,
+  <span class="hljs-string">&quot;lastSubmitted&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span>,
+  <span class="hljs-string">&quot;isPending&quot;</span>: false,
+  <span class="hljs-string">&quot;isSitemapsIndex&quot;</span>: false,
+  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;SITEMAP&quot;</span>,
+  <span class="hljs-string">&quot;lastDownloaded&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:05:00Z&quot;</span>,
+  <span class="hljs-string">&quot;warnings&quot;</span>: <span class="hljs-number">0</span>,
+  <span class="hljs-string">&quot;errors&quot;</span>: <span class="hljs-number">0</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-13">Internal APIs</h2>
+<h3 id="section-14">1. Crawler API (Internal)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-keyword">/internal/</span>crawler/schedule
+<span class="hljs-symbol">Authorization:</span> Internal-Token
+<span class="hljs-symbol">
+Request:</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;urls&quot;</span>: [<span class="hljs-string">&quot;https://example.com/page1&quot;</span>, <span class="hljs-string">&quot;https://example.com/page2&quot;</span>],
+  <span class="hljs-string">&quot;priority&quot;</span>: <span class="hljs-string">&quot;HIGH&quot;</span>,
+  <span class="hljs-string">&quot;crawl_type&quot;</span>: <span class="hljs-string">&quot;INCREMENTAL&quot;</span>
+<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">
+Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;job_id&quot;</span>: <span class="hljs-string">&quot;crawl-job-12345&quot;</span>,
+  <span class="hljs-string">&quot;scheduled_urls&quot;</span>: <span class="hljs-number">2</span>,
+  <span class="hljs-string">&quot;estimated_completion&quot;</span>: <span class="hljs-string">&quot;2026-01-08T11:00:00Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-15">2. Index Update API (Internal)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-keyword">/internal/</span>index/update
+<span class="hljs-symbol">Authorization:</span> Internal-Token
+<span class="hljs-symbol">
+Request:</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;doc_id&quot;</span>: <span class="hljs-number">12345</span>,
+  <span class="hljs-string">&quot;operation&quot;</span>: <span class="hljs-string">&quot;UPDATE&quot;</span>,
+  <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-punctuation">{</span>
+    <span class="hljs-string">&quot;title&quot;</span>: <span class="hljs-string">&quot;Updated Title&quot;</span>,
+    <span class="hljs-string">&quot;text&quot;</span>: <span class="hljs-string">&quot;Updated content...&quot;</span>,
+    <span class="hljs-string">&quot;url&quot;</span>: <span class="hljs-string">&quot;https://example.com/page&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">
+Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;doc_id&quot;</span>: <span class="hljs-number">12345</span>,
+  <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;INDEXED&quot;</span>,
+  <span class="hljs-string">&quot;shard_id&quot;</span>: <span class="hljs-number">1234</span>,
+  <span class="hljs-string">&quot;indexed_at&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-16">3. Ranking API (Internal)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-keyword">/internal/</span>ranking/score
+<span class="hljs-symbol">Authorization:</span> Internal-Token
+<span class="hljs-symbol">
+Request:</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;query&quot;</span>: <span class="hljs-string">&quot;machine learning&quot;</span>,
+  <span class="hljs-string">&quot;doc_ids&quot;</span>: [<span class="hljs-number">12345</span>, <span class="hljs-number">67890</span>, <span class="hljs-number">11111</span>],
+  <span class="hljs-string">&quot;user_context&quot;</span>: <span class="hljs-punctuation">{</span>
+    <span class="hljs-string">&quot;location&quot;</span>: <span class="hljs-string">&quot;San Francisco&quot;</span>,
+    <span class="hljs-string">&quot;language&quot;</span>: <span class="hljs-string">&quot;en&quot;</span>,
+    <span class="hljs-string">&quot;device&quot;</span>: <span class="hljs-string">&quot;mobile&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">
+Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;ranked_results&quot;</span>: [
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-string">&quot;doc_id&quot;</span>: <span class="hljs-number">12345</span>,
+      <span class="hljs-string">&quot;score&quot;</span>: <span class="hljs-number">0.95</span>,
+      <span class="hljs-string">&quot;signals&quot;</span>: <span class="hljs-punctuation">{</span>
+        <span class="hljs-string">&quot;relevance&quot;</span>: <span class="hljs-number">0.92</span>,
+        <span class="hljs-string">&quot;authority&quot;</span>: <span class="hljs-number">0.88</span>,
+        <span class="hljs-string">&quot;freshness&quot;</span>: <span class="hljs-number">0.95</span>,
+        <span class="hljs-string">&quot;engagement&quot;</span>: <span class="hljs-number">0.85</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  ]
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-17">Rate Limiting</h2>
+<h3 id="section-18">Rate Limits</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Public Search <span class="hljs-params">API:</span>
+<span class="hljs-operator">-</span> Free <span class="hljs-params">tier:</span> <span class="hljs-number">100</span> queries<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> Paid <span class="hljs-params">tier:</span> <span class="hljs-number">10</span>,<span class="hljs-number">000</span> queries<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Enterprise:</span> Custom limits
+
+Indexing <span class="hljs-params">API:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">200</span> requests<span class="hljs-symbol">/day</span> per site
+<span class="hljs-operator">-</span> <span class="hljs-params">Burst:</span> <span class="hljs-number">10</span> requests<span class="hljs-symbol">/second</span>
+
+Search Console <span class="hljs-params">API:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">1</span>,<span class="hljs-number">200</span> requests<span class="hljs-symbol">/minute</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">50</span>,<span class="hljs-number">000</span> requests<span class="hljs-symbol">/day</span>
+
+<span class="hljs-params">Headers:</span>
+<span class="hljs-params">X-RateLimit-Limit:</span> <span class="hljs-number">10000</span>
+<span class="hljs-params">X-RateLimit-Remaining:</span> <span class="hljs-number">9950</span>
+<span class="hljs-params">X-RateLimit-Reset:</span> <span class="hljs-number">1704715200</span></code></pre></div><h2 id="section-19">Error Responses</h2>
+<h3 id="section-20">Standard Error Format</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">400</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Invalid query parameter&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;errors&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;domain&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;global&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;reason&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;invalidParameter&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Invalid value for parameter &#x27;q&#x27;&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;locationType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;parameter&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;location&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;q&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-21">HTTP Status Codes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">200 </span>OK - Success
+<span class="hljs-symbol">400 </span>Bad Request - Invalid parameters
+<span class="hljs-symbol">401 </span>Unauthorized - Missing/invalid auth
+<span class="hljs-symbol">403 </span>Forbidden - Quota exceeded
+<span class="hljs-symbol">404 </span><span class="hljs-keyword">Not</span> Found - Resource <span class="hljs-keyword">not</span> found
+<span class="hljs-symbol">429 </span>Too Many Requests - Rate limit exceeded
+<span class="hljs-symbol">500 </span>Internal Server <span class="hljs-keyword">Error</span> - Server <span class="hljs-keyword">error</span>
+<span class="hljs-symbol">503 </span>Service Unavailable - Temporary unavailable</code></pre></div><h2 id="section-22">WebSocket API (Real-time)</h2>
+<h3 id="section-23">Search Suggestions Stream</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">ws:</span><span class="hljs-comment">//api.google.com/v1/suggestions</span>
+<span class="hljs-symbol">
+Connection:</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;subscribe&quot;</span>,
+  <span class="hljs-string">&quot;query_prefix&quot;</span>: <span class="hljs-string">&quot;mach&quot;</span>
+<span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">
+Messages:</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;suggestion_update&quot;</span>,
+  <span class="hljs-string">&quot;prefix&quot;</span>: <span class="hljs-string">&quot;mach&quot;</span>,
+  <span class="hljs-string">&quot;suggestions&quot;</span>: [
+    <span class="hljs-string">&quot;machine learning&quot;</span>,
+    <span class="hljs-string">&quot;machine translation&quot;</span>,
+    <span class="hljs-string">&quot;machinery&quot;</span>
+  ],
+  <span class="hljs-string">&quot;timestamp&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>This API design provides comprehensive search functionality while maintaining performance, security, and ease of use for both end users and developers.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/google-search/04-database-design.html" class="gen-page-btn gen-page-prev">← Database Design</a>
+        <a href="/problems/google-search/06-scaling-considerations.html" class="gen-page-btn gen-page-next">Scaling Considerations →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Search API</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. Web Search</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Autocomplete</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. Image Search</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. News Search</a>
+<a href="#section-5" class="toc-link ">Advanced Search Operators</a>
+<a href="#section-6" class="toc-link toc-link--sub">Search Operators</a>
+<a href="#section-7" class="toc-link ">Indexing API (for Webmasters)</a>
+<a href="#section-8" class="toc-link toc-link--sub">1. Submit URL for Indexing</a>
+<a href="#section-9" class="toc-link toc-link--sub">2. Check Indexing Status</a>
+<a href="#section-10" class="toc-link ">Search Console API</a>
+<a href="#section-11" class="toc-link toc-link--sub">1. Get Search Analytics</a>
+<a href="#section-12" class="toc-link toc-link--sub">2. Submit Sitemap</a>
+<a href="#section-13" class="toc-link ">Internal APIs</a>
+<a href="#section-14" class="toc-link toc-link--sub">1. Crawler API (Internal)</a>
+<a href="#section-15" class="toc-link toc-link--sub">2. Index Update API (Internal)</a>
+<a href="#section-16" class="toc-link toc-link--sub">3. Ranking API (Internal)</a>
+<a href="#section-17" class="toc-link ">Rate Limiting</a>
+<a href="#section-18" class="toc-link toc-link--sub">Rate Limits</a>
+<a href="#section-19" class="toc-link ">Error Responses</a>
+<a href="#section-20" class="toc-link toc-link--sub">Standard Error Format</a>
+<a href="#section-21" class="toc-link toc-link--sub">HTTP Status Codes</a>
+<a href="#section-22" class="toc-link ">WebSocket API (Real-time)</a>
+<a href="#section-23" class="toc-link toc-link--sub">Search Suggestions Stream</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

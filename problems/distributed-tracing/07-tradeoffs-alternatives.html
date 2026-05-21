@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trade-offs & Alternatives — Distributed Tracing | Learn System Design</title>
+  <meta name="description" content="Trade-offs & Alternatives for Distributed Tracing system design. Part 7 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Trade-offs & Alternatives — Distributed Tracing">
+  <meta property="og:description" content="Trade-offs & Alternatives for Distributed Tracing system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/distributed-tracing/07-tradeoffs-alternatives.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/distributed-tracing/07-tradeoffs-alternatives.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Trade-offs & Alternatives — Distributed Tracing",
+    "description": "Trade-offs & Alternatives for Distributed Tracing system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/distributed-tracing/07-tradeoffs-alternatives.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Distributed Tracing</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Distributed Tracing</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/distributed-tracing/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/distributed-tracing/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/distributed-tracing/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/distributed-tracing/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/distributed-tracing/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/distributed-tracing/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scaling Considerations</span></a>
+<a href="/problems/distributed-tracing/07-tradeoffs-alternatives.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/distributed-tracing/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/distributed-tracing/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/distributed-tracing/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/distributed-tracing/">Distributed Tracing</a> › Trade-offs & Alternatives
+        </nav>
+        <h1 class="gen-title">Trade-offs & Alternatives</h1>
+        <div class="gen-meta">
+          <span>📖 14 min read</span>
+          <span>📄 Part 7 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Tracing System - Tradeoffs and Alternatives</h1>
+<h2 id="section-0">Overview</h2>
+<p>Designing a distributed tracing system involves numerous architectural decisions where each choice optimizes for different qualities. Understanding these tradeoffs deeply is critical for system design interviews, as interviewers expect candidates to articulate why they chose one approach over another and under what conditions the alternative would be preferable. This section covers the major decision points with production context from systems like Jaeger, Zipkin, AWS X-Ray, and Datadog APM.</p>
+<hr>
+<h2 id="section-1">Head-Based vs Tail-Based Sampling</h2>
+<h3 id="section-2">Head-Based Sampling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How It Works:
+<span class="hljs-deletion">- Sampling decision made at trace creation (first span)</span>
+<span class="hljs-deletion">- Decision encoded in trace context (W3C traceparent sampled flag)</span>
+<span class="hljs-deletion">- All downstream services respect the decision</span>
+<span class="hljs-deletion">- Deterministic: hash(trace_id) &lt; threshold → sample</span>
+
+Example (1% sampling):
+  trace_id = &quot;5b8aa5a2d2c872e8321cf37308d69df2&quot;
+  hash(trace_id) % 10000 = 42  → 42 &lt; 100 (1%) → SAMPLE
+  
+  trace_id = &quot;7c9bb6b3e3d983f9432dg48419e70eg3&quot;
+  hash(trace_id) % 10000 = 8734 → 8734 &gt;= 100 → DROP
+
+Advantages:
+<span class="hljs-addition">+ Minimal overhead (single comparison per trace)</span>
+<span class="hljs-addition">+ No buffering required</span>
+<span class="hljs-addition">+ Predictable storage costs (rate × span_size × time)</span>
+<span class="hljs-addition">+ Simple implementation (10 lines of code)</span>
+<span class="hljs-addition">+ Works with any collection architecture</span>
+<span class="hljs-addition">+ Consistent: all services agree on sampling decision</span>
+
+Disadvantages:
+<span class="hljs-deletion">- Blind to trace outcome (errors, latency)</span>
+<span class="hljs-deletion">- At 1% sampling, 99% of error traces are lost</span>
+<span class="hljs-deletion">- Cannot adapt to traffic patterns</span>
+<span class="hljs-deletion">- Important rare events may never be captured</span>
+<span class="hljs-deletion">- Fixed cost regardless of trace value</span>
+
+Best For:
+<span class="hljs-deletion">- High-traffic systems where storage cost dominates</span>
+<span class="hljs-deletion">- Systems with uniform traffic patterns</span>
+<span class="hljs-deletion">- When simplicity and low overhead are priorities</span>
+<span class="hljs-deletion">- Initial deployment before investing in tail-based infrastructure</span></code></pre></div><h3 id="section-3">Tail-Based Sampling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How It Works:
+- <span class="hljs-keyword">ALL</span> spans are collected initially (<span class="hljs-number">100</span>% collection)
+- Spans buffered at collector <span class="hljs-keyword">until</span> trace <span class="hljs-keyword">is</span> <span class="hljs-string">&quot;complete&quot;</span>
+- Sampling decision made <span class="hljs-keyword">after</span> seeing full trace
+- Keep/drop based <span class="hljs-keyword">on</span> trace characteristics
+
+Decision Policies (evaluated <span class="hljs-keyword">in</span> priority order):
+<span class="hljs-number">1</span>. has_error = <span class="hljs-literal">true</span> → ALWAYS KEEP
+<span class="hljs-number">2</span>. duration &gt; dynamic_p99_threshold → ALWAYS KEEP
+<span class="hljs-number">3</span>. matches_alert_rule = <span class="hljs-literal">true</span> → ALWAYS KEEP
+<span class="hljs-number">4</span>. random(trace_id) &lt; <span class="hljs-number">0.005</span> → KEEP (<span class="hljs-number">0.5</span>% baseline)
+<span class="hljs-number">5</span>. <span class="hljs-keyword">DEFAULT</span> → DROP
+
+Advantages:
++ Captures <span class="hljs-number">100</span>% <span class="hljs-keyword">of</span> <span class="hljs-literal">error</span> traces
++ Captures <span class="hljs-keyword">all</span> latency outliers
++ Adaptive <span class="hljs-keyword">to</span> actual trace characteristics
++ Better <span class="hljs-keyword">signal</span>-<span class="hljs-keyword">to</span>-noise ratio <span class="hljs-keyword">in</span> stored data
++ Can implement complex business rules
+
+Disadvantages:
+- Higher memory usage (<span class="hljs-keyword">buffer</span> <span class="hljs-keyword">all</span> <span class="hljs-keyword">in</span>-flight traces)
+- <span class="hljs-number">30</span>-<span class="hljs-number">60</span> second delay before storage (waiting <span class="hljs-keyword">for</span> trace completion)
+- Requires trace-ID affinity routing (<span class="hljs-keyword">all</span> spans → same collector)
+- Complex trace completion detection (<span class="hljs-keyword">when</span> <span class="hljs-keyword">is</span> a trace <span class="hljs-string">&quot;done&quot;</span>?)
+- Higher network bandwidth (collect everything, discard most)
+- Agent overhead: must <span class="hljs-keyword">report</span> <span class="hljs-keyword">ALL</span> spans <span class="hljs-keyword">to</span> collector
+
+Resource Overhead:
+- Memory: <span class="hljs-number">6</span>-<span class="hljs-number">16</span> GB per collector (buffering <span class="hljs-number">600</span>K concurrent traces)
+- Network: <span class="hljs-number">10</span>-<span class="hljs-number">100</span>x more agent→collector traffic vs head-based
+- CPU: Trace assembly <span class="hljs-keyword">and</span> policy evaluation per trace
+- Latency: <span class="hljs-number">60</span>s additional delay <span class="hljs-keyword">to</span> storage
+
+Best <span class="hljs-keyword">For</span>:
+- Systems where <span class="hljs-literal">error</span> visibility <span class="hljs-keyword">is</span> critical (payment, auth)
+- <span class="hljs-keyword">When</span> debugging rare issues <span class="hljs-keyword">is</span> a priority
+- Organizations <span class="hljs-keyword">with</span> budget <span class="hljs-keyword">for</span> infrastructure overhead
+- Mature tracing deployments needing better <span class="hljs-keyword">signal</span> quality</code></pre></div><h3 id="section-4">Hybrid Approach (Production Recommendation)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Combine <span class="hljs-keyword">both </span>strategies:
+<span class="hljs-number">1</span>. Head-<span class="hljs-keyword">based: </span><span class="hljs-number">0</span>.<span class="hljs-number">5</span>% <span class="hljs-built_in">random</span> <span class="hljs-keyword">baseline </span>(ensures coverage)
+<span class="hljs-number">2</span>. Tail-<span class="hljs-keyword">based: </span><span class="hljs-number">100</span>% of errors <span class="hljs-keyword">and </span>slow traces (ensures quality)
+<span class="hljs-number">3</span>. Rate limiting: Cap total output <span class="hljs-built_in">at</span> <span class="hljs-keyword">budget </span>(ensures cost control)
+<span class="hljs-symbol">
+Implementation:</span>
+- Agent applies head-<span class="hljs-keyword">based </span>sampling (reduces network traffic)
+- Collector applies tail-<span class="hljs-keyword">based </span>on the sampled <span class="hljs-keyword">subset
+</span>- <span class="hljs-keyword">Additionally, </span>agent ALWAYS forwards error spans regardless of head-<span class="hljs-keyword">based </span>decision
+- Collector merges: head-sampled traces + error traces + slow traces
+
+This is what Datadog <span class="hljs-keyword">and </span>Honeycomb effectively do in production.</code></pre></div><hr>
+<h2 id="section-5">Push vs Pull Collection Model</h2>
+<h3 id="section-6">Push Model (Chosen by Most Systems)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Architecture:
+  Application → <span class="hljs-built_in">Agent</span> → Collector
+  (spans pushed <span class="hljs-keyword">from</span> source <span class="hljs-keyword">to</span> destination)
+
+How It Works:
+- SDK/<span class="hljs-built_in">agent</span> batches spans <span class="hljs-built_in">and</span> sends <span class="hljs-keyword">to</span> collector
+- Collector provides gRPC/HTTP endpoint
+- <span class="hljs-built_in">Agent</span> retries on failure <span class="hljs-keyword">with</span> exponential backoff
+
+Advantages:
++ Lower latency (spans arrive as soon as batch is ready)
++ Simpler <span class="hljs-built_in">agent</span> (just serialize <span class="hljs-built_in">and</span> send)
++ Works across network boundaries (<span class="hljs-built_in">agent</span> initiates connection)
++ Natural backpressure (<span class="hljs-number">429</span>/<span class="hljs-number">503</span> responses)
++ Scales <span class="hljs-keyword">with</span> application (more apps = more push traffic)
+
+Disadvantages:
+- Collector must handle variable <span class="hljs-built_in">load</span> (traffic spikes)
+- <span class="hljs-built_in">Agent</span> must handle collector unavailability (buffering)
+- Discovery: <span class="hljs-built_in">agent</span> needs <span class="hljs-keyword">to</span> know collector address
+- DDoS risk: compromised <span class="hljs-built_in">agents</span> could flood collector
+
+Used By: Jaeger, Zipkin, Datadog, OpenTelemetry (<span class="hljs-keyword">default</span>)</code></pre></div><h3 id="section-7">Pull Model</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Architecture</span>:
+  Application → Local <span class="hljs-keyword">Buffer</span> ← Collector (pulls)
+  (collector scrapes spans from agents)
+
+How It Works:
+- Agent exposes endpoint <span class="hljs-keyword">with</span> buffered spans
+- Collector periodically scrapes agents (like Prometheus)
+- Agent clears <span class="hljs-keyword">buffer</span> <span class="hljs-keyword">after</span> successful scrape
+
+Advantages:
++ Collector controls ingestion rate (<span class="hljs-built_in">natural</span> rate limiting)
++ Easier <span class="hljs-keyword">to</span> implement backpressure
++ Collector knows <span class="hljs-keyword">all</span> sources (service discovery)
++ Simpler <span class="hljs-literal">failure</span> handling (just retry scrape)
+
+Disadvantages:
+- Higher latency (scrape interval adds delay)
+- Agent must <span class="hljs-keyword">buffer</span> more data (between scrapes)
+- Doesn<span class="hljs-symbol">&#x27;t</span> work well across network boundaries (firewalls)
+- Scrape overhead scales <span class="hljs-keyword">with</span> number <span class="hljs-keyword">of</span> agents (O(n) connections)
+- <span class="hljs-keyword">Not</span> suitable <span class="hljs-keyword">for</span> high-cardinality span data (too much <span class="hljs-keyword">to</span> <span class="hljs-keyword">buffer</span>)
+
+Used By: Prometheus (<span class="hljs-keyword">for</span> metrics, <span class="hljs-keyword">not</span> traces)
+<span class="hljs-keyword">Not</span> commonly used <span class="hljs-keyword">for</span> tracing due <span class="hljs-keyword">to</span> volume <span class="hljs-keyword">and</span> latency requirements.
+
+Verdict: Push model wins <span class="hljs-keyword">for</span> tracing due <span class="hljs-keyword">to</span> volume <span class="hljs-keyword">and</span> latency needs.
+Pull model works <span class="hljs-keyword">for</span> metrics (lower volume, periodic aggregation).</code></pre></div><hr>
+<h2 id="section-8">Storage Engine Comparison</h2>
+<h3 id="section-9">Cassandra</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Architecture: Wide-column store, masterless, eventual consistency
+
+Strengths for Tracing:
++ Excellent <span class="hljs-keyword">write</span> throughput (<span class="hljs-number">100</span>K+ writes/sec per <span class="hljs-keyword">node</span><span class="hljs-title">)
++ Linear</span> horizontal scaling (add nodes = more capacity)
++ Tunable consistency (LOCAL_ONE for indexes, LOCAL_QUORUM for spans)
++ Built-<span class="hljs-keyword">in</span> TTL (automatic data expiration)
++ Multi-datacenter replication (built-<span class="hljs-keyword">in</span>)
++ Proven at scale: Uber&#x27;s Jaeger uses Cassandra
+
+Weaknesses for Tracing:
+- Poor for complex queries (no JOINs, limited filtering)
+- No full-text search capability
+- <span class="hljs-keyword">Read</span> amplification for secondary indexes
+- Operational complexity (compaction tuning, repair)
+- High <span class="hljs-keyword">write</span> amplification for denormalized indexes (<span class="hljs-number">5</span>-<span class="hljs-number">8</span>x)
+
+Best For: Primary span storage, trace-by-ID retrieval
+Not For: <span class="hljs-keyword">Tag</span> <span class="hljs-title">search</span>, analytics, aggregations
+
+Capacity: <span class="hljs-number">15</span>K writes/sec per <span class="hljs-keyword">node</span><span class="hljs-title">, 5K</span> reads/sec per <span class="hljs-keyword">node</span>
+Cost:<span class="hljs-title"> Moderate</span> (requires skilled operators)</code></pre></div><h3 id="section-10">Elasticsearch</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Architecture: Distributed <span class="hljs-keyword">search</span> engine, inverted index, near<span class="hljs-operator">-</span><span class="hljs-type">real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span>
+
+Strengths <span class="hljs-keyword">for</span> Tracing:
+<span class="hljs-operator">+</span> Excellent <span class="hljs-keyword">full</span><span class="hljs-operator">-</span>text <span class="hljs-keyword">and</span> structured <span class="hljs-keyword">search</span>
+<span class="hljs-operator">+</span> Flexible schema (<span class="hljs-keyword">dynamic</span> mapping <span class="hljs-keyword">for</span> tags)
+<span class="hljs-operator">+</span> Rich query DSL (nested, bool, <span class="hljs-keyword">range</span>, aggregations)
+<span class="hljs-operator">+</span> Near<span class="hljs-operator">-</span><span class="hljs-type">real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span> indexing (<span class="hljs-number">5</span><span class="hljs-operator">-</span><span class="hljs-keyword">second</span> refresh)
+<span class="hljs-operator">+</span> Built<span class="hljs-operator">-</span><span class="hljs-keyword">in</span> aggregation framework
+<span class="hljs-operator">+</span> Kibana integration <span class="hljs-keyword">for</span> visualization
+
+Weaknesses <span class="hljs-keyword">for</span> Tracing:
+<span class="hljs-operator">-</span> Lower write throughput than Cassandra (<span class="hljs-operator">~</span><span class="hljs-number">10</span>K docs<span class="hljs-operator">/</span>sec <span class="hljs-keyword">per</span> node)
+<span class="hljs-operator">-</span> High memory requirements (JVM heap <span class="hljs-keyword">for</span> indexing)
+<span class="hljs-operator">-</span> Index management complexity (ILM, rollover, shrink)
+<span class="hljs-operator">-</span> Expensive <span class="hljs-keyword">at</span> scale (RAM<span class="hljs-operator">-</span>hungry nodes)
+<span class="hljs-operator">-</span> GC pauses can cause latency spikes
+<span class="hljs-operator">-</span> <span class="hljs-keyword">Not</span> ideal <span class="hljs-keyword">for</span> high<span class="hljs-operator">-</span><span class="hljs-keyword">cardinality</span> fields
+
+Best <span class="hljs-keyword">For</span>: Span <span class="hljs-keyword">search</span> <span class="hljs-keyword">by</span> tags, <span class="hljs-keyword">full</span><span class="hljs-operator">-</span>text log <span class="hljs-keyword">search</span>
+<span class="hljs-keyword">Not</span> <span class="hljs-keyword">For</span>: <span class="hljs-keyword">Primary</span> storage <span class="hljs-keyword">at</span> very high write volumes
+
+Capacity: <span class="hljs-number">10</span>K docs<span class="hljs-operator">/</span>sec <span class="hljs-keyword">per</span> node, complex queries <span class="hljs-keyword">in</span> <span class="hljs-operator">&lt;</span><span class="hljs-number">1</span>s
+Cost: High (memory<span class="hljs-operator">-</span>intensive nodes, operational overhead)</code></pre></div><h3 id="section-11">ClickHouse</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Architecture: <span class="hljs-keyword">Column</span><span class="hljs-operator">-</span>oriented OLAP database, MPP query engine
+
+Strengths <span class="hljs-keyword">for</span> Tracing:
+<span class="hljs-operator">+</span> Exceptional compression (<span class="hljs-number">10</span>:<span class="hljs-number">1</span> <span class="hljs-keyword">for</span> trace data)
+<span class="hljs-operator">+</span> Blazing fast aggregations (columnar scan)
+<span class="hljs-operator">+</span> Excellent <span class="hljs-keyword">for</span> <span class="hljs-type">time</span><span class="hljs-operator">-</span>series analytics
+<span class="hljs-operator">+</span> Materialized views <span class="hljs-keyword">for</span> pre<span class="hljs-operator">-</span>aggregation
+<span class="hljs-operator">+</span> Low storage cost <span class="hljs-keyword">per</span> byte
+<span class="hljs-operator">+</span> <span class="hljs-keyword">SQL</span> interface (familiar, powerful)
+<span class="hljs-operator">+</span> LowCardinality type perfect <span class="hljs-keyword">for</span> service_name, operation_name
+
+Weaknesses <span class="hljs-keyword">for</span> Tracing:
+<span class="hljs-operator">-</span> <span class="hljs-keyword">Not</span> designed <span class="hljs-keyword">for</span> point lookups (trace<span class="hljs-operator">-</span><span class="hljs-keyword">by</span><span class="hljs-operator">-</span>ID)
+<span class="hljs-operator">-</span> Eventual consistency <span class="hljs-keyword">on</span> inserts (async replication)
+<span class="hljs-operator">-</span> Limited <span class="hljs-keyword">full</span><span class="hljs-operator">-</span>text <span class="hljs-keyword">search</span> capability
+<span class="hljs-operator">-</span> Fewer operational tools than Cassandra<span class="hljs-operator">/</span>ES
+<span class="hljs-operator">-</span> <span class="hljs-keyword">Merge</span> operations can spike CPU
+<span class="hljs-operator">-</span> Less mature ecosystem <span class="hljs-keyword">for</span> tracing specifically
+
+Best <span class="hljs-keyword">For</span>: Analytics, dashboards, percentile computation, metrics <span class="hljs-keyword">from</span> traces
+<span class="hljs-keyword">Not</span> <span class="hljs-keyword">For</span>: <span class="hljs-type">Real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span> trace<span class="hljs-operator">-</span><span class="hljs-keyword">by</span><span class="hljs-operator">-</span>ID lookup, flexible tag <span class="hljs-keyword">search</span>
+
+Capacity: <span class="hljs-number">100</span>K<span class="hljs-operator">+</span> inserts<span class="hljs-operator">/</span>sec <span class="hljs-keyword">per</span> node, sub<span class="hljs-operator">-</span><span class="hljs-keyword">second</span> aggregations <span class="hljs-keyword">over</span> billions <span class="hljs-keyword">of</span> <span class="hljs-keyword">rows</span>
+Cost: Low (excellent compression, fewer nodes needed)</code></pre></div><h3 id="section-12">Grafana Tempo (Object Storage)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Architecture: Object storage (S3/GCS) + lightweight index
+
+Strengths:
++ Extremely low cost (S3 pricing: <span class="hljs-variable">$0</span>.023/GB)
++ Infinite scalability (object storage)
++ <span class="hljs-keyword">No</span> operational overhead <span class="hljs-keyword">for</span> storage layer
++ Simple architecture (stateless ingesters + object store)
++ Good <span class="hljs-keyword">for</span> trace-<span class="hljs-keyword">by</span>-ID lookups
+
+Weaknesses:
+- <span class="hljs-keyword">No</span> <span class="hljs-keyword">search</span> <span class="hljs-keyword">by</span> tags (requires external index or TraceQL)
+- Higher <span class="hljs-keyword">query</span> latency (object storage <span class="hljs-keyword">read</span> latency)
+- Requires <span class="hljs-keyword">separate</span> system <span class="hljs-keyword">for</span> <span class="hljs-keyword">search</span> (Tempo + Grafana Mimir)
+- Newer, less battle-tested at extreme scale
+
+Best <span class="hljs-keyword">For</span>: Cost-sensitive deployments, trace-<span class="hljs-keyword">by</span>-ID workflows
+Not <span class="hljs-keyword">For</span>: Complex <span class="hljs-keyword">search</span> queries without additional indexing
+
+Used <span class="hljs-keyword">By</span>: Grafana Cloud, organizations prioritizing cost over <span class="hljs-keyword">search</span> flexibility</code></pre></div><h3 id="section-13">Comparison Matrix</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">|<span class="hljs-string"> Criteria              </span>|<span class="hljs-string"> Cassandra </span>|<span class="hljs-string"> Elasticsearch </span>|<span class="hljs-string"> ClickHouse </span>|<span class="hljs-string"> Tempo/S3  </span>|
+|<span class="hljs-string">-----------------------</span>|<span class="hljs-string">-----------</span>|<span class="hljs-string">---------------</span>|<span class="hljs-string">------------</span>|<span class="hljs-string">-----------</span>|
+|<span class="hljs-string"> Write throughput      </span>|<span class="hljs-string"> ★★★★★    </span>|<span class="hljs-string"> ★★★          </span>|<span class="hljs-string"> ★★★★★     </span>|<span class="hljs-string"> ★★★★★    </span>|
+|<span class="hljs-string"> Trace-by-ID lookup    </span>|<span class="hljs-string"> ★★★★★    </span>|<span class="hljs-string"> ★★★          </span>|<span class="hljs-string"> ★★★       </span>|<span class="hljs-string"> ★★★★     </span>|
+|<span class="hljs-string"> Tag search            </span>|<span class="hljs-string"> ★★        </span>|<span class="hljs-string"> ★★★★★        </span>|<span class="hljs-string"> ★★★       </span>|<span class="hljs-string"> ★         </span>|
+|<span class="hljs-string"> Analytics/aggregation </span>|<span class="hljs-string"> ★         </span>|<span class="hljs-string"> ★★★          </span>|<span class="hljs-string"> ★★★★★     </span>|<span class="hljs-string"> ★         </span>|
+|<span class="hljs-string"> Compression           </span>|<span class="hljs-string"> ★★★      </span>|<span class="hljs-string"> ★★           </span>|<span class="hljs-string"> ★★★★★     </span>|<span class="hljs-string"> ★★★★     </span>|
+|<span class="hljs-string"> Operational simplicity</span>|<span class="hljs-string"> ★★        </span>|<span class="hljs-string"> ★★           </span>|<span class="hljs-string"> ★★★       </span>|<span class="hljs-string"> ★★★★★    </span>|
+|<span class="hljs-string"> Cost at scale         </span>|<span class="hljs-string"> ★★★      </span>|<span class="hljs-string"> ★★           </span>|<span class="hljs-string"> ★★★★      </span>|<span class="hljs-string"> ★★★★★    </span>|
+|<span class="hljs-string"> Ecosystem/tooling     </span>|<span class="hljs-string"> ★★★★     </span>|<span class="hljs-string"> ★★★★★        </span>|<span class="hljs-string"> ★★★       </span>|<span class="hljs-string"> ★★★      </span>|</code></pre></div><hr>
+<h2 id="section-14">OpenTelemetry vs Proprietary Instrumentation</h2>
+<h3 id="section-15">OpenTelemetry (Recommended)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">What It Is: Vendor-neutral observability framework (CNCF project)
+Components: SDK, API, Collector, Protocol (OTLP)
+
+Advantages:
+<span class="hljs-bullet">+</span> Vendor-neutral (switch backends without re-instrumenting)
+<span class="hljs-bullet">+</span> Industry standard (adopted by all major APM vendors)
+<span class="hljs-bullet">+</span> Rich auto-instrumentation (HTTP, gRPC, DB, messaging)
+<span class="hljs-bullet">+</span> Single SDK for traces, metrics, and logs
+<span class="hljs-bullet">+</span> Active community (Google, Microsoft, AWS, Datadog contribute)
+<span class="hljs-bullet">+</span> Semantic conventions standardize tag names
+
+Disadvantages:
+<span class="hljs-bullet">-</span> Larger SDK footprint than minimal proprietary agents
+<span class="hljs-bullet">-</span> Rapid evolution (breaking changes between versions)
+<span class="hljs-bullet">-</span> Auto-instrumentation may capture too much (noise)
+<span class="hljs-bullet">-</span> Configuration complexity (many options)
+<span class="hljs-bullet">-</span> Performance overhead slightly higher than hand-tuned proprietary
+
+When to Choose:
+<span class="hljs-bullet">-</span> Multi-vendor strategy (avoid lock-in)
+<span class="hljs-bullet">-</span> Greenfield projects
+<span class="hljs-bullet">-</span> Organizations with diverse tech stacks
+<span class="hljs-bullet">-</span> When future flexibility matters more than current optimization</code></pre></div><h3 id="section-16">Proprietary Instrumentation (Datadog, New Relic, Dynatrace)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Advantages:</span>
++ Tighter integration <span class="hljs-keyword">with</span> vendor<span class="hljs-comment">&#x27;s analysis features</span>
++ Often lower overhead (optimized <span class="hljs-keyword">for</span> specific backend)
++ Better <span class="hljs-keyword">auto</span>-instrumentation <span class="hljs-keyword">for</span> specific frameworks
++ <span class="hljs-type">Single</span> vendor support (one throat <span class="hljs-keyword">to</span> choke)
++ Advanced features (AI-powered analysis, code-level profiling)
+
+<span class="hljs-symbol">Disadvantages:</span>
+- Vendor lock-<span class="hljs-keyword">in</span> (expensive <span class="hljs-keyword">to</span> switch)
+- Limited <span class="hljs-keyword">to</span> vendor<span class="hljs-comment">&#x27;s supported languages/frameworks</span>
+- Cost scales <span class="hljs-keyword">with</span> data volume (vendor pricing)
+- Less community innovation
+
+<span class="hljs-keyword">When</span> <span class="hljs-keyword">to</span> Choose:
+- Small team needing managed solution
+- Already committed <span class="hljs-keyword">to</span> a specific APM vendor
+- <span class="hljs-keyword">When</span> vendor-specific features justify lock-<span class="hljs-keyword">in</span>
+- <span class="hljs-keyword">When</span> operational simplicity trumps flexibility</code></pre></div><hr>
+<h2 id="section-17">Sidecar Proxy Tracing vs Library Instrumentation</h2>
+<h3 id="section-18">Sidecar/Service Mesh Tracing (Envoy, Istio, Linkerd)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How It Works:
+<span class="hljs-bullet">-</span> Sidecar proxy intercepts all network traffic
+<span class="hljs-bullet">-</span> Automatically generates spans for every request
+<span class="hljs-bullet">-</span> No application code changes required
+<span class="hljs-bullet">-</span> Propagates trace context via headers
+
+Advantages:
+<span class="hljs-bullet">+</span> Zero application code changes
+<span class="hljs-bullet">+</span> Language-agnostic (works with any runtime)
+<span class="hljs-bullet">+</span> Consistent instrumentation across all services
+<span class="hljs-bullet">+</span> Captures network-level details (retries, timeouts, TLS)
+<span class="hljs-bullet">+</span> Managed by platform team (not application developers)
+
+Disadvantages:
+<span class="hljs-bullet">-</span> Only captures network boundaries (no in-process visibility)
+<span class="hljs-bullet">-</span> Cannot instrument database calls, cache operations, business logic
+<span class="hljs-bullet">-</span> Adds network hop latency (~1-2ms per request)
+<span class="hljs-bullet">-</span> Resource overhead (sidecar memory: 50-100 MB per pod)
+<span class="hljs-bullet">-</span> Complex debugging (proxy issues vs application issues)
+<span class="hljs-bullet">-</span> Limited tag/attribute customization
+
+Best For:
+<span class="hljs-bullet">-</span> Initial tracing rollout (quick wins, no code changes)
+<span class="hljs-bullet">-</span> Polyglot environments with many languages
+<span class="hljs-bullet">-</span> Network-level visibility (service mesh observability)
+<span class="hljs-bullet">-</span> Organizations where developers won&#x27;t instrument code</code></pre></div><h3 id="section-19">Library Instrumentation (OpenTelemetry SDK)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How It Works:
+<span class="hljs-bullet">-</span> SDK embedded in application process
+<span class="hljs-bullet">-</span> Auto-instrumentation hooks into frameworks
+<span class="hljs-bullet">-</span> Manual instrumentation for business logic
+<span class="hljs-bullet">-</span> Direct span creation and context propagation
+
+Advantages:
+<span class="hljs-bullet">+</span> Full visibility (network + in-process + business logic)
+<span class="hljs-bullet">+</span> Rich attributes (business context, user info)
+<span class="hljs-bullet">+</span> Lower latency (no network hop for span creation)
+<span class="hljs-bullet">+</span> Fine-grained control (custom spans, events, links)
+<span class="hljs-bullet">+</span> Database query tracing, cache operations, queue interactions
+
+Disadvantages:
+<span class="hljs-bullet">-</span> Requires code changes (even if minimal with auto-instrumentation)
+<span class="hljs-bullet">-</span> Language-specific (need SDK per language)
+<span class="hljs-bullet">-</span> Developer adoption required (training, code reviews)
+<span class="hljs-bullet">-</span> Version management across services
+<span class="hljs-bullet">-</span> Potential for instrumentation bugs affecting application
+
+Best For:
+<span class="hljs-bullet">-</span> Deep debugging capability
+<span class="hljs-bullet">-</span> Business-context-rich traces
+<span class="hljs-bullet">-</span> Performance-sensitive applications
+<span class="hljs-bullet">-</span> Mature engineering organizations</code></pre></div><h3 id="section-20">Recommendation: Both (Layered Approach)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Layer <span class="hljs-number">1</span>: Service mesh (<span class="hljs-keyword">baseline </span>network visibility, <span class="hljs-built_in">zero</span> effort)
+Layer <span class="hljs-number">2</span>: Auto-<span class="hljs-keyword">instrumentation </span>(framework-level, minimal effort)
+Layer <span class="hljs-number">3</span>: Manual <span class="hljs-keyword">instrumentation </span>(<span class="hljs-keyword">business </span>logic, targeted effort)
+
+This gives:
+- Immediate value from mesh (all services traced day <span class="hljs-number">1</span>)
+- Deeper value from SDK (critical paths <span class="hljs-keyword">instrumented)
+</span>- <span class="hljs-keyword">Business </span><span class="hljs-built_in">context</span> where it matters most (key workflows)</code></pre></div><hr>
+<h2 id="section-21">Centralized vs Distributed Trace Assembly</h2>
+<h3 id="section-22">Centralized Assembly</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How It Works:
+- All spans sent <span class="hljs-keyword">to</span> central location
+- <span class="hljs-keyword">Assembly</span> service reconstructs traces <span class="hljs-keyword">from</span> spans
+- <span class="hljs-type">Single</span> point <span class="hljs-keyword">for</span> trace-<span class="hljs-keyword">by</span>-ID queries
+
+<span class="hljs-symbol">Advantages:</span>
++ Simple query model (one place <span class="hljs-keyword">to</span> look)
++ Consistent trace view (no <span class="hljs-keyword">partial</span> traces)
++ Easier <span class="hljs-keyword">to</span> implement trace completion detection
++ <span class="hljs-type">Single</span> storage system <span class="hljs-keyword">to</span> manage
+
+<span class="hljs-symbol">Disadvantages:</span>
+- <span class="hljs-type">Single</span> point <span class="hljs-keyword">of</span> failure
+- Cross-region bandwidth costs
+- Higher write latency <span class="hljs-keyword">for</span> remote regions
+- Scaling bottleneck at <span class="hljs-keyword">assembly</span> layer
+- Data sovereignty concerns (GDPR)
+
+Used <span class="hljs-keyword">By</span>: Most <span class="hljs-type">single</span>-region deployments, Jaeger (<span class="hljs-keyword">default</span>)</code></pre></div><h3 id="section-23">Distributed Assembly (Federated)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How It Works:
+<span class="hljs-bullet">-</span> Each region stores its own spans
+<span class="hljs-bullet">-</span> Query layer fans out to all regions
+<span class="hljs-bullet">-</span> Trace assembled from distributed fragments
+
+Advantages:
+<span class="hljs-bullet">+</span> Data locality (low write latency)
+<span class="hljs-bullet">+</span> No cross-region bandwidth for writes
+<span class="hljs-bullet">+</span> GDPR compliance (data stays in region)
+<span class="hljs-bullet">+</span> No single point of failure
+<span class="hljs-bullet">+</span> Each region scales independently
+
+Disadvantages:
+<span class="hljs-bullet">-</span> Complex query routing (which regions have this trace?)
+<span class="hljs-bullet">-</span> Partial trace visibility if region is down
+<span class="hljs-bullet">-</span> Higher query latency for cross-region traces
+<span class="hljs-bullet">-</span> Consistency challenges (clock skew across regions)
+<span class="hljs-bullet">-</span> More complex operational model
+
+Used By: Large multi-region deployments, AWS X-Ray (regional)</code></pre></div><hr>
+<h2 id="section-24">Real-Time Analysis vs Batch Processing</h2>
+<h3 id="section-25">Real-Time (Stream Processing)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">How It Works</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Analyze spans as they arrive (sub-second)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Stream processors (Flink, Kafka Streams) compute metrics</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Alerts fire immediately on anomalies</span>
+
+<span class="hljs-attribute">Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency spike detection (alert within 30 seconds)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Error rate monitoring (real-time dashboards)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Service dependency graph (live updates)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Adaptive sampling rate adjustment</span>
+
+<span class="hljs-attribute">Trade-offs</span><span class="hljs-punctuation">:</span>
++ Immediate visibility into issues
++ Faster incident detection and response
+<span class="hljs-bullet">-</span> <span class="hljs-string">Higher compute cost (always running)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Approximate results (streaming aggregations)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complex exactly-once semantics</span></code></pre></div><h3 id="section-26">Batch Processing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How It Works:
+<span class="hljs-bullet">-</span> Accumulate spans, process periodically (hourly/daily)
+<span class="hljs-bullet">-</span> Batch jobs compute exact aggregations
+<span class="hljs-bullet">-</span> Results available after processing window
+
+Use Cases:
+<span class="hljs-bullet">-</span> Exact percentile computation (full dataset)
+<span class="hljs-bullet">-</span> Trend analysis (week-over-week comparison)
+<span class="hljs-bullet">-</span> Capacity planning (historical patterns)
+<span class="hljs-bullet">-</span> Cost allocation (per-service resource usage)
+
+Trade-offs:
+<span class="hljs-bullet">+</span> Exact results (process complete dataset)
+<span class="hljs-bullet">+</span> Lower compute cost (run periodically)
+<span class="hljs-bullet">+</span> Simpler implementation (batch SQL queries)
+<span class="hljs-bullet">-</span> Delayed visibility (hours behind real-time)
+<span class="hljs-bullet">-</span> Not suitable for alerting
+<span class="hljs-bullet">-</span> Large batch jobs can be expensive</code></pre></div><h3 id="section-27">Recommendation: Lambda Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Real-time layer: Stream processing for alerts<span class="hljs-built_in"> and </span>dashboards (approximate)
+Batch layer: Periodic jobs for exact analytics<span class="hljs-built_in"> and </span>reporting
+Serving layer: Merge real-time<span class="hljs-built_in"> and </span>batch results for queries
+
+This gives<span class="hljs-built_in"> sub-second </span>alerting AND exact historical analytics.</code></pre></div><hr>
+<h2 id="section-28">Full Fidelity vs Sampled Tracing</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Full Fidelity (<span class="hljs-number">100</span>% of traces):
+<span class="hljs-operator">-</span> <span class="hljs-params">Storage:</span> <span class="hljs-number">432</span> TB<span class="hljs-symbol">/day</span> at <span class="hljs-number">10</span>M spans<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Cost:</span> ~$<span class="hljs-number">500</span>K<span class="hljs-symbol">/month</span> <span class="hljs-keyword">in</span> storage alone
+<span class="hljs-operator">-</span> <span class="hljs-params">Benefit:</span> Never miss any trace, perfect debugging
+<span class="hljs-operator">-</span> Used <span class="hljs-params">by:</span> Honeycomb (for small-medium scale)
+<span class="hljs-operator">-</span> Practical <span class="hljs-params">limit:</span> ~<span class="hljs-number">100</span>K spans<span class="hljs-symbol">/sec</span> before cost is prohibitive
+
+Sampled Tracing (<span class="hljs-number">1</span>% of traces):
+<span class="hljs-operator">-</span> <span class="hljs-params">Storage:</span> <span class="hljs-number">4.3</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Cost:</span> ~$<span class="hljs-number">5</span>K<span class="hljs-symbol">/month</span> <span class="hljs-keyword">in</span> storage
+<span class="hljs-operator">-</span> <span class="hljs-params">Benefit:</span> <span class="hljs-number">100</span>x cost reduction
+<span class="hljs-operator">-</span> <span class="hljs-params">Trade-off:</span> May miss important traces (mitigated by tail-based sampling)
+<span class="hljs-operator">-</span> Used <span class="hljs-params">by:</span> Most production systems at scale
+
+Decision <span class="hljs-params">Framework:</span>
+<span class="hljs-operator">-</span> <span class="hljs-operator">&lt;</span> <span class="hljs-number">10</span>K spans<span class="hljs-operator">/</span><span class="hljs-params">sec:</span> Full fidelity is affordable (~$<span class="hljs-number">500</span><span class="hljs-operator">/</span>month)
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K-<span class="hljs-number">100</span>K spans<span class="hljs-operator">/</span><span class="hljs-params">sec:</span> Consider full fidelity <span class="hljs-keyword">if</span> budget allows
+<span class="hljs-operator">-</span> <span class="hljs-number">100</span>K-<span class="hljs-number">1</span>M spans<span class="hljs-operator">/</span><span class="hljs-params">sec:</span> Sampling required, use tail-based
+<span class="hljs-operator">-</span> <span class="hljs-operator">&gt;</span> <span class="hljs-number">1</span>M spans<span class="hljs-operator">/</span><span class="hljs-params">sec:</span> Aggressive sampling <span class="hljs-operator">+</span> pre-aggregated metrics
+
+The trend is toward <span class="hljs-string">&quot;sample everything, store selectively&quot;</span> <span class="hljs-keyword">with</span>
+tail-based sampling providing the best of both worlds.</code></pre></div><p>This tradeoffs analysis provides the depth needed to justify architectural decisions in a system design interview, demonstrating understanding of real-world constraints and production experience.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/distributed-tracing/06-scaling-considerations.html" class="gen-page-btn gen-page-prev">← Scaling Considerations</a>
+        <a href="/problems/distributed-tracing/08-variations-followups.html" class="gen-page-btn gen-page-next">Variations & Follow-ups →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Head-Based vs Tail-Based Sampling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Head-Based Sampling</a>
+<a href="#section-3" class="toc-link toc-link--sub">Tail-Based Sampling</a>
+<a href="#section-4" class="toc-link toc-link--sub">Hybrid Approach (Production Recommendation)</a>
+<a href="#section-5" class="toc-link ">Push vs Pull Collection Model</a>
+<a href="#section-6" class="toc-link toc-link--sub">Push Model (Chosen by Most Systems)</a>
+<a href="#section-7" class="toc-link toc-link--sub">Pull Model</a>
+<a href="#section-8" class="toc-link ">Storage Engine Comparison</a>
+<a href="#section-9" class="toc-link toc-link--sub">Cassandra</a>
+<a href="#section-10" class="toc-link toc-link--sub">Elasticsearch</a>
+<a href="#section-11" class="toc-link toc-link--sub">ClickHouse</a>
+<a href="#section-12" class="toc-link toc-link--sub">Grafana Tempo (Object Storage)</a>
+<a href="#section-13" class="toc-link toc-link--sub">Comparison Matrix</a>
+<a href="#section-14" class="toc-link ">OpenTelemetry vs Proprietary Instrumentation</a>
+<a href="#section-15" class="toc-link toc-link--sub">OpenTelemetry (Recommended)</a>
+<a href="#section-16" class="toc-link toc-link--sub">Proprietary Instrumentation (Datadog, New Relic, Dynatrace)</a>
+<a href="#section-17" class="toc-link ">Sidecar Proxy Tracing vs Library Instrumentation</a>
+<a href="#section-18" class="toc-link toc-link--sub">Sidecar/Service Mesh Tracing (Envoy, Istio, Linkerd)</a>
+<a href="#section-19" class="toc-link toc-link--sub">Library Instrumentation (OpenTelemetry SDK)</a>
+<a href="#section-20" class="toc-link toc-link--sub">Recommendation: Both (Layered Approach)</a>
+<a href="#section-21" class="toc-link ">Centralized vs Distributed Trace Assembly</a>
+<a href="#section-22" class="toc-link toc-link--sub">Centralized Assembly</a>
+<a href="#section-23" class="toc-link toc-link--sub">Distributed Assembly (Federated)</a>
+<a href="#section-24" class="toc-link ">Real-Time Analysis vs Batch Processing</a>
+<a href="#section-25" class="toc-link toc-link--sub">Real-Time (Stream Processing)</a>
+<a href="#section-26" class="toc-link toc-link--sub">Batch Processing</a>
+<a href="#section-27" class="toc-link toc-link--sub">Recommendation: Lambda Architecture</a>
+<a href="#section-28" class="toc-link ">Full Fidelity vs Sampled Tracing</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

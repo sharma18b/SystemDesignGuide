@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security & Privacy — Distributed Tracing | Learn System Design</title>
+  <meta name="description" content="Security & Privacy for Distributed Tracing system design. Part 9 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Security & Privacy — Distributed Tracing">
+  <meta property="og:description" content="Security & Privacy for Distributed Tracing system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/distributed-tracing/09-security-privacy.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/distributed-tracing/09-security-privacy.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Security & Privacy — Distributed Tracing",
+    "description": "Security & Privacy for Distributed Tracing system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/distributed-tracing/09-security-privacy.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Distributed Tracing</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Distributed Tracing</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/distributed-tracing/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/distributed-tracing/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/distributed-tracing/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/distributed-tracing/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/distributed-tracing/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/distributed-tracing/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scaling Considerations</span></a>
+<a href="/problems/distributed-tracing/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/distributed-tracing/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/distributed-tracing/09-security-privacy.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Security & Privacy</span></a>
+<a href="/problems/distributed-tracing/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/distributed-tracing/">Distributed Tracing</a> › Security & Privacy
+        </nav>
+        <h1 class="gen-title">Security & Privacy</h1>
+        <div class="gen-meta">
+          <span>📖 15 min read</span>
+          <span>📄 Part 9 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Tracing System - Security and Privacy</h1>
+<h2 id="section-0">Overview</h2>
+<p>Distributed tracing systems capture detailed information about every request flowing through an organization&#39;s infrastructure. This creates a unique security and privacy challenge: the system designed to improve observability can inadvertently become a repository of sensitive data, a target for attackers seeking to understand system architecture, or a compliance liability under regulations like GDPR, CCPA, and HIPAA. Production tracing systems must implement defense-in-depth across data collection, storage, access, and retention.</p>
+<hr>
+<h2 id="section-1">PII in Trace Data</h2>
+<h3 id="section-2">Common Sources of Sensitive Data in Spans</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">High Risk <span class="hljs-operator">-</span> Frequently Captured <span class="hljs-params">Accidentally:</span>
+<span class="hljs-number">1</span>. HTTP URLs <span class="hljs-keyword">with</span> query <span class="hljs-params">parameters:</span>
+   <span class="hljs-operator">/</span>api<span class="hljs-operator">/</span>users<span class="hljs-operator">?</span>email<span class="hljs-operator">=</span>john@example.com&amp;ssn<span class="hljs-operator">=</span><span class="hljs-number">12</span>3-<span class="hljs-number">4</span>5-<span class="hljs-number">6789</span>
+   
+<span class="hljs-number">2</span>. Request<span class="hljs-symbol">/Response</span> bodies (when body capture is enabled):
+   {<span class="hljs-string">&quot;credit_card&quot;</span>: <span class="hljs-string">&quot;4111-1111-1111-1111&quot;</span>, <span class="hljs-string">&quot;cvv&quot;</span>: <span class="hljs-string">&quot;123&quot;</span>}
+   
+<span class="hljs-number">3</span>. Database queries <span class="hljs-keyword">with</span> literal <span class="hljs-params">values:</span>
+   <span class="hljs-string">&quot;SELECT * FROM users WHERE email = &#x27;john@example.com&#x27;&quot;</span>
+   
+<span class="hljs-number">4</span>. Error messages containing user <span class="hljs-params">data:</span>
+   <span class="hljs-string">&quot;Failed to process payment for user john.doe@company.com&quot;</span>
+   
+<span class="hljs-number">5</span>. HTTP <span class="hljs-params">headers:</span>
+   <span class="hljs-params">Authorization:</span> Bearer eyJhbGciOiJIUzI1NiIs...
+   <span class="hljs-params">Cookie:</span> session_id<span class="hljs-operator">=</span>abc123; <span class="hljs-attr">user_email</span><span class="hljs-operator">=</span>john@example.com
+   
+<span class="hljs-number">6</span>. gRPC request <span class="hljs-params">metadata:</span>
+   <span class="hljs-params">user-id:</span> <span class="hljs-number">12345</span>
+   <span class="hljs-params">x-forwarded-for:</span> <span class="hljs-number">192.168</span>.<span class="hljs-number">1.100</span>
+
+Medium Risk <span class="hljs-operator">-</span> <span class="hljs-params">Context-Dependent:</span>
+<span class="hljs-number">7</span>. User IDs (may be considered PII <span class="hljs-keyword">in</span> some jurisdictions)
+<span class="hljs-number">8</span>. IP addresses (PII under GDPR)
+<span class="hljs-number">9</span>. Device identifiers
+<span class="hljs-number">10</span>. Geographic coordinates
+<span class="hljs-number">11</span>. Custom business tags (order amounts, account numbers)
+
+Low Risk <span class="hljs-operator">-</span> Generally <span class="hljs-params">Safe:</span>
+<span class="hljs-operator">-</span> Service names, operation names
+<span class="hljs-operator">-</span> HTTP methods, status codes
+<span class="hljs-operator">-</span> Duration, timestamp
+<span class="hljs-operator">-</span> Span<span class="hljs-symbol">/trace</span> IDs
+<span class="hljs-operator">-</span> Generic error codes</code></pre></div><h3 id="section-3">Data Scrubbing Pipeline</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Scrubbing <span class="hljs-params">Architecture:</span>
+  Agent → Collector → [Scrubbing Pipeline] → Storage
+
+Pipeline <span class="hljs-params">Stages:</span>
+<span class="hljs-number">1</span>. Allowlist Filtering (most restrictive, safest):
+   <span class="hljs-operator">-</span> Only permit explicitly approved tag keys
+   <span class="hljs-operator">-</span> <span class="hljs-params">Default:</span> DENY all unknown tags
+   <span class="hljs-operator">-</span> <span class="hljs-params">Approved:</span> http.method, http.status_code, db.system, error
+
+<span class="hljs-number">2</span>. Blocklist Filtering (catch known sensitive patterns):
+   <span class="hljs-operator">-</span> <span class="hljs-params">Block:</span> authorization, cookie, x-api-key, password
+   <span class="hljs-operator">-</span> <span class="hljs-params">Block:</span> credit_card, ssn, social_security
+   <span class="hljs-operator">-</span> <span class="hljs-params">Block:</span> any header matching <span class="hljs-operator">/</span>^x-.<span class="hljs-operator">*</span><span class="hljs-operator">-</span>secret<span class="hljs-symbol">/</span>
+
+<span class="hljs-number">3</span>. Regex-Based <span class="hljs-params">Redaction:</span>
+   <span class="hljs-params">patterns:</span>
+     <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> credit_card
+       <span class="hljs-params">regex:</span> &#x27;\b\d{<span class="hljs-number">4</span>}[-\s]<span class="hljs-operator">?</span>\d{<span class="hljs-number">4</span>}[-\s]<span class="hljs-operator">?</span>\d{<span class="hljs-number">4</span>}[-\s]<span class="hljs-operator">?</span>\d{<span class="hljs-number">4</span>}\b&#x27;
+       <span class="hljs-params">replacement:</span> &#x27;[REDACTED_CC]&#x27;
+     <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> email
+       <span class="hljs-params">regex:</span> &#x27;\b[A-Za-z0-<span class="hljs-number">9</span>._%<span class="hljs-operator">+</span><span class="hljs-operator">-</span>]<span class="hljs-operator">+</span>@[A-Za-z0-<span class="hljs-number">9</span>.-]<span class="hljs-operator">+</span>\.[A-Z|a-z]{<span class="hljs-number">2</span>,}\b&#x27;
+       <span class="hljs-params">replacement:</span> &#x27;[REDACTED_EMAIL]&#x27;
+     <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> ssn
+       <span class="hljs-params">regex:</span> &#x27;\b\d{<span class="hljs-number">3</span>}-\d{<span class="hljs-number">2</span>}-\d{<span class="hljs-number">4</span>}\b&#x27;
+       <span class="hljs-params">replacement:</span> &#x27;[REDACTED_SSN]&#x27;
+     <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> jwt_token
+       <span class="hljs-params">regex:</span> &#x27;eyJ[A-Za-z0-<span class="hljs-number">9</span>_-]<span class="hljs-operator">*</span>\.eyJ[A-Za-z0-<span class="hljs-number">9</span>_-]<span class="hljs-operator">*</span>\.[A-Za-z0-<span class="hljs-number">9</span>_-]<span class="hljs-operator">*</span>&#x27;
+       <span class="hljs-params">replacement:</span> &#x27;[REDACTED_JWT]&#x27;
+     <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> ipv4
+       <span class="hljs-params">regex:</span> &#x27;\b\d{<span class="hljs-number">1</span>,<span class="hljs-number">3</span>}\.\d{<span class="hljs-number">1</span>,<span class="hljs-number">3</span>}\.\d{<span class="hljs-number">1</span>,<span class="hljs-number">3</span>}\.\d{<span class="hljs-number">1</span>,<span class="hljs-number">3</span>}\b&#x27;
+       <span class="hljs-params">replacement:</span> &#x27;[REDACTED_IP]&#x27;
+
+<span class="hljs-number">4</span>. URL <span class="hljs-params">Sanitization:</span>
+   <span class="hljs-operator">-</span> Parse URL, remove query parameters by default
+   <span class="hljs-operator">-</span> Allowlist safe query <span class="hljs-params">params:</span> page, limit, sort, filter
+   <span class="hljs-operator">-</span> Path parameter <span class="hljs-params">normalization:</span> <span class="hljs-symbol">/users/12345</span> → <span class="hljs-operator">/</span>users<span class="hljs-operator">/</span>{id}
+
+<span class="hljs-number">5</span>. Database Query <span class="hljs-params">Normalization:</span>
+   <span class="hljs-operator">-</span> Replace literal values <span class="hljs-keyword">with</span> placeholders
+   <span class="hljs-operator">-</span> <span class="hljs-string">&quot;WHERE email = &#x27;john@example.com&#x27;&quot;</span> → <span class="hljs-string">&quot;WHERE email = ?&quot;</span>
+   <span class="hljs-operator">-</span> <span class="hljs-string">&quot;INSERT INTO orders VALUES (123, &#x27;item&#x27;)&quot;</span> → <span class="hljs-string">&quot;INSERT INTO orders VALUES (?, ?)&quot;</span>
+
+Implementation (OpenTelemetry Collector Processor):
+  <span class="hljs-params">processors:</span>
+    <span class="hljs-params">attributes:</span>
+      <span class="hljs-params">actions:</span>
+        <span class="hljs-operator">-</span> <span class="hljs-params">key:</span> http.url
+          <span class="hljs-params">action:</span> hash        <span class="hljs-comment"># Hash instead of storing raw URL</span>
+        <span class="hljs-operator">-</span> <span class="hljs-params">key:</span> db.statement
+          <span class="hljs-params">action:</span> extract
+          <span class="hljs-params">pattern:</span> &#x27;^(<span class="hljs-operator">?</span>P<span class="hljs-symbol">&lt;operation&gt;</span>\w<span class="hljs-operator">+</span>)\s&#x27;  <span class="hljs-comment"># Keep only operation type</span>
+        <span class="hljs-operator">-</span> <span class="hljs-params">key:</span> http.request.header.authorization
+          <span class="hljs-params">action:</span> delete      <span class="hljs-comment"># Remove entirely</span>
+        <span class="hljs-operator">-</span> <span class="hljs-params">key:</span> user.email
+          <span class="hljs-params">action:</span> delete</code></pre></div><h3 id="section-4">Hashing vs Deletion vs Tokenization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Strategy Comparison:
+|<span class="hljs-string"> Approach     </span>|<span class="hljs-string"> Reversible </span>|<span class="hljs-string"> Queryable </span>|<span class="hljs-string"> Use Case                    </span>|
+|<span class="hljs-string">-------------</span>|<span class="hljs-string">------------</span>|<span class="hljs-string">-----------</span>|<span class="hljs-string">------------------------------</span>|
+|<span class="hljs-string"> Deletion    </span>|<span class="hljs-string"> No         </span>|<span class="hljs-string"> No        </span>|<span class="hljs-string"> Truly sensitive (passwords)  </span>|
+|<span class="hljs-string"> Hashing     </span>|<span class="hljs-string"> No         </span>|<span class="hljs-string"> Yes*      </span>|<span class="hljs-string"> Correlation without exposure </span>|
+|<span class="hljs-string"> Tokenization</span>|<span class="hljs-string"> Yes        </span>|<span class="hljs-string"> Yes       </span>|<span class="hljs-string"> Compliance with data access  </span>|
+|<span class="hljs-string"> Masking     </span>|<span class="hljs-string"> No         </span>|<span class="hljs-string"> Partial   </span>|<span class="hljs-string"> Partial visibility needed    </span>|
+
+<span class="hljs-symbol">*</span>Queryable if you hash the search term the same way
+
+Example - User ID Handling:
+- Raw: user_id = <span class="hljs-string">&quot;john.doe@company.com&quot;</span>
+- Hashed: user_id = SHA256(<span class="hljs-string">&quot;john.doe@company.com&quot;</span>) = <span class="hljs-string">&quot;a1b2c3...&quot;</span>
+  → Can still correlate all traces for same user
+  → Cannot reverse to get email
+  → Can search by hashing the email you&#x27;re looking for
+
+- Tokenized: user_id = token_lookup(<span class="hljs-string">&quot;john.doe@company.com&quot;</span>) = <span class="hljs-string">&quot;USR_7x9k2m&quot;</span>
+  → Separate token service maps token ↔ real value
+  → Token service has strict access controls
+  → Traces store only token, not real value</code></pre></div><hr>
+<h2 id="section-5">Access Control</h2>
+<h3 id="section-6">Role-Based Access Control (RBAC)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Role Hierarchy:
+┌─────────────────────────────────────────────────────────────┐
+│ Role              │ Permissions                              │
+├─────────────────────────────────────────────────────────────┤
+│ Platform Admin    │ <span class="hljs-keyword">All</span> traces, <span class="hljs-keyword">all</span> services, config mgmt    │
+│ Service Owner     │ Own service traces + direct dependencies │
+│ Developer         │ Own team<span class="hljs-symbol">&#x27;s</span> service traces                │
+│ On-Call Engineer  │ <span class="hljs-keyword">All</span> traces (time-<span class="hljs-keyword">limited</span> during incident)│
+│ Auditor           │ Read-only, <span class="hljs-keyword">all</span> traces, audit logs        │
+│ External Partner  │ Specific service, <span class="hljs-keyword">limited</span> time <span class="hljs-keyword">range</span>     │
+└─────────────────────────────────────────────────────────────┘
+
+Permission Model:
+{
+  <span class="hljs-string">&quot;role&quot;</span>: <span class="hljs-string">&quot;service_owner&quot;</span>,
+  <span class="hljs-string">&quot;principal&quot;</span>: <span class="hljs-string">&quot;team-payments&quot;</span>,
+  <span class="hljs-string">&quot;permissions&quot;</span>: {
+    <span class="hljs-string">&quot;traces&quot;</span>: {
+      <span class="hljs-string">&quot;read&quot;</span>: {
+        <span class="hljs-string">&quot;services&quot;</span>: [<span class="hljs-string">&quot;payment-service&quot;</span>, <span class="hljs-string">&quot;payment-gateway&quot;</span>, <span class="hljs-string">&quot;fraud-detection&quot;</span>],
+        <span class="hljs-string">&quot;include_dependencies&quot;</span>: <span class="hljs-literal">true</span>,
+        <span class="hljs-string">&quot;max_depth&quot;</span>: <span class="hljs-number">2</span>,
+        <span class="hljs-string">&quot;time_range&quot;</span>: <span class="hljs-string">&quot;30d&quot;</span>
+      },
+      <span class="hljs-string">&quot;search&quot;</span>: {
+        <span class="hljs-string">&quot;services&quot;</span>: [<span class="hljs-string">&quot;payment-service&quot;</span>],
+        <span class="hljs-string">&quot;allowed_tag_filters&quot;</span>: [<span class="hljs-string">&quot;http.status_code&quot;</span>, <span class="hljs-string">&quot;error&quot;</span>, <span class="hljs-string">&quot;customer.tier&quot;</span>],
+        <span class="hljs-string">&quot;blocked_tag_filters&quot;</span>: [<span class="hljs-string">&quot;user.email&quot;</span>, <span class="hljs-string">&quot;card.number&quot;</span>]
+      }
+    },
+    <span class="hljs-string">&quot;admin&quot;</span>: {
+      <span class="hljs-string">&quot;sampling_config&quot;</span>: [<span class="hljs-string">&quot;payment-service&quot;</span>],
+      <span class="hljs-string">&quot;retention_config&quot;</span>: <span class="hljs-literal">false</span>
+    }
+  }
+}</code></pre></div><h3 id="section-7">Service-Level Trace Isolation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Problem: Developer <span class="hljs-keyword">on</span> Team A should <span class="hljs-keyword">not</span> see internal traces <span class="hljs-keyword">of</span> Team B&#x27;s service.
+A trace spanning both teams should show Team A&#x27;s spans <span class="hljs-keyword">in</span> detail,
+<span class="hljs-keyword">but</span> Team B&#x27;s spans only <span class="hljs-keyword">as</span> opaque boxes (service <span class="hljs-built_in">name</span> + duration).
+
+Implementation:
+
+<span class="hljs-number">1.</span> Trace Filtering <span class="hljs-keyword">at</span> Query Time:
+   def get_trace(trace_id, requesting_user):
+       spans = storage.get_spans(trace_id)
+       user_services = get_allowed_services(requesting_user)
+       
+       filtered_spans = []
+       <span class="hljs-keyword">for</span> span <span class="hljs-keyword">in</span> spans:
+           <span class="hljs-keyword">if</span> span.service_name <span class="hljs-keyword">in</span> user_services:
+               filtered_spans.append(span)  <span class="hljs-comment"># Full detail</span>
+           <span class="hljs-keyword">else</span>:
+               filtered_spans.append(redact_span(span))  <span class="hljs-comment"># Opaque</span>
+<span class="hljs-built_in">       
+       return</span> assemble_trace(filtered_spans)
+   
+   def redact_span(span):
+<span class="hljs-built_in">       return</span> Span(
+           span_id=span.span_id,
+           parent_span_id=span.parent_span_id,
+           service_name=span.service_name,  <span class="hljs-comment"># Keep for topology</span>
+           operation_name=<span class="hljs-string">&quot;[REDACTED]&quot;</span>,
+           duration=span.duration,           <span class="hljs-comment"># Keep for timing</span>
+           tags={},                          <span class="hljs-comment"># Remove all tags</span>
+           logs=[],                          <span class="hljs-comment"># Remove all logs</span>
+           status=span.status               <span class="hljs-comment"># Keep error indicator</span>
+       )
+
+<span class="hljs-number">2.</span> Attribute-Level Redaction:
+   - Some tags visible <span class="hljs-keyword">to</span> all (http.status_code, <span class="hljs-keyword">error</span>)
+   - Some tags visible only <span class="hljs-keyword">to</span> service owner (db.statement, request.body)
+   - Configured per-tag, per-role
+
+<span class="hljs-number">3.</span> Time-Limited Escalation:
+   - During incidents: grant temporary access <span class="hljs-keyword">to</span> all traces
+   - Requires approval <span class="hljs-keyword">from</span> service owner <span class="hljs-keyword">or</span> <span class="hljs-keyword">on</span>-call
+   - Auto-expires <span class="hljs-keyword">after</span> incident resolution (max <span class="hljs-number">24</span> hours)
+   - All escalated access <span class="hljs-keyword">is</span> audit-logged</code></pre></div><hr>
+<h2 id="section-8">Data Retention and GDPR Compliance</h2>
+<h3 id="section-9">Right to Erasure (Article 17)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Challenge: <span class="hljs-keyword">User</span> <span class="hljs-title">requests</span> deletion of all their data.
+Traces may contain <span class="hljs-keyword">user</span> <span class="hljs-title">identifiers</span> scattered across thousands of spans.
+
+Approaches:
+
+<span class="hljs-number">1</span>. Pseudonymization at Ingestion (Preferred):
+   - Replace <span class="hljs-keyword">user</span> <span class="hljs-title">identifiers</span> with pseudonyms at collection time
+   - Mapping table: real_user_id → pseudonym (encrypted, separate storage)
+   - Deletion: delete mapping entry → traces become anonymous
+   - Traces remain intact for debugging (no <span class="hljs-keyword">user</span> <span class="hljs-title">association</span>)
+
+<span class="hljs-number">2</span>. Trace Deletion by <span class="hljs-keyword">User</span> <span class="hljs-title">ID</span>:
+   - Requires index: user_id → [trace_ids]
+   - Delete all traces containing user&#x27;s data
+   - Expensive: may delete traces shared with other users
+   - Risk: incomplete deletion if user_id appears <span class="hljs-keyword">in</span> unexpected fields
+
+<span class="hljs-number">3</span>. Crypto-Shredding:
+   - Encrypt user-specific data with per-<span class="hljs-keyword">user</span> <span class="hljs-title">key</span>
+   - Store encrypted values <span class="hljs-keyword">in</span> span tags
+   - Deletion: destroy the user&#x27;s encryption key
+   - Data becomes unreadable without key
+   - Traces remain for structural analysis
+
+Implementation of Crypto-Shredding:
+  <span class="hljs-comment"># At ingestion</span>
+  user_key = key_store.get_key(user_id)
+  encrypted_email = encrypt(user_key, user.email)
+  span.set_attribute(<span class="hljs-string">&quot;user.email.encrypted&quot;</span>, encrypted_email)
+  span.set_attribute(<span class="hljs-string">&quot;user.key_id&quot;</span>, user_key.id)
+  
+  <span class="hljs-comment"># At query time (authorized user)</span>
+  user_key = key_store.get_key(key_id)
+  email = decrypt(user_key, encrypted_email)
+  
+  <span class="hljs-comment"># For deletion (GDPR request)</span>
+  key_store.delete_key(user_id)
+  <span class="hljs-comment"># All encrypted attributes become permanently unreadable</span>
+
+Recommended: Pseudonymization + short retention (<span class="hljs-number">7</span>-<span class="hljs-number">30</span> days)
+This minimizes GDPR exposure while maintaining debugging utility.</code></pre></div><h3 id="section-10">Data Minimization (Article 5)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Principle</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Collect only what is necessary for the stated purpose.</span>
+
+<span class="hljs-attribute">Application to Tracing</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Purpose: Debug production issues, monitor performance</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Necessary: service names, operation names, durations, error codes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">NOT necessary: full request bodies, user emails, IP addresses</span>
+
+<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Default deny</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Only collect explicitly approved attributes</span>
+<span class="hljs-attribute">2. Purpose limitation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Document why each collected field is needed</span>
+<span class="hljs-attribute">3. Storage limitation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Minimum retention that serves debugging needs</span>
+<span class="hljs-attribute">4. Regular review</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Quarterly audit of collected attributes</span>
+
+<span class="hljs-attribute">Data Protection Impact Assessment (DPIA)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Required when tracing processes personal data at scale</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Document: what data, why collected, how protected, retention period</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Review: annually or when collection scope changes</span></code></pre></div><h3 id="section-11">Retention Policy Enforcement</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Automated <span class="hljs-params">Retention:</span>
+  <span class="hljs-params">retention_policies:</span>
+    <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> <span class="hljs-string">&quot;standard_traces&quot;</span>
+      <span class="hljs-params">condition:</span> <span class="hljs-string">&quot;default&quot;</span>
+      <span class="hljs-params">duration:</span> <span class="hljs-string">&quot;7d&quot;</span>
+      <span class="hljs-params">action:</span> <span class="hljs-string">&quot;delete&quot;</span>
+    
+    <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> <span class="hljs-string">&quot;error_traces&quot;</span>
+      <span class="hljs-params">condition:</span> <span class="hljs-string">&quot;has_error = true&quot;</span>
+      <span class="hljs-params">duration:</span> <span class="hljs-string">&quot;30d&quot;</span>
+      <span class="hljs-params">action:</span> <span class="hljs-string">&quot;delete&quot;</span>
+    
+    <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> <span class="hljs-string">&quot;gdpr_user_traces&quot;</span>
+      <span class="hljs-params">condition:</span> <span class="hljs-string">&quot;contains_pii = true&quot;</span>
+      <span class="hljs-params">duration:</span> <span class="hljs-string">&quot;72h&quot;</span>          <span class="hljs-comment"># Minimize PII exposure window</span>
+      <span class="hljs-params">action:</span> <span class="hljs-string">&quot;delete&quot;</span>
+    
+    <span class="hljs-operator">-</span> <span class="hljs-params">name:</span> <span class="hljs-string">&quot;compliance_audit&quot;</span>
+      <span class="hljs-params">condition:</span> <span class="hljs-string">&quot;service IN (&#x27;auth&#x27;, &#x27;payment&#x27;)&quot;</span>
+      <span class="hljs-params">duration:</span> <span class="hljs-string">&quot;1y&quot;</span>
+      <span class="hljs-params">action:</span> <span class="hljs-string">&quot;archive_anonymized&quot;</span>  <span class="hljs-comment"># Keep structure, remove PII</span>
+
+Deletion <span class="hljs-params">Verification:</span>
+<span class="hljs-operator">-</span> After TTL expiration, verify data is actually deleted
+<span class="hljs-operator">-</span> Check all storage tiers (hot, warm, cold, backups)
+<span class="hljs-operator">-</span> Verify deletion from indexes (Elasticsearch, Cassandra)
+<span class="hljs-operator">-</span> Audit <span class="hljs-params">log:</span> <span class="hljs-string">&quot;Deleted 1.2M spans older than 7 days at 2024-01-15T03:00:00Z&quot;</span></code></pre></div><hr>
+<h2 id="section-12">Encryption</h2>
+<h3 id="section-13">In-Transit Encryption</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Agent → <span class="hljs-params">Collector:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Protocol:</span> gRPC <span class="hljs-keyword">with</span> TLS <span class="hljs-number">1.3</span> (mutual TLS preferred)
+<span class="hljs-operator">-</span> <span class="hljs-params">Certificate:</span> Auto-rotated via cert-manager <span class="hljs-keyword">or</span> SPIFFE<span class="hljs-symbol">/SPIRE</span>
+<span class="hljs-operator">-</span> Cipher <span class="hljs-params">suites:</span> TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256
+<span class="hljs-operator">-</span> <span class="hljs-params">Minimum:</span> TLS <span class="hljs-number">1.2</span> (disable TLS <span class="hljs-number">1.0</span>, <span class="hljs-number">1.1</span>)
+
+mTLS <span class="hljs-params">Configuration:</span>
+  <span class="hljs-comment"># Collector server config</span>
+  <span class="hljs-params">tls:</span>
+    <span class="hljs-params">cert_file:</span> <span class="hljs-symbol">/certs/collector.crt</span>
+    <span class="hljs-params">key_file:</span> <span class="hljs-symbol">/certs/collector.key</span>
+    <span class="hljs-params">client_ca_file:</span> <span class="hljs-symbol">/certs/ca.crt</span>    <span class="hljs-comment"># Verify agent certificates</span>
+    <span class="hljs-params">client_auth:</span> RequireAndVerifyClientCert
+  
+  <span class="hljs-comment"># Agent client config</span>
+  <span class="hljs-params">tls:</span>
+    <span class="hljs-params">cert_file:</span> <span class="hljs-symbol">/certs/agent.crt</span>
+    <span class="hljs-params">key_file:</span> <span class="hljs-symbol">/certs/agent.key</span>
+    <span class="hljs-params">ca_file:</span> <span class="hljs-symbol">/certs/ca.crt</span>           <span class="hljs-comment"># Verify collector certificate</span>
+
+Collector → <span class="hljs-params">Kafka:</span>
+<span class="hljs-operator">-</span> SASL_SSL authentication
+<span class="hljs-operator">-</span> TLS for data <span class="hljs-keyword">in</span> transit
+<span class="hljs-operator">-</span> ACLs for topic-level access control
+
+Collector → <span class="hljs-params">Storage:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Cassandra:</span> Client-to-node encryption (TLS)
+<span class="hljs-operator">-</span> <span class="hljs-params">Elasticsearch:</span> HTTPS <span class="hljs-keyword">with</span> authentication
+<span class="hljs-operator">-</span> <span class="hljs-params">ClickHouse:</span> TLS <span class="hljs-operator">+</span> password authentication
+<span class="hljs-operator">-</span> <span class="hljs-params">S3:</span> HTTPS (always encrypted <span class="hljs-keyword">in</span> transit)
+
+Internal <span class="hljs-params">Network:</span>
+<span class="hljs-operator">-</span> Service mesh (Istio<span class="hljs-operator">/</span>Linkerd): automatic mTLS between all pods
+<span class="hljs-operator">-</span> Eliminates need for application-level TLS configuration
+<span class="hljs-operator">-</span> Certificate rotation handled by mesh control plane</code></pre></div><h3 id="section-14">At-Rest Encryption</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Storage Layer Encryption</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cassandra: Transparent Data Encryption (TDE) with AES-256</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Elasticsearch: Encrypted-at-rest via OS-level (dm-crypt/LUKS)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">ClickHouse: Encrypted disks (AES-256-CTR)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">S3: SSE-S3 or SSE-KMS (AWS managed keys)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Kafka: Encrypted log segments (AES-256)</span>
+
+<span class="hljs-attribute">Key Management</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use AWS KMS / GCP Cloud KMS / HashiCorp Vault</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Separate keys per data classification level</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Key rotation: every 90 days (automatic)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Key access audit: who accessed which key, when</span>
+
+<span class="hljs-attribute">Encryption Hierarchy</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Master Key (KMS, HSM-backed)
+    └── Data Encryption Key (DEK) per storage volume
+         └── Encrypted span data
+
+Performance Impact</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">AES-NI hardware acceleration: &lt;5% CPU overhead</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Negligible latency impact for reads/writes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Key caching eliminates KMS round-trips for hot keys</span></code></pre></div><hr>
+<h2 id="section-15">Multi-Tenant Trace Isolation</h2>
+<h3 id="section-16">Tenant Isolation Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Multi-Tenancy Models</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">1. Shared Infrastructure, Logical Isolation</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">All tenants share same Kafka, Cassandra, ES clusters</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Isolation via tenant_id field in every span</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Query layer enforces tenant filtering</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Risk: Noisy neighbor, data leakage bugs</span>
+
+<span class="hljs-attribute">2. Shared Infrastructure, Physical Isolation</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Separate Kafka topics per tenant</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Separate Cassandra keyspaces per tenant</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Separate ES indices per tenant</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Better isolation, higher operational cost</span>
+
+<span class="hljs-attribute">3. Dedicated Infrastructure (Enterprise)</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Separate clusters per tenant</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Complete isolation</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Highest cost, strongest guarantees</span>
+
+<span class="hljs-attribute">Implementation (Logical Isolation)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-comment"># Every span tagged with tenant at ingestion</span>
+  <span class="hljs-attribute">span.resource.attributes[&quot;tenant.id&quot;] = extract_tenant(api_key)
+  
+  # Storage</span><span class="hljs-punctuation">:</span> <span class="hljs-string">tenant_id in partition key</span>
+  <span class="hljs-attribute">PRIMARY KEY ((tenant_id, trace_id), span_id)
+  
+  # Query enforcement (middleware)
+  def query_traces(request)</span><span class="hljs-punctuation">:</span>
+      <span class="hljs-attribute">tenant_id = authenticate(request).tenant_id
+      # ALWAYS inject tenant filter - cannot be bypassed
+      query = request.query.with_filter(tenant_id=tenant_id)
+      return storage.execute(query)
+  
+  # Prevent cross-tenant data access
+  def get_trace(trace_id, tenant_id)</span><span class="hljs-punctuation">:</span>
+      <span class="hljs-attribute">trace = storage.get(trace_id)
+      if trace.tenant_id != tenant_id</span><span class="hljs-punctuation">:</span>
+          <span class="hljs-attribute">raise PermissionDenied(&quot;Trace belongs to different tenant&quot;)
+      return trace
+
+Resource Quotas per Tenant</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">quotas</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">tenant_a</span><span class="hljs-punctuation">:</span>
+      <span class="hljs-attribute">max_spans_per_sec</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100000</span>
+      <span class="hljs-attribute">max_storage_gb</span><span class="hljs-punctuation">:</span> <span class="hljs-string">500</span>
+      <span class="hljs-attribute">max_retention_days</span><span class="hljs-punctuation">:</span> <span class="hljs-string">30</span>
+      <span class="hljs-attribute">max_queries_per_min</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1000</span>
+    <span class="hljs-attribute">tenant_b</span><span class="hljs-punctuation">:</span>
+      <span class="hljs-attribute">max_spans_per_sec</span><span class="hljs-punctuation">:</span> <span class="hljs-string">50000</span>
+      <span class="hljs-attribute">max_storage_gb</span><span class="hljs-punctuation">:</span> <span class="hljs-string">200</span>
+      <span class="hljs-attribute">max_retention_days</span><span class="hljs-punctuation">:</span> <span class="hljs-string">14</span>
+      <span class="hljs-attribute">max_queries_per_min</span><span class="hljs-punctuation">:</span> <span class="hljs-string">500</span></code></pre></div><h3 id="section-17">Data Leakage Prevention</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Defense <span class="hljs-keyword">in</span> <span class="hljs-params">Depth:</span>
+<span class="hljs-number">1</span>. <span class="hljs-params">Ingestion:</span> Validate tenant_id matches API key at collector
+<span class="hljs-number">2</span>. <span class="hljs-params">Storage:</span> Tenant_id <span class="hljs-keyword">in</span> partition key (physical separation)
+<span class="hljs-number">3</span>. <span class="hljs-params">Query:</span> Mandatory tenant filter injected by middleware (not client)
+<span class="hljs-number">4</span>. <span class="hljs-params">API:</span> Response validation <span class="hljs-operator">-</span> verify all returned spans match tenant
+<span class="hljs-number">5</span>. <span class="hljs-params">Audit:</span> Log all cross-tenant access attempts (should be zero)
+
+<span class="hljs-params">Testing:</span>
+<span class="hljs-operator">-</span> Chaos <span class="hljs-params">testing:</span> Attempt cross-tenant queries (must fail)
+<span class="hljs-operator">-</span> Penetration <span class="hljs-params">testing:</span> Try to bypass tenant filters
+<span class="hljs-operator">-</span> Data <span class="hljs-params">audit:</span> Periodic scan for spans without tenant_id
+<span class="hljs-operator">-</span> Canary <span class="hljs-params">tenants:</span> Synthetic tenants <span class="hljs-keyword">with</span> known data for verification</code></pre></div><hr>
+<h2 id="section-18">Audit Logging for Trace Access</h2>
+<h3 id="section-19">What to Audit</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Audit Events:
+<span class="hljs-number">1.</span> Trace Access:
+   - Who accessed which trace_id
+   - When (timestamp)
+   - From where (IP, user agent)
+   - What was returned (span count, services visible)
+
+<span class="hljs-number">2.</span> Search Queries:
+   - Who searched <span class="hljs-keyword">for</span> what
+   - Query <span class="hljs-keyword">parameters</span> (service, tags, time <span class="hljs-comment">range)</span>
+   - Result <span class="hljs-comment">count</span>
+   - Whether <span class="hljs-comment">results contained sensitive services</span>
+
+3. Configuration <span class="hljs-comment">Changes:</span>
+   - Sampling <span class="hljs-comment">rate changes (who, when, old value, new value)</span>
+   - Retention <span class="hljs-comment">policy changes</span>
+   - Access <span class="hljs-comment">control changes</span>
+   - Scrubbing <span class="hljs-comment">rule changes</span>
+
+4. Administrative <span class="hljs-comment">Actions:</span>
+   - Trace <span class="hljs-comment">deletion (manual)</span>
+   - User <span class="hljs-comment">permission grants</span>/revokes
+   - API key creation/<span class="hljs-comment">rotation</span>
+   - Export/download of trace data
+
+Audit <span class="hljs-built_in">Log</span> Schema:
+{
+  <span class="hljs-comment">&quot;timestamp&quot;</span>: <span class="hljs-comment">&quot;2024-01-15T10:30:00Z&quot;</span>,
+  <span class="hljs-comment">&quot;event_type&quot;</span>: <span class="hljs-comment">&quot;trace.access&quot;</span>,
+  <span class="hljs-comment">&quot;principal&quot;</span>: {
+    <span class="hljs-comment">&quot;user_id&quot;</span>: <span class="hljs-comment">&quot;eng-jane-doe&quot;</span>,
+    <span class="hljs-comment">&quot;team&quot;</span>: <span class="hljs-comment">&quot;payments&quot;</span>,
+    <span class="hljs-comment">&quot;role&quot;</span>: <span class="hljs-comment">&quot;developer&quot;</span>,
+    <span class="hljs-comment">&quot;ip_address&quot;</span>: <span class="hljs-comment">&quot;10.0.1.42&quot;</span>
+  },
+  <span class="hljs-comment">&quot;action&quot;</span>: {
+    <span class="hljs-comment">&quot;type&quot;</span>: <span class="hljs-comment">&quot;get_trace&quot;</span>,
+    <span class="hljs-comment">&quot;trace_id&quot;</span>: <span class="hljs-comment">&quot;5b8aa5a2d2c872e8321cf37308d69df2&quot;</span>,
+    <span class="hljs-comment">&quot;services_accessed&quot;</span>: [<span class="hljs-comment">&quot;payment-service&quot;</span>, <span class="hljs-comment">&quot;order-service&quot;</span>],
+    <span class="hljs-comment">&quot;span_count_returned&quot;</span>: <span class="hljs-number">12</span>
+  },
+  <span class="hljs-comment">&quot;context&quot;</span>: {
+    <span class="hljs-comment">&quot;reason&quot;</span>: <span class="hljs-comment">&quot;incident_investigation&quot;</span>,
+    <span class="hljs-comment">&quot;incident_id&quot;</span>: <span class="hljs-comment">&quot;INC-2024-0142&quot;</span>,
+    <span class="hljs-comment">&quot;escalation_approved_by&quot;</span>: <span class="hljs-comment">&quot;oncall-lead&quot;</span>
+  }
+}</code></pre></div><h3 id="section-20">Audit Log Storage and Retention</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Requirements</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Immutable (append-only, no modification)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tamper-evident (cryptographic chaining or write-once storage)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Long retention (1-7 years for compliance)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Searchable (for investigations)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Separate from trace data (different access controls)</span>
+
+<span class="hljs-attribute">Storage Options</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">AWS CloudTrail (managed, immutable, S3-backed)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Immutable S3 bucket (Object Lock, WORM compliance)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dedicated Elasticsearch index (separate cluster from traces)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Blockchain-anchored (hash chain for tamper evidence)</span>
+
+<span class="hljs-attribute">Access to Audit Logs</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Only security team and compliance officers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Separate authentication from trace system</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Alert on: bulk access patterns, unusual hours, sensitive service access</span></code></pre></div><hr>
+<h2 id="section-21">Sampling Bias and Security Implications</h2>
+<h3 id="section-22">Security Risks of Sampling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Problem</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Sampling can create blind spots that attackers exploit.</span>
+
+<span class="hljs-attribute">Attack Scenarios</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">1. Sampling Evasion</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Attacker sends many requests to dilute sampling</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Malicious request has 1% chance of being traced</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">At 1% sampling: attacker needs ~100 requests for one to be traced</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Solution: Always trace requests matching security rules</span>
+
+<span class="hljs-attribute">2. Trace ID Manipulation</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Attacker crafts trace_id to influence sampling decision</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">If sampling = hash(trace_id) &lt; threshold, attacker picks trace_id</span>
+     <span class="hljs-attribute">that hashes above threshold → never sampled
+   - Solution</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Server-side sampling decision, ignore client trace flags</span>
+     <span class="hljs-attribute">for untrusted sources
+
+3. Trace Bombing (DoS)</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Attacker sends requests with unique trace_ids at high rate</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Each trace_id creates new trace in tail-based sampling buffer</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Exhausts collector memory</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Solution: Rate limiting per source, max traces per client</span>
+
+<span class="hljs-attribute">4. Information Leakage via Trace Context</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Trace context headers reveal internal architecture</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">traceparent header shows span_id → reveals call depth</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">tracestate may contain internal routing info</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Solution: Strip tracestate at trust boundaries, </span>
+     <span class="hljs-attribute">generate new trace_id at external-facing gateways
+
+Mitigations</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">security_sampling_rules</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">condition: &quot;source = external AND path matches /admin/*&quot;</span>
+      <span class="hljs-attribute">action</span><span class="hljs-punctuation">:</span> <span class="hljs-string">always_sample    # Never miss admin access</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">condition: &quot;auth.failed = true&quot;</span>
+      <span class="hljs-attribute">action</span><span class="hljs-punctuation">:</span> <span class="hljs-string">always_sample    # Always trace auth failures</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">condition: &quot;rate_limit_triggered = true&quot;</span>
+      <span class="hljs-attribute">action</span><span class="hljs-punctuation">:</span> <span class="hljs-string">always_sample    # Trace rate-limited requests</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">condition: &quot;source = untrusted&quot;</span>
+      <span class="hljs-attribute">action</span><span class="hljs-punctuation">:</span> <span class="hljs-string">ignore_client_sampling_decision</span></code></pre></div><hr>
+<h2 id="section-23">Secure Context Propagation Across Trust Boundaries</h2>
+<h3 id="section-24">Trust Boundary Definition</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Trust <span class="hljs-keyword">Boundaries </span>in Tracing:
+<span class="hljs-number">1</span>. <span class="hljs-keyword">External </span>→ Internal (internet → API gateway)
+<span class="hljs-number">2</span>. Internal → <span class="hljs-keyword">External </span>(service → third-party API)
+<span class="hljs-number">3</span>. Team → Team (<span class="hljs-keyword">different </span>security domains within <span class="hljs-keyword">org)
+</span><span class="hljs-number">4</span>. Region → Region (<span class="hljs-keyword">different </span>compliance <span class="hljs-keyword">jurisdictions)
+</span><span class="hljs-number">5</span>. <span class="hljs-keyword">Cloud </span>→ On-Premise (<span class="hljs-keyword">different </span>network security models)
+
+<span class="hljs-built_in">Context</span> Propagation Rules <span class="hljs-keyword">by </span><span class="hljs-keyword">Boundary:
+</span>
+<span class="hljs-keyword">External </span>→ Internal:
+  - DO: Accept W3C traceparent (trace_id + parent_id + flags)
+  - DO NOT: Accept tracestate from untrusted sources
+  - DO NOT: Trust sampling decision from <span class="hljs-keyword">external </span>(re-evaluate)
+  - DO: Generate new internal span_id
+  - DO: Rate limit trace creation from <span class="hljs-keyword">external </span>sources
+  - DO: Validate trace_id format (reject malformed)
+
+Internal → <span class="hljs-keyword">External:
+</span>  - DO: Propagate traceparent (enables end-to-end tracing with partners)
+  - DO NOT: Include internal tracestate
+  - DO NOT: Include <span class="hljs-keyword">baggage </span>items with internal data
+  - DO: Log outgoing trace_id for correlation
+  - CONSIDER: Generate new trace_id <span class="hljs-built_in">at</span> <span class="hljs-keyword">boundary </span>(<span class="hljs-keyword">break </span>trace linkage)
+
+Implementation <span class="hljs-built_in">at</span> API Gateway:
+  def handle_external_request(request):
+      <span class="hljs-comment"># Extract external context (if present)</span>
+      <span class="hljs-keyword">external_context </span>= <span class="hljs-keyword">extract_w3c_context(request.headers)
+</span>      
+      if <span class="hljs-keyword">external_context </span><span class="hljs-keyword">and </span>is_trusted_source(request):
+          <span class="hljs-comment"># Trusted partner: continue their trace</span>
+          internal_span = tracer.start_span(
+              <span class="hljs-string">&quot;gateway.receive&quot;</span>,
+              <span class="hljs-built_in">context</span>=<span class="hljs-keyword">external_context,
+</span>              kind=SpanKind.SERVER
+          )
+<span class="hljs-symbol">      else:</span>
+          <span class="hljs-comment"># Untrusted: start new trace, link to external</span>
+          internal_span = tracer.start_span(
+              <span class="hljs-string">&quot;gateway.receive&quot;</span>,
+              links=[Link(<span class="hljs-keyword">external_context)] </span>if <span class="hljs-keyword">external_context </span>else [],
+              kind=SpanKind.SERVER
+          )
+      
+      <span class="hljs-comment"># Apply security sampling rules</span>
+      if <span class="hljs-keyword">should_force_sample(request):
+</span>          internal_span.set_sampled(True)
+      
+      <span class="hljs-comment"># Strip sensitive headers before propagating internally</span>
+      sanitized_headers = strip_sensitive_headers(request.headers)
+      
+      return forward_to_backend(request, internal_span, sanitized_headers)</code></pre></div><h3 id="section-25">Baggage Security</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">W3C <span class="hljs-params">Baggage:</span> Key-value pairs propagated across all services <span class="hljs-keyword">in</span> a trace.
+<span class="hljs-params">Risk:</span> Baggage is visible to ALL downstream services.
+
+Security <span class="hljs-params">Concerns:</span>
+<span class="hljs-number">1</span>. Data <span class="hljs-params">exposure:</span> Baggage <span class="hljs-string">&quot;user_id=12345&quot;</span> visible to every service
+<span class="hljs-number">2</span>. Size <span class="hljs-params">explosion:</span> Malicious client adds large baggage items
+<span class="hljs-number">3</span>. <span class="hljs-params">Injection:</span> Baggage values used <span class="hljs-keyword">in</span> queries without sanitization
+
+<span class="hljs-params">Policies:</span>
+  <span class="hljs-params">baggage_policy:</span>
+    <span class="hljs-params">max_items:</span> <span class="hljs-number">10</span>
+    <span class="hljs-params">max_key_length:</span> <span class="hljs-number">64</span>
+    <span class="hljs-params">max_value_length:</span> <span class="hljs-number">256</span>
+    <span class="hljs-params">max_total_size:</span> <span class="hljs-number">4096</span>  <span class="hljs-comment"># bytes</span>
+    
+    <span class="hljs-params">allowed_keys:</span>
+      <span class="hljs-operator">-</span> <span class="hljs-string">&quot;request.priority&quot;</span>
+      <span class="hljs-operator">-</span> <span class="hljs-string">&quot;feature.flags&quot;</span>
+      <span class="hljs-operator">-</span> <span class="hljs-string">&quot;tenant.id&quot;</span>
+    
+    <span class="hljs-params">blocked_keys:</span>
+      <span class="hljs-operator">-</span> <span class="hljs-string">&quot;user.*&quot;</span>          <span class="hljs-comment"># No user data in baggage</span>
+      <span class="hljs-operator">-</span> <span class="hljs-string">&quot;auth.*&quot;</span>          <span class="hljs-comment"># No auth data in baggage</span>
+      <span class="hljs-operator">-</span> <span class="hljs-string">&quot;internal.*&quot;</span>      <span class="hljs-comment"># No internal routing in baggage</span>
+    
+    <span class="hljs-params">sanitization:</span>
+      <span class="hljs-operator">-</span> <span class="hljs-params">strip_at_external_boundary:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-operator">-</span> <span class="hljs-params">validate_values:</span> <span class="hljs-literal">true</span>  <span class="hljs-comment"># No special characters</span>
+      <span class="hljs-operator">-</span> <span class="hljs-params">log_violations:</span> <span class="hljs-literal">true</span></code></pre></div><hr>
+<h2 id="section-26">Compliance Framework Summary</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">|<span class="hljs-string"> Regulation </span>|<span class="hljs-string"> Key Requirements for Tracing                    </span>|
+|<span class="hljs-string">-----------</span>|<span class="hljs-string">--------------------------------------------------</span>|
+|<span class="hljs-string"> GDPR      </span>|<span class="hljs-string"> Data minimization, right to erasure, DPO,        </span>|
+|<span class="hljs-string">           </span>|<span class="hljs-string"> consent, cross-border transfer restrictions       </span>|
+|<span class="hljs-string"> CCPA      </span>|<span class="hljs-string"> Right to know, right to delete, opt-out of sale  </span>|
+|<span class="hljs-string"> HIPAA     </span>|<span class="hljs-string"> PHI protection, access controls, audit trails,   </span>|
+|<span class="hljs-string">           </span>|<span class="hljs-string"> encryption, BAA with vendors                      </span>|
+|<span class="hljs-string"> SOC 2     </span>|<span class="hljs-string"> Access controls, monitoring, incident response,  </span>|
+|<span class="hljs-string">           </span>|<span class="hljs-string"> change management, encryption                     </span>|
+|<span class="hljs-string"> PCI DSS   </span>|<span class="hljs-string"> No storage of full card numbers, encryption,     </span>|
+|<span class="hljs-string">           </span>|<span class="hljs-string"> access logging, network segmentation              </span>|
+|<span class="hljs-string"> SOX       </span>|<span class="hljs-string"> Audit trails, access controls, data integrity    </span>|
+
+Implementation Checklist:
+□ PII scrubbing pipeline configured and tested
+□ Encryption in transit (TLS 1.2+) for all connections
+□ Encryption at rest for all storage tiers
+□ RBAC with least-privilege access
+□ Audit logging for all trace access
+□ Retention policies aligned with compliance requirements
+□ Data deletion capability (GDPR right to erasure)
+□ Cross-border transfer controls (EU data stays in EU)
+□ Regular security assessments and penetration testing
+□ Incident response plan for trace data breaches
+□ Data Processing Agreement (DPA) with trace storage vendors
+□ Privacy Impact Assessment (PIA) documented</code></pre></div><p>This security and privacy guide ensures a distributed tracing system meets enterprise compliance requirements while maintaining its core debugging utility, following practices established by production systems at organizations subject to strict regulatory oversight.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/distributed-tracing/08-variations-followups.html" class="gen-page-btn gen-page-prev">← Variations & Follow-ups</a>
+        <a href="/problems/distributed-tracing/10-interview-tips.html" class="gen-page-btn gen-page-next">Interview Tips →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">PII in Trace Data</a>
+<a href="#section-2" class="toc-link toc-link--sub">Common Sources of Sensitive Data in Spans</a>
+<a href="#section-3" class="toc-link toc-link--sub">Data Scrubbing Pipeline</a>
+<a href="#section-4" class="toc-link toc-link--sub">Hashing vs Deletion vs Tokenization</a>
+<a href="#section-5" class="toc-link ">Access Control</a>
+<a href="#section-6" class="toc-link toc-link--sub">Role-Based Access Control (RBAC)</a>
+<a href="#section-7" class="toc-link toc-link--sub">Service-Level Trace Isolation</a>
+<a href="#section-8" class="toc-link ">Data Retention and GDPR Compliance</a>
+<a href="#section-9" class="toc-link toc-link--sub">Right to Erasure (Article 17)</a>
+<a href="#section-10" class="toc-link toc-link--sub">Data Minimization (Article 5)</a>
+<a href="#section-11" class="toc-link toc-link--sub">Retention Policy Enforcement</a>
+<a href="#section-12" class="toc-link ">Encryption</a>
+<a href="#section-13" class="toc-link toc-link--sub">In-Transit Encryption</a>
+<a href="#section-14" class="toc-link toc-link--sub">At-Rest Encryption</a>
+<a href="#section-15" class="toc-link ">Multi-Tenant Trace Isolation</a>
+<a href="#section-16" class="toc-link toc-link--sub">Tenant Isolation Architecture</a>
+<a href="#section-17" class="toc-link toc-link--sub">Data Leakage Prevention</a>
+<a href="#section-18" class="toc-link ">Audit Logging for Trace Access</a>
+<a href="#section-19" class="toc-link toc-link--sub">What to Audit</a>
+<a href="#section-20" class="toc-link toc-link--sub">Audit Log Storage and Retention</a>
+<a href="#section-21" class="toc-link ">Sampling Bias and Security Implications</a>
+<a href="#section-22" class="toc-link toc-link--sub">Security Risks of Sampling</a>
+<a href="#section-23" class="toc-link ">Secure Context Propagation Across Trust Boundaries</a>
+<a href="#section-24" class="toc-link toc-link--sub">Trust Boundary Definition</a>
+<a href="#section-25" class="toc-link toc-link--sub">Baggage Security</a>
+<a href="#section-26" class="toc-link ">Compliance Framework Summary</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

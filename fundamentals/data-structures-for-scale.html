@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Structures for Scale — System Design Fundamentals | Learn System Design</title>
+  <meta name="description" content="Data Structures for Scale - comprehensive guide for system design interview preparation. Covers essential concepts, real-world examples, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Data Structures for Scale — System Design Fundamentals">
+  <meta property="og:url" content="https://learnsystemdesign.in/fundamentals/data-structures-for-scale.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/fundamentals/data-structures-for-scale.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Data Structures for Scale — System Design Fundamentals",
+    "description": "Comprehensive guide to Data Structures for Scale for system design interviews.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"}
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page generated-page--fundamentals" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/fundamentals/" class="gen-nav-brand">← <span>Fundamentals</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">🏗️ Data Structures for Scale</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout gen-layout--fundamentals">
+    <main class="gen-main gen-main--wide">
+      <header class="gen-header gen-header--fundamentals">
+        <div class="gen-badge">🏗️ Data Structures</div>
+        <h1 class="gen-title">Data Structures for Scale</h1>
+        <div class="gen-meta">
+          <span>📖 13 min read</span>
+          <span>🧠 Complete Guide</span>
+        </div>
+      </header>
+
+      <article class="gen-article markdown-content">
+        <h1>Data Structures for Scale: Complete Guide for System Design</h1>
+<h2 id="section-0">Overview</h2>
+<p>Standard data structures (arrays, hash maps, trees) don&#39;t scale to billions of elements. This section covers probabilistic and specialized data structures that trade perfect accuracy for massive space/time savings — the secret weapons of large-scale systems.</p>
+<hr>
+<h2 id="section-1">1. Bloom Filters</h2>
+<h3 id="section-2">What Problem Do They Solve?</h3>
+<p>&quot;Is this element in the set?&quot; — answered in O(1) time and constant memory, with a small false positive rate but ZERO false negatives.</p>
+<h3 id="section-3">How They Work</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Bit array of m bits, k hash functions
+
+Insert <span class="hljs-string">&quot;hello&quot;</span>:
+  h1(<span class="hljs-string">&quot;hello&quot;</span>) = 3   → <span class="hljs-built_in">set</span> bit 3
+  h2(<span class="hljs-string">&quot;hello&quot;</span>) = 7   → <span class="hljs-built_in">set</span> bit 7
+  h3(<span class="hljs-string">&quot;hello&quot;</span>) = 11  → <span class="hljs-built_in">set</span> bit 11
+
+Bit array: [0,0,0,1,0,0,0,1,0,0,0,1,0,0,0]
+                  ↑           ↑           ↑
+
+Query <span class="hljs-string">&quot;hello&quot;</span>: bits 3,7,11 all <span class="hljs-built_in">set</span> → <span class="hljs-string">&quot;PROBABLY YES&quot;</span>
+Query <span class="hljs-string">&quot;world&quot;</span>: <span class="hljs-attribute">h1</span>=2, <span class="hljs-attribute">h2</span>=7, <span class="hljs-attribute">h3</span>=14 → bit 2 is 0 → <span class="hljs-string">&quot;DEFINITELY NO&quot;</span>
+Query <span class="hljs-string">&quot;test&quot;</span>:  <span class="hljs-attribute">h1</span>=3, <span class="hljs-attribute">h2</span>=5, <span class="hljs-attribute">h3</span>=11 → bit 5 is 0 → <span class="hljs-string">&quot;DEFINITELY NO&quot;</span></code></pre></div><h3 id="section-4">False Positive Rate</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Formula: FPR ≈ (1 - e^(-kn/m))^k
+
+Where:
+  m = number of bits
+  n = number of elements inserted
+  k = number of <span class="hljs-built_in">hash</span> <span class="hljs-built_in">functions</span>
+
+Optimal k = (m/n) × <span class="hljs-built_in">ln</span>(2) ≈ 0.693 × (m/n)</code></pre></div><h3 id="section-5">Sizing Guide</h3>
+<table>
+<thead>
+<tr>
+<th>Elements (n)</th>
+<th>FPR Target</th>
+<th>Bits (m)</th>
+<th>Hash Functions (k)</th>
+<th>Memory</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1 million</td>
+<td>1%</td>
+<td>9.6M bits</td>
+<td>7</td>
+<td>1.2 MB</td>
+</tr>
+<tr>
+<td>1 million</td>
+<td>0.1%</td>
+<td>14.4M bits</td>
+<td>10</td>
+<td>1.8 MB</td>
+</tr>
+<tr>
+<td>100 million</td>
+<td>1%</td>
+<td>960M bits</td>
+<td>7</td>
+<td>120 MB</td>
+</tr>
+<tr>
+<td>1 billion</td>
+<td>1%</td>
+<td>9.6B bits</td>
+<td>7</td>
+<td>1.2 GB</td>
+</tr>
+</tbody></table>
+<p><strong>Rule of thumb:</strong> ~10 bits per element for 1% FPR.</p>
+<h3 id="section-6">Use Cases in System Design</h3>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Use Case</th>
+<th>Benefit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cassandra/HBase</td>
+<td>Check if SSTable contains key</td>
+<td>Avoid disk reads</td>
+</tr>
+<tr>
+<td>Chrome</td>
+<td>Malicious URL detection</td>
+<td>Fast local check before network</td>
+</tr>
+<tr>
+<td>Medium</td>
+<td>Recommend articles not yet seen</td>
+<td>Avoid showing duplicates</td>
+</tr>
+<tr>
+<td>Akamai CDN</td>
+<td>&quot;Is this URL cached?&quot;</td>
+<td>Reduce origin requests</td>
+</tr>
+<tr>
+<td>Bitcoin</td>
+<td>SPV wallet transaction verification</td>
+<td>Lightweight verification</td>
+</tr>
+</tbody></table>
+<h3 id="section-7">Variants</h3>
+<ul>
+<li><strong>Counting Bloom Filter:</strong> Replace bits with counters → supports deletion</li>
+<li><strong>Cuckoo Filter:</strong> Better space efficiency, supports deletion, faster lookups</li>
+<li><strong>Scalable Bloom Filter:</strong> Grows dynamically by adding filter layers</li>
+</ul>
+<hr>
+<h2 id="section-8">2. Count-Min Sketch</h2>
+<h3 id="section-9">What Problem Does It Solve?</h3>
+<p>&quot;How many times has this element appeared?&quot; — frequency estimation in constant memory with bounded error.</p>
+<h3 id="section-10">How It Works</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">d hash functions, each mapping <span class="hljs-selector-tag">to</span> <span class="hljs-selector-tag">a</span> row of w counters
+
+         w counters
+    ┌─┬─┬─┬─┬─┬─┬─┬─┐
+<span class="hljs-selector-tag">h1</span>: │<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">3</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">2</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│  ← row <span class="hljs-number">1</span>
+    ├─┼─┼─┼─┼─┼─┼─┼─┤
+h2: │<span class="hljs-number">0</span>│<span class="hljs-number">1</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">3</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">2</span>│  ← row <span class="hljs-number">2</span>
+    ├─┼─┼─┼─┼─┼─┼─┼─┤
+h3: │<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">2</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">3</span>│<span class="hljs-number">0</span>│  ← row <span class="hljs-number">3</span>
+    ├─┼─┼─┼─┼─┼─┼─┼─┤
+h4: │<span class="hljs-number">1</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│<span class="hljs-number">3</span>│<span class="hljs-number">0</span>│<span class="hljs-number">0</span>│  ← row <span class="hljs-number">4</span>
+    └─┴─┴─┴─┴─┴─┴─┴─┘
+
+<span class="hljs-built_in">Insert</span>(<span class="hljs-string">&quot;apple&quot;</span>):
+  Increment counter at <span class="hljs-built_in">h1</span>(<span class="hljs-string">&quot;apple&quot;</span>), <span class="hljs-built_in">h2</span>(<span class="hljs-string">&quot;apple&quot;</span>), <span class="hljs-built_in">h3</span>(<span class="hljs-string">&quot;apple&quot;</span>), <span class="hljs-built_in">h4</span>(<span class="hljs-string">&quot;apple&quot;</span>)
+
+<span class="hljs-built_in">Query</span>(<span class="hljs-string">&quot;apple&quot;</span>):
+  Return <span class="hljs-built_in">MIN</span>(counter[<span class="hljs-built_in">h1</span>(<span class="hljs-string">&quot;apple&quot;</span>)], counter[<span class="hljs-built_in">h2</span>(<span class="hljs-string">&quot;apple&quot;</span>)], ...)
+  
+  MIN gives least over-counted estimate</code></pre></div><h3 id="section-11">Error Bounds</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">With</span> width w and depth d:
+  <span class="hljs-attribute">Error</span> ≤ (e/w) × N  with probability ≥ <span class="hljs-number">1</span> - (<span class="hljs-number">1</span>/e)^d
+  
+  <span class="hljs-attribute">Where</span> N = total count of <span class="hljs-literal">all</span> elements
+
+<span class="hljs-attribute">Typical</span>: w=<span class="hljs-number">2048</span>, d=<span class="hljs-number">5</span> → error ≤ <span class="hljs-number">0</span>.<span class="hljs-number">1</span>% of total count, <span class="hljs-number">99</span>.<span class="hljs-number">3</span>% confidence
+<span class="hljs-attribute">Memory</span>: w × d × counter_size = <span class="hljs-number">2048</span> × <span class="hljs-number">5</span> × <span class="hljs-number">4</span> bytes = <span class="hljs-number">40</span>KB</code></pre></div><h3 id="section-12">Use Cases</h3>
+<table>
+<thead>
+<tr>
+<th>Application</th>
+<th>What&#39;s Counted</th>
+<th>Why CMS</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Network monitoring</td>
+<td>Packet flows per IP</td>
+<td>Millions of IPs, limited memory</td>
+</tr>
+<tr>
+<td>Ad click tracking</td>
+<td>Clicks per ad</td>
+<td>Real-time, approximate is fine</td>
+</tr>
+<tr>
+<td>Heavy hitters detection</td>
+<td>Top-K frequent items</td>
+<td>Find popular items in stream</td>
+</tr>
+<tr>
+<td>Rate limiting</td>
+<td>Requests per user</td>
+<td>Distributed, memory-efficient</td>
+</tr>
+<tr>
+<td>NLP</td>
+<td>Word frequency</td>
+<td>Corpus too large for exact counts</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-13">3. HyperLogLog</h2>
+<h3 id="section-14">What Problem Does It Solve?</h3>
+<p>&quot;How many unique elements are in this set?&quot; — cardinality estimation using only ~12KB of memory regardless of set size.</p>
+<h3 id="section-15">Intuition</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Observation</span>: If you hash elements uniformly, the maximum number of 
+<span class="hljs-attribute">leading</span> zeros in any hash tells you about the cardinality.
+
+<span class="hljs-attribute">If</span> max leading zeros = k, estimated cardinality ≈ <span class="hljs-number">2</span>^k
+
+<span class="hljs-attribute">Example</span>:
+  <span class="hljs-attribute">hash</span>(<span class="hljs-string">&quot;alice&quot;</span>) = <span class="hljs-number">001010</span>...  → <span class="hljs-number">2</span> leading zeros
+  <span class="hljs-attribute">hash</span>(<span class="hljs-string">&quot;bob&quot;</span>)   = <span class="hljs-number">000001</span>...  → <span class="hljs-number">5</span> leading zeros  ← max
+  <span class="hljs-attribute">hash</span>(<span class="hljs-string">&quot;carol&quot;</span>) = <span class="hljs-number">010100</span>...  → <span class="hljs-number">1</span> leading zero
+
+  <span class="hljs-attribute">Max</span> leading zeros = <span class="hljs-number">5</span> → estimate ≈ <span class="hljs-number">2</span>^<span class="hljs-number">5</span> = <span class="hljs-number">32</span> unique elements</code></pre></div><h3 id="section-16">How HyperLogLog Improves This</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. Split hash into two parts:
+   - First p <span class="hljs-keyword">bits </span>→ <span class="hljs-keyword">bucket </span>index (<span class="hljs-number">2</span>^p <span class="hljs-keyword">buckets, </span>typically p=<span class="hljs-number">14</span> → <span class="hljs-number">16384</span> <span class="hljs-keyword">buckets)
+</span>   - Remaining <span class="hljs-keyword">bits </span>→ <span class="hljs-built_in">count</span> leading zeros
+
+<span class="hljs-number">2</span>. Each <span class="hljs-keyword">bucket </span>stores max leading zeros seen
+
+<span class="hljs-number">3</span>. Final estimate = harmonic mean across all <span class="hljs-keyword">buckets </span>× correction factor
+
+<span class="hljs-keyword">Buckets </span>(p=<span class="hljs-number">14</span>, <span class="hljs-number">16384</span> <span class="hljs-keyword">buckets, </span><span class="hljs-number">6</span> <span class="hljs-keyword">bits </span>each):
+┌────┬────┬────┬────┬─────┬────┐
+│ <span class="hljs-keyword">B0 </span>│ <span class="hljs-keyword">B1 </span>│ <span class="hljs-keyword">B2 </span>│ <span class="hljs-keyword">B3 </span>│ ... │ <span class="hljs-keyword">Bn </span>│
+│ <span class="hljs-number">5</span>  │ <span class="hljs-number">3</span>  │ <span class="hljs-number">7</span>  │ <span class="hljs-number">2</span>  │     │ <span class="hljs-number">4</span>  │
+└────┴────┴────┴────┴─────┴────┘
+<span class="hljs-symbol">
+Memory:</span> <span class="hljs-number">16384</span> × <span class="hljs-number">6</span> <span class="hljs-keyword">bits </span>= <span class="hljs-number">12</span>KB (counts up to <span class="hljs-keyword">billions!)</span></code></pre></div><h3 id="section-17">Accuracy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Standard</span> error: <span class="hljs-number">1</span>.<span class="hljs-number">04</span> / √m  where m = number of buckets
+
+<span class="hljs-attribute">With</span> <span class="hljs-number">16384</span> buckets (<span class="hljs-number">12</span>KB): error ≈ <span class="hljs-number">0</span>.<span class="hljs-number">81</span>%
+<span class="hljs-attribute">With</span> <span class="hljs-number">65536</span> buckets (<span class="hljs-number">48</span>KB): error ≈ <span class="hljs-number">0</span>.<span class="hljs-number">41</span>%
+
+<span class="hljs-attribute">For</span> counting <span class="hljs-number">1</span> billion unique items:
+  <span class="hljs-attribute">Exact</span>: would need ~<span class="hljs-number">1</span>GB+ (storing <span class="hljs-literal">all</span> items)
+  <span class="hljs-attribute">HyperLogLog</span>: <span class="hljs-number">12</span>KB with &lt;<span class="hljs-number">1</span>% error</code></pre></div><h3 id="section-18">Use Cases</h3>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>What&#39;s Counted</th>
+<th>Memory Saved</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis (PFCOUNT)</td>
+<td>Unique visitors per page</td>
+<td>GB → 12KB</td>
+</tr>
+<tr>
+<td>Google BigQuery</td>
+<td>COUNT(DISTINCT) approximation</td>
+<td>Massive savings</td>
+</tr>
+<tr>
+<td>Presto/Trino</td>
+<td>Approximate distinct counts</td>
+<td>Faster queries</td>
+</tr>
+<tr>
+<td>Network monitoring</td>
+<td>Unique source IPs</td>
+<td>Per-interface tracking</td>
+</tr>
+<tr>
+<td>Advertising</td>
+<td>Unique ad impressions</td>
+<td>Per-campaign counting</td>
+</tr>
+</tbody></table>
+<h3 id="section-19">Redis HyperLogLog Commands</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis">PFADD visitor<span class="hljs-variable">s:page1</span> <span class="hljs-string">&quot;user123&quot;</span> <span class="hljs-string">&quot;user456&quot;</span> <span class="hljs-string">&quot;user789&quot;</span>
+PFADD visitor<span class="hljs-variable">s:page1</span> <span class="hljs-string">&quot;user123&quot;</span>  // duplicate, <span class="hljs-keyword">no</span> effect
+
+PFCOUNT visitor<span class="hljs-variable">s:page1</span>  // Returns ~<span class="hljs-number">3</span>
+
+// Merge multiple HLLs (union of sets)
+PFMERGE visitor<span class="hljs-variable">s:total</span> visitor<span class="hljs-variable">s:page1</span> visitor<span class="hljs-variable">s:page2</span>
+PFCOUNT visitor<span class="hljs-variable">s:total</span>  // Unique visitors across <span class="hljs-keyword">all</span> pages</code></pre></div><hr>
+<h2 id="section-20">4. Consistent Hashing</h2>
+<h3 id="section-21">The Problem</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Simple hash: <span class="hljs-keyword">server</span> = hash(key) % N
+
+<span class="hljs-keyword">If</span> N changes (<span class="hljs-keyword">server</span> added/removed):
+  Almost <span class="hljs-keyword">ALL</span> keys remap <span class="hljs-keyword">to</span> different servers
+  → Massive <span class="hljs-keyword">cache</span> invalidation
+  → &quot;<span class="hljs-keyword">Cache</span> stampede&quot; on database
+
+Example: <span class="hljs-number">4</span> servers → <span class="hljs-number">5</span> servers
+  hash(key) % <span class="hljs-number">4</span> = <span class="hljs-number">2</span>  →  hash(key) % <span class="hljs-number">5</span> = <span class="hljs-number">3</span>  (different <span class="hljs-keyword">server</span>!)
+  ~<span class="hljs-number">80</span>% <span class="hljs-keyword">of</span> keys <span class="hljs-keyword">move</span> <span class="hljs-keyword">when</span> adding <span class="hljs-number">1</span> <span class="hljs-keyword">server</span> <span class="hljs-keyword">to</span> <span class="hljs-number">4</span></code></pre></div><h3 id="section-22">How Consistent Hashing Works</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Hash ring (<span class="hljs-number">0</span> to <span class="hljs-number">2</span>^<span class="hljs-number">32</span> - <span class="hljs-number">1</span>):
+
+                    <span class="hljs-number">0</span>
+                    │
+           <span class="hljs-keyword">Node</span> <span class="hljs-title">C</span> ──┤
+                    │
+    <span class="hljs-number">2</span>^<span class="hljs-number">32</span> ──────────────────── <span class="hljs-number">2</span>^<span class="hljs-number">8</span>
+         │                    │
+         │                    │── <span class="hljs-keyword">Node</span> <span class="hljs-title">A</span>
+         │                    │
+    <span class="hljs-number">2</span>^<span class="hljs-number">24</span> ──────────────────── <span class="hljs-number">2</span>^<span class="hljs-number">16</span>
+                    │
+                    │── <span class="hljs-keyword">Node</span> <span class="hljs-title">B</span>
+                    │
+
+Key placement: hash(key) → walk clockwise → first <span class="hljs-keyword">node</span> <span class="hljs-title">encountered</span>
+
+Adding <span class="hljs-keyword">Node</span> <span class="hljs-title">D</span> between A <span class="hljs-keyword">and</span> B:
+  Only keys between B <span class="hljs-keyword">and</span> D move to D
+  All other keys stay put!
+  
+  Keys moved: ~<span class="hljs-number">1</span>/N of total (instead of ~(N-<span class="hljs-number">1</span>)/N with modulo)</code></pre></div><h3 id="section-23">Virtual Nodes</h3>
+<p><strong>Problem:</strong> With few physical nodes, distribution is uneven.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Without virtual nodes (<span class="hljs-number">3</span> servers):
+  <span class="hljs-keyword">Node</span> A:<span class="hljs-title"> 45</span>% of keys  ← unbalanced!
+  <span class="hljs-keyword">Node</span> B:<span class="hljs-title"> 20</span>% of keys
+  <span class="hljs-keyword">Node</span> C:<span class="hljs-title"> 35</span>% of keys
+
+With virtual nodes (<span class="hljs-number">100</span>-<span class="hljs-number">200</span> per physical <span class="hljs-keyword">node</span><span class="hljs-title">):
+  Node</span> A: A_0, A_1, A_2, ... A_149  (<span class="hljs-number">150</span> points on ring)
+  <span class="hljs-keyword">Node</span> B:<span class="hljs-title"> B_0</span>, B_1, B_2, ... B_149
+  <span class="hljs-keyword">Node</span> C:<span class="hljs-title"> C_0</span>, C_1, C_2, ... C_149
+
+  Result: ~<span class="hljs-number">33</span>% each (statistically balanced)</code></pre></div><p><strong>Benefits of virtual nodes:</strong></p>
+<ul>
+<li>Even distribution regardless of physical node count</li>
+<li>Heterogeneous nodes: powerful server gets more virtual nodes</li>
+<li>Smoother rebalancing when nodes join/leave</li>
+</ul>
+<h3 id="section-24">Rebalancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Node</span> <span class="hljs-title">D</span> joins (between positions <span class="hljs-number">100</span>-<span class="hljs-number">200</span> on ring):
+
+Before: Keys <span class="hljs-number">100</span>-<span class="hljs-number">200</span> → <span class="hljs-keyword">Node</span> <span class="hljs-title">A</span>
+After:  Keys <span class="hljs-number">100</span>-<span class="hljs-number">200</span> → <span class="hljs-keyword">Node</span> <span class="hljs-title">D</span> (only these keys move)
+
+Steps:
+<span class="hljs-number">1</span>. <span class="hljs-keyword">Node</span> <span class="hljs-title">D</span> announces its position(s) on ring
+<span class="hljs-number">2</span>. <span class="hljs-keyword">Node</span> <span class="hljs-title">A</span> transfers keys <span class="hljs-keyword">in</span> range [<span class="hljs-number">100</span>, <span class="hljs-number">200</span>] to <span class="hljs-keyword">Node</span> <span class="hljs-title">D</span>
+<span class="hljs-number">3</span>. Ring metadata updated <span class="hljs-keyword">in</span> all nodes
+<span class="hljs-number">4</span>. Future requests for those keys go to <span class="hljs-keyword">Node</span> <span class="hljs-title">D</span></code></pre></div><h3 id="section-25">Real-World Usage</h3>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Implementation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon DynamoDB</td>
+<td>Consistent hashing with virtual nodes</td>
+</tr>
+<tr>
+<td>Apache Cassandra</td>
+<td>Token ring with vnodes</td>
+</tr>
+<tr>
+<td>Memcached</td>
+<td>Client-side consistent hashing (ketama)</td>
+</tr>
+<tr>
+<td>Nginx</td>
+<td>Upstream consistent hashing</td>
+</tr>
+<tr>
+<td>Discord</td>
+<td>Guild (server) distribution</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-26">5. Skip Lists</h2>
+<h3 id="section-27">What Problem Do They Solve?</h3>
+<p>Sorted data structure with O(log n) search, insert, delete — like a balanced BST but simpler to implement and naturally concurrent.</p>
+<h3 id="section-28">How They Work</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Level</span> <span class="hljs-number">3</span>: HEAD ──────────────────────────────────── <span class="hljs-number">50</span> ──────── NIL
+<span class="hljs-attribute">Level</span> <span class="hljs-number">2</span>: HEAD ────────── <span class="hljs-number">20</span> ────────────────────── <span class="hljs-number">50</span> ──── <span class="hljs-number">70</span> ─ NIL
+<span class="hljs-attribute">Level</span> <span class="hljs-number">1</span>: HEAD ──── <span class="hljs-number">10</span> ── <span class="hljs-number">20</span> ──── <span class="hljs-number">30</span> ──────── <span class="hljs-number">50</span> ── <span class="hljs-number">60</span> ── <span class="hljs-number">70</span> ─ NIL
+<span class="hljs-attribute">Level</span> <span class="hljs-number">0</span>: HEAD ─ <span class="hljs-number">5</span> ─ <span class="hljs-number">10</span> ─ <span class="hljs-number">20</span> ─ <span class="hljs-number">25</span> ─ <span class="hljs-number">30</span> ─ <span class="hljs-number">40</span> ─ <span class="hljs-number">50</span> ─ <span class="hljs-number">60</span> ─ <span class="hljs-number">70</span> ─ NIL
+
+<span class="hljs-attribute">Search</span> for <span class="hljs-number">40</span>:
+<span class="hljs-attribute">1</span>. Start at HEAD, Level <span class="hljs-number">3</span>: <span class="hljs-number">50</span> &gt; <span class="hljs-number">40</span>, go down
+<span class="hljs-attribute">2</span>. Level <span class="hljs-number">2</span>: <span class="hljs-number">20</span> &lt; <span class="hljs-number">40</span>, move right. <span class="hljs-number">50</span> &gt; <span class="hljs-number">40</span>, go down
+<span class="hljs-attribute">3</span>. Level <span class="hljs-number">1</span>: <span class="hljs-number">30</span> &lt; <span class="hljs-number">40</span>, move right. <span class="hljs-number">50</span> &gt; <span class="hljs-number">40</span>, go down
+<span class="hljs-attribute">4</span>. Level <span class="hljs-number">0</span>: <span class="hljs-number">40</span> = <span class="hljs-number">40</span>, FOUND!</code></pre></div><h3 id="section-29">Probabilistic Balancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">When inserting <span class="hljs-keyword">a</span> <span class="hljs-built_in">new</span> <span class="hljs-keyword">element</span>:
+  Level <span class="hljs-number">0</span>: always (<span class="hljs-number">100</span>%)
+  Level <span class="hljs-number">1</span>: <span class="hljs-keyword">with</span> probability p (typically p=<span class="hljs-number">0.5</span> <span class="hljs-keyword">or</span> p=<span class="hljs-number">0.25</span>)
+  Level <span class="hljs-number">2</span>: <span class="hljs-keyword">with</span> probability p²
+  Level k: <span class="hljs-keyword">with</span> probability p^k
+
+Expected height: O(<span class="hljs-built_in">log</span> n)
+Expected search <span class="hljs-built_in">time</span>: O(<span class="hljs-built_in">log</span> n)
+No rebalancing needed (unlike AVL/Red-Black trees)</code></pre></div><h3 id="section-30">Why Skip Lists Over Balanced Trees?</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Skip List</th>
+<th>Red-Black Tree</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Implementation</td>
+<td>Simpler</td>
+<td>Complex rotations</td>
+</tr>
+<tr>
+<td>Concurrency</td>
+<td>Lock-free possible</td>
+<td>Rotations need locks</td>
+</tr>
+<tr>
+<td>Range queries</td>
+<td>Natural (follow level 0)</td>
+<td>In-order traversal</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>More pointers</td>
+<td>Fixed 2 children</td>
+</tr>
+<tr>
+<td>Cache performance</td>
+<td>Worse (pointer chasing)</td>
+<td>Better (locality)</td>
+</tr>
+</tbody></table>
+<h3 id="section-31">Use in Redis Sorted Sets</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-attribute">ZADD</span> leaderboard <span class="hljs-number">100</span> <span class="hljs-string">&quot;alice&quot;</span>
+<span class="hljs-attribute">ZADD</span> leaderboard <span class="hljs-number">200</span> <span class="hljs-string">&quot;bob&quot;</span>
+<span class="hljs-attribute">ZADD</span> leaderboard <span class="hljs-number">150</span> <span class="hljs-string">&quot;carol&quot;</span>
+
+<span class="hljs-attribute">ZRANGEBYSCORE</span> leaderboard <span class="hljs-number">100</span> <span class="hljs-number">200</span>  // Range query: O(log n + k)
+<span class="hljs-attribute">ZRANK</span> leaderboard <span class="hljs-string">&quot;bob&quot;</span>            // Rank query: O(log n)</code></pre></div><p>Redis uses skip lists because:</p>
+<ul>
+<li>O(log n) insert/delete/search</li>
+<li>O(log n + k) range queries (k = result size)</li>
+<li>Simpler to implement than balanced trees</li>
+<li>Easy to modify for concurrent access</li>
+</ul>
+<hr>
+<h2 id="section-32">6. Merkle Trees</h2>
+<h3 id="section-33">What Problem Do They Solve?</h3>
+<p>Efficiently verify data integrity and detect differences between large datasets using O(log n) comparisons.</p>
+<h3 id="section-34">How They Work</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">                    Root Hash
+                   H(H12 + H34)
+                  /              \
+            H12                    H34
+         H(H1+H2)              H(H3+H4)
+          /     \               /     \
+        H1       H2          H3       H4
+      H(<span class="hljs-built_in">D1</span>)    H(<span class="hljs-built_in">D2</span>)       H(<span class="hljs-built_in">D3</span>)    H(<span class="hljs-built_in">D4</span>)
+        │        │            │        │
+       <span class="hljs-built_in">D1</span>       <span class="hljs-built_in">D2</span>           <span class="hljs-built_in">D3</span>       <span class="hljs-built_in">D4</span>
+     (<span class="hljs-meta">data</span>)   (<span class="hljs-meta">data</span>)       (<span class="hljs-meta">data</span>)   (<span class="hljs-meta">data</span>)
+
+<span class="hljs-symbol">If</span> <span class="hljs-built_in">D3</span> changes:
+  H3 changes → H34 changes → Root changes
+  
+<span class="hljs-symbol">To</span> find what changed: compare roots → compare H12 vs H34 → 
+  H34 differs → compare H3 vs H4 → H3 differs → <span class="hljs-built_in">D3</span> changed
+
+<span class="hljs-symbol">Only</span> O(log n) comparisons needed!</code></pre></div><h3 id="section-35">Anti-Entropy in Distributed Databases</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Node</span> <span class="hljs-title">A</span>                          <span class="hljs-keyword">Node</span> <span class="hljs-title">B</span>
+┌──────────┐                   ┌──────────┐
+│Root: abc1 │                   │Root: abc1 │ ← Same! No sync needed
+└──────────┘                   └──────────┘
+
+<span class="hljs-keyword">Node</span> <span class="hljs-title">A</span>                          <span class="hljs-keyword">Node</span> <span class="hljs-title">B</span>  
+┌──────────┐                   ┌──────────┐
+│Root: abc1 │                   │Root: def2 │ ← Different! Sync needed
+└──────────┘                   └──────────┘
+     │                               │
+     └── Compare subtrees ───────────┘
+         Only transfer differing branches
+         (not entire dataset)</code></pre></div><h3 id="section-36">Use Cases</h3>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cassandra</td>
+<td>Anti-entropy repair between replicas</td>
+</tr>
+<tr>
+<td>DynamoDB</td>
+<td>Detect inconsistencies between replicas</td>
+</tr>
+<tr>
+<td>Git</td>
+<td>Content-addressable storage, diff detection</td>
+</tr>
+<tr>
+<td>Bitcoin/Ethereum</td>
+<td>Transaction verification (SPV)</td>
+</tr>
+<tr>
+<td>IPFS</td>
+<td>Content integrity verification</td>
+</tr>
+<tr>
+<td>ZFS</td>
+<td>Data integrity checksums</td>
+</tr>
+<tr>
+<td>Certificate Transparency</td>
+<td>Append-only log verification</td>
+</tr>
+</tbody></table>
+<h3 id="section-37">Properties</h3>
+<ul>
+<li><strong>Tamper detection:</strong> Any change propagates to root</li>
+<li><strong>Efficient diff:</strong> O(log n) to find differences</li>
+<li><strong>Efficient proof:</strong> Prove element exists with O(log n) hashes</li>
+<li><strong>Append-friendly:</strong> Adding leaves only updates one path</li>
+</ul>
+<hr>
+<h2 id="section-38">7. Trie / Radix Tree</h2>
+<h3 id="section-39">Trie (Prefix Tree)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Insert</span>: &quot;cat&quot;, &quot;car&quot;, &quot;card&quot;, &quot;care&quot;, &quot;dog&quot;, &quot;do&quot;
+
+         (root)
+        /      \
+       c        d
+       |        |
+       a        o
+      / \       |  \
+     t   r      g   (<span class="hljs-keyword">end</span>:&quot;do&quot;)
+         |\ 
+         d  e
+    (<span class="hljs-keyword">end</span>:&quot;card&quot;) (<span class="hljs-keyword">end</span>:&quot;care&quot;)
+
+<span class="hljs-keyword">Search</span> &quot;car&quot;: traverse c→a→r → <span class="hljs-built_in">found</span> (<span class="hljs-keyword">is</span> <span class="hljs-keyword">end</span> node)
+<span class="hljs-keyword">Search</span> &quot;cap&quot;: traverse c→a→p → <span class="hljs-string">&#x27;p&#x27;</span> <span class="hljs-keyword">not</span> <span class="hljs-built_in">found</span> → <span class="hljs-keyword">NOT</span> <span class="hljs-keyword">IN</span> TRIE
+Prefix &quot;ca&quot;: traverse c→a → <span class="hljs-keyword">return</span> <span class="hljs-keyword">all</span> descendants: cat, car, card, care</code></pre></div><h3 id="section-40">Radix Tree (Compressed Trie)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Compress single-child chains:
+
+Trie:          c → <span class="hljs-selector-tag">a</span> → t
+               c → <span class="hljs-selector-tag">a</span> → <span class="hljs-attribute">r</span> → d
+               c → <span class="hljs-selector-tag">a</span> → <span class="hljs-attribute">r</span> → e
+
+Radix Tree:    <span class="hljs-string">&quot;ca&quot;</span> → <span class="hljs-string">&quot;t&quot;</span>
+                    → <span class="hljs-string">&quot;r&quot;</span> → <span class="hljs-string">&quot;d&quot;</span>
+                         → <span class="hljs-string">&quot;e&quot;</span>
+
+Saves memory by merging single-child paths</code></pre></div><h3 id="section-41">Use Cases</h3>
+<table>
+<thead>
+<tr>
+<th>Application</th>
+<th>Why Trie/Radix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Autocomplete</td>
+<td>Prefix search in O(prefix length)</td>
+</tr>
+<tr>
+<td>IP routing (longest prefix match)</td>
+<td>Radix tree for CIDR blocks</td>
+</tr>
+<tr>
+<td>Spell checker</td>
+<td>Find words within edit distance</td>
+</tr>
+<tr>
+<td>DNS resolution</td>
+<td>Domain name lookup</td>
+</tr>
+<tr>
+<td>File systems (ext4)</td>
+<td>Directory entry lookup</td>
+</tr>
+<tr>
+<td>HTTP routers</td>
+<td>URL path matching</td>
+</tr>
+</tbody></table>
+<h3 id="section-42">IP Routing Example</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Routing</span> table as radix tree:
+
+<span class="hljs-attribute">192</span>.<span class="hljs-number">168</span>.<span class="hljs-number">0</span>.<span class="hljs-number">0</span>/<span class="hljs-number">16</span>  → Gateway A
+<span class="hljs-attribute">192</span>.<span class="hljs-number">168</span>.<span class="hljs-number">1</span>.<span class="hljs-number">0</span>/<span class="hljs-number">24</span>  → Gateway B  (more specific)
+<span class="hljs-attribute">10</span>.<span class="hljs-number">0</span>.<span class="hljs-number">0</span>.<span class="hljs-number">0</span>/<span class="hljs-number">8</span>      → Gateway C
+
+<span class="hljs-attribute">Lookup</span> <span class="hljs-number">192.168.1.5</span>:
+  <span class="hljs-attribute">Traverse</span>: <span class="hljs-number">192</span> → <span class="hljs-number">168</span> → <span class="hljs-number">1</span> → <span class="hljs-number">5</span>
+  <span class="hljs-attribute">Longest</span> match: <span class="hljs-number">192.168.1.0</span>/<span class="hljs-number">24</span> → Gateway B</code></pre></div><h3 id="section-43">Performance</h3>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Trie</th>
+<th>Radix Tree</th>
+<th>Hash Map</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Exact lookup</td>
+<td>O(k)</td>
+<td>O(k)</td>
+<td>O(1) avg</td>
+</tr>
+<tr>
+<td>Prefix search</td>
+<td>O(k + results)</td>
+<td>O(k + results)</td>
+<td>O(n) scan</td>
+</tr>
+<tr>
+<td>Ordered iteration</td>
+<td>O(n)</td>
+<td>O(n)</td>
+<td>O(n log n) sort</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>High (per-char nodes)</td>
+<td>Lower (compressed)</td>
+<td>Lower</td>
+</tr>
+</tbody></table>
+<p>Where k = key length, n = total elements</p>
+<hr>
+<h2 id="section-44">Comparison: When to Use What</h2>
+<table>
+<thead>
+<tr>
+<th>Data Structure</th>
+<th>Question It Answers</th>
+<th>Space</th>
+<th>Error</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Bloom Filter</td>
+<td>&quot;Is X in the set?&quot;</td>
+<td>O(n) bits</td>
+<td>False positives only</td>
+</tr>
+<tr>
+<td>Count-Min Sketch</td>
+<td>&quot;How often does X appear?&quot;</td>
+<td>O(1)</td>
+<td>Over-counts</td>
+</tr>
+<tr>
+<td>HyperLogLog</td>
+<td>&quot;How many unique items?&quot;</td>
+<td>O(1) ~12KB</td>
+<td>±1%</td>
+</tr>
+<tr>
+<td>Consistent Hashing</td>
+<td>&quot;Which server handles X?&quot;</td>
+<td>O(n×vnodes)</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Skip List</td>
+<td>&quot;Sorted operations on X?&quot;</td>
+<td>O(n)</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Merkle Tree</td>
+<td>&quot;Are datasets A and B the same?&quot;</td>
+<td>O(n)</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Trie</td>
+<td>&quot;What starts with prefix X?&quot;</td>
+<td>O(n×k)</td>
+<td>None</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-45">Interview Cheat Sheet</h2>
+<table>
+<thead>
+<tr>
+<th>When interviewer asks...</th>
+<th>Data structure to mention</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Check if URL is malicious&quot;</td>
+<td>Bloom filter (fast negative check)</td>
+</tr>
+<tr>
+<td>&quot;Find top-K trending topics&quot;</td>
+<td>Count-Min Sketch + min-heap</td>
+</tr>
+<tr>
+<td>&quot;Count unique visitors&quot;</td>
+<td>HyperLogLog</td>
+</tr>
+<tr>
+<td>&quot;Distribute data across servers&quot;</td>
+<td>Consistent hashing with vnodes</td>
+</tr>
+<tr>
+<td>&quot;Implement a leaderboard&quot;</td>
+<td>Skip list (Redis sorted set)</td>
+</tr>
+<tr>
+<td>&quot;Detect data corruption&quot;</td>
+<td>Merkle tree</td>
+</tr>
+<tr>
+<td>&quot;Autocomplete suggestions&quot;</td>
+<td>Trie / Radix tree</td>
+</tr>
+<tr>
+<td>&quot;Rate limiting per user&quot;</td>
+<td>Count-Min Sketch or sliding window</td>
+</tr>
+<tr>
+<td>&quot;Deduplicate events&quot;</td>
+<td>Bloom filter (check before processing)</td>
+</tr>
+<tr>
+<td>&quot;Sync replicas efficiently&quot;</td>
+<td>Merkle tree (anti-entropy)</td>
+</tr>
+</tbody></table>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/fundamentals/distributed-systems-theory.html" class="gen-page-btn gen-page-prev">← Distributed Systems Theory</a>
+        <a href="/fundamentals/back-of-envelope-estimation.html" class="gen-page-btn gen-page-next">Back-of-Envelope Estimation →</a>
+      </nav>
+    </main>
+
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">1. Bloom Filters</a>
+<a href="#section-2" class="toc-link toc-link--sub">What Problem Do They Solve?</a>
+<a href="#section-3" class="toc-link toc-link--sub">How They Work</a>
+<a href="#section-4" class="toc-link toc-link--sub">False Positive Rate</a>
+<a href="#section-5" class="toc-link toc-link--sub">Sizing Guide</a>
+<a href="#section-6" class="toc-link toc-link--sub">Use Cases in System Design</a>
+<a href="#section-7" class="toc-link toc-link--sub">Variants</a>
+<a href="#section-8" class="toc-link ">2. Count-Min Sketch</a>
+<a href="#section-9" class="toc-link toc-link--sub">What Problem Does It Solve?</a>
+<a href="#section-10" class="toc-link toc-link--sub">How It Works</a>
+<a href="#section-11" class="toc-link toc-link--sub">Error Bounds</a>
+<a href="#section-12" class="toc-link toc-link--sub">Use Cases</a>
+<a href="#section-13" class="toc-link ">3. HyperLogLog</a>
+<a href="#section-14" class="toc-link toc-link--sub">What Problem Does It Solve?</a>
+<a href="#section-15" class="toc-link toc-link--sub">Intuition</a>
+<a href="#section-16" class="toc-link toc-link--sub">How HyperLogLog Improves This</a>
+<a href="#section-17" class="toc-link toc-link--sub">Accuracy</a>
+<a href="#section-18" class="toc-link toc-link--sub">Use Cases</a>
+<a href="#section-19" class="toc-link toc-link--sub">Redis HyperLogLog Commands</a>
+<a href="#section-20" class="toc-link ">4. Consistent Hashing</a>
+<a href="#section-21" class="toc-link toc-link--sub">The Problem</a>
+<a href="#section-22" class="toc-link toc-link--sub">How Consistent Hashing Works</a>
+<a href="#section-23" class="toc-link toc-link--sub">Virtual Nodes</a>
+<a href="#section-24" class="toc-link toc-link--sub">Rebalancing</a>
+<a href="#section-25" class="toc-link toc-link--sub">Real-World Usage</a>
+<a href="#section-26" class="toc-link ">5. Skip Lists</a>
+<a href="#section-27" class="toc-link toc-link--sub">What Problem Do They Solve?</a>
+<a href="#section-28" class="toc-link toc-link--sub">How They Work</a>
+<a href="#section-29" class="toc-link toc-link--sub">Probabilistic Balancing</a>
+<a href="#section-30" class="toc-link toc-link--sub">Why Skip Lists Over Balanced Trees?</a>
+<a href="#section-31" class="toc-link toc-link--sub">Use in Redis Sorted Sets</a>
+<a href="#section-32" class="toc-link ">6. Merkle Trees</a>
+<a href="#section-33" class="toc-link toc-link--sub">What Problem Do They Solve?</a>
+<a href="#section-34" class="toc-link toc-link--sub">How They Work</a>
+<a href="#section-35" class="toc-link toc-link--sub">Anti-Entropy in Distributed Databases</a>
+<a href="#section-36" class="toc-link toc-link--sub">Use Cases</a>
+<a href="#section-37" class="toc-link toc-link--sub">Properties</a>
+<a href="#section-38" class="toc-link ">7. Trie / Radix Tree</a>
+<a href="#section-39" class="toc-link toc-link--sub">Trie (Prefix Tree)</a>
+<a href="#section-40" class="toc-link toc-link--sub">Radix Tree (Compressed Trie)</a>
+<a href="#section-41" class="toc-link toc-link--sub">Use Cases</a>
+<a href="#section-42" class="toc-link toc-link--sub">IP Routing Example</a>
+<a href="#section-43" class="toc-link toc-link--sub">Performance</a>
+<a href="#section-44" class="toc-link ">Comparison: When to Use What</a>
+<a href="#section-45" class="toc-link ">Interview Cheat Sheet</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

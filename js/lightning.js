@@ -11,11 +11,11 @@
 
   const CFG = {
     hue: 220,
-    bolts: 3,
-    boltSpeed: 0.6,
-    glowLayers: 4,
-    cloudCount: 14,
-    smokeCount: 55,
+    bolts: 6,
+    boltSpeed: 0.8,
+    glowLayers: 5,
+    cloudCount: 20,
+    smokeCount: 40,
   };
 
   function resize() {
@@ -39,16 +39,16 @@
   class Bolt {
     constructor() { this.reset(); }
     reset() {
-      this.x1 = W * (0.15 + Math.random() * 0.7);
-      this.y1 = H * 0.05;
-      this.x2 = this.x1 + (Math.random() - 0.5) * W * 0.35;
-      this.y2 = H * (0.35 + Math.random() * 0.4);
+      this.x1 = W * (0.1 + Math.random() * 0.8);
+      this.y1 = H * 0.02;
+      this.x2 = this.x1 + (Math.random() - 0.5) * W * 0.4;
+      this.y2 = H * (0.4 + Math.random() * 0.45);
       this.life = 0;
-      this.maxLife = 18 + Math.random() * 22;
-      this.delay = Math.random() * 130;
-      this.points = createBolt(this.x1, this.y1, this.x2, this.y2, W * 0.11, 7);
+      this.maxLife = 22 + Math.random() * 28;
+      this.delay = Math.random() * 80;
+      this.points = createBolt(this.x1, this.y1, this.x2, this.y2, W * 0.13, 7);
       this.branch = null;
-      if (Math.random() > 0.38) {
+      if (Math.random() > 0.25) {
         const bi = Math.floor(this.points.length * (0.3 + Math.random() * 0.4));
         const bp = this.points[bi];
         const bx2 = bp[0] + (Math.random() - 0.5) * W * 0.22;
@@ -73,14 +73,14 @@
 
   function drawBoltPath(points, alpha, lw) {
     for (let g = CFG.glowLayers; g >= 0; g--) {
-      const spread = g === 0 ? lw : lw + g * 7;
-      const la = g === 0 ? alpha : alpha * 0.07;
+      const spread = g === 0 ? lw : lw + g * 9;
+      const la = g === 0 ? alpha : alpha * 0.1;
       ctx.beginPath();
       ctx.moveTo(points[0][0], points[0][1]);
       for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
       ctx.strokeStyle = g === 0
-        ? `hsla(${CFG.hue}, 90%, 88%, ${la})`
-        : `hsla(${CFG.hue}, 75%, 65%, ${la})`;
+        ? `hsla(${CFG.hue}, 95%, 92%, ${la})`
+        : `hsla(${CFG.hue}, 80%, 70%, ${la})`;
       ctx.lineWidth = spread;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -100,10 +100,10 @@
       this.w = 160 + Math.random() * 260;   // width of the cloud blob
       this.h = this.w * (0.28 + Math.random() * 0.22);
       this.speed = 0.12 + Math.random() * 0.22;
-      // Dark stormy cloud colours — very subtle
-      const lightness = 12 + Math.random() * 14;
-      const alpha = 0.28 + Math.random() * 0.32;
-      this.color = `rgba(${lightness + 8}, ${lightness + 10}, ${lightness + 22}, ${alpha})`;
+      // Dark stormy cloud colours — very dark and dense
+      const lightness = 5 + Math.random() * 8;
+      const alpha = 0.45 + Math.random() * 0.35;
+      this.color = `rgba(${lightness + 3}, ${lightness + 5}, ${lightness + 15}, ${alpha})`;
       this.puffs = this._buildPuffs();
     }
     _buildPuffs() {

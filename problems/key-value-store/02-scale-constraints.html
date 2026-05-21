@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Key Value Store | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Key Value Store system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Key Value Store">
+  <meta property="og:description" content="Scale & Constraints for Key Value Store system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/key-value-store/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/key-value-store/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Key Value Store",
+    "description": "Scale & Constraints for Key Value Store system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/key-value-store/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Key Value Store</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Key Value Store</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/key-value-store/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/key-value-store/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/key-value-store/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/key-value-store/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/key-value-store/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/key-value-store/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/key-value-store/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/key-value-store/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/key-value-store/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/key-value-store/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/key-value-store/">Key Value Store</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Key-Value Store - Scale and Constraints</h1>
+<h2 id="section-0">Traffic Estimation</h2>
+<h3 id="section-1">Request Volume</h3>
+<ul>
+<li><strong>Total Requests</strong>: 100 billion operations per day</li>
+<li><strong>Read Operations</strong>: 70 billion reads per day (70% of traffic)</li>
+<li><strong>Write Operations</strong>: 30 billion writes per day (30% of traffic)</li>
+<li><strong>Peak Traffic</strong>: 3x average during peak hours</li>
+<li><strong>Operations per Second</strong>: ~1.16M ops/sec average, 3.5M ops/sec peak</li>
+<li><strong>Batch Operations</strong>: 20% of requests are batch operations</li>
+</ul>
+<h3 id="section-2">User and Client Metrics</h3>
+<ul>
+<li><strong>Active Clients</strong>: 100,000 application servers</li>
+<li><strong>Concurrent Connections</strong>: 500,000 active connections</li>
+<li><strong>Requests per Client</strong>: 1,000 ops/sec per client average</li>
+<li><strong>Connection Lifetime</strong>: 1 hour average connection duration</li>
+<li><strong>Client Distribution</strong>: 60% same region, 30% cross-region, 10% global</li>
+<li><strong>Client Types</strong>: 40% web servers, 40% microservices, 20% batch jobs</li>
+</ul>
+<h2 id="section-3">Storage Capacity Planning</h2>
+<h3 id="section-4">Data Volume Estimation</h3>
+<ul>
+<li><strong>Total Keys</strong>: 10 billion unique keys</li>
+<li><strong>Average Key Size</strong>: 50 bytes (UUID or composite key)</li>
+<li><strong>Average Value Size</strong>: 1KB (mix of small and large values)</li>
+<li><strong>Total Raw Data</strong>: 10TB (10 billion × 1KB)</li>
+<li><strong>Replication Factor</strong>: 3x for high availability</li>
+<li><strong>Total Storage with Replication</strong>: 30TB</li>
+<li><strong>Metadata Overhead</strong>: 10% (3TB for indexes, versions, tombstones)</li>
+<li><strong>Total Storage Required</strong>: 33TB</li>
+</ul>
+<h3 id="section-5">Storage Growth</h3>
+<ul>
+<li><strong>Daily New Keys</strong>: 100 million new keys per day</li>
+<li><strong>Daily Data Growth</strong>: 100GB raw data per day</li>
+<li><strong>Monthly Growth</strong>: 3TB per month</li>
+<li><strong>Annual Growth</strong>: 36TB per year</li>
+<li><strong>Storage Retention</strong>: 2 years for active data</li>
+<li><strong>Archive Storage</strong>: 5 years for compliance</li>
+<li><strong>Projected 3-Year Storage</strong>: 150TB</li>
+</ul>
+<h3 id="section-6">Value Size Distribution</h3>
+<ul>
+<li><strong>Tiny (&lt;100 bytes)</strong>: 30% of keys (user sessions, flags)</li>
+<li><strong>Small (100B-1KB)</strong>: 40% of keys (user profiles, configs)</li>
+<li><strong>Medium (1KB-10KB)</strong>: 20% of keys (cached API responses)</li>
+<li><strong>Large (10KB-100KB)</strong>: 8% of keys (documents, images metadata)</li>
+<li><strong>Very Large (100KB-1MB)</strong>: 2% of keys (serialized objects)</li>
+<li><strong>Maximum Value Size</strong>: 1MB hard limit</li>
+</ul>
+<h2 id="section-7">Performance Requirements</h2>
+<h3 id="section-8">Latency Targets</h3>
+<ul>
+<li><strong>P50 Read Latency</strong>: &lt;500μs (in-memory cache hit)</li>
+<li><strong>P95 Read Latency</strong>: &lt;1ms (local SSD read)</li>
+<li><strong>P99 Read Latency</strong>: &lt;2ms (includes network overhead)</li>
+<li><strong>P99.9 Read Latency</strong>: &lt;10ms (cross-AZ read)</li>
+<li><strong>P50 Write Latency</strong>: &lt;2ms (synchronous replication)</li>
+<li><strong>P95 Write Latency</strong>: &lt;5ms (quorum write)</li>
+<li><strong>P99 Write Latency</strong>: &lt;10ms (includes fsync)</li>
+<li><strong>P99.9 Write Latency</strong>: &lt;50ms (slow disk or network)</li>
+</ul>
+<h3 id="section-9">Throughput Requirements</h3>
+<ul>
+<li><strong>Per-Node Read Throughput</strong>: 100,000 reads/sec</li>
+<li><strong>Per-Node Write Throughput</strong>: 50,000 writes/sec</li>
+<li><strong>Cluster Read Throughput</strong>: 10M+ reads/sec</li>
+<li><strong>Cluster Write Throughput</strong>: 5M+ writes/sec</li>
+<li><strong>Batch Operation Throughput</strong>: 1M+ ops/sec</li>
+<li><strong>Scan Throughput</strong>: 100K keys/sec per node</li>
+</ul>
+<h3 id="section-10">Concurrent Operations</h3>
+<ul>
+<li><strong>Concurrent Reads</strong>: 100,000 simultaneous read operations</li>
+<li><strong>Concurrent Writes</strong>: 50,000 simultaneous write operations</li>
+<li><strong>Concurrent Connections</strong>: 10,000 per node, 500K cluster-wide</li>
+<li><strong>Concurrent Transactions</strong>: 10,000 active transactions</li>
+<li><strong>Concurrent Scans</strong>: 1,000 active scan operations</li>
+<li><strong>Connection Pool Size</strong>: 100 connections per client</li>
+</ul>
+<h2 id="section-11">Network Bandwidth</h2>
+<h3 id="section-12">Inbound Traffic</h3>
+<ul>
+<li><strong>Read Requests</strong>: 70B reads/day × 100 bytes = 7TB/day</li>
+<li><strong>Write Requests</strong>: 30B writes/day × 1KB = 30TB/day</li>
+<li><strong>Total Inbound</strong>: 37TB/day = 428MB/sec average</li>
+<li><strong>Peak Inbound</strong>: 1.3GB/sec during peak hours</li>
+<li><strong>Per-Node Inbound</strong>: 4.3MB/sec average per 100 nodes</li>
+</ul>
+<h3 id="section-13">Outbound Traffic</h3>
+<ul>
+<li><strong>Read Responses</strong>: 70B reads/day × 1KB = 70TB/day</li>
+<li><strong>Write Acknowledgments</strong>: 30B writes/day × 100 bytes = 3TB/day</li>
+<li><strong>Total Outbound</strong>: 73TB/day = 845MB/sec average</li>
+<li><strong>Peak Outbound</strong>: 2.5GB/sec during peak hours</li>
+<li><strong>Per-Node Outbound</strong>: 8.5MB/sec average per 100 nodes</li>
+</ul>
+<h3 id="section-14">Replication Traffic</h3>
+<ul>
+<li><strong>Intra-Region Replication</strong>: 30TB/day × 2 replicas = 60TB/day</li>
+<li><strong>Cross-Region Replication</strong>: 30TB/day × 1 replica = 30TB/day</li>
+<li><strong>Total Replication</strong>: 90TB/day = 1GB/sec average</li>
+<li><strong>Peak Replication</strong>: 3GB/sec during peak hours</li>
+<li><strong>Replication Lag Target</strong>: &lt;100ms intra-region, &lt;1s cross-region</li>
+</ul>
+<h2 id="section-15">Memory Requirements</h2>
+<h3 id="section-16">Per-Node Memory Allocation</h3>
+<ul>
+<li><strong>Data Cache</strong>: 64GB for hot data (80% of RAM)</li>
+<li><strong>Index Cache</strong>: 8GB for key indexes and bloom filters</li>
+<li><strong>Connection Buffers</strong>: 4GB for client connections (10K × 400KB)</li>
+<li><strong>Write Buffer</strong>: 4GB for write-ahead log and memtable</li>
+<li><strong>Operating System</strong>: 4GB for OS and system processes</li>
+<li><strong>Total per Node</strong>: 84GB RAM (using 96GB machines)</li>
+</ul>
+<h3 id="section-17">Cluster Memory</h3>
+<ul>
+<li><strong>Number of Nodes</strong>: 100 nodes for 100M ops/sec</li>
+<li><strong>Total Cluster Memory</strong>: 8.4TB RAM</li>
+<li><strong>Cache Hit Rate</strong>: 95% for read operations</li>
+<li><strong>Memory Efficiency</strong>: 90% effective utilization</li>
+<li><strong>Cache Eviction</strong>: LRU policy with TTL awareness</li>
+</ul>
+<h3 id="section-18">Memory Distribution</h3>
+<ul>
+<li><strong>Hot Data (1 hour)</strong>: 40GB per node (frequently accessed)</li>
+<li><strong>Warm Data (24 hours)</strong>: 20GB per node (occasionally accessed)</li>
+<li><strong>Metadata</strong>: 4GB per node (indexes, bloom filters, stats)</li>
+<li><strong>Reserved</strong>: 16GB per node (headroom for spikes)</li>
+</ul>
+<h2 id="section-19">Compute Resources</h2>
+<h3 id="section-20">CPU Requirements</h3>
+<ul>
+<li><strong>Per-Node CPU</strong>: 32 cores (2 × 16-core processors)</li>
+<li><strong>CPU Utilization</strong>: 60% average, 80% peak</li>
+<li><strong>Read Operations</strong>: 0.1ms CPU time per read</li>
+<li><strong>Write Operations</strong>: 0.5ms CPU time per write</li>
+<li><strong>Compaction</strong>: 10% CPU reserved for background tasks</li>
+<li><strong>Replication</strong>: 5% CPU for replication processing</li>
+</ul>
+<h3 id="section-21">Cluster Compute</h3>
+<ul>
+<li><strong>Total Nodes</strong>: 100 nodes for target throughput</li>
+<li><strong>Total CPU Cores</strong>: 3,200 cores</li>
+<li><strong>Compute Capacity</strong>: 1.16M ops/sec requires ~60% CPU</li>
+<li><strong>Headroom</strong>: 40% capacity for growth and spikes</li>
+<li><strong>Auto-Scaling</strong>: Add nodes when CPU &gt;70% for 5 minutes</li>
+</ul>
+<h2 id="section-22">Disk I/O Requirements</h2>
+<h3 id="section-23">Disk Specifications</h3>
+<ul>
+<li><strong>Disk Type</strong>: NVMe SSD for low latency</li>
+<li><strong>Disk Capacity</strong>: 1TB per node (10TB usable per node with compression)</li>
+<li><strong>Read IOPS</strong>: 500K IOPS per disk</li>
+<li><strong>Write IOPS</strong>: 100K IOPS per disk</li>
+<li><strong>Sequential Read</strong>: 3GB/sec per disk</li>
+<li><strong>Sequential Write</strong>: 2GB/sec per disk</li>
+</ul>
+<h3 id="section-24">I/O Patterns</h3>
+<ul>
+<li><strong>Read I/O</strong>: 70% cache hits, 30% disk reads = 30K IOPS per node</li>
+<li><strong>Write I/O</strong>: Sequential writes to WAL + compaction = 20K IOPS per node</li>
+<li><strong>Compaction I/O</strong>: Background compaction = 10K IOPS per node</li>
+<li><strong>Total I/O</strong>: 60K IOPS per node (well within SSD limits)</li>
+<li><strong>I/O Amplification</strong>: 3x for LSM-tree compaction</li>
+</ul>
+<h3 id="section-25">Write-Ahead Log (WAL)</h3>
+<ul>
+<li><strong>WAL Size</strong>: 10GB per node (1 hour of writes)</li>
+<li><strong>WAL Rotation</strong>: Every 1GB or 10 minutes</li>
+<li><strong>WAL Sync</strong>: fsync every 100ms or 1000 writes</li>
+<li><strong>WAL Replay</strong>: &lt;1 minute for node recovery</li>
+<li><strong>WAL Replication</strong>: Async replication to replicas</li>
+</ul>
+<h2 id="section-26">Replication and Consistency</h2>
+<h3 id="section-27">Replication Configuration</h3>
+<ul>
+<li><strong>Replication Factor</strong>: 3 (1 primary + 2 replicas)</li>
+<li><strong>Replication Strategy</strong>: Quorum-based (R + W &gt; N)</li>
+<li><strong>Consistency Level</strong>: Configurable per operation<ul>
+<li>Strong: R=2, W=2 (majority quorum)</li>
+<li>Eventual: R=1, W=1 (fastest)</li>
+<li>Read-Your-Writes: W=2, R=1 with session affinity</li>
+</ul>
+</li>
+<li><strong>Replication Lag</strong>: &lt;100ms for 99% of writes</li>
+<li><strong>Cross-Region Lag</strong>: &lt;1 second for async replication</li>
+</ul>
+<h3 id="section-28">Data Distribution</h3>
+<ul>
+<li><strong>Partitioning Strategy</strong>: Consistent hashing with virtual nodes</li>
+<li><strong>Virtual Nodes</strong>: 256 vnodes per physical node</li>
+<li><strong>Partition Count</strong>: 25,600 partitions (100 nodes × 256 vnodes)</li>
+<li><strong>Partition Size</strong>: 1.3GB per partition (33TB / 25,600)</li>
+<li><strong>Rebalancing</strong>: Automatic when nodes added/removed</li>
+<li><strong>Hot Partition Handling</strong>: Split hot partitions dynamically</li>
+</ul>
+<h2 id="section-29">Availability and Fault Tolerance</h2>
+<h3 id="section-30">Failure Scenarios</h3>
+<ul>
+<li><strong>Node Failure Rate</strong>: 1% of nodes fail per month</li>
+<li><strong>Expected Failures</strong>: 1 node failure per month in 100-node cluster</li>
+<li><strong>Failure Detection</strong>: &lt;5 seconds using heartbeats</li>
+<li><strong>Failover Time</strong>: &lt;30 seconds to promote replica</li>
+<li><strong>Recovery Time</strong>: &lt;5 minutes to restore replication factor</li>
+<li><strong>Data Loss</strong>: Zero data loss with quorum writes</li>
+</ul>
+<h3 id="section-31">Disaster Recovery</h3>
+<ul>
+<li><strong>Backup Frequency</strong>: Incremental every hour, full daily</li>
+<li><strong>Backup Retention</strong>: 30 days for point-in-time recovery</li>
+<li><strong>Backup Size</strong>: 33TB full backup, 1.4TB incremental per day</li>
+<li><strong>Restore Time</strong>: &lt;4 hours for full cluster restore</li>
+<li><strong>Cross-Region Replication</strong>: Async replication to 2 regions</li>
+<li><strong>RPO</strong>: &lt;5 minutes (time between backups)</li>
+<li><strong>RTO</strong>: &lt;1 hour (time to failover to backup region)</li>
+</ul>
+<h2 id="section-32">Cost Estimation</h2>
+<h3 id="section-33">Infrastructure Costs (Monthly)</h3>
+<ul>
+<li><strong>Compute</strong>: 100 nodes × $500/month = $50,000</li>
+<li><strong>Storage</strong>: 33TB × $0.10/GB/month = $3,300</li>
+<li><strong>Network</strong>: 100TB/month × $0.05/GB = $5,000</li>
+<li><strong>Backup Storage</strong>: 100TB × $0.02/GB/month = $2,000</li>
+<li><strong>Total Infrastructure</strong>: $60,300/month</li>
+</ul>
+<h3 id="section-34">Operational Costs (Monthly)</h3>
+<ul>
+<li><strong>Monitoring</strong>: $2,000/month</li>
+<li><strong>Support</strong>: $5,000/month</li>
+<li><strong>Personnel</strong>: 3 engineers × $15,000/month = $45,000</li>
+<li><strong>Total Operational</strong>: $52,000/month</li>
+</ul>
+<h3 id="section-35">Total Cost of Ownership</h3>
+<ul>
+<li><strong>Monthly Total</strong>: $112,300</li>
+<li><strong>Annual Total</strong>: $1,347,600</li>
+<li><strong>Cost per Operation</strong>: $0.00000135 per operation</li>
+<li><strong>Cost per GB Stored</strong>: $3.40 per GB per month</li>
+</ul>
+<p>This scale analysis provides the foundation for capacity planning, infrastructure provisioning, and cost optimization for a production-grade distributed key-value store.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/key-value-store/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/key-value-store/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Traffic Estimation</a>
+<a href="#section-1" class="toc-link toc-link--sub">Request Volume</a>
+<a href="#section-2" class="toc-link toc-link--sub">User and Client Metrics</a>
+<a href="#section-3" class="toc-link ">Storage Capacity Planning</a>
+<a href="#section-4" class="toc-link toc-link--sub">Data Volume Estimation</a>
+<a href="#section-5" class="toc-link toc-link--sub">Storage Growth</a>
+<a href="#section-6" class="toc-link toc-link--sub">Value Size Distribution</a>
+<a href="#section-7" class="toc-link ">Performance Requirements</a>
+<a href="#section-8" class="toc-link toc-link--sub">Latency Targets</a>
+<a href="#section-9" class="toc-link toc-link--sub">Throughput Requirements</a>
+<a href="#section-10" class="toc-link toc-link--sub">Concurrent Operations</a>
+<a href="#section-11" class="toc-link ">Network Bandwidth</a>
+<a href="#section-12" class="toc-link toc-link--sub">Inbound Traffic</a>
+<a href="#section-13" class="toc-link toc-link--sub">Outbound Traffic</a>
+<a href="#section-14" class="toc-link toc-link--sub">Replication Traffic</a>
+<a href="#section-15" class="toc-link ">Memory Requirements</a>
+<a href="#section-16" class="toc-link toc-link--sub">Per-Node Memory Allocation</a>
+<a href="#section-17" class="toc-link toc-link--sub">Cluster Memory</a>
+<a href="#section-18" class="toc-link toc-link--sub">Memory Distribution</a>
+<a href="#section-19" class="toc-link ">Compute Resources</a>
+<a href="#section-20" class="toc-link toc-link--sub">CPU Requirements</a>
+<a href="#section-21" class="toc-link toc-link--sub">Cluster Compute</a>
+<a href="#section-22" class="toc-link ">Disk I/O Requirements</a>
+<a href="#section-23" class="toc-link toc-link--sub">Disk Specifications</a>
+<a href="#section-24" class="toc-link toc-link--sub">I/O Patterns</a>
+<a href="#section-25" class="toc-link toc-link--sub">Write-Ahead Log (WAL)</a>
+<a href="#section-26" class="toc-link ">Replication and Consistency</a>
+<a href="#section-27" class="toc-link toc-link--sub">Replication Configuration</a>
+<a href="#section-28" class="toc-link toc-link--sub">Data Distribution</a>
+<a href="#section-29" class="toc-link ">Availability and Fault Tolerance</a>
+<a href="#section-30" class="toc-link toc-link--sub">Failure Scenarios</a>
+<a href="#section-31" class="toc-link toc-link--sub">Disaster Recovery</a>
+<a href="#section-32" class="toc-link ">Cost Estimation</a>
+<a href="#section-33" class="toc-link toc-link--sub">Infrastructure Costs (Monthly)</a>
+<a href="#section-34" class="toc-link toc-link--sub">Operational Costs (Monthly)</a>
+<a href="#section-35" class="toc-link toc-link--sub">Total Cost of Ownership</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

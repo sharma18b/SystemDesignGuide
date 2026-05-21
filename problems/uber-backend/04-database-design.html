@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Uber Backend | Learn System Design</title>
+  <meta name="description" content="Database Design for Uber Backend system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Uber Backend">
+  <meta property="og:description" content="Database Design for Uber Backend system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/uber-backend/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/uber-backend/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Uber Backend",
+    "description": "Database Design for Uber Backend system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/uber-backend/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Uber Backend</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-advanced" class="gen-sidebar-back">← Boss Fight Level Problems</a>
+        <h2 class="gen-sidebar-title">Uber Backend</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/uber-backend/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/uber-backend/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/uber-backend/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/uber-backend/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/uber-backend/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/uber-backend/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/uber-backend/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/uber-backend/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/uber-backend/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/uber-backend/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/uber-backend/">Uber Backend</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 10 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Uber Backend - Database Design</h1>
+<h2 id="section-0">Database Technology Stack</h2>
+<h3 id="section-1">Primary Databases</h3>
+<ul>
+<li><strong>PostgreSQL</strong>: Transactional data (trips, users, payments)</li>
+<li><strong>Cassandra</strong>: Time-series data (GPS locations, analytics)</li>
+<li><strong>Redis</strong>: Caching and real-time data (driver locations, sessions)</li>
+<li><strong>Elasticsearch</strong>: Search and analytics (trip search, driver search)</li>
+<li><strong>S3/Object Storage</strong>: Media files, backups, archives</li>
+</ul>
+<h3 id="section-2">Database Selection Rationale</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">PostgreSQL</span>:
+<span class="hljs-literal">-</span> ACID compliance for financial transactions
+<span class="hljs-literal">-</span> Complex queries with joins
+<span class="hljs-literal">-</span> Strong consistency for critical data
+<span class="hljs-literal">-</span> Mature ecosystem and tooling
+
+<span class="hljs-attribute">Cassandra</span>:
+<span class="hljs-literal">-</span> High write throughput for GPS data
+<span class="hljs-literal">-</span> Time-series data storage
+<span class="hljs-literal">-</span> Linear scalability
+<span class="hljs-literal">-</span> Multi-datacenter replication
+
+<span class="hljs-attribute">Redis</span>:
+<span class="hljs-literal">-</span> Sub-millisecond latency
+<span class="hljs-literal">-</span> Geospatial queries (GEORADIUS)
+<span class="hljs-literal">-</span> Pub/sub for real-time updates
+<span class="hljs-literal">-</span> Session management
+
+<span class="hljs-attribute">Elasticsearch</span>:
+<span class="hljs-literal">-</span> Full-text search capabilities
+<span class="hljs-literal">-</span> Real-time analytics
+<span class="hljs-literal">-</span> Log aggregation
+<span class="hljs-literal">-</span> Complex filtering and aggregation</code></pre></div><h2 id="section-3">Core Data Models</h2>
+<h3 id="section-4">1. User Schema (PostgreSQL)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Riders Table</span>
+<span class="hljs-keyword">CREATE TABLE</span> riders (
+    rider_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    phone_number <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    email <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">UNIQUE</span>,
+    first_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    last_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    profile_image_url TEXT,
+    rating <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">3</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">5.00</span>,
+    total_trips <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    account_status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;ACTIVE&#x27;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    INDEX idx_phone (phone_number),
+    INDEX idx_email (email)
+);
+
+<span class="hljs-comment">-- Drivers Table</span>
+<span class="hljs-keyword">CREATE TABLE</span> drivers (
+    driver_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    phone_number <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    email <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">UNIQUE</span>,
+    first_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    last_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    profile_image_url TEXT,
+    license_number <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    license_expiry <span class="hljs-type">DATE</span> <span class="hljs-keyword">NOT NULL</span>,
+    rating <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">3</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">5.00</span>,
+    total_trips <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    acceptance_rate <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">5</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">100.00</span>,
+    cancellation_rate <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">5</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    home_city_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    vehicle_id UUID,
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;OFFLINE&#x27;</span>,
+    account_status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;PENDING_VERIFICATION&#x27;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    INDEX idx_phone (phone_number),
+    INDEX idx_status (status),
+    INDEX idx_city (home_city_id),
+    <span class="hljs-keyword">FOREIGN KEY</span> (home_city_id) <span class="hljs-keyword">REFERENCES</span> cities(city_id),
+    <span class="hljs-keyword">FOREIGN KEY</span> (vehicle_id) <span class="hljs-keyword">REFERENCES</span> vehicles(vehicle_id)
+);
+
+<span class="hljs-comment">-- Vehicles Table</span>
+<span class="hljs-keyword">CREATE TABLE</span> vehicles (
+    vehicle_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    driver_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    make <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    model <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    <span class="hljs-keyword">year</span> <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>,
+    color <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>) <span class="hljs-keyword">NOT NULL</span>,
+    license_plate <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    vehicle_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- UBER_X, UBER_XL, UBER_BLACK</span>
+    capacity <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>,
+    insurance_policy <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    insurance_expiry <span class="hljs-type">DATE</span> <span class="hljs-keyword">NOT NULL</span>,
+    registration_expiry <span class="hljs-type">DATE</span> <span class="hljs-keyword">NOT NULL</span>,
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;ACTIVE&#x27;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    INDEX idx_driver (driver_id),
+    INDEX idx_type (vehicle_type),
+    <span class="hljs-keyword">FOREIGN KEY</span> (driver_id) <span class="hljs-keyword">REFERENCES</span> drivers(driver_id)
+);</code></pre></div><h3 id="section-5">2. Trip Schema (PostgreSQL - Sharded by city_id)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Trips Table (Sharded)</span>
+<span class="hljs-keyword">CREATE TABLE</span> trips (
+    trip_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    rider_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    driver_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    city_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    ride_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Pickup Information</span>
+    pickup_lat <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">8</span>) <span class="hljs-keyword">NOT NULL</span>,
+    pickup_lng <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">11</span>,<span class="hljs-number">8</span>) <span class="hljs-keyword">NOT NULL</span>,
+    pickup_address TEXT <span class="hljs-keyword">NOT NULL</span>,
+    pickup_time <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Dropoff Information</span>
+    dropoff_lat <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">8</span>),
+    dropoff_lng <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">11</span>,<span class="hljs-number">8</span>),
+    dropoff_address TEXT,
+    dropoff_time <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Route Information</span>
+    distance_miles <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>),
+    duration_minutes <span class="hljs-type">INTEGER</span>,
+    route_polyline TEXT,
+    
+    <span class="hljs-comment">-- Pricing Information</span>
+    base_fare <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>),
+    distance_fare <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>),
+    time_fare <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>),
+    surge_multiplier <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">3</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1.00</span>,
+    discount_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    total_fare <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>),
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;USD&#x27;</span>,
+    
+    <span class="hljs-comment">-- Metadata</span>
+    requested_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    matched_at <span class="hljs-type">TIMESTAMP</span>,
+    accepted_at <span class="hljs-type">TIMESTAMP</span>,
+    started_at <span class="hljs-type">TIMESTAMP</span>,
+    completed_at <span class="hljs-type">TIMESTAMP</span>,
+    cancelled_at <span class="hljs-type">TIMESTAMP</span>,
+    cancellation_reason TEXT,
+    cancelled_by <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>), <span class="hljs-comment">-- RIDER, DRIVER, SYSTEM</span>
+    
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_rider (rider_id),
+    INDEX idx_driver (driver_id),
+    INDEX idx_city (city_id),
+    INDEX idx_status (status),
+    INDEX idx_requested_at (requested_at),
+    INDEX idx_completed_at (completed_at),
+    <span class="hljs-keyword">FOREIGN KEY</span> (rider_id) <span class="hljs-keyword">REFERENCES</span> riders(rider_id),
+    <span class="hljs-keyword">FOREIGN KEY</span> (driver_id) <span class="hljs-keyword">REFERENCES</span> drivers(driver_id),
+    <span class="hljs-keyword">FOREIGN KEY</span> (city_id) <span class="hljs-keyword">REFERENCES</span> cities(city_id)
+);
+
+<span class="hljs-comment">-- Trip Status History (Audit Trail)</span>
+<span class="hljs-keyword">CREATE TABLE</span> trip_status_history (
+    history_id BIGSERIAL <span class="hljs-keyword">PRIMARY KEY</span>,
+    trip_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    from_status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>),
+    to_status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>) <span class="hljs-keyword">NOT NULL</span>,
+    changed_by <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>), <span class="hljs-comment">-- RIDER, DRIVER, SYSTEM</span>
+    reason TEXT,
+    metadata JSONB,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    INDEX idx_trip (trip_id),
+    INDEX idx_created_at (created_at),
+    <span class="hljs-keyword">FOREIGN KEY</span> (trip_id) <span class="hljs-keyword">REFERENCES</span> trips(trip_id)
+);</code></pre></div><h3 id="section-6">3. Location Data (Cassandra - Time-Series)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-comment">-- Driver Locations (High Write Throughput)</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> driver_locations (
+    driver_id <span class="hljs-type">UUID</span>,
+    <span class="hljs-type">timestamp</span> <span class="hljs-type">TIMESTAMP</span>,
+    latitude <span class="hljs-type">DECIMAL</span>,
+    longitude <span class="hljs-type">DECIMAL</span>,
+    accuracy <span class="hljs-type">DECIMAL</span>,
+    speed <span class="hljs-type">DECIMAL</span>,
+    heading <span class="hljs-type">DECIMAL</span>,
+    battery_level <span class="hljs-type">INTEGER</span>,
+    network_type <span class="hljs-type">TEXT</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (driver_id, <span class="hljs-type">timestamp</span>)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (<span class="hljs-type">timestamp</span> <span class="hljs-keyword">DESC</span>)
+  <span class="hljs-keyword">AND</span> compaction = {<span class="hljs-string">&#x27;class&#x27;</span>: <span class="hljs-string">&#x27;TimeWindowCompactionStrategy&#x27;</span>}
+  <span class="hljs-keyword">AND</span> default_time_to_live = <span class="hljs-number">7776000</span>; <span class="hljs-comment">-- 90 days</span>
+
+<span class="hljs-comment">-- Trip GPS Trail</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> trip_gps_trail (
+    trip_id <span class="hljs-type">UUID</span>,
+    <span class="hljs-type">timestamp</span> <span class="hljs-type">TIMESTAMP</span>,
+    latitude <span class="hljs-type">DECIMAL</span>,
+    longitude <span class="hljs-type">DECIMAL</span>,
+    accuracy <span class="hljs-type">DECIMAL</span>,
+    speed <span class="hljs-type">DECIMAL</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (trip_id, <span class="hljs-type">timestamp</span>)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (<span class="hljs-type">timestamp</span> <span class="hljs-keyword">ASC</span>)
+  <span class="hljs-keyword">AND</span> compaction = {<span class="hljs-string">&#x27;class&#x27;</span>: <span class="hljs-string">&#x27;TimeWindowCompactionStrategy&#x27;</span>}
+  <span class="hljs-keyword">AND</span> default_time_to_live = <span class="hljs-number">2592000</span>; <span class="hljs-comment">-- 30 days</span></code></pre></div><h3 id="section-7">4. Real-time Driver State (Redis)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"># Driver <span class="hljs-keyword">Location</span> (Geospatial <span class="hljs-keyword">Index</span>)
+GEOADD drivers:locations {longitude} {latitude} {driver_id}
+GEORADIUS drivers:locations {lng} {lat} <span class="hljs-number">5</span> km WITHDIST WITHCOORD
+
+# Driver Status
+HSET driver:{driver_id}:status
+  status &quot;AVAILABLE&quot;
+  last_update &quot;2026-01-08T10:00:00Z&quot;
+  current_trip_id &quot;&quot;
+  battery_level &quot;85&quot;
+
+# Driver <span class="hljs-keyword">Session</span>
+<span class="hljs-keyword">SET</span> driver:{driver_id}:<span class="hljs-keyword">session</span> {session_token}
+EXPIRE driver:{driver_id}:<span class="hljs-keyword">session</span> <span class="hljs-number">86400</span>
+
+# Active Trips (Sorted <span class="hljs-keyword">Set</span> <span class="hljs-keyword">by</span> <span class="hljs-type">timestamp</span>)
+ZADD active:trips {<span class="hljs-type">timestamp</span>} {trip_id}
+ZRANGEBYSCORE active:trips {start_time} {end_time}</code></pre></div><h3 id="section-8">5. Payment Schema (PostgreSQL)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Payment Methods</span>
+<span class="hljs-keyword">CREATE TABLE</span> payment_methods (
+    payment_method_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    user_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    user_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- RIDER, DRIVER</span>
+    method_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- CARD, WALLET, BANK_ACCOUNT</span>
+    
+    <span class="hljs-comment">-- Card Information (Tokenized)</span>
+    card_token <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    card_last_four <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">4</span>),
+    card_brand <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
+    card_expiry_month <span class="hljs-type">INTEGER</span>,
+    card_expiry_year <span class="hljs-type">INTEGER</span>,
+    
+    <span class="hljs-comment">-- Wallet Information</span>
+    wallet_provider <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+    wallet_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    
+    <span class="hljs-comment">-- Bank Account Information</span>
+    bank_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    account_last_four <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">4</span>),
+    routing_number_hash <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    
+    is_default <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;ACTIVE&#x27;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_user (user_id, user_type),
+    INDEX idx_status (status)
+);
+
+<span class="hljs-comment">-- Transactions</span>
+<span class="hljs-keyword">CREATE TABLE</span> transactions (
+    transaction_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    trip_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    rider_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    driver_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    payment_method_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Amount Breakdown</span>
+    subtotal <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    surge_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    discount_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    tax_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    tip_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    total_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;USD&#x27;</span>,
+    
+    <span class="hljs-comment">-- Commission</span>
+    uber_commission <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    driver_earnings <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Payment Gateway</span>
+    gateway_provider <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    gateway_transaction_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    gateway_status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>),
+    
+    <span class="hljs-comment">-- Status</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- PENDING, AUTHORIZED, CAPTURED, FAILED, REFUNDED</span>
+    failure_reason TEXT,
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    authorized_at <span class="hljs-type">TIMESTAMP</span>,
+    captured_at <span class="hljs-type">TIMESTAMP</span>,
+    failed_at <span class="hljs-type">TIMESTAMP</span>,
+    refunded_at <span class="hljs-type">TIMESTAMP</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_trip (trip_id),
+    INDEX idx_rider (rider_id),
+    INDEX idx_driver (driver_id),
+    INDEX idx_status (status),
+    INDEX idx_created_at (created_at),
+    <span class="hljs-keyword">FOREIGN KEY</span> (trip_id) <span class="hljs-keyword">REFERENCES</span> trips(trip_id),
+    <span class="hljs-keyword">FOREIGN KEY</span> (rider_id) <span class="hljs-keyword">REFERENCES</span> riders(rider_id),
+    <span class="hljs-keyword">FOREIGN KEY</span> (driver_id) <span class="hljs-keyword">REFERENCES</span> drivers(driver_id),
+    <span class="hljs-keyword">FOREIGN KEY</span> (payment_method_id) <span class="hljs-keyword">REFERENCES</span> payment_methods(payment_method_id)
+);
+
+<span class="hljs-comment">-- Driver Payouts</span>
+<span class="hljs-keyword">CREATE TABLE</span> driver_payouts (
+    payout_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    driver_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    payout_period_start <span class="hljs-type">DATE</span> <span class="hljs-keyword">NOT NULL</span>,
+    payout_period_end <span class="hljs-type">DATE</span> <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Earnings Breakdown</span>
+    total_earnings <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    total_trips <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>,
+    bonus_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    adjustment_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    payout_amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;USD&#x27;</span>,
+    
+    <span class="hljs-comment">-- Payout Details</span>
+    payout_method <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- BANK_TRANSFER, INSTANT_PAY</span>
+    bank_account_id UUID,
+    
+    <span class="hljs-comment">-- Status</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- PENDING, PROCESSING, COMPLETED, FAILED</span>
+    processed_at <span class="hljs-type">TIMESTAMP</span>,
+    completed_at <span class="hljs-type">TIMESTAMP</span>,
+    failure_reason TEXT,
+    
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_driver (driver_id),
+    INDEX idx_period (payout_period_start, payout_period_end),
+    INDEX idx_status (status),
+    <span class="hljs-keyword">FOREIGN KEY</span> (driver_id) <span class="hljs-keyword">REFERENCES</span> drivers(driver_id)
+);</code></pre></div><h3 id="section-9">6. Ratings and Reviews Schema</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Ratings</span>
+<span class="hljs-keyword">CREATE TABLE</span> ratings (
+    rating_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    trip_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">UNIQUE</span>,
+    
+    <span class="hljs-comment">-- Rider Rating of Driver</span>
+    rider_to_driver_rating <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">CHECK</span> (rider_to_driver_rating <span class="hljs-keyword">BETWEEN</span> <span class="hljs-number">1</span> <span class="hljs-keyword">AND</span> <span class="hljs-number">5</span>),
+    rider_to_driver_feedback TEXT,
+    rider_to_driver_tags TEXT[], <span class="hljs-comment">-- [&#x27;Friendly&#x27;, &#x27;Clean Car&#x27;, &#x27;Safe Driving&#x27;]</span>
+    
+    <span class="hljs-comment">-- Driver Rating of Rider</span>
+    driver_to_rider_rating <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">CHECK</span> (driver_to_rider_rating <span class="hljs-keyword">BETWEEN</span> <span class="hljs-number">1</span> <span class="hljs-keyword">AND</span> <span class="hljs-number">5</span>),
+    driver_to_rider_feedback TEXT,
+    driver_to_rider_tags TEXT[], <span class="hljs-comment">-- [&#x27;Polite&#x27;, &#x27;On Time&#x27;, &#x27;Respectful&#x27;]</span>
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    rider_rated_at <span class="hljs-type">TIMESTAMP</span>,
+    driver_rated_at <span class="hljs-type">TIMESTAMP</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_trip (trip_id),
+    <span class="hljs-keyword">FOREIGN KEY</span> (trip_id) <span class="hljs-keyword">REFERENCES</span> trips(trip_id)
+);</code></pre></div><h3 id="section-10">7. City and Geographic Data</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Cities</span>
+<span class="hljs-keyword">CREATE TABLE</span> cities (
+    city_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    country <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    timezone <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Service Area (Polygon)</span>
+    service_area_geojson JSONB <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Pricing Configuration</span>
+    base_fare <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    per_mile_rate <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    per_minute_rate <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    minimum_fare <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    cancellation_fee <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Operational Settings</span>
+    max_surge_multiplier <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">3</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">5.00</span>,
+    airport_fee <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.00</span>,
+    
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;ACTIVE&#x27;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_country (country),
+    INDEX idx_status (status)
+);
+
+<span class="hljs-comment">-- Surge Pricing Zones (H3 Hexagons)</span>
+<span class="hljs-keyword">CREATE TABLE</span> surge_zones (
+    zone_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">PRIMARY KEY</span>, <span class="hljs-comment">-- H3 cell ID</span>
+    city_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    center_lat <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">8</span>) <span class="hljs-keyword">NOT NULL</span>,
+    center_lng <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">11</span>,<span class="hljs-number">8</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Current Surge Data</span>
+    current_multiplier <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">3</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1.00</span>,
+    active_requests <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    available_drivers <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    supply_demand_ratio <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">5</span>,<span class="hljs-number">2</span>),
+    
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_city (city_id),
+    INDEX idx_multiplier (current_multiplier),
+    <span class="hljs-keyword">FOREIGN KEY</span> (city_id) <span class="hljs-keyword">REFERENCES</span> cities(city_id)
+);</code></pre></div><h2 id="section-11">Database Sharding Strategy</h2>
+<h3 id="section-12">Sharding by City (Geographic Sharding)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Shard Selection Logic</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Extract city_id from request
+2. Hash city_id to determine shard</span><span class="hljs-punctuation">:</span> <span class="hljs-string">shard_id = city_id % num_shards</span>
+<span class="hljs-attribute">3. Route query to appropriate shard
+
+Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Geographic locality (most queries within same city)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduced cross-shard queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Easy to add new cities</span>
+
+<span class="hljs-attribute">Challenges</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Uneven distribution (NYC vs small cities)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cross-city trips require coordination</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot shards for popular cities</span>
+
+<span class="hljs-attribute">Mitigation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Further partition large cities into sub-regions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use consistent hashing for better distribution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dedicated shards for top 10 cities</span></code></pre></div><h3 id="section-13">Sharding by User ID (Hash Sharding)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Shard </span>Selection Logic:
+<span class="hljs-number">1</span>. <span class="hljs-keyword">Extract </span>user_id from request
+<span class="hljs-number">2</span>. Hash user_id: <span class="hljs-keyword">shard_id </span>= hash(user_id) % num_shards
+<span class="hljs-number">3</span>. Route query to appropriate <span class="hljs-keyword">shard
+</span><span class="hljs-symbol">
+Benefits:</span>
+- Even <span class="hljs-keyword">distribution </span>across <span class="hljs-keyword">shards
+</span>- Predictable <span class="hljs-keyword">shard </span>assignment
+- Easy to <span class="hljs-keyword">scale </span>horizontally
+<span class="hljs-symbol">
+Challenges:</span>
+- Trip queries require <span class="hljs-keyword">both </span>rider_id <span class="hljs-keyword">and </span>driver_id
+- Cross-<span class="hljs-keyword">shard </span><span class="hljs-keyword">joins </span>for analytics
+- Rebalancing on <span class="hljs-keyword">shard </span><span class="hljs-keyword">addition
+</span><span class="hljs-symbol">
+Mitigation:</span>
+- Denormalize data for common queries
+- Use global secondary indices
+- Consistent hashing for minimal rebalancing</code></pre></div><h2 id="section-14">Data Consistency and Replication</h2>
+<h3 id="section-15">Replication Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Primary</span><span class="hljs-operator">-</span>Replica Setup:
+<span class="hljs-operator">-</span> <span class="hljs-number">1</span> <span class="hljs-keyword">Primary</span> (Write)
+<span class="hljs-operator">-</span> <span class="hljs-number">2</span> Replicas (Read)
+<span class="hljs-operator">-</span> Async replication <span class="hljs-keyword">with</span> <span class="hljs-operator">&lt;</span><span class="hljs-number">1</span> <span class="hljs-keyword">second</span> lag
+
+Read<span class="hljs-operator">/</span>Write Split:
+<span class="hljs-operator">-</span> Writes → <span class="hljs-keyword">Primary</span>
+<span class="hljs-operator">-</span> <span class="hljs-keyword">Reads</span> → Replicas (<span class="hljs-keyword">with</span> fallback <span class="hljs-keyword">to</span> <span class="hljs-keyword">primary</span>)
+<span class="hljs-operator">-</span> Critical <span class="hljs-keyword">reads</span> → <span class="hljs-keyword">Primary</span> (strong consistency)
+
+<span class="hljs-keyword">Cross</span><span class="hljs-operator">-</span>Region Replication:
+<span class="hljs-operator">-</span> Async replication <span class="hljs-keyword">to</span> backup region
+<span class="hljs-operator">-</span> <span class="hljs-number">5</span><span class="hljs-operator">-</span><span class="hljs-keyword">minute</span> replication lag acceptable
+<span class="hljs-operator">-</span> Used <span class="hljs-keyword">for</span> disaster recovery <span class="hljs-keyword">only</span></code></pre></div><h3 id="section-16">Consistency Models</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Strong Consistency</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Payment transactions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trip status changes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Driver availability status</span>
+
+<span class="hljs-attribute">Eventual Consistency</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Driver locations (5-second freshness acceptable)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Surge pricing (1-minute lag acceptable)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Analytics data (1-hour lag acceptable)</span>
+
+<span class="hljs-attribute">Causal Consistency</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trip events (must maintain order)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rating submissions (after trip completion)</span></code></pre></div><h2 id="section-17">Data Retention and Archival</h2>
+<h3 id="section-18">Retention Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot Data (NVMe SSD)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Active trips: Real-time</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recent trips: 30 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Driver locations: 7 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User sessions: 24 hours</span>
+
+<span class="hljs-attribute">Warm Data (SATA SSD)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trip history: 30 days - 2 years</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Transaction history: 30 days - 7 years</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">GPS trails: 7 days - 90 days</span>
+
+<span class="hljs-attribute">Cold Data (Object Storage)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Archived trips: &gt;2 years</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Archived transactions: &gt;7 years (compliance)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Historical analytics: &gt;1 year</span>
+
+<span class="hljs-attribute">Deletion</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User data: Deleted on account closure (GDPR)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">GPS data: Deleted after 90 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Logs: Deleted after 1 year</span></code></pre></div><h2 id="section-19">Database Performance Optimization</h2>
+<h3 id="section-20">Indexing Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Primary Indices</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All foreign keys</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Frequently queried columns (status, timestamps)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Geospatial columns (lat/lng)</span>
+
+<span class="hljs-attribute">Composite Indices</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">(rider_id, created_at) for trip history</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">(driver_id, status) for driver queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">(city_id, status, requested_at) for city analytics</span>
+
+<span class="hljs-attribute">Covering Indices</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Include frequently accessed columns in index</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Avoid table lookups for common queries</span></code></pre></div><h3 id="section-21">Query Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Common Query Patterns:
+1. Find nearby drivers:
+   - Use geospatial <span class="hljs-keyword">index</span> (GEORADIUS <span class="hljs-keyword">in</span> Redis)
+   - Filter <span class="hljs-keyword">by</span> status <span class="hljs-keyword">in</span> application layer
+   - <span class="hljs-keyword">Limit</span> results <span class="hljs-keyword">to</span> top <span class="hljs-number">50</span> drivers
+
+<span class="hljs-number">2.</span> Get trip history:
+   - Query <span class="hljs-keyword">by</span> rider_id <span class="hljs-keyword">with</span> time range
+   - <span class="hljs-keyword">Use</span> composite <span class="hljs-keyword">index</span> (rider_id, created_at)
+   - Paginate results (<span class="hljs-keyword">LIMIT</span>/<span class="hljs-keyword">OFFSET</span>)
+
+<span class="hljs-number">3.</span> Calculate driver earnings:
+   - Aggregate transactions <span class="hljs-keyword">by</span> driver_id <span class="hljs-keyword">and</span> date range
+   - <span class="hljs-keyword">Use</span> <span class="hljs-keyword">materialized</span> views <span class="hljs-keyword">for</span> common periods
+   - Cache results <span class="hljs-keyword">in</span> Redis</code></pre></div><p>This database design provides the foundation for handling billions of trips while maintaining data integrity, performance, and scalability across global operations.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/uber-backend/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/uber-backend/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Database Technology Stack</a>
+<a href="#section-1" class="toc-link toc-link--sub">Primary Databases</a>
+<a href="#section-2" class="toc-link toc-link--sub">Database Selection Rationale</a>
+<a href="#section-3" class="toc-link ">Core Data Models</a>
+<a href="#section-4" class="toc-link toc-link--sub">1. User Schema (PostgreSQL)</a>
+<a href="#section-5" class="toc-link toc-link--sub">2. Trip Schema (PostgreSQL - Sharded by city_id)</a>
+<a href="#section-6" class="toc-link toc-link--sub">3. Location Data (Cassandra - Time-Series)</a>
+<a href="#section-7" class="toc-link toc-link--sub">4. Real-time Driver State (Redis)</a>
+<a href="#section-8" class="toc-link toc-link--sub">5. Payment Schema (PostgreSQL)</a>
+<a href="#section-9" class="toc-link toc-link--sub">6. Ratings and Reviews Schema</a>
+<a href="#section-10" class="toc-link toc-link--sub">7. City and Geographic Data</a>
+<a href="#section-11" class="toc-link ">Database Sharding Strategy</a>
+<a href="#section-12" class="toc-link toc-link--sub">Sharding by City (Geographic Sharding)</a>
+<a href="#section-13" class="toc-link toc-link--sub">Sharding by User ID (Hash Sharding)</a>
+<a href="#section-14" class="toc-link ">Data Consistency and Replication</a>
+<a href="#section-15" class="toc-link toc-link--sub">Replication Strategy</a>
+<a href="#section-16" class="toc-link toc-link--sub">Consistency Models</a>
+<a href="#section-17" class="toc-link ">Data Retention and Archival</a>
+<a href="#section-18" class="toc-link toc-link--sub">Retention Policies</a>
+<a href="#section-19" class="toc-link ">Database Performance Optimization</a>
+<a href="#section-20" class="toc-link toc-link--sub">Indexing Strategy</a>
+<a href="#section-21" class="toc-link toc-link--sub">Query Optimization</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

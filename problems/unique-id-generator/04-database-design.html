@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Unique Id Generator | Learn System Design</title>
+  <meta name="description" content="Database Design for Unique Id Generator system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Unique Id Generator">
+  <meta property="og:description" content="Database Design for Unique Id Generator system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/unique-id-generator/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/unique-id-generator/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Unique Id Generator",
+    "description": "Database Design for Unique Id Generator system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/unique-id-generator/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Unique Id Generator</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Unique Id Generator</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/unique-id-generator/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/unique-id-generator/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/unique-id-generator/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/unique-id-generator/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/unique-id-generator/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/unique-id-generator/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/unique-id-generator/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/unique-id-generator/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/unique-id-generator/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/unique-id-generator/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/unique-id-generator/">Unique Id Generator</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Unique ID Generator - Database Design</h1>
+<h2 id="section-0">Database Architecture Overview</h2>
+<h3 id="section-1">Minimal Database Requirements</h3>
+<p>The ID generator is designed to be <strong>stateless</strong> and requires minimal persistent storage. The primary data storage needs are:</p>
+<ul>
+<li><strong>Configuration Storage</strong>: Worker ID assignments and system configuration</li>
+<li><strong>Metrics Storage</strong>: Historical performance and usage metrics</li>
+<li><strong>Audit Logs</strong>: ID generation events for compliance and debugging</li>
+</ul>
+<h3 id="section-2">Database Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                    <span class="hljs-keyword">Storage</span> Architecture                      │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌──────────────────┐  ┌──────────────────┐  ┌────────────┐│
+│  │  <span class="hljs-keyword">Configuration</span>   │  │  Metrics Store   │  │ Audit Logs ││
+│  │  (Zookeeper/etcd)│  │  (ClickHouse)    │  │ (S3/HDFS)  ││
+│  │                  │  │                  │  │            ││
+│  │  - Worker IDs    │  │  - Performance   │  │ - Events   ││
+│  │  - DC mappings   │  │  - <span class="hljs-keyword">Usage</span> stats   │  │ - Errors   ││
+│  │  - Epoch config  │  │  - Alerts        │  │ - Audits   ││
+│  └──────────────────┘  └──────────────────┘  └────────────┘│
+└─────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-3">Configuration Storage (Zookeeper/etcd)</h2>
+<h3 id="section-4">Worker Registration Schema</h3>
+<h4>Zookeeper Data Model</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">/id-generator</span>
+  <span class="hljs-symbol">/config</span>
+    <span class="hljs-symbol">/epoch</span>                    <span class="hljs-comment"># &quot;1609459200000&quot; (2021-01-01)</span>
+    <span class="hljs-symbol">/max_sequence</span>             <span class="hljs-comment"># &quot;4095&quot;</span>
+    <span class="hljs-symbol">/clock_drift_threshold</span>    <span class="hljs-comment"># &quot;100&quot; (milliseconds)</span>
+  
+  <span class="hljs-symbol">/datacenters</span>
+    <span class="hljs-symbol">/dc0</span>
+      <span class="hljs-symbol">/name</span>                   <span class="hljs-comment"># &quot;us-east-1&quot;</span>
+      <span class="hljs-symbol">/region</span>                 <span class="hljs-comment"># &quot;us-east&quot;</span>
+      <span class="hljs-symbol">/workers</span>
+        <span class="hljs-symbol">/worker0</span>              <span class="hljs-comment"># Ephemeral node</span>
+          <span class="hljs-params">data:</span> {
+            <span class="hljs-string">&quot;hostname&quot;</span>: <span class="hljs-string">&quot;id-gen-01.example.com&quot;</span>,
+            <span class="hljs-string">&quot;ip&quot;</span>: <span class="hljs-string">&quot;10.0.1.10&quot;</span>,
+            <span class="hljs-string">&quot;port&quot;</span>: <span class="hljs-number">8080</span>,
+            <span class="hljs-string">&quot;started_at&quot;</span>: <span class="hljs-string">&quot;2024-01-03T19:00:00Z&quot;</span>,
+            <span class="hljs-string">&quot;version&quot;</span>: <span class="hljs-string">&quot;1.2.3&quot;</span>
+          }
+        <span class="hljs-symbol">/worker1</span>              <span class="hljs-comment"># Ephemeral node</span>
+          <span class="hljs-params">data:</span> {
+            <span class="hljs-string">&quot;hostname&quot;</span>: <span class="hljs-string">&quot;id-gen-02.example.com&quot;</span>,
+            <span class="hljs-string">&quot;ip&quot;</span>: <span class="hljs-string">&quot;10.0.1.11&quot;</span>,
+            <span class="hljs-string">&quot;port&quot;</span>: <span class="hljs-number">8080</span>,
+            <span class="hljs-string">&quot;started_at&quot;</span>: <span class="hljs-string">&quot;2024-01-03T19:05:00Z&quot;</span>,
+            <span class="hljs-string">&quot;version&quot;</span>: <span class="hljs-string">&quot;1.2.3&quot;</span>
+          }
+    <span class="hljs-symbol">/dc1</span>
+      <span class="hljs-symbol">/name</span>                   <span class="hljs-comment"># &quot;eu-west-1&quot;</span>
+      <span class="hljs-symbol">/region</span>                 <span class="hljs-comment"># &quot;eu-west&quot;</span>
+      <span class="hljs-symbol">/workers</span>
+        <span class="hljs-symbol">/worker0</span>
+        <span class="hljs-symbol">/worker1</span>
+  
+  <span class="hljs-symbol">/retired_workers</span>            <span class="hljs-comment"># Grace period before reuse</span>
+    <span class="hljs-symbol">/dc0_worker5</span>
+      <span class="hljs-params">data:</span> {
+        <span class="hljs-string">&quot;retired_at&quot;</span>: <span class="hljs-string">&quot;2024-01-03T18:00:00Z&quot;</span>,
+        <span class="hljs-string">&quot;last_id&quot;</span>: <span class="hljs-number">1234567890123456789</span>,
+        <span class="hljs-string">&quot;reuse_after&quot;</span>: <span class="hljs-string">&quot;2024-01-03T19:00:00Z&quot;</span>
+      }</code></pre></div><h4>etcd Data Model (Alternative)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Key-Value Structure:
+
+<span class="hljs-keyword">/id-generator/</span>config/epoch
+<span class="hljs-symbol">  Value:</span> <span class="hljs-string">&quot;1609459200000&quot;</span>
+
+<span class="hljs-keyword">/id-generator/</span>datacenters<span class="hljs-keyword">/dc0/</span>name
+<span class="hljs-symbol">  Value:</span> <span class="hljs-string">&quot;us-east-1&quot;</span>
+
+<span class="hljs-keyword">/id-generator/</span>datacenters<span class="hljs-keyword">/dc0/</span>workers/worker0
+<span class="hljs-symbol">  Value:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-string">&quot;hostname&quot;</span>: <span class="hljs-string">&quot;id-gen-01.example.com&quot;</span>,
+    <span class="hljs-string">&quot;ip&quot;</span>: <span class="hljs-string">&quot;10.0.1.10&quot;</span>,
+    <span class="hljs-string">&quot;port&quot;</span>: <span class="hljs-number">8080</span>,
+    <span class="hljs-string">&quot;started_at&quot;</span>: <span class="hljs-string">&quot;2024-01-03T19:00:00Z&quot;</span>,
+    <span class="hljs-string">&quot;version&quot;</span>: <span class="hljs-string">&quot;1.2.3&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">  Lease:</span> <span class="hljs-number">30</span> seconds (auto-renewal)
+
+<span class="hljs-keyword">/id-generator/</span>retired_workers/dc0_worker5
+<span class="hljs-symbol">  Value:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-string">&quot;retired_at&quot;</span>: <span class="hljs-string">&quot;2024-01-03T18:00:00Z&quot;</span>,
+    <span class="hljs-string">&quot;last_id&quot;</span>: <span class="hljs-number">1234567890123456789</span>,
+    <span class="hljs-string">&quot;reuse_after&quot;</span>: <span class="hljs-string">&quot;2024-01-03T19:00:00Z&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">  TTL:</span> <span class="hljs-number">3600</span> seconds</code></pre></div><h3 id="section-5">Configuration Management Operations</h3>
+<h4>Worker Registration</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">register_worker</span>(<span class="hljs-params">zk_client, datacenter_id, worker_id, node_info</span>):
+    <span class="hljs-string">&quot;&quot;&quot;
+    Register worker with Zookeeper
+    &quot;&quot;&quot;</span>
+    path = <span class="hljs-string">f&quot;/id-generator/datacenters/dc<span class="hljs-subst">{datacenter_id}</span>/workers/worker<span class="hljs-subst">{worker_id}</span>&quot;</span>
+    
+    <span class="hljs-comment"># Create ephemeral node</span>
+    zk_client.create(
+        path,
+        value=json.dumps(node_info).encode(),
+        ephemeral=<span class="hljs-literal">True</span>,
+        makepath=<span class="hljs-literal">True</span>
+    )
+    
+    <span class="hljs-comment"># Set up watch for configuration changes</span>
+<span class="hljs-meta">    @zk_client.DataWatch(<span class="hljs-params"><span class="hljs-string">f&quot;/id-generator/config/epoch&quot;</span></span>)</span>
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">watch_epoch</span>(<span class="hljs-params">data, stat</span>):
+        <span class="hljs-keyword">if</span> data:
+            new_epoch = <span class="hljs-built_in">int</span>(data.decode())
+            update_epoch(new_epoch)
+    
+    <span class="hljs-keyword">return</span> path</code></pre></div><h4>Worker Deregistration</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">deregister_worker</span>(<span class="hljs-params">zk_client, datacenter_id, worker_id, last_id</span>):
+    <span class="hljs-string">&quot;&quot;&quot;
+    Gracefully deregister worker
+    &quot;&quot;&quot;</span>
+    <span class="hljs-comment"># Move to retired workers</span>
+    retired_path = <span class="hljs-string">f&quot;/id-generator/retired_workers/dc<span class="hljs-subst">{datacenter_id}</span>_worker<span class="hljs-subst">{worker_id}</span>&quot;</span>
+    retired_info = {
+        <span class="hljs-string">&quot;retired_at&quot;</span>: datetime.utcnow().isoformat(),
+        <span class="hljs-string">&quot;last_id&quot;</span>: last_id,
+        <span class="hljs-string">&quot;reuse_after&quot;</span>: (datetime.utcnow() + timedelta(hours=<span class="hljs-number">1</span>)).isoformat()
+    }
+    
+    zk_client.create(
+        retired_path,
+        value=json.dumps(retired_info).encode(),
+        makepath=<span class="hljs-literal">True</span>
+    )
+    
+    <span class="hljs-comment"># Delete active worker node</span>
+    worker_path = <span class="hljs-string">f&quot;/id-generator/datacenters/dc<span class="hljs-subst">{datacenter_id}</span>/workers/worker<span class="hljs-subst">{worker_id}</span>&quot;</span>
+    zk_client.delete(worker_path)</code></pre></div><h2 id="section-6">Metrics Storage (ClickHouse)</h2>
+<h3 id="section-7">ID Generation Events Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> id_generation_events (
+    event_id UUID <span class="hljs-keyword">DEFAULT</span> generateUUIDv4(),
+    <span class="hljs-type">timestamp</span> DateTime64(<span class="hljs-number">3</span>) <span class="hljs-keyword">DEFAULT</span> now64(),
+    datacenter_id UInt8,
+    worker_id UInt8,
+    generated_id Int64,
+    sequence_number UInt16,
+    generation_latency_us UInt32,
+    client_ip String,
+    client_user_agent String,
+    request_id String,
+    error_code UInt16 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    error_message String <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;&#x27;</span>
+) ENGINE <span class="hljs-operator">=</span> MergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (datacenter_id, worker_id, <span class="hljs-type">timestamp</span>)
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;
+
+<span class="hljs-comment">-- Indexes for common queries</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_timestamp <span class="hljs-keyword">ON</span> id_generation_events(<span class="hljs-type">timestamp</span>) TYPE minmax;
+<span class="hljs-keyword">CREATE</span> INDEX idx_worker <span class="hljs-keyword">ON</span> id_generation_events(datacenter_id, worker_id) TYPE <span class="hljs-keyword">set</span>(<span class="hljs-number">100</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_error <span class="hljs-keyword">ON</span> id_generation_events(error_code) TYPE <span class="hljs-keyword">set</span>(<span class="hljs-number">10</span>);</code></pre></div><h3 id="section-8">Performance Metrics Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> performance_metrics (
+    <span class="hljs-type">timestamp</span> DateTime,
+    datacenter_id UInt8,
+    worker_id UInt8,
+    metric_name String,
+    metric_value Float64,
+    tags Map(String, String)
+) ENGINE <span class="hljs-operator">=</span> MergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (datacenter_id, worker_id, metric_name, <span class="hljs-type">timestamp</span>)
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;
+
+<span class="hljs-comment">-- Materialized view for aggregated metrics</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> performance_metrics_hourly
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (datacenter_id, worker_id, metric_name, toStartOfHour(<span class="hljs-type">timestamp</span>))
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    toStartOfHour(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">as</span> <span class="hljs-type">timestamp</span>,
+    datacenter_id,
+    worker_id,
+    metric_name,
+    <span class="hljs-built_in">avg</span>(metric_value) <span class="hljs-keyword">as</span> avg_value,
+    <span class="hljs-built_in">max</span>(metric_value) <span class="hljs-keyword">as</span> max_value,
+    <span class="hljs-built_in">min</span>(metric_value) <span class="hljs-keyword">as</span> min_value,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> sample_count
+<span class="hljs-keyword">FROM</span> performance_metrics
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-type">timestamp</span>, datacenter_id, worker_id, metric_name;</code></pre></div><h3 id="section-9">Clock Drift Monitoring Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> clock_drift_events (
+    <span class="hljs-type">timestamp</span> DateTime64(<span class="hljs-number">3</span>),
+    datacenter_id UInt8,
+    worker_id UInt8,
+    drift_ms Int32,
+    ntp_server String,
+    ntp_stratum UInt8,
+    <span class="hljs-built_in">system_time</span> DateTime64(<span class="hljs-number">3</span>),
+    ntp_time DateTime64(<span class="hljs-number">3</span>),
+    corrective_action String
+) ENGINE <span class="hljs-operator">=</span> MergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (datacenter_id, worker_id, <span class="hljs-type">timestamp</span>)
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;</code></pre></div><h3 id="section-10">Sequence Overflow Events Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> sequence_overflow_events (
+    <span class="hljs-type">timestamp</span> DateTime64(<span class="hljs-number">3</span>),
+    datacenter_id UInt8,
+    worker_id UInt8,
+    overflow_count UInt32,
+    wait_time_ms UInt32,
+    requests_queued UInt32,
+    load_factor Float32
+) ENGINE <span class="hljs-operator">=</span> MergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (datacenter_id, worker_id, <span class="hljs-type">timestamp</span>)
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;</code></pre></div><h2 id="section-11">Audit Logging (S3/HDFS)</h2>
+<h3 id="section-12">Audit Log Format</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;event_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;550e8400-e29b-41d4-a716-446655440000&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-03T19:30:00.123Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;event_type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;id_generated&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;datacenter_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;worker_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;generated_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1234567890123456789</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;id_components&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;timestamp_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1704310200123</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;datacenter_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;worker_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;sequence&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">42</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;request_metadata&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;client_ip&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;192.168.1.100&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;user_agent&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;MyApp/1.0&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;request_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;req-123456&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;api_version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;v1&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;performance&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;generation_latency_us&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">45</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;queue_time_us&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;total_latency_us&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">55</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-13">Audit Log Partitioning Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">S3 Bucket <span class="hljs-params">Structure:</span>
+s3:<span class="hljs-operator">//</span>id-generator-audit-logs<span class="hljs-symbol">/</span>
+  <span class="hljs-attr">year</span><span class="hljs-operator">=</span><span class="hljs-number">2024</span><span class="hljs-symbol">/</span>
+    <span class="hljs-attr">month</span><span class="hljs-operator">=</span><span class="hljs-number">01</span><span class="hljs-symbol">/</span>
+      <span class="hljs-attr">day</span><span class="hljs-operator">=</span><span class="hljs-number">03</span><span class="hljs-symbol">/</span>
+        <span class="hljs-attr">hour</span><span class="hljs-operator">=</span><span class="hljs-number">19</span><span class="hljs-symbol">/</span>
+          dc0_worker5_20240103_19.json.gz
+          dc0_worker6_20240103_19.json.gz
+          dc1_worker0_20240103_19.json.gz
+
+Retention <span class="hljs-params">Policy:</span>
+<span class="hljs-operator">-</span> Hot storage (S3 Standard): <span class="hljs-number">30</span> days
+<span class="hljs-operator">-</span> Warm storage (S3 IA): <span class="hljs-number">3</span>1-<span class="hljs-number">365</span> days
+<span class="hljs-operator">-</span> Cold storage (S3 Glacier): <span class="hljs-number">1</span><span class="hljs-operator">-</span><span class="hljs-number">7</span> years
+<span class="hljs-operator">-</span> <span class="hljs-params">Deletion:</span> After <span class="hljs-number">7</span> years</code></pre></div><h2 id="section-14">Analytics and Reporting Queries</h2>
+<h3 id="section-15">Common Query Patterns</h3>
+<h4>IDs Generated Per Second</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span>
+    toStartOfMinute(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">as</span> <span class="hljs-keyword">minute</span>,
+    datacenter_id,
+    worker_id,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> ids_generated,
+    <span class="hljs-built_in">count</span>() <span class="hljs-operator">/</span> <span class="hljs-number">60</span> <span class="hljs-keyword">as</span> ids_per_second
+<span class="hljs-keyword">FROM</span> id_generation_events
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">HOUR</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">minute</span>, datacenter_id, worker_id
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">minute</span> <span class="hljs-keyword">DESC</span>, datacenter_id, worker_id;</code></pre></div><h4>Average Generation Latency</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span>
+    datacenter_id,
+    worker_id,
+    <span class="hljs-built_in">avg</span>(generation_latency_us) <span class="hljs-keyword">as</span> avg_latency_us,
+    quantile(<span class="hljs-number">0.50</span>)(generation_latency_us) <span class="hljs-keyword">as</span> p50_latency_us,
+    quantile(<span class="hljs-number">0.95</span>)(generation_latency_us) <span class="hljs-keyword">as</span> p95_latency_us,
+    quantile(<span class="hljs-number">0.99</span>)(generation_latency_us) <span class="hljs-keyword">as</span> p99_latency_us
+<span class="hljs-keyword">FROM</span> id_generation_events
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">HOUR</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> datacenter_id, worker_id
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> datacenter_id, worker_id;</code></pre></div><h4>Clock Drift Analysis</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span>
+    toStartOfHour(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">as</span> <span class="hljs-keyword">hour</span>,
+    datacenter_id,
+    worker_id,
+    <span class="hljs-built_in">avg</span>(drift_ms) <span class="hljs-keyword">as</span> avg_drift_ms,
+    <span class="hljs-built_in">max</span>(drift_ms) <span class="hljs-keyword">as</span> max_drift_ms,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> drift_events
+<span class="hljs-keyword">FROM</span> clock_drift_events
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">24</span> <span class="hljs-keyword">HOUR</span>
+  <span class="hljs-keyword">AND</span> <span class="hljs-built_in">abs</span>(drift_ms) <span class="hljs-operator">&gt;</span> <span class="hljs-number">10</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">hour</span>, datacenter_id, worker_id
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">hour</span> <span class="hljs-keyword">DESC</span>, max_drift_ms <span class="hljs-keyword">DESC</span>;</code></pre></div><h4>Sequence Overflow Analysis</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span>
+    toStartOfHour(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">as</span> <span class="hljs-keyword">hour</span>,
+    datacenter_id,
+    worker_id,
+    <span class="hljs-built_in">sum</span>(overflow_count) <span class="hljs-keyword">as</span> total_overflows,
+    <span class="hljs-built_in">avg</span>(wait_time_ms) <span class="hljs-keyword">as</span> avg_wait_ms,
+    <span class="hljs-built_in">max</span>(wait_time_ms) <span class="hljs-keyword">as</span> max_wait_ms,
+    <span class="hljs-built_in">avg</span>(load_factor) <span class="hljs-keyword">as</span> avg_load_factor
+<span class="hljs-keyword">FROM</span> sequence_overflow_events
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">24</span> <span class="hljs-keyword">HOUR</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">hour</span>, datacenter_id, worker_id
+<span class="hljs-keyword">HAVING</span> total_overflows <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">hour</span> <span class="hljs-keyword">DESC</span>, total_overflows <span class="hljs-keyword">DESC</span>;</code></pre></div><h4>Error Rate Analysis</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span>
+    toStartOfMinute(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">as</span> <span class="hljs-keyword">minute</span>,
+    datacenter_id,
+    worker_id,
+    error_code,
+    error_message,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> error_count,
+    <span class="hljs-built_in">count</span>() <span class="hljs-operator">*</span> <span class="hljs-number">100.0</span> <span class="hljs-operator">/</span> (
+        <span class="hljs-keyword">SELECT</span> <span class="hljs-built_in">count</span>()
+        <span class="hljs-keyword">FROM</span> id_generation_events
+        <span class="hljs-keyword">WHERE</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">HOUR</span>
+    ) <span class="hljs-keyword">as</span> error_rate_percent
+<span class="hljs-keyword">FROM</span> id_generation_events
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">HOUR</span>
+  <span class="hljs-keyword">AND</span> error_code <span class="hljs-operator">!=</span> <span class="hljs-number">0</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">minute</span>, datacenter_id, worker_id, error_code, error_message
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">minute</span> <span class="hljs-keyword">DESC</span>, error_count <span class="hljs-keyword">DESC</span>;</code></pre></div><h2 id="section-16">Data Retention and Archival</h2>
+<h3 id="section-17">Retention Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Drop old partitions (ClickHouse)</span>
+<span class="hljs-keyword">ALTER TABLE</span> id_generation_events 
+<span class="hljs-keyword">DROP</span> <span class="hljs-keyword">PARTITION</span> <span class="hljs-string">&#x27;202312&#x27;</span>;  <span class="hljs-comment">-- Drop December 2023 data</span>
+
+<span class="hljs-comment">-- Automated retention policy</span>
+<span class="hljs-keyword">CREATE TABLE</span> retention_policy (
+    table_name String,
+    retention_days UInt16,
+    partition_key String
+) ENGINE <span class="hljs-operator">=</span> Memory;
+
+<span class="hljs-keyword">INSERT INTO</span> retention_policy <span class="hljs-keyword">VALUES</span>
+    (<span class="hljs-string">&#x27;id_generation_events&#x27;</span>, <span class="hljs-number">90</span>, <span class="hljs-string">&#x27;toYYYYMM(timestamp)&#x27;</span>),
+    (<span class="hljs-string">&#x27;performance_metrics&#x27;</span>, <span class="hljs-number">365</span>, <span class="hljs-string">&#x27;toYYYYMM(timestamp)&#x27;</span>),
+    (<span class="hljs-string">&#x27;clock_drift_events&#x27;</span>, <span class="hljs-number">180</span>, <span class="hljs-string">&#x27;toYYYYMM(timestamp)&#x27;</span>),
+    (<span class="hljs-string">&#x27;sequence_overflow_events&#x27;</span>, <span class="hljs-number">180</span>, <span class="hljs-string">&#x27;toYYYYMM(timestamp)&#x27;</span>);</code></pre></div><h3 id="section-18">Backup Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-bash"><span class="hljs-comment"># ClickHouse backup script</span>
+<span class="hljs-comment">#!/bin/bash</span>
+
+<span class="hljs-comment"># Backup configuration</span>
+BACKUP_DIR=<span class="hljs-string">&quot;/backups/clickhouse&quot;</span>
+RETENTION_DAYS=30
+
+<span class="hljs-comment"># Create backup</span>
+clickhouse-backup create <span class="hljs-string">&quot;backup_<span class="hljs-subst">$(date +%Y%m%d_%H%M%S)</span>&quot;</span>
+
+<span class="hljs-comment"># Upload to S3</span>
+clickhouse-backup upload <span class="hljs-string">&quot;backup_<span class="hljs-subst">$(date +%Y%m%d_%H%M%S)</span>&quot;</span>
+
+<span class="hljs-comment"># Clean old backups</span>
+clickhouse-backup delete <span class="hljs-built_in">local</span> --keep-last 7
+clickhouse-backup delete remote --keep-last 30</code></pre></div><h2 id="section-19">Caching Strategy</h2>
+<h3 id="section-20">In-Memory Configuration Cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">ConfigCache</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, zk_client</span>):
+        <span class="hljs-variable language_">self</span>.zk_client = zk_client
+        <span class="hljs-variable language_">self</span>.cache = {}
+        <span class="hljs-variable language_">self</span>.cache_ttl = <span class="hljs-number">60</span>  <span class="hljs-comment"># seconds</span>
+        <span class="hljs-variable language_">self</span>.last_update = {}
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_config</span>(<span class="hljs-params">self, key</span>):
+        now = time.time()
+        
+        <span class="hljs-comment"># Check cache freshness</span>
+        <span class="hljs-keyword">if</span> key <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.cache <span class="hljs-keyword">and</span> \
+           now - <span class="hljs-variable language_">self</span>.last_update.get(key, <span class="hljs-number">0</span>) &lt; <span class="hljs-variable language_">self</span>.cache_ttl:
+            <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.cache[key]
+        
+        <span class="hljs-comment"># Fetch from Zookeeper</span>
+        path = <span class="hljs-string">f&quot;/id-generator/config/<span class="hljs-subst">{key}</span>&quot;</span>
+        data, stat = <span class="hljs-variable language_">self</span>.zk_client.get(path)
+        value = data.decode()
+        
+        <span class="hljs-comment"># Update cache</span>
+        <span class="hljs-variable language_">self</span>.cache[key] = value
+        <span class="hljs-variable language_">self</span>.last_update[key] = now
+        
+        <span class="hljs-keyword">return</span> value</code></pre></div><h2 id="section-21">Database Performance Optimization</h2>
+<h3 id="section-22">ClickHouse Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Optimize table (merge parts)</span>
+OPTIMIZE <span class="hljs-keyword">TABLE</span> id_generation_events <span class="hljs-keyword">FINAL</span>;
+
+<span class="hljs-comment">-- Update statistics</span>
+ANALYZE <span class="hljs-keyword">TABLE</span> id_generation_events;
+
+<span class="hljs-comment">-- Check table size</span>
+<span class="hljs-keyword">SELECT</span>
+    <span class="hljs-keyword">table</span>,
+    formatReadableSize(<span class="hljs-built_in">sum</span>(bytes)) <span class="hljs-keyword">as</span> size,
+    <span class="hljs-built_in">sum</span>(<span class="hljs-keyword">rows</span>) <span class="hljs-keyword">as</span> <span class="hljs-keyword">rows</span>,
+    <span class="hljs-built_in">max</span>(modification_time) <span class="hljs-keyword">as</span> latest_modification
+<span class="hljs-keyword">FROM</span> system.parts
+<span class="hljs-keyword">WHERE</span> <span class="hljs-keyword">table</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;id_generation_events&#x27;</span>
+  <span class="hljs-keyword">AND</span> active
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">table</span>;</code></pre></div><h3 id="section-23">Query Performance Tuning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Use materialized views for common aggregations</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> daily_id_stats
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">date</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (<span class="hljs-type">date</span>, datacenter_id, worker_id)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    toDate(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">as</span> <span class="hljs-type">date</span>,
+    datacenter_id,
+    worker_id,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> total_ids,
+    <span class="hljs-built_in">avg</span>(generation_latency_us) <span class="hljs-keyword">as</span> avg_latency,
+    <span class="hljs-built_in">max</span>(generation_latency_us) <span class="hljs-keyword">as</span> max_latency
+<span class="hljs-keyword">FROM</span> id_generation_events
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-type">date</span>, datacenter_id, worker_id;</code></pre></div><p>This database design provides efficient storage and retrieval of configuration, metrics, and audit data while maintaining the stateless nature of the ID generation service itself.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/unique-id-generator/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/unique-id-generator/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Database Architecture Overview</a>
+<a href="#section-1" class="toc-link toc-link--sub">Minimal Database Requirements</a>
+<a href="#section-2" class="toc-link toc-link--sub">Database Strategy</a>
+<a href="#section-3" class="toc-link ">Configuration Storage (Zookeeper/etcd)</a>
+<a href="#section-4" class="toc-link toc-link--sub">Worker Registration Schema</a>
+<a href="#section-5" class="toc-link toc-link--sub">Configuration Management Operations</a>
+<a href="#section-6" class="toc-link ">Metrics Storage (ClickHouse)</a>
+<a href="#section-7" class="toc-link toc-link--sub">ID Generation Events Table</a>
+<a href="#section-8" class="toc-link toc-link--sub">Performance Metrics Table</a>
+<a href="#section-9" class="toc-link toc-link--sub">Clock Drift Monitoring Table</a>
+<a href="#section-10" class="toc-link toc-link--sub">Sequence Overflow Events Table</a>
+<a href="#section-11" class="toc-link ">Audit Logging (S3/HDFS)</a>
+<a href="#section-12" class="toc-link toc-link--sub">Audit Log Format</a>
+<a href="#section-13" class="toc-link toc-link--sub">Audit Log Partitioning Strategy</a>
+<a href="#section-14" class="toc-link ">Analytics and Reporting Queries</a>
+<a href="#section-15" class="toc-link toc-link--sub">Common Query Patterns</a>
+<a href="#section-16" class="toc-link ">Data Retention and Archival</a>
+<a href="#section-17" class="toc-link toc-link--sub">Retention Policies</a>
+<a href="#section-18" class="toc-link toc-link--sub">Backup Strategy</a>
+<a href="#section-19" class="toc-link ">Caching Strategy</a>
+<a href="#section-20" class="toc-link toc-link--sub">In-Memory Configuration Cache</a>
+<a href="#section-21" class="toc-link ">Database Performance Optimization</a>
+<a href="#section-22" class="toc-link toc-link--sub">ClickHouse Optimization</a>
+<a href="#section-23" class="toc-link toc-link--sub">Query Performance Tuning</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

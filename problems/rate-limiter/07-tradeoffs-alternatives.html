@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trade-offs & Alternatives — Rate Limiter | Learn System Design</title>
+  <meta name="description" content="Trade-offs & Alternatives for Rate Limiter system design. Part 7 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Trade-offs & Alternatives — Rate Limiter">
+  <meta property="og:description" content="Trade-offs & Alternatives for Rate Limiter system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/rate-limiter/07-tradeoffs-alternatives.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/rate-limiter/07-tradeoffs-alternatives.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Trade-offs & Alternatives — Rate Limiter",
+    "description": "Trade-offs & Alternatives for Rate Limiter system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/rate-limiter/07-tradeoffs-alternatives.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Rate Limiter</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Rate Limiter</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/rate-limiter/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/rate-limiter/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/rate-limiter/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/rate-limiter/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/rate-limiter/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/rate-limiter/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scaling Considerations</span></a>
+<a href="/problems/rate-limiter/07-tradeoffs-alternatives.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/rate-limiter/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/rate-limiter/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/rate-limiter/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/rate-limiter/">Rate Limiter</a> › Trade-offs & Alternatives
+        </nav>
+        <h1 class="gen-title">Trade-offs & Alternatives</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 7 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>API Rate Limiter - Trade-offs and Alternatives</h1>
+<h2 id="section-0">Algorithm Trade-offs</h2>
+<h3 id="section-1">Token Bucket vs Leaky Bucket</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Token Bucket</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Allows bursts (good UX)
+✓ Simple implementation
+✓ Low memory usage
+✓ Fast decision making
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Can allow sudden spikes
+✗ Harder to predict output rate
+✗ May overwhelm downstream
+
+Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">API rate limiting</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User-facing applications</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Bursty workloads</span>
+
+<span class="hljs-attribute">Leaky Bucket</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Smooth output rate
+✓ Predictable traffic
+✓ Protects downstream
+✓ Good for traffic shaping
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ No burst allowance
+✗ Poor user experience
+✗ Requests queued/delayed
+✗ Higher latency
+
+Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Network traffic shaping</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Background job processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Downstream protection</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Token Bucket for APIs</span></code></pre></div><h3 id="section-2">Fixed Window vs Sliding Window</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Fixed <span class="hljs-keyword">Window</span>:
+Pros:
+✓ Simple implementation
+✓ Low <span class="hljs-keyword">memory</span> (single counter)
+✓ Fast performance
+✓ Easy to understand
+
+<span class="hljs-keyword">Cons</span>:
+✗ Boundary problem (2x burst)
+✗ Less accurate
+✗ Unfair at boundaries
+
+Example Boundary Issue:
+<span class="hljs-keyword">Window</span>: 10:00:00 - 10:00:59
+Limit: 100 requests
+
+10:00:59 → 100 requests (allowed)
+10:01:00 → 100 requests (new <span class="hljs-keyword">window</span>, allowed)
+<span class="hljs-keyword">Total</span>: 200 requests <span class="hljs-keyword">in</span> 2 seconds!
+
+Sliding <span class="hljs-keyword">Window</span>:
+Pros:
+✓ <span class="hljs-keyword">No</span> boundary issues
+✓ <span class="hljs-keyword">More</span> accurate
+✓ Fair distribution
+✓ Better user experience
+
+<span class="hljs-keyword">Cons</span>:
+✗ <span class="hljs-keyword">More</span> complex
+✗ Higher <span class="hljs-keyword">memory</span> usage
+✗ Slightly slower
+
+Sliding <span class="hljs-keyword">Window</span> <span class="hljs-keyword">Log</span>:
+✓ Most accurate
+✗ Highest <span class="hljs-keyword">memory</span> (store all timestamps)
+✗ O(<span class="hljs-keyword">n</span>) time complexity
+
+Sliding <span class="hljs-keyword">Window</span> Counter:
+✓ Good accuracy (99%)
+✓ Low <span class="hljs-keyword">memory</span> (2 counters)
+✓ O(1) time complexity
+
+Recommendation: Sliding <span class="hljs-keyword">Window</span> Counter</code></pre></div><h2 id="section-3">Distributed vs Centralized</h2>
+<h3 id="section-4">Centralized Counter (Redis)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Architecture:</span>
+All servers → Single Redis cluster
+
+<span class="hljs-params">Pros:</span>
+✓ Accurate counting (<span class="hljs-number">100</span>%)
+✓ Strong consistency
+✓ Simple implementation
+✓ Easy to reason about
+
+<span class="hljs-params">Cons:</span>
+✗ Single point of failure
+✗ Network latency (<span class="hljs-number">2</span><span class="hljs-operator">-</span><span class="hljs-number">5</span>ms)
+✗ Redis becomes bottleneck
+✗ Cross-region latency high
+
+<span class="hljs-params">Performance:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Latency:</span> <span class="hljs-number">2</span><span class="hljs-operator">-</span><span class="hljs-number">5</span>ms per request
+<span class="hljs-operator">-</span> <span class="hljs-params">Throughput:</span> <span class="hljs-number">100</span>K ops<span class="hljs-symbol">/sec</span> per Redis node
+<span class="hljs-operator">-</span> <span class="hljs-params">Accuracy:</span> <span class="hljs-number">100</span>%
+
+<span class="hljs-params">Cost:</span>
+<span class="hljs-operator">-</span> Redis <span class="hljs-params">cluster:</span> $<span class="hljs-number">5</span>K<span class="hljs-symbol">/month</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Network:</span> $<span class="hljs-number">2</span>K<span class="hljs-symbol">/month</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Total:</span> $<span class="hljs-number">7</span>K<span class="hljs-symbol">/month</span>
+
+Best <span class="hljs-params">For:</span>
+<span class="hljs-operator">-</span> Small to medium scale (<span class="hljs-operator">&lt;</span><span class="hljs-number">100</span>K req<span class="hljs-operator">/</span>s)
+<span class="hljs-operator">-</span> Strong consistency required
+<span class="hljs-operator">-</span> Single region deployment</code></pre></div><h3 id="section-5">Distributed Counter (Local + Sync)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Architecture</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Each server maintains local counters
+Background sync to global store
+
+Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Low latency (&lt;1ms)
+✓ High throughput (millions/sec)
+✓ No single point of failure
+✓ Scales horizontally
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Eventually consistent
+✗ Less accurate (95-99%)
+✗ Complex implementation
+✗ Race conditions possible
+
+Performance</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;1ms per request</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Throughput: Unlimited (local)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Accuracy: 95-99%</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No central bottleneck</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower network costs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: $3K/month</span>
+
+<span class="hljs-attribute">Best For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Large scale (&gt;1M req/s)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Eventual consistency acceptable</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Multi-region deployment</span></code></pre></div><h3 id="section-6">Hybrid Approach (Recommended)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Strategy:
+<span class="hljs-bullet">-</span> Local cache for hot paths (95% of requests)
+<span class="hljs-bullet">-</span> Redis for accuracy checks (5% of requests)
+<span class="hljs-bullet">-</span> Background sync every 1 second
+
+Algorithm:
+<span class="hljs-bullet">1.</span> Check local counter (fast path)
+<span class="hljs-bullet">2.</span> If &lt; 80% of limit → Allow (local only)
+<span class="hljs-bullet">3.</span> If 80-100% of limit → Check Redis (accurate)
+<span class="hljs-bullet">4.</span> If &gt; 100% → Deny
+<span class="hljs-bullet">5.</span> Sync local to Redis every 1s
+
+Benefits:
+✓ Low latency (1ms for 95% of requests)
+✓ High accuracy (99%+)
+✓ Scales well
+✓ Cost effective
+
+Trade-offs:
+<span class="hljs-bullet">-</span> 1-5% over-limit requests possible
+<span class="hljs-bullet">-</span> More complex implementation
+<span class="hljs-bullet">-</span> Requires careful tuning</code></pre></div><h2 id="section-7">Consistency Models</h2>
+<h3 id="section-8">Strong Consistency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All requests check central Redis</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Distributed locks for updates</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Synchronous replication</span>
+
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ 100% accurate
+✓ No over-limit requests
+✓ Predictable behavior
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ High latency (5-10ms)
+✗ Lower throughput
+✗ Single point of failure
+✗ Expensive
+
+Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Financial transactions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Critical rate limits</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compliance requirements</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">2x infrastructure</span></code></pre></div><h3 id="section-9">Eventual Consistency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Local counters per server</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Async sync to global store</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Periodic reconciliation</span>
+
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Low latency (&lt;1ms)
+✓ High throughput
+✓ Scales horizontally
+✓ Cost effective
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ 1-5% over-limit possible
+✗ Harder to debug
+✗ Complex reconciliation
+
+Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">High-scale APIs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Non-critical limits</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User-facing applications</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">0.5x infrastructure</span></code></pre></div><h3 id="section-10">Causal Consistency (Middle Ground)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Track causality with vector clocks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Ensure related requests ordered</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Allow concurrent unrelated requests</span>
+
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Better than eventual
+✓ Preserves causality
+✓ Good performance
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Complex implementation
+✗ Higher overhead
+✗ Still not 100% accurate
+
+Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Multi-user scenarios</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Collaborative applications</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Session-based limits</span></code></pre></div><h2 id="section-11">Fail-Open vs Fail-Closed</h2>
+<h3 id="section-12">Fail-Open (Allow on Failure)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Behavior</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">If rate limiter fails → Allow all requests
+
+Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Better availability
+✓ No false positives
+✓ Better user experience
+✓ Prevents cascading failures
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Potential abuse during outage
+✗ Backend overload risk
+✗ Security concerns
+
+Configuration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">rate_limiter</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">fail_mode</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;open&quot;</span>
+  <span class="hljs-attribute">fallback_limit</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10000  # Emergency limit</span>
+
+<span class="hljs-attribute">Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User-facing APIs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">High availability requirements</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trusted user base</span></code></pre></div><h3 id="section-13">Fail-Closed (Deny on Failure)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Behavior</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">If rate limiter fails → Deny all requests
+
+Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Protects backend
+✓ Prevents abuse
+✓ Better security
+✓ Predictable behavior
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Poor availability
+✗ False positives
+✗ Bad user experience
+✗ Revenue loss
+
+Configuration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">rate_limiter</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">fail_mode</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;closed&quot;</span>
+  <span class="hljs-attribute">error_message</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Service temporarily unavailable&quot;</span>
+
+<span class="hljs-attribute">Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Critical infrastructure</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Security-sensitive APIs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Untrusted user base</span></code></pre></div><h3 id="section-14">Hybrid Approach (Recommended)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Strategy:
+- Fail-open <span class="hljs-keyword">for</span> trusted <span class="hljs-built_in">users</span>
+- Fail-closed <span class="hljs-keyword">for</span> untrusted <span class="hljs-built_in">users</span>
+- Degraded mode with higher limits
+
+Implementation:
+<span class="hljs-keyword">if</span> rate_limiter_unavailable:
+    <span class="hljs-keyword">if</span> user.tier <span class="hljs-keyword">in</span> [<span class="hljs-string">&#x27;premium&#x27;</span>, <span class="hljs-string">&#x27;enterprise&#x27;</span>]:
+        <span class="hljs-built_in">return</span> allow_with_degraded_limit(10000)
+    <span class="hljs-keyword">elif</span> user.trust_score &gt; 0.8:
+        <span class="hljs-built_in">return</span> allow_with_degraded_limit(1000)
+    <span class="hljs-keyword">else</span>:
+        <span class="hljs-built_in">return</span> deny_with_retry_after(60)
+
+Benefits:
+✓ Balanced approach
+✓ Protects revenue
+✓ Maintains security
+✓ Better UX <span class="hljs-keyword">for</span> good <span class="hljs-built_in">users</span></code></pre></div><h2 id="section-15">Storage Technology Choices</h2>
+<h3 id="section-16">Redis vs Memcached</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Redis</span>:
+<span class="hljs-attribute">Pros</span>:
+✓ Rich data structures (sorted sets, hashes)
+✓ Persistence (RDB, AOF)
+✓ Replication and clustering
+✓ Lua scripting (atomic operations)
+✓ Pub/sub support
+
+<span class="hljs-attribute">Cons</span>:
+✗ Higher memory usage
+✗ More complex
+✗ Slightly slower for simple ops
+
+<span class="hljs-attribute">Memcached</span>:
+<span class="hljs-attribute">Pros</span>:
+✓ Faster for simple key-value
+✓ Lower memory overhead
+✓ Simpler architecture
+✓ Multi-threaded
+
+<span class="hljs-attribute">Cons</span>:
+✗ No persistence
+✗ Limited data structures
+✗ No scripting
+✗ Basic replication
+
+<span class="hljs-attribute">Recommendation</span>: Redis
+<span class="hljs-literal">-</span> Lua scripts for atomic operations
+<span class="hljs-literal">-</span> Persistence for reliability
+<span class="hljs-literal">-</span> Rich data structures for algorithms</code></pre></div><h3 id="section-17">SQL vs NoSQL for Configuration</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">PostgreSQL (SQL)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ ACID transactions
+✓ Complex queries
+✓ Strong consistency
+✓ Mature ecosystem
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Harder to scale horizontally
+✗ Schema migrations
+✗ Higher latency for reads
+
+Use For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rate limit rules</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User quotas</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Audit logs</span>
+
+<span class="hljs-attribute">MongoDB (NoSQL)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Flexible schema
+✓ Horizontal scaling
+✓ Fast reads
+✓ JSON-native
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Weaker consistency
+✗ Complex transactions
+✗ Higher storage overhead
+
+Use For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Metrics and analytics</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Event logs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Unstructured data</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">PostgreSQL for config, InfluxDB for metrics</span></code></pre></div><h2 id="section-18">Rate Limiting Placement</h2>
+<h3 id="section-19">API Gateway vs Application Level</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">API Gateway</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Centralized enforcement
+✓ Consistent across services
+✓ Offload from applications
+✓ Easy to update
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Single point of failure
+✗ Limited context
+✗ Higher latency
+✗ Coarse-grained
+
+Application Level</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Fine-grained control
+✓ Business logic aware
+✓ Lower latency
+✓ Flexible rules
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Duplicate implementation
+✗ Inconsistent enforcement
+✗ Harder to update
+✗ More complexity
+
+Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Both</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Gateway: Coarse limits (DDoS protection)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Application: Fine-grained limits (business logic)</span></code></pre></div><h3 id="section-20">Edge vs Origin</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Edge (CDN)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Lowest latency
+✓ Offload origin
+✓ Global distribution
+✓ DDoS protection
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Limited context
+✗ Eventual consistency
+✗ Higher cost
+✗ Less flexible
+
+Origin (Application)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Full context
+✓ Accurate counting
+✓ Flexible rules
+✓ Lower cost
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Higher latency
+✗ More load on origin
+✗ Single region
+
+Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Multi-layer</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Edge: Basic limits (IP-based)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Origin: Advanced limits (user/API key)</span></code></pre></div><h2 id="section-21">Cost vs Accuracy Trade-offs</h2>
+<h3 id="section-22">High Accuracy (99.9%+)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Centralized Redis</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Strong consistency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Synchronous updates</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">$15K/month</span>
+<span class="hljs-attribute">Latency</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5ms</span>
+<span class="hljs-attribute">Throughput</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100K req/s</span>
+
+<span class="hljs-attribute">Use When</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Financial APIs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compliance requirements</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Critical limits</span></code></pre></div><h3 id="section-23">Balanced (99%+)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hybrid (local + Redis)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Eventual consistency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Async sync</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">$7K/month</span>
+<span class="hljs-attribute">Latency</span><span class="hljs-punctuation">:</span> <span class="hljs-string">2ms</span>
+<span class="hljs-attribute">Throughput</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1M req/s</span>
+
+<span class="hljs-attribute">Use When</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Most production APIs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Good balance</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recommended default</span></code></pre></div><h3 id="section-24">High Performance (95%+)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Local counters only</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Periodic sync</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Best effort</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">$3K/month</span>
+<span class="hljs-attribute">Latency</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;1ms</span>
+<span class="hljs-attribute">Throughput</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10M req/s</span>
+
+<span class="hljs-attribute">Use When</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">High-scale APIs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Non-critical limits</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cost-sensitive</span></code></pre></div><p>This analysis helps make informed decisions based on specific requirements, constraints, and priorities.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/rate-limiter/06-scaling-considerations.html" class="gen-page-btn gen-page-prev">← Scaling Considerations</a>
+        <a href="/problems/rate-limiter/08-variations-followups.html" class="gen-page-btn gen-page-next">Variations & Follow-ups →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Algorithm Trade-offs</a>
+<a href="#section-1" class="toc-link toc-link--sub">Token Bucket vs Leaky Bucket</a>
+<a href="#section-2" class="toc-link toc-link--sub">Fixed Window vs Sliding Window</a>
+<a href="#section-3" class="toc-link ">Distributed vs Centralized</a>
+<a href="#section-4" class="toc-link toc-link--sub">Centralized Counter (Redis)</a>
+<a href="#section-5" class="toc-link toc-link--sub">Distributed Counter (Local + Sync)</a>
+<a href="#section-6" class="toc-link toc-link--sub">Hybrid Approach (Recommended)</a>
+<a href="#section-7" class="toc-link ">Consistency Models</a>
+<a href="#section-8" class="toc-link toc-link--sub">Strong Consistency</a>
+<a href="#section-9" class="toc-link toc-link--sub">Eventual Consistency</a>
+<a href="#section-10" class="toc-link toc-link--sub">Causal Consistency (Middle Ground)</a>
+<a href="#section-11" class="toc-link ">Fail-Open vs Fail-Closed</a>
+<a href="#section-12" class="toc-link toc-link--sub">Fail-Open (Allow on Failure)</a>
+<a href="#section-13" class="toc-link toc-link--sub">Fail-Closed (Deny on Failure)</a>
+<a href="#section-14" class="toc-link toc-link--sub">Hybrid Approach (Recommended)</a>
+<a href="#section-15" class="toc-link ">Storage Technology Choices</a>
+<a href="#section-16" class="toc-link toc-link--sub">Redis vs Memcached</a>
+<a href="#section-17" class="toc-link toc-link--sub">SQL vs NoSQL for Configuration</a>
+<a href="#section-18" class="toc-link ">Rate Limiting Placement</a>
+<a href="#section-19" class="toc-link toc-link--sub">API Gateway vs Application Level</a>
+<a href="#section-20" class="toc-link toc-link--sub">Edge vs Origin</a>
+<a href="#section-21" class="toc-link ">Cost vs Accuracy Trade-offs</a>
+<a href="#section-22" class="toc-link toc-link--sub">High Accuracy (99.9%+)</a>
+<a href="#section-23" class="toc-link toc-link--sub">Balanced (99%+)</a>
+<a href="#section-24" class="toc-link toc-link--sub">High Performance (95%+)</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

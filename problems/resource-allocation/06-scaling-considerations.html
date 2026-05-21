@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scaling Considerations — Resource Allocation | Learn System Design</title>
+  <meta name="description" content="Scaling Considerations for Resource Allocation system design. Part 6 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scaling Considerations — Resource Allocation">
+  <meta property="og:description" content="Scaling Considerations for Resource Allocation system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/resource-allocation/06-scaling-considerations.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/resource-allocation/06-scaling-considerations.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scaling Considerations — Resource Allocation",
+    "description": "Scaling Considerations for Resource Allocation system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/resource-allocation/06-scaling-considerations.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Resource Allocation</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Resource Allocation</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/resource-allocation/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/resource-allocation/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/resource-allocation/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/resource-allocation/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/resource-allocation/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/resource-allocation/06-scaling-considerations.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scaling Considerations</span></a>
+<a href="/problems/resource-allocation/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/resource-allocation/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/resource-allocation/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/resource-allocation/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/resource-allocation/">Resource Allocation</a> › Scaling Considerations
+        </nav>
+        <h1 class="gen-title">Scaling Considerations</h1>
+        <div class="gen-meta">
+          <span>📖 14 min read</span>
+          <span>📄 Part 6 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Resource Allocation Service - Scaling Considerations</h1>
+<h2 id="section-0">Overview</h2>
+<p>Scaling a resource allocation service from hundreds to tens of thousands of nodes introduces fundamental challenges in state management, scheduling throughput, and consistency. This section covers strategies used by production systems like Google Borg (centralized, single-cell scheduler), Omega (shared-state with optimistic concurrency), Kubernetes (single scheduler with extension points), and YARN (hierarchical two-level scheduling).</p>
+<hr>
+<h2 id="section-1">Scheduler Scaling</h2>
+<h3 id="section-2">Partitioned Scheduling</h3>
+<p>When a single scheduler cannot handle the full cluster, partition the scheduling domain:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Partitioning Strategies:
+
+1. Resource-Type Partitioning:
+   ┌─────────────────────────────────────────────────┐
+   │              API<span class="hljs-built_in"> Server </span>/<span class="hljs-built_in"> Queue </span>                  │
+   ├────────────┬────────────┬────────────────────────┤
+   │ CPU/Memory │    GPU     │   Storage<span class="hljs-built_in">/Network </span>     │
+   │<span class="hljs-built_in"> Scheduler </span> │<span class="hljs-built_in"> Scheduler </span> │  <span class="hljs-built_in"> Scheduler </span>           │
+   ├────────────┼────────────┼────────────────────────┤
+   │ 45K nodes  │ 3K nodes   │   2K nodes             │
+   └────────────┴────────────┴────────────────────────┘
+   
+   Pros: Each<span class="hljs-built_in"> scheduler </span>is simpler, domain-specific optimizations
+   Cons: Cross-resource scheduling is harder (job needs GPU + CPU)
+
+2. Tenant/Namespace Partitioning:
+   ┌─────────────────────────────────────────────────┐
+   │              API<span class="hljs-built_in"> Server </span>/ Router                   │
+   ├──────────────┬──────────────┬────────────────────┤
+   │ Tenants A-M  │ Tenants N-Z  │  System/Critical   │
+   │<span class="hljs-built_in"> Scheduler </span>   │<span class="hljs-built_in"> Scheduler </span>   │ <span class="hljs-built_in"> Scheduler </span>        │
+   ├──────────────┼──────────────┼────────────────────┤
+   │ Shared<span class="hljs-built_in"> pool </span> │ Shared<span class="hljs-built_in"> pool </span> │  Reserved<span class="hljs-built_in"> pool </span>    │
+   └──────────────┴──────────────┴────────────────────┘
+   
+   Pros: Tenant isolation, independent scaling
+   Cons:<span class="hljs-built_in"> Resource </span>fragmentation across partitions
+
+3. Zone/Topology Partitioning:
+   ┌─────────────────────────────────────────────────┐
+   │           Global<span class="hljs-built_in"> Scheduler </span>(coarse)               │
+   ├──────────────┬──────────────┬────────────────────┤
+   │  Zone A      │  Zone B      │  Zone C            │
+   │ <span class="hljs-built_in"> Scheduler </span>  │ <span class="hljs-built_in"> Scheduler </span>  │ <span class="hljs-built_in"> Scheduler </span>        │
+   │  (15K nodes) │  (20K nodes) │  (15K nodes)       │
+   └──────────────┴──────────────┴────────────────────┘
+   
+   Pros: Locality-aware, reduced cross-zone traffic
+   Cons: Cross-zone scheduling requires coordination</code></pre></div><h3 id="section-3">Hierarchical Scheduling</h3>
+<p>Two-level scheduling (inspired by Apache Mesos):</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Level 1</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Resource Offers (Cluster Manager)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Maintains global view of available resources</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Makes resource offers to framework schedulers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Enforces fairness and quotas across frameworks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Does NOT make placement decisions</span>
+
+<span class="hljs-attribute">Level 2</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Task Scheduling (Framework Schedulers)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Receives resource offers from Level 1</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Makes placement decisions for their workloads</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Can accept/reject/partially-accept offers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Domain-specific optimization (ML, batch, services)</span>
+
+<span class="hljs-attribute">Example Flow</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Cluster Manager</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Node-42 has 16 CPU, 64GB free&quot;</span>
+<span class="hljs-attribute">2. ML Framework</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;I&#x27;ll take 8 CPU, 32GB for training job&quot;</span>
+<span class="hljs-attribute">3. Cluster Manager</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Accepted. Node-42 now has 8 CPU, 32GB free&quot;</span>
+<span class="hljs-attribute">4. Batch Framework</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;I&#x27;ll take remaining 8 CPU, 32GB&quot;</span>
+
+<span class="hljs-attribute">Advantages</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Each framework can implement custom scheduling logic</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cluster manager stays simple (fairness + offers)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scales to many concurrent frameworks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Failure isolation between frameworks</span>
+
+<span class="hljs-attribute">Disadvantages</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Offer-reject cycles waste time (resource hoarding)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No global optimization across frameworks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Priority inversion possible between frameworks</span></code></pre></div><h3 id="section-4">Scheduling Pipeline Parallelism</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Pipeline Stages (can run <span class="hljs-keyword">in</span> parallel for different jobs):
+
+Stage <span class="hljs-number">1</span>: Filtering (eliminate infeasible nodes)
+  <span class="hljs-operator">-</span> <span class="hljs-params">Input:</span> <span class="hljs-number">50</span>,<span class="hljs-number">000</span> nodes
+  <span class="hljs-operator">-</span> <span class="hljs-params">Output:</span> ~<span class="hljs-number">500</span> feasible nodes
+  <span class="hljs-operator">-</span> <span class="hljs-params">Parallelism:</span> Shard node list across filter workers
+  <span class="hljs-operator">-</span> <span class="hljs-params">Time:</span> <span class="hljs-number">15</span>ms <span class="hljs-keyword">with</span> <span class="hljs-number">8</span> parallel workers
+
+Stage <span class="hljs-number">2</span>: Scoring (rank feasible nodes)
+  <span class="hljs-operator">-</span> <span class="hljs-params">Input:</span> <span class="hljs-number">500</span> feasible nodes
+  <span class="hljs-operator">-</span> <span class="hljs-params">Output:</span> Ranked list <span class="hljs-keyword">with</span> scores
+  <span class="hljs-operator">-</span> <span class="hljs-params">Parallelism:</span> Score different plugins <span class="hljs-keyword">in</span> parallel
+  <span class="hljs-operator">-</span> <span class="hljs-params">Time:</span> <span class="hljs-number">25</span>ms <span class="hljs-keyword">with</span> parallel scoring plugins
+
+Stage <span class="hljs-number">3</span>: Binding (claim resources on selected node)
+  <span class="hljs-operator">-</span> <span class="hljs-params">Input:</span> Top-scored node
+  <span class="hljs-operator">-</span> <span class="hljs-params">Output:</span> Binding confirmation
+  <span class="hljs-operator">-</span> <span class="hljs-params">Parallelism:</span> None (must be serialized per node)
+  <span class="hljs-operator">-</span> <span class="hljs-params">Time:</span> <span class="hljs-number">10</span>ms
+
+Throughput <span class="hljs-keyword">with</span> <span class="hljs-params">Pipeline:</span>
+<span class="hljs-operator">-</span> Without <span class="hljs-params">pipelining:</span> <span class="hljs-number">50</span>ms<span class="hljs-symbol">/job</span> <span class="hljs-operator">=</span> <span class="hljs-number">20</span> jobs<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> With <span class="hljs-number">1</span>0-stage <span class="hljs-params">pipeline:</span> <span class="hljs-number">500</span> jobs<span class="hljs-symbol">/sec</span> (<span class="hljs-number">10</span>x improvement)
+<span class="hljs-operator">-</span> With <span class="hljs-number">4</span> parallel <span class="hljs-params">schedulers:</span> <span class="hljs-number">2000</span> jobs<span class="hljs-operator">/</span>sec</code></pre></div><hr>
+<h2 id="section-5">State Management at Scale</h2>
+<h3 id="section-6">Optimistic Concurrency Control</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Problem:</span> Multiple schedulers may try to allocate the same node simultaneously.
+
+<span class="hljs-params">Solution:</span> Optimistic concurrency <span class="hljs-keyword">with</span> resource versions (Omega model)
+
+<span class="hljs-params">Flow:</span>
+<span class="hljs-number">1</span>. Scheduler A reads node <span class="hljs-params">state:</span> {<span class="hljs-params">cpu_available:</span> <span class="hljs-number">32000</span>m, <span class="hljs-params">version:</span> <span class="hljs-number">42</span>}
+<span class="hljs-number">2</span>. Scheduler B reads node <span class="hljs-params">state:</span> {<span class="hljs-params">cpu_available:</span> <span class="hljs-number">32000</span>m, <span class="hljs-params">version:</span> <span class="hljs-number">42</span>}
+<span class="hljs-number">3</span>. Scheduler A <span class="hljs-params">writes:</span> {<span class="hljs-params">cpu_available:</span> <span class="hljs-number">24000</span>m, <span class="hljs-params">version:</span> <span class="hljs-number">43</span>} <span class="hljs-operator">-&gt;</span> SUCCESS
+<span class="hljs-number">4</span>. Scheduler B <span class="hljs-params">writes:</span> {<span class="hljs-params">cpu_available:</span> <span class="hljs-number">16000</span>m, <span class="hljs-params">version:</span> <span class="hljs-number">43</span>} <span class="hljs-operator">-&gt;</span> CONFLICT (version mismatch)
+<span class="hljs-number">5</span>. Scheduler B <span class="hljs-params">re-reads:</span> {<span class="hljs-params">cpu_available:</span> <span class="hljs-number">24000</span>m, <span class="hljs-params">version:</span> <span class="hljs-number">43</span>}
+<span class="hljs-number">6</span>. Scheduler B <span class="hljs-params">retries:</span> {<span class="hljs-params">cpu_available:</span> <span class="hljs-number">8000</span>m, <span class="hljs-params">version:</span> <span class="hljs-number">44</span>} <span class="hljs-operator">-&gt;</span> SUCCESS
+
+Conflict Rate <span class="hljs-params">Analysis:</span>
+<span class="hljs-operator">-</span> With <span class="hljs-number">1</span> <span class="hljs-params">scheduler:</span> <span class="hljs-number">0</span>% conflicts
+<span class="hljs-operator">-</span> With <span class="hljs-number">2</span> <span class="hljs-params">schedulers:</span> ~<span class="hljs-number">5</span>% conflicts (at <span class="hljs-number">500</span> alloc<span class="hljs-symbol">/sec</span> each)
+<span class="hljs-operator">-</span> With <span class="hljs-number">4</span> <span class="hljs-params">schedulers:</span> ~<span class="hljs-number">15</span>% conflicts
+<span class="hljs-operator">-</span> With <span class="hljs-number">8</span> <span class="hljs-params">schedulers:</span> ~<span class="hljs-number">30</span>% conflicts (diminishing returns)
+
+<span class="hljs-params">Mitigation:</span>
+<span class="hljs-operator">-</span> Partition scheduling domains to reduce conflicts
+<span class="hljs-operator">-</span> Use exponential backoff on conflicts
+<span class="hljs-operator">-</span> Pre-reserve resources before full binding (two-phase)
+<span class="hljs-operator">-</span> Accept slightly stale state for filtering (only need consistency at bind)</code></pre></div><h3 id="section-7">Eventual Consistency for Non-Critical State</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">State Classification</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">Strongly Consistent (etcd/Raft)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Resource bindings (who owns what)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Quota counters</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Node registration/deregistration</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Preemption decisions</span>
+
+<span class="hljs-attribute">Eventually Consistent (gossip/cache)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Node resource utilization metrics</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scheduling queue depth</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Historical usage statistics</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cost calculations</span>
+
+<span class="hljs-attribute">Bounded Staleness (read-your-writes)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Node available resources (stale by up to 1 heartbeat interval)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tenant current usage (stale by up to 5 seconds)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue position estimates</span>
+
+<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use etcd watches for critical state propagation (&lt; 100ms)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use gossip protocol for metrics (convergence in 2-3 seconds)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use local caches with TTL for read-heavy non-critical data</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Accept scheduling on slightly stale data; catch conflicts at bind time</span></code></pre></div><h3 id="section-8">Sharded State Store</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Sharding Strategy <span class="hljs-keyword">for</span> Large Clusters:
+
+Option <span class="hljs-number">1</span>: Multiple etcd Clusters (Kubernetes Federation)
+- Cluster A etcd: Nodes <span class="hljs-number">1</span>-<span class="hljs-number">10000</span>, their allocations
+- Cluster B etcd: Nodes <span class="hljs-number">10001</span>-<span class="hljs-number">20000</span>, their allocations
+- Global etcd: Quotas, policies, cross-cluster <span class="hljs-keyword">state</span>
+- Trade-off: Cross-shard queries are expensive
+
+Option <span class="hljs-number">2</span>: CockroachDB (Distributed SQL)
+- Automatic range-based sharding
+- Serializable transactions across shards
+- Higher latency than etcd (<span class="hljs-number">5</span>-<span class="hljs-number">20</span>ms vs <span class="hljs-number">1</span>-<span class="hljs-number">5</span>ms)
+- Better <span class="hljs-keyword">for</span> large <span class="hljs-keyword">state</span> (<span class="hljs-keyword">no</span> <span class="hljs-number">8</span>GB <span class="hljs-keyword">limit</span>)
+- Trade-off: Higher tail latency <span class="hljs-keyword">for</span> writes
+
+Option <span class="hljs-number">3</span>: Hybrid (Recommended <span class="hljs-keyword">for</span> <span class="hljs-number">50</span>K+ nodes)
+- etcd: Critical path <span class="hljs-keyword">state</span> (bindings, leases) - per-zone
+- Redis Cluster: Hot <span class="hljs-keyword">state</span> (available resources, heartbeats)
+- PostgreSQL: Queryable <span class="hljs-keyword">state</span> (quotas, history, analytics)
+- Each tier optimized <span class="hljs-keyword">for</span> its access pattern</code></pre></div><hr>
+<h2 id="section-9">Multi-Cluster Federation</h2>
+<h3 id="section-10">Cross-Cluster Scheduling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Federation Architecture:
+
+┌─────────────────────────────────────────────────────────┐
+│                  Federation Control Plane                 │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ <span class="hljs-keyword">Global</span> Policy│  │ <span class="hljs-keyword">Cross</span>-<span class="hljs-keyword">Cluster</span>│  │   Capacity   │  │
+│  │   Engine     │  │  Scheduler   │  │  Aggregator  │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+└─────────────┬───────────────┬───────────────┬───────────┘
+              │               │               │
+    ┌─────────▼──┐   ┌───────▼────┐   ┌──────▼─────┐
+    │ <span class="hljs-keyword">Cluster</span> A  │   │ <span class="hljs-keyword">Cluster</span> B  │   │ <span class="hljs-keyword">Cluster</span> C  │
+    │ <span class="hljs-keyword">us</span>-east-1  │   │ <span class="hljs-keyword">us</span>-west-2  │   │ eu-west-1  │
+    │ 15K nodes  │   │ 20K nodes  │   │ 15K nodes  │
+    └────────────┘   └────────────┘   └────────────┘
+
+<span class="hljs-keyword">Cross</span>-<span class="hljs-keyword">Cluster</span> Scheduling Triggers:
+1. <span class="hljs-keyword">Local</span> <span class="hljs-keyword">cluster</span> at capacity (&gt;90% utilization)
+2. Data locality requirements (job needs data <span class="hljs-keyword">in</span> another region)
+3. Disaster recovery (<span class="hljs-keyword">cluster</span> failure, failover)
+4. Cost optimization (spot capacity <span class="hljs-keyword">in</span> another region)
+5. Compliance (data residency requirements)
+
+Scheduling Decision Flow:
+1. Job submitted to <span class="hljs-keyword">local</span> <span class="hljs-keyword">cluster</span>
+2. <span class="hljs-keyword">Local</span> scheduler determines: can schedule locally? 
+3. <span class="hljs-keyword">If</span> <span class="hljs-keyword">no</span>: <span class="hljs-keyword">query</span> federation <span class="hljs-keyword">for</span> capacity across clusters
+4. Federation returns: <span class="hljs-keyword">Cluster</span> B has 500 GPU available
+5. Job forwarded to <span class="hljs-keyword">Cluster</span> B with <span class="hljs-keyword">cross</span>-<span class="hljs-keyword">cluster</span> metadata
+6. <span class="hljs-keyword">Cluster</span> B scheduler places job locally</code></pre></div><h3 id="section-11">Resource Sharing Across Clusters</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Sharing Models</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">1. Dedicated Pools (No Sharing)</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Each cluster has fixed capacity</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Simple, predictable</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Poor utilization during off-peak</span>
+
+<span class="hljs-attribute">2. Burst Sharing</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Each cluster has guaranteed minimum</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Can burst into other clusters&#x27; unused capacity</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Burst allocations are preemptible</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Better utilization, more complex</span>
+
+<span class="hljs-attribute">3. Global Pool with Affinity</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">All resources in a global pool</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Scheduling prefers local placement</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Cross-cluster only when necessary</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Best utilization, highest complexity</span>
+
+<span class="hljs-attribute">Implementation Considerations</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Network latency between clusters: 10-100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">State synchronization lag: 1-5 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cross-cluster preemption: complex coordination</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Billing: which cluster &quot;owns&quot; the cost?</span></code></pre></div><hr>
+<h2 id="section-12">Bin Packing Optimization</h2>
+<h3 id="section-13">Algorithm Comparison</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">First-Fit Decreasing (FFD)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Sort jobs by resource size (largest first)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Place each job on first node with sufficient capacity</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Time complexity: O(n * m) where n=jobs, m=nodes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Utilization: ~85% of optimal</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Best for: Fast scheduling, acceptable waste</span>
+
+<span class="hljs-attribute">Best-Fit Decreasing (BFD)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Sort jobs by resource size (largest first)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Place each job on node with LEAST remaining capacity after placement</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Time complexity: O(n * m)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Utilization: ~90% of optimal</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Best for: Maximizing utilization, reducing fragmentation</span>
+
+<span class="hljs-attribute">Worst-Fit</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Place job on node with MOST remaining capacity</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Spreads load evenly across nodes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower utilization but better for burst capacity</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Best for: Latency-sensitive workloads needing headroom</span>
+
+<span class="hljs-attribute">Multi-Dimensional Bin Packing</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Resources are multi-dimensional (CPU, memory, GPU, network)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">NP-hard in general case</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Heuristic: Dominant Resource Fairness (DRF)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Score = weighted sum of dimension utilizations</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Kubernetes uses: LeastRequestedPriority + MostRequestedPriority</span>
+
+<span class="hljs-attribute">Score Calculation Example</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Node has</span><span class="hljs-punctuation">:</span> <span class="hljs-string">64 CPU, 256GB RAM, 8 GPU</span>
+  <span class="hljs-attribute">After placement</span><span class="hljs-punctuation">:</span> <span class="hljs-string">48 CPU used, 200GB used, 6 GPU used</span>
+  
+  <span class="hljs-attribute">CPU utilization</span><span class="hljs-punctuation">:</span> <span class="hljs-string">48/64 = 75%</span>
+  <span class="hljs-attribute">Memory utilization</span><span class="hljs-punctuation">:</span> <span class="hljs-string">200/256 = 78%</span>
+  <span class="hljs-attribute">GPU utilization</span><span class="hljs-punctuation">:</span> <span class="hljs-string">6/8 = 75%</span>
+  
+  Balance score = 1 - stddev(75%, 78%, 75%) = 0.98 (well balanced)
+  Packing score = avg(75%, 78%, 75%) = 76% (good utilization)</code></pre></div><h3 id="section-14">Kubernetes Scoring Plugins</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Default Scoring (simplified):
+
+<span class="hljs-number">1</span>. LeastRequestedPriority (spread):
+   <span class="hljs-attr">score</span> <span class="hljs-operator">=</span> (capacity <span class="hljs-operator">-</span> requested) <span class="hljs-symbol">/</span> capacity <span class="hljs-operator">*</span> <span class="hljs-number">100</span>
+   Prefers nodes <span class="hljs-keyword">with</span> more free resources
+
+<span class="hljs-number">2</span>. MostRequestedPriority (pack):
+   <span class="hljs-attr">score</span> <span class="hljs-operator">=</span> requested <span class="hljs-symbol">/</span> capacity <span class="hljs-operator">*</span> <span class="hljs-number">100</span>
+   Prefers nodes that are already heavily used
+
+<span class="hljs-number">3</span>. <span class="hljs-params">BalancedResourceAllocation:</span>
+   <span class="hljs-attr">score</span> <span class="hljs-operator">=</span> <span class="hljs-number">100</span> <span class="hljs-operator">-</span> abs(cpuFraction <span class="hljs-operator">-</span> memoryFraction) <span class="hljs-operator">*</span> <span class="hljs-number">100</span>
+   Prefers nodes where CPU and memory are balanced
+
+<span class="hljs-number">4</span>. <span class="hljs-params">ImageLocality:</span>
+   <span class="hljs-attr">score</span> <span class="hljs-operator">=</span> sum(image_sizes_present) <span class="hljs-symbol">/</span> sum(all_image_sizes) <span class="hljs-operator">*</span> <span class="hljs-number">100</span>
+   Prefers nodes that already have container images
+
+Production <span class="hljs-params">Configuration:</span>
+<span class="hljs-operator">-</span> Batch <span class="hljs-params">workloads:</span> Weight MostRequestedPriority high (pack tightly)
+<span class="hljs-operator">-</span> Service <span class="hljs-params">workloads:</span> Weight LeastRequestedPriority high (spread for resilience)
+<span class="hljs-operator">-</span> GPU <span class="hljs-params">workloads:</span> Custom plugin for NUMA<span class="hljs-symbol">/topology</span> awareness</code></pre></div><hr>
+<h2 id="section-15">Gang Scheduling for Distributed Jobs</h2>
+<h3 id="section-16">Problem Statement</h3>
+<p>Distributed training jobs (e.g., 8-GPU across 8 nodes) require all members to start simultaneously. Partial allocation wastes resources (7 nodes allocated, waiting for 8th).</p>
+<h3 id="section-17">Implementation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Gang Scheduling Algorithm</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">1. Job arrives</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Need 8 pods, each with 1 GPU, all-or-nothing&quot;</span>
+<span class="hljs-attribute">2. Scheduler checks</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Are 8 suitable nodes available?</span>
+<span class="hljs-attribute">3. If yes</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Reserve all 8 simultaneously (atomic operation)</span>
+<span class="hljs-attribute">4. If no</span><span class="hljs-punctuation">: </span>
+   <span class="hljs-attribute">a. Check if preemption can free enough resources
+   b. If yes</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Initiate preemption, hold reservation</span>
+   <span class="hljs-attribute">c. If no</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Queue entire gang, release any partial reservations</span>
+
+<span class="hljs-attribute">Reservation Protocol</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Phase 1 (Try): Attempt to reserve on all target nodes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Phase 2 (Confirm/Abort): </span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">If all reservations succeed: Confirm all (bind)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">If any reservation fails: Abort all (release)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Timeout: If confirmation doesn&#x27;t arrive in 30s, auto-abort</span>
+
+<span class="hljs-attribute">Challenges</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Deadlock: Gang A holds 4 nodes, needs 4 more; Gang B holds those 4</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Solution: Priority-based deadlock resolution (lower priority gang yields)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fragmentation: 8 single-GPU requests easier to place than 1 eight-GPU request</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Solution: Coscheduling with backfill (fill gaps with smaller jobs)</span>
+
+<span class="hljs-attribute">Coscheduling Implementation (Kubernetes)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">PodGroup CRD defines gang membership</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scheduler plugin: CoschedulingPlugin</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Permit phase: Hold pod until all gang members are schedulable</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Timeout: Release all if gang can&#x27;t be fully scheduled within deadline</span></code></pre></div><hr>
+<h2 id="section-18">Resource Fragmentation and Defragmentation</h2>
+<h3 id="section-19">Fragmentation Problem</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Example: <span class="hljs-number">4</span> nodes, each with <span class="hljs-number">8</span> GPU
+
+Initial state (well-packed):
+  <span class="hljs-keyword">Node</span> 1:<span class="hljs-title"> [████████] 8</span>/<span class="hljs-number">8</span> GPU used
+  <span class="hljs-keyword">Node</span> 2:<span class="hljs-title"> [████████] 8</span>/<span class="hljs-number">8</span> GPU used
+  <span class="hljs-keyword">Node</span> 3:<span class="hljs-title"> [████░░░░] 4</span>/<span class="hljs-number">8</span> GPU used
+  <span class="hljs-keyword">Node</span> 4:<span class="hljs-title"> [░░░░░░░░] 0</span>/<span class="hljs-number">8</span> GPU used
+
+After some jobs complete (fragmented):
+  <span class="hljs-keyword">Node</span> 1:<span class="hljs-title"> [█░█░█░░░] 3</span>/<span class="hljs-number">8</span> GPU used (scattered)
+  <span class="hljs-keyword">Node</span> 2:<span class="hljs-title"> [░█░█░░░░] 2</span>/<span class="hljs-number">8</span> GPU used (scattered)
+  <span class="hljs-keyword">Node</span> 3:<span class="hljs-title"> [████░░░░] 4</span>/<span class="hljs-number">8</span> GPU used (contiguous)
+  <span class="hljs-keyword">Node</span> 4:<span class="hljs-title"> [░░░░░░░░] 0</span>/<span class="hljs-number">8</span> GPU used
+
+Problem: New job needs <span class="hljs-number">4</span> contiguous GPUs on same <span class="hljs-keyword">node</span>
+<span class="hljs-title">- Node</span> <span class="hljs-number">3</span> can serve it (<span class="hljs-number">4</span> contiguous free)
+- Nodes <span class="hljs-number">1</span>,<span class="hljs-number">2</span> cannot (GPUs are scattered)
+- Total free: <span class="hljs-number">13</span> GPUs, but only <span class="hljs-number">4</span> contiguous available</code></pre></div><h3 id="section-20">Defragmentation Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. Compaction (Live Migration):
+   - <span class="hljs-keyword">Move </span>running allocations to consolidate free space
+   - Expensive: network transfer, <span class="hljs-keyword">brief </span>downtime
+   - <span class="hljs-keyword">Best </span>for: Long-running services that can tolerate <span class="hljs-keyword">brief </span><span class="hljs-keyword">disruption
+</span>   - Trigger: When fragmentation <span class="hljs-keyword">score </span>exceeds threshold
+
+<span class="hljs-number">2</span>. Proactive <span class="hljs-keyword">Bin </span>Packing:
+   - <span class="hljs-keyword">Score </span>nodes <span class="hljs-keyword">by </span>contiguous free resources
+   - <span class="hljs-keyword">Prefer </span>placing new <span class="hljs-keyword">jobs </span>to maintain contiguity
+   - Avoid <span class="hljs-string">&quot;swiss cheese&quot;</span> allocation patterns
+   - Cost: Slightly <span class="hljs-keyword">suboptimal </span>initial placement
+
+<span class="hljs-number">3</span>. Descheduler (Periodic Rebalancing):
+   - <span class="hljs-keyword">Background </span>process that identifies poorly-placed allocations
+   - Evicts <span class="hljs-keyword">and </span>reschedules to improve packing
+   - Respects PodDisruptionBudgets (max <span class="hljs-number">1</span> eviction <span class="hljs-built_in">at</span> a time)
+   - Runs every <span class="hljs-number">5</span><span class="hljs-number">-10</span> minutes
+
+<span class="hljs-number">4</span>. Reservation-<span class="hljs-keyword">Based </span>Defrag:
+   - Reserve contiguous <span class="hljs-keyword">blocks </span>for large <span class="hljs-keyword">jobs
+</span>   - Gradually migrate small <span class="hljs-keyword">jobs </span>off reserved <span class="hljs-keyword">blocks
+</span>   - Ensures large <span class="hljs-keyword">jobs </span>can always <span class="hljs-keyword">be </span><span class="hljs-keyword">scheduled</span></code></pre></div><hr>
+<h2 id="section-21">Overcommitment and Burst Capacity</h2>
+<h3 id="section-22">Overcommit Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Resource Overcommit Model:</span>
+
+<span class="hljs-attr">Physical Capacity:</span>     [<span class="hljs-string">████████████████████</span>] <span class="hljs-number">100</span><span class="hljs-string">%</span>
+<span class="hljs-attr">Allocatable:</span>           [<span class="hljs-string">██████████████████░░</span>] <span class="hljs-number">90</span><span class="hljs-string">%</span> <span class="hljs-string">(10%</span> <span class="hljs-string">system</span> <span class="hljs-string">reserved)</span>
+<span class="hljs-attr">Sum of Requests:</span>       [<span class="hljs-string">████████████████████████████</span>] <span class="hljs-number">140</span><span class="hljs-string">%</span> <span class="hljs-string">(1.4x</span> <span class="hljs-string">overcommit</span> <span class="hljs-string">on</span> <span class="hljs-string">CPU)</span>
+<span class="hljs-attr">Sum of Limits:</span>         [<span class="hljs-string">████████████████████████████████████</span>] <span class="hljs-number">180</span><span class="hljs-string">%</span>
+<span class="hljs-string">Actual</span> <span class="hljs-string">Usage</span> <span class="hljs-string">(typical):[████████████░░░░░░░░]</span> <span class="hljs-number">60</span><span class="hljs-string">%</span>
+<span class="hljs-attr">Actual Usage (peak):</span>   [<span class="hljs-string">██████████████████░░</span>] <span class="hljs-number">90</span><span class="hljs-string">%</span>
+
+<span class="hljs-attr">Safety Mechanisms:</span>
+<span class="hljs-attr">1. CPU:</span> <span class="hljs-string">Throttle</span> <span class="hljs-string">(CFS</span> <span class="hljs-string">bandwidth)</span> <span class="hljs-string">when</span> <span class="hljs-string">node</span> <span class="hljs-string">CPU</span> <span class="hljs-string">&gt;</span> <span class="hljs-number">95</span><span class="hljs-string">%</span>
+<span class="hljs-attr">2. Memory:</span> <span class="hljs-string">OOM</span> <span class="hljs-string">kill</span> <span class="hljs-string">lowest-priority</span> <span class="hljs-string">pod</span> <span class="hljs-string">when</span> <span class="hljs-string">node</span> <span class="hljs-string">memory</span> <span class="hljs-string">&gt;</span> <span class="hljs-number">95</span><span class="hljs-string">%</span>
+<span class="hljs-attr">3. Disk:</span> <span class="hljs-string">Evict</span> <span class="hljs-string">pods</span> <span class="hljs-string">exceeding</span> <span class="hljs-string">ephemeral</span> <span class="hljs-string">storage</span> <span class="hljs-string">limits</span>
+<span class="hljs-attr">4. Network:</span> <span class="hljs-string">Traffic</span> <span class="hljs-string">shaping</span> <span class="hljs-string">when</span> <span class="hljs-string">bandwidth</span> <span class="hljs-string">&gt;</span> <span class="hljs-number">80</span><span class="hljs-string">%</span>
+
+<span class="hljs-attr">QoS Classes (Kubernetes model):</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Guaranteed:</span> <span class="hljs-string">requests</span> <span class="hljs-string">==</span> <span class="hljs-string">limits</span> <span class="hljs-string">(never</span> <span class="hljs-string">overcommitted,</span> <span class="hljs-string">last</span> <span class="hljs-string">to</span> <span class="hljs-string">be</span> <span class="hljs-string">evicted)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Burstable:</span> <span class="hljs-string">requests</span> <span class="hljs-string">&lt;</span> <span class="hljs-string">limits</span> <span class="hljs-string">(can</span> <span class="hljs-string">burst,</span> <span class="hljs-string">evicted</span> <span class="hljs-string">before</span> <span class="hljs-string">Guaranteed)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">BestEffort:</span> <span class="hljs-literal">no</span> <span class="hljs-string">requests/limits</span> <span class="hljs-string">(fully</span> <span class="hljs-string">overcommitted,</span> <span class="hljs-string">first</span> <span class="hljs-string">to</span> <span class="hljs-string">be</span> <span class="hljs-string">evicted)</span>
+
+<span class="hljs-attr">Eviction Order (when node under pressure):</span>
+<span class="hljs-number">1</span><span class="hljs-string">.</span> <span class="hljs-string">BestEffort</span> <span class="hljs-string">pods</span> <span class="hljs-string">exceeding</span> <span class="hljs-literal">no</span> <span class="hljs-string">limits</span>
+<span class="hljs-number">2</span><span class="hljs-string">.</span> <span class="hljs-string">Burstable</span> <span class="hljs-string">pods</span> <span class="hljs-string">exceeding</span> <span class="hljs-string">requests</span>
+<span class="hljs-number">3</span><span class="hljs-string">.</span> <span class="hljs-string">Burstable</span> <span class="hljs-string">pods</span> <span class="hljs-string">within</span> <span class="hljs-string">requests</span> <span class="hljs-string">(by</span> <span class="hljs-string">priority)</span>
+<span class="hljs-number">4</span><span class="hljs-string">.</span> <span class="hljs-string">Guaranteed</span> <span class="hljs-string">pods</span> <span class="hljs-string">(only</span> <span class="hljs-string">in</span> <span class="hljs-string">extreme</span> <span class="hljs-string">cases,</span> <span class="hljs-string">by</span> <span class="hljs-string">priority)</span></code></pre></div><h3 id="section-23">Burst Capacity Management</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Burst </span>Quota Model:
+- <span class="hljs-keyword">Base </span>quota: <span class="hljs-number">100</span> GPU (guaranteed, always available)
+- <span class="hljs-keyword">Burst </span>quota: <span class="hljs-number">150</span> GPU (can use up to <span class="hljs-number">150</span>, <span class="hljs-keyword">but </span><span class="hljs-number">50</span> are preemptible)
+- <span class="hljs-keyword">Burst </span>window: <span class="hljs-number">4</span> hours maximum
+- Cooldown: <span class="hljs-number">1</span> hour <span class="hljs-keyword">between </span><span class="hljs-keyword">burst </span>periods
+<span class="hljs-symbol">
+Implementation:</span>
+<span class="hljs-number">1</span>. Tenant requests <span class="hljs-number">120</span> GPU (exceeds <span class="hljs-keyword">base </span>quota of <span class="hljs-number">100</span>)
+<span class="hljs-number">2</span>. System checks: <span class="hljs-keyword">burst </span>quota allows up to <span class="hljs-number">150</span>
+<span class="hljs-number">3</span>. System checks: <span class="hljs-keyword">burst </span>capacity available in cluster? Yes
+<span class="hljs-number">4</span>. Allocation granted with <span class="hljs-keyword">burst </span>flag
+<span class="hljs-number">5</span>. If cluster needs capacity: <span class="hljs-keyword">burst </span>allocations preempted first
+<span class="hljs-number">6</span>. Tenant notified: <span class="hljs-string">&quot;20 GPU in burst mode, may be reclaimed&quot;</span></code></pre></div><hr>
+<h2 id="section-24">Auto-Scaling Integration</h2>
+<h3 id="section-25">Cluster Autoscaler</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Scale-Up Trigger:
+<span class="hljs-number">1</span>. Pods pending <span class="hljs-keyword">in</span> queue for &gt; <span class="hljs-number">30</span> seconds
+<span class="hljs-number">2</span>. No feasible nodes for pending pods
+<span class="hljs-number">3</span>. Autoscaler calculates: what <span class="hljs-keyword">node</span> <span class="hljs-title">types</span> would satisfy pending pods?
+<span class="hljs-number">4</span>. Autoscaler requests new nodes from cloud provider
+<span class="hljs-number">5</span>. New nodes register with scheduler (<span class="hljs-number">3</span>-<span class="hljs-number">5</span> minutes for cloud VMs)
+
+Scale-Down Trigger:
+<span class="hljs-number">1</span>. <span class="hljs-keyword">Node</span> <span class="hljs-title">utilization</span> <span class="hljs-tag">&lt; 50% for &gt;</span> <span class="hljs-number">10</span> minutes
+<span class="hljs-number">2</span>. All pods on <span class="hljs-keyword">node</span> <span class="hljs-title">can</span> be rescheduled elsewhere
+<span class="hljs-number">3</span>. No pods with local storage <span class="hljs-keyword">or</span> PodDisruptionBudget violations
+<span class="hljs-number">4</span>. Autoscaler cordons <span class="hljs-keyword">node</span><span class="hljs-title">, drains</span> pods, terminates instance
+
+Configuration:
+  scan-interval: <span class="hljs-number">10s</span>
+  scale-down-delay-after-add: <span class="hljs-number">10m</span>
+  scale-down-unneeded-time: <span class="hljs-number">10m</span>
+  scale-down-<span class="hljs-keyword">utilization</span>-threshold: <span class="hljs-number">0.5</span>
+  max-nodes-total: <span class="hljs-number">50000</span>
+  max-<span class="hljs-keyword">node</span>-provision-time:<span class="hljs-title"> 15m</span>
+  expander: priority  <span class="hljs-comment"># Which node pool to scale</span>
+
+<span class="hljs-keyword">Node</span> <span class="hljs-title">Pool</span> Priority:
+<span class="hljs-number">1</span>. Spot/preemptible instances (cheapest, for batch)
+<span class="hljs-number">2</span>. On-demand standard instances (for services)
+<span class="hljs-number">3</span>. GPU instances (expensive, only when GPU jobs pending)</code></pre></div><h3 id="section-26">Vertical Pod Autoscaler (VPA)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">VPA <span class="hljs-params">Workflow:</span>
+<span class="hljs-number">1</span>. Monitor actual resource usage over time (<span class="hljs-number">7</span><span class="hljs-operator">-</span>day window)
+<span class="hljs-number">2</span>. Calculate recommended requests<span class="hljs-symbol">/limits</span> based on usage patterns
+<span class="hljs-number">3</span>. Apply <span class="hljs-params">recommendations:</span>
+   <span class="hljs-operator">-</span> <span class="hljs-params">UpdateMode:</span> <span class="hljs-string">&quot;Auto&quot;</span> <span class="hljs-operator">-</span> evict and recreate <span class="hljs-keyword">with</span> new resources
+   <span class="hljs-operator">-</span> <span class="hljs-params">UpdateMode:</span> <span class="hljs-string">&quot;Initial&quot;</span> <span class="hljs-operator">-</span> only apply to new pods
+   <span class="hljs-operator">-</span> <span class="hljs-params">UpdateMode:</span> <span class="hljs-string">&quot;Off&quot;</span> <span class="hljs-operator">-</span> only recommend, don&#x27;t apply
+
+<span class="hljs-params">Example:</span>
+  <span class="hljs-params">Current:</span> requests<span class="hljs-operator">=</span>{<span class="hljs-params">cpu:</span> <span class="hljs-number">4000</span>m, <span class="hljs-params">memory:</span> <span class="hljs-number">8</span>Gi}
+  Actual <span class="hljs-params">usage:</span> cpu P95<span class="hljs-operator">=</span><span class="hljs-number">800</span>m, memory P95<span class="hljs-operator">=</span><span class="hljs-number">2</span>Gi
+  <span class="hljs-params">Recommendation:</span> requests<span class="hljs-operator">=</span>{<span class="hljs-params">cpu:</span> <span class="hljs-number">1000</span>m, <span class="hljs-params">memory:</span> <span class="hljs-number">3</span>Gi}
+  <span class="hljs-params">Savings:</span> <span class="hljs-number">75</span>% CPU, <span class="hljs-number">62</span>% memory (returned to cluster pool)
+
+Impact on <span class="hljs-params">Scheduler:</span>
+<span class="hljs-operator">-</span> VPA reduces over-provisioning
+<span class="hljs-operator">-</span> More accurate requests <span class="hljs-operator">=</span> better bin packing
+<span class="hljs-operator">-</span> Fewer OOM kills (limits set based on actual peaks)
+<span class="hljs-operator">-</span> <span class="hljs-params">Cluster-wide:</span> <span class="hljs-number">2</span>0-<span class="hljs-number">40</span>% improvement <span class="hljs-keyword">in</span> utilization</code></pre></div><h3 id="section-27">Horizontal Pod Autoscaler (HPA) Interaction</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">HPA + Scheduler Interaction:
+
+<span class="hljs-number">1.</span> HPA detects: CPU utilization &gt; <span class="hljs-number">80</span>% target
+<span class="hljs-number">2.</span> HPA scales: replicas <span class="hljs-number">5</span> -&gt; <span class="hljs-number">10</span>
+<span class="hljs-number">3.</span> <span class="hljs-number">5</span> <span class="hljs-built_in">new</span> pods enter scheduling queue
+<span class="hljs-number">4.</span> Scheduler places pods <span class="hljs-keyword">on</span> <span class="hljs-title">available</span> <span class="hljs-title">nodes</span>
+<span class="hljs-number">5.</span> If no capacity: triggers Cluster Autoscaler
+<span class="hljs-number">6.</span> New nodes added, pods scheduled
+<span class="hljs-number">7.</span> Total scale-up <span class="hljs-built_in">time</span>: <span class="hljs-number">30</span>s (existing capacity) <span class="hljs-built_in">to</span> <span class="hljs-number">5</span><span class="hljs-built_in">min</span> (<span class="hljs-built_in">new</span> nodes)
+
+Predictive Scaling:
+- Use historical patterns <span class="hljs-built_in">to</span> pre-scale <span class="hljs-keyword">before</span> demand
+- Monday <span class="hljs-number">9</span>am: pre-scale <span class="hljs-number">30</span> minutes <span class="hljs-keyword">before</span> traffic spike
+- Reduces cold-<span class="hljs-built_in">start</span> latency <span class="hljs-built_in">from</span> <span class="hljs-number">5</span><span class="hljs-built_in">min</span> <span class="hljs-built_in">to</span> <span class="hljs-number">30</span>s
+- Requires ML model trained <span class="hljs-keyword">on</span> <span class="hljs-title">historical</span> <span class="hljs-title">usage</span> <span class="hljs-title">patterns</span></code></pre></div><hr>
+<h2 id="section-28">Performance Benchmarks</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Scheduling Throughput (measured):
+
+Single Scheduler (Kubernetes default):
+<span class="hljs-operator">-</span> <span class="hljs-number">100</span> <span class="hljs-params">nodes:</span> <span class="hljs-number">200</span> pods<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">1000</span> <span class="hljs-params">nodes:</span> <span class="hljs-number">150</span> pods<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">5000</span> <span class="hljs-params">nodes:</span> <span class="hljs-number">100</span> pods<span class="hljs-symbol">/sec</span> (official limit)
+
+Optimized Scheduler (<span class="hljs-keyword">with</span> techniques above):
+<span class="hljs-operator">-</span> <span class="hljs-number">5000</span> <span class="hljs-params">nodes:</span> <span class="hljs-number">500</span> pods<span class="hljs-symbol">/sec</span> (<span class="hljs-number">5</span>x improvement)
+<span class="hljs-operator">-</span> <span class="hljs-number">50000</span> <span class="hljs-params">nodes:</span> <span class="hljs-number">200</span> pods<span class="hljs-symbol">/sec</span> (partitioned)
+<span class="hljs-operator">-</span> <span class="hljs-number">50000</span> <span class="hljs-params">nodes:</span> <span class="hljs-number">1000</span> pods<span class="hljs-symbol">/sec</span> (<span class="hljs-number">4</span> parallel schedulers)
+
+Key Optimizations <span class="hljs-params">Applied:</span>
+<span class="hljs-number">1</span>. Node filtering <span class="hljs-params">parallelism:</span> <span class="hljs-number">3</span>x improvement
+<span class="hljs-number">2</span>. Score caching (<span class="hljs-number">5</span>s TTL): <span class="hljs-number">2</span>x improvement
+<span class="hljs-number">3</span>. Batch binding (<span class="hljs-number">10</span> binds<span class="hljs-operator">/</span>batch): <span class="hljs-number">1.5</span>x improvement
+<span class="hljs-number">4</span>. Reduced etcd writes (async status): <span class="hljs-number">2</span>x improvement
+<span class="hljs-number">5</span>. Precomputed equivalence <span class="hljs-params">classes:</span> <span class="hljs-number">1.5</span>x improvement
+
+<span class="hljs-params">Combined:</span> ~<span class="hljs-number">10</span>x improvement over naive implementation</code></pre></div><p>These scaling strategies enable the resource allocation service to grow from a single-cluster deployment to a multi-region federation managing millions of concurrent allocations.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/resource-allocation/05-api-design.html" class="gen-page-btn gen-page-prev">← API Design</a>
+        <a href="/problems/resource-allocation/07-tradeoffs-alternatives.html" class="gen-page-btn gen-page-next">Trade-offs & Alternatives →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Scheduler Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Partitioned Scheduling</a>
+<a href="#section-3" class="toc-link toc-link--sub">Hierarchical Scheduling</a>
+<a href="#section-4" class="toc-link toc-link--sub">Scheduling Pipeline Parallelism</a>
+<a href="#section-5" class="toc-link ">State Management at Scale</a>
+<a href="#section-6" class="toc-link toc-link--sub">Optimistic Concurrency Control</a>
+<a href="#section-7" class="toc-link toc-link--sub">Eventual Consistency for Non-Critical State</a>
+<a href="#section-8" class="toc-link toc-link--sub">Sharded State Store</a>
+<a href="#section-9" class="toc-link ">Multi-Cluster Federation</a>
+<a href="#section-10" class="toc-link toc-link--sub">Cross-Cluster Scheduling</a>
+<a href="#section-11" class="toc-link toc-link--sub">Resource Sharing Across Clusters</a>
+<a href="#section-12" class="toc-link ">Bin Packing Optimization</a>
+<a href="#section-13" class="toc-link toc-link--sub">Algorithm Comparison</a>
+<a href="#section-14" class="toc-link toc-link--sub">Kubernetes Scoring Plugins</a>
+<a href="#section-15" class="toc-link ">Gang Scheduling for Distributed Jobs</a>
+<a href="#section-16" class="toc-link toc-link--sub">Problem Statement</a>
+<a href="#section-17" class="toc-link toc-link--sub">Implementation</a>
+<a href="#section-18" class="toc-link ">Resource Fragmentation and Defragmentation</a>
+<a href="#section-19" class="toc-link toc-link--sub">Fragmentation Problem</a>
+<a href="#section-20" class="toc-link toc-link--sub">Defragmentation Strategies</a>
+<a href="#section-21" class="toc-link ">Overcommitment and Burst Capacity</a>
+<a href="#section-22" class="toc-link toc-link--sub">Overcommit Strategy</a>
+<a href="#section-23" class="toc-link toc-link--sub">Burst Capacity Management</a>
+<a href="#section-24" class="toc-link ">Auto-Scaling Integration</a>
+<a href="#section-25" class="toc-link toc-link--sub">Cluster Autoscaler</a>
+<a href="#section-26" class="toc-link toc-link--sub">Vertical Pod Autoscaler (VPA)</a>
+<a href="#section-27" class="toc-link toc-link--sub">Horizontal Pod Autoscaler (HPA) Interaction</a>
+<a href="#section-28" class="toc-link ">Performance Benchmarks</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

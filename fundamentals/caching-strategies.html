@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Caching Strategies — System Design Fundamentals | Learn System Design</title>
+  <meta name="description" content="Caching Strategies - comprehensive guide for system design interview preparation. Covers essential concepts, real-world examples, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Caching Strategies — System Design Fundamentals">
+  <meta property="og:url" content="https://learnsystemdesign.in/fundamentals/caching-strategies.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/fundamentals/caching-strategies.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Caching Strategies — System Design Fundamentals",
+    "description": "Comprehensive guide to Caching Strategies for system design interviews.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"}
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page generated-page--fundamentals" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/fundamentals/" class="gen-nav-brand">← <span>Fundamentals</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">⚡ Caching Strategies</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout gen-layout--fundamentals">
+    <main class="gen-main gen-main--wide">
+      <header class="gen-header gen-header--fundamentals">
+        <div class="gen-badge">⚡ Caching</div>
+        <h1 class="gen-title">Caching Strategies</h1>
+        <div class="gen-meta">
+          <span>📖 12 min read</span>
+          <span>🧠 Complete Guide</span>
+        </div>
+      </header>
+
+      <article class="gen-article markdown-content">
+        <h1>Caching Strategies: Complete Guide for System Design</h1>
+<h2 id="section-0">Overview</h2>
+<p>Caching is the single most impactful technique for scaling read-heavy systems. Understanding cache internals, eviction policies, and consistency patterns is essential for every system design interview.</p>
+<p><strong>The fundamental tradeoff:</strong> Speed vs. freshness. Cached data is fast but potentially stale.</p>
+<hr>
+<h2 id="section-1">1. Cache Eviction Policies</h2>
+<h3 id="section-2">LRU (Least Recently Used)</h3>
+<p><strong>How it works:</strong> Evict the item that hasn&#39;t been accessed for the longest time.</p>
+<p><strong>Implementation:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data Structure: HashMap + Doubly Linked List
+
+HashMap:<span class="hljs-built_in"> key</span> → <span class="hljs-type">node</span> pointer (O(<span class="hljs-number">1</span>) lookup)
+Linked List: ordered <span class="hljs-keyword">by</span> access time (most recent <span class="hljs-keyword">at</span><span class="hljs-built_in"> head</span>)
+
+Operations:
+- GET: Move accessed <span class="hljs-type">node</span> <span class="hljs-keyword">to</span><span class="hljs-built_in"> head</span>, <span class="hljs-keyword">return</span> <span class="hljs-keyword">value</span> — O(<span class="hljs-number">1</span>)
+- PUT: Add <span class="hljs-keyword">to</span><span class="hljs-built_in"> head</span>, <span class="hljs-keyword">if</span> full evict<span class="hljs-built_in"> tail</span> — O(<span class="hljs-number">1</span>)
+
+┌─────────────────────────────────────────┐
+│ Head                              Tail   │
+│ [Most Recent] ↔ [...] ↔ [...] ↔ [LRU]  │
+│                                   ↑      │
+│                              Evict this   │
+└─────────────────────────────────────────┘</code></pre></div><p><strong>Pros:</strong> Simple, works well for temporal locality
+<strong>Cons:</strong> Susceptible to scan pollution (one full scan evicts all hot items)</p>
+<p><strong>Real-world use:</strong> Memcached, Redis (approximated with sampling)</p>
+<h3 id="section-3">LFU (Least Frequently Used)</h3>
+<p><strong>How it works:</strong> Evict the item with the lowest access count.</p>
+<p><strong>Implementation:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data Structure: HashMap + Frequency Buckets (min-heap <span class="hljs-keyword">or</span> linked lists)
+
+<span class="hljs-attribute">freq</span>=1: [item_D, item_E]  ← evict <span class="hljs-keyword">from</span> lowest frequency
+<span class="hljs-attribute">freq</span>=2: [item_B]
+<span class="hljs-attribute">freq</span>=5: [item_A, item_C]
+
+On access: increment frequency, move <span class="hljs-keyword">to</span> next bucket
+On eviction: <span class="hljs-built_in">remove</span> <span class="hljs-keyword">from</span> lowest frequency bucket (LRU within bucket)</code></pre></div><p><strong>Pros:</strong> Keeps genuinely popular items cached
+<strong>Cons:</strong> </p>
+<ul>
+<li>New items start at freq=1 (cold start problem)</li>
+<li>Historical frequency may not reflect current popularity</li>
+<li>Items that were popular long ago stay cached</li>
+</ul>
+<p><strong>Real-world use:</strong> Redis 4.0+ (LFU mode)</p>
+<h3 id="section-4">ARC (Adaptive Replacement Cache)</h3>
+<p><strong>How it works:</strong> Dynamically balances between recency (LRU) and frequency (LFU).</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────┐
+│                                                       │
+│  Ghost <span class="hljs-keyword">B1 </span>         <span class="hljs-built_in">T1</span> (Recency)                      │
+│  [evicted LRU]  ← [recent items] ──────┐            │
+│                                          │            │
+│                    <span class="hljs-keyword">Cache </span>(size c)    ◄───┤ Adaptive   │
+│                                          │ <span class="hljs-keyword">boundary </span>  │
+│  Ghost <span class="hljs-keyword">B2 </span>         <span class="hljs-built_in">T2</span> (Frequency)        │            │
+│  [evicted LFU]  ← [frequent items] ─────┘            │
+│                                                       │
+└─────────────────────────────────────────────────────┘
+<span class="hljs-symbol">
+Adaptation:</span>
+- Hit in <span class="hljs-keyword">B1 </span>ghost → increase <span class="hljs-built_in">T1</span> size (recency matters more)
+- Hit in <span class="hljs-keyword">B2 </span>ghost → increase <span class="hljs-built_in">T2</span> size (frequency matters more)</code></pre></div><p><strong>Pros:</strong> Self-tuning, handles varying workloads
+<strong>Cons:</strong> More complex, higher memory overhead (ghost lists)</p>
+<p><strong>Real-world use:</strong> ZFS, IBM DB2</p>
+<h3 id="section-5">W-TinyLFU (Window Tiny Least Frequently Used)</h3>
+<p><strong>How it works:</strong> Used by Caffeine (Java&#39;s best cache library). Combines:</p>
+<ol>
+<li><strong>Admission window</strong> (1% of cache, LRU) — gives new items a chance</li>
+<li><strong>Main cache</strong> (99%, segmented LRU) — holds proven items</li>
+<li><strong>TinyLFU frequency sketch</strong> — decides admission to main cache</li>
+</ol>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌──────────────────────────────────────────────────────┐
+│                                                        │
+│  <span class="hljs-keyword">New</span> Item ──► <span class="hljs-keyword">Window</span> (<span class="hljs-number">1</span><span class="hljs-operator">%</span>) ──► TinyLFU <span class="hljs-keyword">Filter</span> ──► Main │
+│              (LRU)            (frequency <span class="hljs-keyword">check</span>)  (SLRU)│
+│                                    │                   │
+│                                    ▼                   │
+│                              Reject if <span class="hljs-keyword">new</span> item<span class="hljs-string">&#x27;s      │
+│                              frequency &lt; victim&#x27;</span>s      │
+│                              frequency                 │
+└──────────────────────────────────────────────────────┘</code></pre></div><p><strong>TinyLFU uses Count-Min Sketch:</strong></p>
+<ul>
+<li>4-bit counters (max frequency 15)</li>
+<li>Periodic halving (aging) to adapt to changing patterns</li>
+<li>~8 bytes per entry overhead</li>
+</ul>
+<p><strong>Pros:</strong> Near-optimal hit rates, low overhead, handles all workload types
+<strong>Cons:</strong> Complex implementation</p>
+<p><strong>Real-world use:</strong> Caffeine (Java), Ristretto (Go)</p>
+<h3 id="section-6">Comparison</h3>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Hit Rate</th>
+<th>Memory Overhead</th>
+<th>Scan Resistant</th>
+<th>Adaptive</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>LRU</td>
+<td>Good</td>
+<td>Low</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>LFU</td>
+<td>Good (stable workloads)</td>
+<td>Medium</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>ARC</td>
+<td>Very Good</td>
+<td>High (2x)</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>W-TinyLFU</td>
+<td>Best</td>
+<td>Low</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-7">2. Cache Invalidation Strategies</h2>
+<blockquote>
+<p>&quot;There are only two hard things in Computer Science: cache invalidation and naming things.&quot; — Phil Karlton</p>
+</blockquote>
+<h3 id="section-8">TTL-Based (Time-To-Live)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">SET</span> user:123 <span class="hljs-string">&quot;{name: &#x27;Alice&#x27;}&quot;</span> EX <span class="hljs-comment">300</span>  // <span class="hljs-comment">Expires in 5 minutes</span>
+
+Timeline:
+t=0    <span class="hljs-keyword">SET</span> <span class="hljs-comment">(fresh)</span>
+t=150  GET → <span class="hljs-comment">hit (still fresh)</span>
+t=300  GET → <span class="hljs-comment">miss (expired, refetch from DB)</span>
+t=301  <span class="hljs-keyword">SET</span> <span class="hljs-comment">(refreshed from DB)</span></code></pre></div><p><strong>Pros:</strong> Simple, bounded staleness, self-healing
+<strong>Cons:</strong> Stale during TTL window, thundering herd on expiry</p>
+<p><strong>TTL selection guidelines:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Data Type</th>
+<th>TTL</th>
+<th>Rationale</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>User session</td>
+<td>30 min</td>
+<td>Security requirement</td>
+</tr>
+<tr>
+<td>Product price</td>
+<td>60s</td>
+<td>Business-critical accuracy</td>
+</tr>
+<tr>
+<td>User profile</td>
+<td>5-15 min</td>
+<td>Moderate change frequency</td>
+</tr>
+<tr>
+<td>Static config</td>
+<td>1-24 hours</td>
+<td>Rarely changes</td>
+</tr>
+<tr>
+<td>DNS record</td>
+<td>300s</td>
+<td>Balance freshness/load</td>
+</tr>
+</tbody></table>
+<h3 id="section-9">Event-Based Invalidation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────┐    write     ┌─────────┐   invalidate   ┌───────┐
+│  Client  │────────────►│   DB    │───────────────►│ <span class="hljs-keyword">Cache</span>  │
+└─────────┘              └─────────┘                └───────┘
+                              │
+                              │ publish event
+                              ▼
+                    ┌──────────────────┐
+                    │  Message <span class="hljs-built_in">Queue</span>    │
+                    │  (Kafka/Redis)    │
+                    └────────┬─────────┘
+                             │ consume
+                             ▼
+                    ┌──────────────────┐
+                    │ <span class="hljs-keyword">Cache</span> Invalidator │──► DELETE <span class="hljs-keyword">cache</span> key
+                    └──────────────────┘</code></pre></div><p><strong>Pros:</strong> Near-real-time freshness, precise invalidation
+<strong>Cons:</strong> Complex infrastructure, eventual consistency window</p>
+<h3 id="section-10">Write-Through</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-built_in">Write</span> Request
+     │
+     ▼
+┌─────────┐  <span class="hljs-number">1.</span> <span class="hljs-built_in">Write</span>  ┌───────┐  <span class="hljs-number">2.</span> <span class="hljs-built_in">Write</span>  ┌─────┐
+│  Client  │──────────►│ Cache  │───────────►│  DB  │
+└─────────┘            └───────┘             └─────┘
+                       (<span class="hljs-keyword">synchronous</span>)</code></pre></div><p><strong>Behavior:</strong> Every write updates both cache and DB synchronously.</p>
+<p><strong>Pros:</strong> Cache always consistent with DB, simple reads
+<strong>Cons:</strong> Write latency increased (two writes), cache may hold rarely-read data</p>
+<h3 id="section-11">Write-Behind (Write-Back)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Write</span> Request
+     │
+     ▼
+┌─────────┐  <span class="hljs-number">1</span>. <span class="hljs-keyword">Write</span>  ┌───────┐  <span class="hljs-number">2</span>. <span class="hljs-keyword">Async</span> batch  ┌─────┐
+│  Client  │──────────►│ Cache  │─ ─ ─ ─ ─ ─ ─ ─►│  DB  │
+└─────────┘            └───────┘   (delayed)       └─────┘
+                       Returns immediately</code></pre></div><p><strong>Behavior:</strong> Write to cache immediately, asynchronously persist to DB.</p>
+<p><strong>Pros:</strong> Very fast writes, batching reduces DB load
+<strong>Cons:</strong> Data loss risk if cache crashes before persist, complexity</p>
+<h3 id="section-12">Write-Around</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Write</span> Request
+     │
+     ├──────────────────────────────────────►┌─────┐
+     │                                        │  DB  │
+     │         (cache not updated)            └─────┘
+     │
+     │  Subsequent <span class="hljs-keyword">read</span>:
+     │  Cache miss → <span class="hljs-keyword">read</span> <span class="hljs-keyword">from</span> DB → populate cache</code></pre></div><p><strong>Behavior:</strong> Writes go directly to DB, bypassing cache.</p>
+<p><strong>Pros:</strong> Cache not polluted with write-once data
+<strong>Cons:</strong> First read after write is always a cache miss</p>
+<hr>
+<h2 id="section-13">3. Cache Stampede / Thundering Herd Prevention</h2>
+<h3 id="section-14">The Problem</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Popular cache key expires at <span class="hljs-attribute">t</span>=100
+
+<span class="hljs-attribute">t</span>=100: 1000 concurrent requests all <span class="hljs-built_in">get</span> cache miss
+       → 1000 identical DB queries simultaneously
+       → DB overwhelmed, cascading failure
+
+Timeline:
+<span class="hljs-attribute">t</span>=99:  Cache HIT (all fast)
+<span class="hljs-attribute">t</span>=100: Cache EXPIRED
+<span class="hljs-attribute">t</span>=100: Request 1 → DB query (slow)
+<span class="hljs-attribute">t</span>=100: Request 2 → DB query (slow)  ← stampede!
+<span class="hljs-attribute">t</span>=100: Request 3 → DB query (slow)
+<span class="hljs-built_in">..</span>.
+<span class="hljs-attribute">t</span>=100: Request 1000 → DB query (slow)
+<span class="hljs-attribute">t</span>=101: All 1000 responses come back, all write <span class="hljs-keyword">to</span> cache</code></pre></div><h3 id="section-15">Solution 1: Locking (Mutex)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-built_in">GET</span> cache_key
+<span class="hljs-keyword">IF</span> miss:
+    <span class="hljs-keyword">IF</span> acquire_lock(cache_key, timeout=<span class="hljs-number">5</span>s):
+        value = query_database()
+        <span class="hljs-built_in">SET</span> cache_key value EX <span class="hljs-number">300</span>
+        release_lock(cache_key)
+        return value
+    <span class="hljs-keyword">ELSE</span>:
+        <span class="hljs-comment">// Another thread is rebuilding</span>
+        <span class="hljs-built_in">sleep</span>(<span class="hljs-number">50</span>ms)
+        retry <span class="hljs-built_in">GET</span> cache_key  <span class="hljs-comment">// Should be populated now</span></code></pre></div><p><strong>Pros:</strong> Only one DB query, simple
+<strong>Cons:</strong> Other requests wait (increased latency), lock management</p>
+<h3 id="section-16">Solution 2: Probabilistic Early Expiration</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">get_with_early_expiry</span>(<span class="hljs-params">key</span>):
+    value, ttl, fetch_time = cache.get_with_metadata(key)
+    
+    <span class="hljs-comment"># Probabilistically refresh before actual expiry</span>
+    <span class="hljs-comment"># As TTL approaches 0, probability of refresh increases</span>
+    remaining_ttl = ttl - (now() - fetch_time)
+    
+    <span class="hljs-keyword">if</span> remaining_ttl &lt; <span class="hljs-number">0</span> <span class="hljs-keyword">or</span> random() &lt; exp(-remaining_ttl / beta):
+        <span class="hljs-comment"># Refresh in background</span>
+        async_refresh(key)
+    
+    <span class="hljs-keyword">return</span> value</code></pre></div><p><strong>Pros:</strong> No coordination needed, gradual refresh
+<strong>Cons:</strong> Occasional redundant refreshes, tuning required</p>
+<h3 id="section-17">Solution 3: Background Refresh</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────┐
+│ <span class="hljs-keyword">Cache</span> Entry:                                  │
+│   value: &quot;data&quot;                              │
+│   hard_ttl: <span class="hljs-number">300</span>s (actual expiry)             │
+│   soft_ttl: <span class="hljs-number">240</span>s (<span class="hljs-keyword">trigger</span> <span class="hljs-keyword">refresh</span>)           │
+│                                               │
+│ At soft_ttl: <span class="hljs-keyword">trigger</span> background <span class="hljs-keyword">refresh</span>       │
+│ Serve stale data <span class="hljs-keyword">until</span> <span class="hljs-keyword">refresh</span> completes      │
+└─────────────────────────────────────────────┘</code></pre></div><p><strong>Pros:</strong> Zero latency impact, always serves data
+<strong>Cons:</strong> Briefly stale during refresh, background job infrastructure</p>
+<h3 id="section-18">Solution 4: Request Coalescing (Singleflight)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-go"><span class="hljs-comment">// Go&#x27;s singleflight pattern</span>
+group := singleflight.Group{}
+
+value, err, shared := group.Do(cacheKey, <span class="hljs-function"><span class="hljs-keyword">func</span><span class="hljs-params">()</span></span> (<span class="hljs-keyword">interface</span>{}, <span class="hljs-type">error</span>) {
+    <span class="hljs-comment">// Only ONE goroutine executes this</span>
+    <span class="hljs-keyword">return</span> fetchFromDatabase(key)
+})
+<span class="hljs-comment">// All concurrent callers get the same result</span></code></pre></div><p><strong>Pros:</strong> Exactly one DB call per key, no locks
+<strong>Cons:</strong> All waiters blocked until first completes</p>
+<hr>
+<h2 id="section-19">4. Multi-Level Caching Architecture</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                                                               │
+│  <span class="hljs-params">L1:</span> Application Cache (<span class="hljs-keyword">in</span>-process)                          │
+│  ┌─────────────────────────────────────┐                    │
+│  │ Caffeine<span class="hljs-symbol">/Guava</span> (JVM heap)           │  <span class="hljs-params">Latency:</span> ~<span class="hljs-number">100</span>ns   │
+│  │ <span class="hljs-params">Size:</span> <span class="hljs-number">100</span>MB-<span class="hljs-number">1</span>GB per instance        │  Hit <span class="hljs-params">rate:</span> <span class="hljs-number">6</span>0-<span class="hljs-number">80</span>%  │
+│  └─────────────────────────────────────┘                    │
+│           │ miss                                             │
+│           ▼                                                  │
+│  <span class="hljs-params">L2:</span> Distributed Cache                                       │
+│  ┌─────────────────────────────────────┐                    │
+│  │ Redis Cluster <span class="hljs-symbol">/</span> Memcached           │  <span class="hljs-params">Latency:</span> ~<span class="hljs-number">1</span>ms     │
+│  │ <span class="hljs-params">Size:</span> <span class="hljs-number">10</span>GB-<span class="hljs-number">1</span>TB shared               │  Hit <span class="hljs-params">rate:</span> <span class="hljs-number">9</span>0-<span class="hljs-number">95</span>%  │
+│  └─────────────────────────────────────┘                    │
+│           │ miss                                             │
+│           ▼                                                  │
+│  <span class="hljs-params">L3:</span> CDN Edge Cache                                          │
+│  ┌─────────────────────────────────────┐                    │
+│  │ CloudFront <span class="hljs-symbol">/</span> Fastly <span class="hljs-symbol">/</span> Akamai        │  <span class="hljs-params">Latency:</span> ~<span class="hljs-number">1</span>0-<span class="hljs-number">50</span>ms │
+│  │ <span class="hljs-params">Size:</span> Distributed globally          │  (from edge)       │
+│  └─────────────────────────────────────┘                    │
+│           │ miss                                             │
+│           ▼                                                  │
+│  <span class="hljs-params">Origin:</span> Database <span class="hljs-symbol">/</span> API                                      │
+│  ┌─────────────────────────────────────┐                    │
+│  │ PostgreSQL <span class="hljs-symbol">/</span> DynamoDB               │  <span class="hljs-params">Latency:</span> <span class="hljs-number">5</span><span class="hljs-operator">-</span><span class="hljs-number">50</span>ms   │
+│  └─────────────────────────────────────┘                    │
+│                                                               │
+└─────────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-20">L1: Application-Level Cache</h3>
+<p><strong>Characteristics:</strong></p>
+<ul>
+<li>In-process memory (no network hop)</li>
+<li>Per-instance (not shared between servers)</li>
+<li>Fastest possible access (~100ns)</li>
+<li>Limited by JVM/process heap size</li>
+<li>Lost on restart/deploy</li>
+</ul>
+<p><strong>Best for:</strong> Hot configuration, user sessions, computed results</p>
+<p><strong>Invalidation challenge:</strong> Each instance has its own copy. Options:</p>
+<ul>
+<li>Short TTL (accept brief staleness)</li>
+<li>Pub/sub notification (Redis pub/sub, Kafka)</li>
+<li>Versioned keys (increment version on change)</li>
+</ul>
+<h3 id="section-21">L2: Distributed Cache (Redis/Memcached)</h3>
+<p><strong>Redis vs Memcached:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Redis</th>
+<th>Memcached</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Data structures</td>
+<td>Rich (lists, sets, sorted sets, hashes)</td>
+<td>Key-value only</td>
+</tr>
+<tr>
+<td>Persistence</td>
+<td>RDB + AOF</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Replication</td>
+<td>Built-in (master-replica)</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Clustering</td>
+<td>Redis Cluster (auto-sharding)</td>
+<td>Client-side sharding</td>
+</tr>
+<tr>
+<td>Memory efficiency</td>
+<td>Less (overhead per key)</td>
+<td>More (slab allocator)</td>
+</tr>
+<tr>
+<td>Max value size</td>
+<td>512MB</td>
+<td>1MB</td>
+</tr>
+<tr>
+<td>Threads</td>
+<td>Single-threaded (6.0+ I/O threads)</td>
+<td>Multi-threaded</td>
+</tr>
+<tr>
+<td>Use case</td>
+<td>Feature-rich caching, pub/sub</td>
+<td>Simple high-throughput caching</td>
+</tr>
+</tbody></table>
+<p><strong>Redis Cluster topology:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+│ Master <span class="hljs-number">1</span>     │  │ Master <span class="hljs-number">2</span>     │  │ Master <span class="hljs-number">3</span>     │
+│ Slots <span class="hljs-number">0</span><span class="hljs-number">-5460</span> │  │ Slots <span class="hljs-number">5461</span>-  │  │ Slots <span class="hljs-number">10923</span>- │
+│              │  │ <span class="hljs-number">10922</span>        │  │ <span class="hljs-number">16383</span>        │
+└──────┬──────┘  └──────┬──────┘  └──────┬──────┘
+       │                 │                 │
+┌──────┴──────┐  ┌──────┴──────┐  ┌──────┴──────┐
+│ <span class="hljs-keyword">Replica</span> <span class="hljs-number">1</span>    │  │ <span class="hljs-keyword">Replica</span> <span class="hljs-number">2</span>    │  │ <span class="hljs-keyword">Replica</span> <span class="hljs-number">3</span>    │
+└─────────────┘  └─────────────┘  └─────────────┘</code></pre></div><h3 id="section-22">L3: CDN Cache</h3>
+<p><strong>Best for:</strong> Static assets, API responses that are cacheable, media files</p>
+<p><strong>Cache-Control headers:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Cache</span><span class="hljs-params">-Control</span>: <span class="hljs-keyword">public</span>, <span class="hljs-keyword">max</span><span class="hljs-params">-age</span>=<span class="hljs-number">3600</span>, s<span class="hljs-params">-maxage</span>=<span class="hljs-number">86400</span>
+                │              │              │
+                │              │              └─ CDN caches for <span class="hljs-number">24</span>h
+                │              └─ Browser caches for <span class="hljs-number">1</span>h
+                └─ CDN can <span class="hljs-keyword">cache</span> (<span class="hljs-literal">not</span> <span class="hljs-keyword">private</span>)
+
+<span class="hljs-keyword">Cache</span><span class="hljs-params">-Control</span>: <span class="hljs-keyword">private</span>, no<span class="hljs-params">-store</span>
+                │         │
+                │         └─ Don<span class="hljs-string">&#x27;t cache at all
+                └─ Only browser can cache (not CDN)</span></code></pre></div><hr>
+<h2 id="section-23">5. Cache Consistency in Distributed Systems</h2>
+<h3 id="section-24">The Consistency Problem</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Server A writes <span class="hljs-keyword">to</span> DB, invalidates local cache<span class="hljs-built_in">
+Server </span>B still has stale data <span class="hljs-keyword">in</span> its local cache<span class="hljs-built_in">
+User </span>hits<span class="hljs-built_in"> Server </span>B → gets stale data
+
+Timeline:
+<span class="hljs-attribute">t</span>=0:<span class="hljs-built_in"> User </span>updates<span class="hljs-built_in"> profile </span>(Server A)
+<span class="hljs-attribute">t</span>=0:<span class="hljs-built_in"> Server </span>A invalidates its L1 cache
+<span class="hljs-attribute">t</span>=0:<span class="hljs-built_in"> Server </span>A writes <span class="hljs-keyword">to</span> DB
+<span class="hljs-attribute">t</span>=1:<span class="hljs-built_in"> User </span>reads<span class="hljs-built_in"> profile </span>(routed <span class="hljs-keyword">to</span><span class="hljs-built_in"> Server </span>B)
+<span class="hljs-attribute">t</span>=1:<span class="hljs-built_in"> Server </span>B returns stale L1 cache → INCONSISTENT</code></pre></div><h3 id="section-25">Solutions</h3>
+<p><strong>1. Cache-Aside with Short TTL:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Read</span>:  <span class="hljs-keyword">Check</span> <span class="hljs-keyword">cache</span> → miss → read DB → populate <span class="hljs-keyword">cache</span> (TTL=<span class="hljs-number">60</span>s)
+<span class="hljs-keyword">Write</span>: <span class="hljs-keyword">Update</span> DB → <span class="hljs-keyword">delete</span> <span class="hljs-keyword">cache</span> key
+
+Consistency window: up to TTL seconds of staleness</code></pre></div><p><strong>2. Pub/Sub Invalidation:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Write</span> <span class="hljs-keyword">to</span> DB → Publish invalidation event → <span class="hljs-keyword">All</span> instances <span class="hljs-keyword">delete</span> key
+
+┌──────────┐     ┌─────────┐     ┌──────────┐
+│ <span class="hljs-keyword">Server</span> A  │────►│  Redis   │────►│ <span class="hljs-keyword">Server</span> B  │
+│ (writer)  │     │  Pub/Sub │     │ (reader)  │
+└──────────┘     └─────────┘     └──────────┘
+                       │
+                       ▼
+                 ┌──────────┐
+                 │ <span class="hljs-keyword">Server</span> C  │
+                 └──────────┘</code></pre></div><p><strong>3. Versioned Cache Keys:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Key <span class="hljs-keyword">format</span>: user:{id}:v{<span class="hljs-keyword">version</span>}
+
+Write: increment <span class="hljs-keyword">version</span> <span class="hljs-keyword">in</span> <span class="hljs-keyword">DB</span>
+<span class="hljs-keyword">Read</span>:  get current <span class="hljs-keyword">version</span> → construct key → cache <span class="hljs-keyword">lookup</span>
+
+Old versions naturally expire via TTL
+<span class="hljs-keyword">No</span> explicit invalidation needed</code></pre></div><p><strong>4. Lease-based Invalidation (Facebook&#39;s Memcache):</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">On</span> cache miss: server gets a <span class="hljs-string">&quot;lease&quot;</span> (token)
+<span class="hljs-keyword">On</span> cache fill: must present valid lease
+<span class="hljs-keyword">If</span> <span class="hljs-keyword">key</span> was invalidated between miss <span class="hljs-built_in">and</span> fill: lease <span class="hljs-built_in">is</span> invalid → don<span class="hljs-comment">&#x27;t cache stale data</span></code></pre></div><hr>
+<h2 id="section-26">6. When NOT to Cache</h2>
+<p>❌ <strong>Don&#39;t cache when:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Write-heavy data</td>
+<td>Cache constantly invalidated, overhead &gt; benefit</td>
+</tr>
+<tr>
+<td>Large objects accessed once</td>
+<td>Wastes cache space, evicts hot items</td>
+</tr>
+<tr>
+<td>Highly personalized data</td>
+<td>Low reuse across users, huge cache size</td>
+</tr>
+<tr>
+<td>Data requiring strong consistency</td>
+<td>Staleness is unacceptable (financial)</td>
+</tr>
+<tr>
+<td>Cheap-to-compute data</td>
+<td>Caching overhead exceeds computation cost</td>
+</tr>
+<tr>
+<td>Unpredictable access patterns</td>
+<td>No temporal/spatial locality</td>
+</tr>
+</tbody></table>
+<p>✅ <strong>Cache when:</strong></p>
+<ul>
+<li>Read-to-write ratio &gt; 10:1</li>
+<li>Data is expensive to compute or fetch</li>
+<li>Data is accessed by many users (shared)</li>
+<li>Slight staleness is acceptable</li>
+<li>Access patterns show temporal locality</li>
+</ul>
+<h3 id="section-27">Cache Sizing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Required cache size <span class="hljs-operator">=</span> working_set_size × (<span class="hljs-number">1</span> <span class="hljs-operator">+</span> overhead_factor)
+
+Working <span class="hljs-keyword">set</span> <span class="hljs-operator">=</span> items accessed <span class="hljs-keyword">within</span> <span class="hljs-keyword">one</span> TTL <span class="hljs-keyword">period</span>
+Overhead <span class="hljs-operator">=</span> <span class="hljs-operator">~</span><span class="hljs-number">20</span><span class="hljs-number">-30</span><span class="hljs-operator">%</span> <span class="hljs-keyword">for</span> hash <span class="hljs-keyword">table</span>, metadata, fragmentation
+
+Example:
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>M users, <span class="hljs-number">80</span><span class="hljs-operator">/</span><span class="hljs-number">20</span> rule → <span class="hljs-number">2</span>M active users
+<span class="hljs-operator">-</span> Profile size: <span class="hljs-number">2</span>KB
+<span class="hljs-operator">-</span> Working <span class="hljs-keyword">set</span>: <span class="hljs-number">2</span>M × <span class="hljs-number">2</span>KB <span class="hljs-operator">=</span> <span class="hljs-number">4</span>GB
+<span class="hljs-operator">-</span> <span class="hljs-keyword">With</span> overhead: <span class="hljs-number">4</span>GB × <span class="hljs-number">1.3</span> <span class="hljs-operator">=</span> <span class="hljs-operator">~</span><span class="hljs-number">5.2</span>GB Redis</code></pre></div><hr>
+<h2 id="section-28">7. Common Caching Patterns in System Design</h2>
+<h3 id="section-29">Read-Through Cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Application ──► <span class="hljs-keyword">Cache</span> ──► (<span class="hljs-keyword">on</span> miss) ──► Database
+                  │
+                  └── <span class="hljs-keyword">Cache</span> handles miss logic internally</code></pre></div><h3 id="section-30">Refresh-Ahead</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Cache</span> proactively refreshes entries BEFORE they expire
+Based <span class="hljs-keyword">on</span> access patterns <span class="hljs-literal">and</span> predicted need
+
+Good for: items <span class="hljs-keyword">with</span> predictable access (e.g., homepage <span class="hljs-built_in">data</span>)</code></pre></div><h3 id="section-31">Cache Warming</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">On deploy/restart:
+<span class="hljs-bullet">1.</span> Query DB for top-N hot keys
+<span class="hljs-bullet">2.</span> Pre-populate cache
+<span class="hljs-bullet">3.</span> Start serving traffic
+
+Prevents cold-start stampede after deployment</code></pre></div><hr>
+<h2 id="section-32">Interview Cheat Sheet</h2>
+<table>
+<thead>
+<tr>
+<th>When interviewer asks...</th>
+<th>Key points to mention</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;How to speed up reads?&quot;</td>
+<td>Multi-level cache, cache-aside pattern, TTL strategy</td>
+</tr>
+<tr>
+<td>&quot;Cache invalidation?&quot;</td>
+<td>Event-based for freshness, TTL as safety net</td>
+</tr>
+<tr>
+<td>&quot;What if cache goes down?&quot;</td>
+<td>Circuit breaker, fallback to DB, cache warming on recovery</td>
+</tr>
+<tr>
+<td>&quot;Cache consistency?&quot;</td>
+<td>Accept eventual consistency, pub/sub invalidation, versioned keys</td>
+</tr>
+<tr>
+<td>&quot;Thundering herd?&quot;</td>
+<td>Locking, singleflight, probabilistic early refresh</td>
+</tr>
+<tr>
+<td>&quot;What eviction policy?&quot;</td>
+<td>W-TinyLFU for best hit rate, LRU for simplicity</td>
+</tr>
+<tr>
+<td>&quot;Redis vs Memcached?&quot;</td>
+<td>Redis for features/persistence, Memcached for pure speed/simplicity</td>
+</tr>
+<tr>
+<td>&quot;How much cache do we need?&quot;</td>
+<td>Working set × overhead, 80/20 rule, measure hit rate</td>
+</tr>
+</tbody></table>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/fundamentals/database-internals.html" class="gen-page-btn gen-page-prev">← Database Internals</a>
+        <a href="/fundamentals/distributed-systems-theory.html" class="gen-page-btn gen-page-next">Distributed Systems Theory →</a>
+      </nav>
+    </main>
+
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">1. Cache Eviction Policies</a>
+<a href="#section-2" class="toc-link toc-link--sub">LRU (Least Recently Used)</a>
+<a href="#section-3" class="toc-link toc-link--sub">LFU (Least Frequently Used)</a>
+<a href="#section-4" class="toc-link toc-link--sub">ARC (Adaptive Replacement Cache)</a>
+<a href="#section-5" class="toc-link toc-link--sub">W-TinyLFU (Window Tiny Least Frequently Used)</a>
+<a href="#section-6" class="toc-link toc-link--sub">Comparison</a>
+<a href="#section-7" class="toc-link ">2. Cache Invalidation Strategies</a>
+<a href="#section-8" class="toc-link toc-link--sub">TTL-Based (Time-To-Live)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Event-Based Invalidation</a>
+<a href="#section-10" class="toc-link toc-link--sub">Write-Through</a>
+<a href="#section-11" class="toc-link toc-link--sub">Write-Behind (Write-Back)</a>
+<a href="#section-12" class="toc-link toc-link--sub">Write-Around</a>
+<a href="#section-13" class="toc-link ">3. Cache Stampede / Thundering Herd Prevention</a>
+<a href="#section-14" class="toc-link toc-link--sub">The Problem</a>
+<a href="#section-15" class="toc-link toc-link--sub">Solution 1: Locking (Mutex)</a>
+<a href="#section-16" class="toc-link toc-link--sub">Solution 2: Probabilistic Early Expiration</a>
+<a href="#section-17" class="toc-link toc-link--sub">Solution 3: Background Refresh</a>
+<a href="#section-18" class="toc-link toc-link--sub">Solution 4: Request Coalescing (Singleflight)</a>
+<a href="#section-19" class="toc-link ">4. Multi-Level Caching Architecture</a>
+<a href="#section-20" class="toc-link toc-link--sub">L1: Application-Level Cache</a>
+<a href="#section-21" class="toc-link toc-link--sub">L2: Distributed Cache (Redis/Memcached)</a>
+<a href="#section-22" class="toc-link toc-link--sub">L3: CDN Cache</a>
+<a href="#section-23" class="toc-link ">5. Cache Consistency in Distributed Systems</a>
+<a href="#section-24" class="toc-link toc-link--sub">The Consistency Problem</a>
+<a href="#section-25" class="toc-link toc-link--sub">Solutions</a>
+<a href="#section-26" class="toc-link ">6. When NOT to Cache</a>
+<a href="#section-27" class="toc-link toc-link--sub">Cache Sizing</a>
+<a href="#section-28" class="toc-link ">7. Common Caching Patterns in System Design</a>
+<a href="#section-29" class="toc-link toc-link--sub">Read-Through Cache</a>
+<a href="#section-30" class="toc-link toc-link--sub">Refresh-Ahead</a>
+<a href="#section-31" class="toc-link toc-link--sub">Cache Warming</a>
+<a href="#section-32" class="toc-link ">Interview Cheat Sheet</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

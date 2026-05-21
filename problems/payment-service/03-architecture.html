@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Payment Service | Learn System Design</title>
+  <meta name="description" content="Architecture for Payment Service system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Payment Service">
+  <meta property="og:description" content="Architecture for Payment Service system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/payment-service/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/payment-service/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Payment Service",
+    "description": "Architecture for Payment Service system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/payment-service/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Payment Service</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-ecommerce" class="gen-sidebar-back">← E-commerce, Payments & Logistics</a>
+        <h2 class="gen-sidebar-title">Payment Service</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/payment-service/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/payment-service/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/payment-service/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/payment-service/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/payment-service/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/payment-service/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/payment-service/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/payment-service/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/payment-service/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/payment-service/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/payment-service/">Payment Service</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Payment Service - Architecture</h1>
+<h2 id="section-0">High-Level Architecture</h2>
+<h3 id="section-1">Microservices Architecture Overview</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
+│                   <span class="hljs-built_in"> Client </span>Applications                          │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐│
+│  │   Web SDK   │ │ Mobile SDK  │ │ <span class="hljs-built_in"> Server </span>API │ │   Webhooks  ││
+│  └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘│
+└─────────────────────────────────────────────────────────────────┘
+                              │
+┌─────────────────────────────────────────────────────────────────┐
+│                      API Gateway                                │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐│
+│  │Rate Limiting│ │    Auth     │ │  <span class="hljs-built_in"> Routing </span>  │ │  Analytics  ││
+│  └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘│
+└─────────────────────────────────────────────────────────────────┘
+                              │
+┌─────────────────────────────────────────────────────────────────┐
+│                   Core Payment Services                         │
+│ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ │
+│ │  Payment    │ │   Fraud     │ │  Gateway    │ │   Wallet    │ │
+│ │ Processing  │ │ Detection   │ │ <span class="hljs-built_in"> Routing </span>   │ │ <span class="hljs-built_in"> Service </span>   │ │
+│ └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘ │
+│ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ │
+│ │ Tokenization│ │ Settlement  │ │  Dispute    │ │ Compliance  │ │
+│ │  <span class="hljs-built_in"> Service </span>  │ │ <span class="hljs-built_in"> Service </span>   │ │ Management  │ │  <span class="hljs-built_in"> Service </span>  │ │
+│ └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘ │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+┌─────────────────────────────────────────────────────────────────┐
+│                     Data Layer                                  │
+│ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ │
+│ │ PostgreSQL  │ │   Redis     │ │   Kafka     │ │ Elasticsearch│ │
+│ │(Transactions)│ │  (Cache)    │ │ (Events)    │ │ (Analytics) │ │
+│ └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘ │
+└─────────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-2">Core Payment Services</h2>
+<h3 id="section-3">Payment Processing Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> fastapi <span class="hljs-keyword">import</span> FastAPI, HTTPException
+<span class="hljs-keyword">from</span> pydantic <span class="hljs-keyword">import</span> BaseModel
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> <span class="hljs-type">Optional</span>
+<span class="hljs-keyword">import</span> asyncio
+
+app = FastAPI()
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentRequest</span>(<span class="hljs-title class_ inherited__">BaseModel</span>):
+    amount: <span class="hljs-built_in">int</span>  <span class="hljs-comment"># Amount in cents</span>
+    currency: <span class="hljs-built_in">str</span>
+    payment_method_id: <span class="hljs-built_in">str</span>
+    merchant_id: <span class="hljs-built_in">str</span>
+    customer_id: <span class="hljs-type">Optional</span>[<span class="hljs-built_in">str</span>] = <span class="hljs-literal">None</span>
+    description: <span class="hljs-type">Optional</span>[<span class="hljs-built_in">str</span>] = <span class="hljs-literal">None</span>
+    metadata: <span class="hljs-built_in">dict</span> = {}
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentProcessor</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.gateway_router = GatewayRouter()
+        <span class="hljs-variable language_">self</span>.fraud_detector = FraudDetector()
+        <span class="hljs-variable language_">self</span>.tokenizer = PaymentTokenizer()
+        
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">process_payment</span>(<span class="hljs-params">self, request: PaymentRequest</span>) -&gt; PaymentResult:
+        <span class="hljs-string">&quot;&quot;&quot;Main payment processing flow&quot;&quot;&quot;</span>
+        
+        <span class="hljs-comment"># 1. Fraud detection</span>
+        fraud_score = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.fraud_detector.evaluate(request)
+        <span class="hljs-keyword">if</span> fraud_score.risk_level == <span class="hljs-string">&#x27;high&#x27;</span>:
+            <span class="hljs-keyword">return</span> PaymentResult(
+                status=<span class="hljs-string">&#x27;declined&#x27;</span>,
+                decline_reason=<span class="hljs-string">&#x27;fraud_suspected&#x27;</span>,
+                fraud_score=fraud_score.score
+            )
+        
+        <span class="hljs-comment"># 2. Route to appropriate gateway</span>
+        gateway = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.gateway_router.select_gateway(
+            merchant_id=request.merchant_id,
+            amount=request.amount,
+            currency=request.currency,
+            payment_method=request.payment_method_id
+        )
+        
+        <span class="hljs-comment"># 3. Process payment</span>
+        <span class="hljs-keyword">try</span>:
+            gateway_response = <span class="hljs-keyword">await</span> gateway.charge(
+                amount=request.amount,
+                currency=request.currency,
+                payment_method=request.payment_method_id,
+                idempotency_key=<span class="hljs-string">f&quot;<span class="hljs-subst">{request.merchant_id}</span>:<span class="hljs-subst">{request.payment_method_id}</span>&quot;</span>
+            )
+            
+            <span class="hljs-comment"># 4. Store transaction record</span>
+            transaction = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.store_transaction(
+                request=request,
+                gateway_response=gateway_response,
+                fraud_score=fraud_score
+            )
+            
+            <span class="hljs-keyword">return</span> PaymentResult(
+                status=<span class="hljs-string">&#x27;succeeded&#x27;</span>,
+                transaction_id=transaction.<span class="hljs-built_in">id</span>,
+                gateway_transaction_id=gateway_response.<span class="hljs-built_in">id</span>,
+                amount_charged=request.amount
+            )
+            
+        <span class="hljs-keyword">except</span> GatewayException <span class="hljs-keyword">as</span> e:
+            <span class="hljs-keyword">return</span> PaymentResult(
+                status=<span class="hljs-string">&#x27;failed&#x27;</span>,
+                error_code=e.code,
+                error_message=e.message
+            )
+
+<span class="hljs-meta">@app.post(<span class="hljs-params"><span class="hljs-string">&quot;/v1/payments&quot;</span></span>)</span>
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">create_payment</span>(<span class="hljs-params">request: PaymentRequest</span>):
+    processor = PaymentProcessor()
+    result = <span class="hljs-keyword">await</span> processor.process_payment(request)
+    
+    <span class="hljs-keyword">if</span> result.status == <span class="hljs-string">&#x27;succeeded&#x27;</span>:
+        <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;payment&quot;</span>: result.to_dict()}
+    <span class="hljs-keyword">else</span>:
+        <span class="hljs-keyword">raise</span> HTTPException(
+            status_code=<span class="hljs-number">400</span> <span class="hljs-keyword">if</span> result.status == <span class="hljs-string">&#x27;declined&#x27;</span> <span class="hljs-keyword">else</span> <span class="hljs-number">500</span>,
+            detail=result.error_message
+        )</code></pre></div><h3 id="section-4">Gateway Routing Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">GatewayRouter</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.gateways = {
+            <span class="hljs-string">&#x27;stripe&#x27;</span>: StripeGateway(),
+            <span class="hljs-string">&#x27;paypal&#x27;</span>: PayPalGateway(),
+            <span class="hljs-string">&#x27;adyen&#x27;</span>: AdyenGateway(),
+            <span class="hljs-string">&#x27;square&#x27;</span>: SquareGateway()
+        }
+        <span class="hljs-variable language_">self</span>.routing_rules = GatewayRoutingRules()
+        
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">select_gateway</span>(<span class="hljs-params">
+        self, 
+        merchant_id: <span class="hljs-built_in">str</span>, 
+        amount: <span class="hljs-built_in">int</span>, 
+        currency: <span class="hljs-built_in">str</span>,
+        payment_method: <span class="hljs-built_in">str</span>
+    </span>) -&gt; PaymentGateway:
+        <span class="hljs-string">&quot;&quot;&quot;Select optimal gateway based on routing rules&quot;&quot;&quot;</span>
+        
+        <span class="hljs-comment"># Get merchant preferences</span>
+        merchant_config = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.get_merchant_config(merchant_id)
+        
+        <span class="hljs-comment"># Apply routing rules</span>
+        candidates = []
+        
+        <span class="hljs-keyword">for</span> gateway_name, gateway <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.gateways.items():
+            <span class="hljs-comment"># Check if gateway supports currency</span>
+            <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> gateway.supports_currency(currency):
+                <span class="hljs-keyword">continue</span>
+                
+            <span class="hljs-comment"># Check if gateway supports payment method</span>
+            <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> gateway.supports_payment_method(payment_method):
+                <span class="hljs-keyword">continue</span>
+                
+            <span class="hljs-comment"># Calculate routing score</span>
+            score = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.calculate_routing_score(
+                gateway_name=gateway_name,
+                merchant_config=merchant_config,
+                amount=amount,
+                currency=currency
+            )
+            
+            candidates.append((gateway_name, gateway, score))
+        
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> candidates:
+            <span class="hljs-keyword">raise</span> NoSuitableGatewayException(
+                <span class="hljs-string">f&quot;No gateway available for <span class="hljs-subst">{currency}</span> <span class="hljs-subst">{payment_method}</span>&quot;</span>
+            )
+        
+        <span class="hljs-comment"># Sort by score (highest first)</span>
+        candidates.sort(key=<span class="hljs-keyword">lambda</span> x: x[<span class="hljs-number">2</span>], reverse=<span class="hljs-literal">True</span>)
+        
+        <span class="hljs-comment"># Return best gateway</span>
+        <span class="hljs-keyword">return</span> candidates[<span class="hljs-number">0</span>][<span class="hljs-number">1</span>]
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">calculate_routing_score</span>(<span class="hljs-params">
+        self,
+        gateway_name: <span class="hljs-built_in">str</span>,
+        merchant_config: <span class="hljs-built_in">dict</span>,
+        amount: <span class="hljs-built_in">int</span>,
+        currency: <span class="hljs-built_in">str</span>
+    </span>) -&gt; <span class="hljs-built_in">float</span>:
+        <span class="hljs-string">&quot;&quot;&quot;Calculate routing score for gateway selection&quot;&quot;&quot;</span>
+        
+        score = <span class="hljs-number">0.0</span>
+        
+        <span class="hljs-comment"># Merchant preference (40% weight)</span>
+        <span class="hljs-keyword">if</span> gateway_name <span class="hljs-keyword">in</span> merchant_config.get(<span class="hljs-string">&#x27;preferred_gateways&#x27;</span>, []):
+            score += <span class="hljs-number">40.0</span>
+        
+        <span class="hljs-comment"># Success rate (30% weight)</span>
+        success_rate = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.get_gateway_success_rate(gateway_name, currency)
+        score += success_rate * <span class="hljs-number">30.0</span>
+        
+        <span class="hljs-comment"># Cost optimization (20% weight)</span>
+        gateway_fee = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.get_gateway_fee(gateway_name, amount, currency)
+        cost_score = <span class="hljs-built_in">max</span>(<span class="hljs-number">0</span>, <span class="hljs-number">100</span> - (gateway_fee * <span class="hljs-number">100</span>))  <span class="hljs-comment"># Lower fee = higher score</span>
+        score += cost_score * <span class="hljs-number">0.2</span>
+        
+        <span class="hljs-comment"># Latency (10% weight)</span>
+        avg_latency = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.get_gateway_latency(gateway_name)
+        latency_score = <span class="hljs-built_in">max</span>(<span class="hljs-number">0</span>, <span class="hljs-number">100</span> - avg_latency)  <span class="hljs-comment"># Lower latency = higher score</span>
+        score += latency_score * <span class="hljs-number">0.1</span>
+        
+        <span class="hljs-keyword">return</span> score</code></pre></div><h3 id="section-5">Fraud Detection Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> sklearn.ensemble <span class="hljs-keyword">import</span> IsolationForest
+<span class="hljs-keyword">import</span> joblib
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">FraudDetector</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.ml_model = joblib.load(<span class="hljs-string">&#x27;fraud_detection_model.pkl&#x27;</span>)
+        <span class="hljs-variable language_">self</span>.rule_engine = FraudRuleEngine()
+        <span class="hljs-variable language_">self</span>.velocity_checker = VelocityChecker()
+        
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">evaluate</span>(<span class="hljs-params">self, payment_request: PaymentRequest</span>) -&gt; FraudScore:
+        <span class="hljs-string">&quot;&quot;&quot;Comprehensive fraud evaluation&quot;&quot;&quot;</span>
+        
+        <span class="hljs-comment"># Extract features for ML model</span>
+        features = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.extract_features(payment_request)
+        
+        <span class="hljs-comment"># ML-based scoring</span>
+        ml_score = <span class="hljs-variable language_">self</span>.ml_model.predict_proba([features])[<span class="hljs-number">0</span>][<span class="hljs-number">1</span>]
+        
+        <span class="hljs-comment"># Rule-based checks</span>
+        rule_violations = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.rule_engine.check_rules(payment_request)
+        
+        <span class="hljs-comment"># Velocity checks</span>
+        velocity_result = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.velocity_checker.check_velocity(
+            customer_id=payment_request.customer_id,
+            amount=payment_request.amount
+        )
+        
+        <span class="hljs-comment"># Combine scores</span>
+        final_score = <span class="hljs-variable language_">self</span>.combine_scores(
+            ml_score=ml_score,
+            rule_violations=rule_violations,
+            velocity_violations=velocity_result.violations
+        )
+        
+        <span class="hljs-keyword">return</span> FraudScore(
+            score=final_score,
+            risk_level=<span class="hljs-variable language_">self</span>.get_risk_level(final_score),
+            ml_score=ml_score,
+            rule_violations=rule_violations,
+            velocity_violations=velocity_result.violations
+        )
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">extract_features</span>(<span class="hljs-params">self, payment_request: PaymentRequest</span>) -&gt; <span class="hljs-type">List</span>[<span class="hljs-built_in">float</span>]:
+        <span class="hljs-string">&quot;&quot;&quot;Extract features for ML fraud detection&quot;&quot;&quot;</span>
+        
+        features = []
+        
+        <span class="hljs-comment"># Transaction features</span>
+        features.append(<span class="hljs-built_in">float</span>(payment_request.amount))
+        features.append(<span class="hljs-built_in">len</span>(payment_request.description <span class="hljs-keyword">or</span> <span class="hljs-string">&#x27;&#x27;</span>))
+        
+        <span class="hljs-comment"># Time-based features</span>
+        current_time = datetime.utcnow()
+        features.append(current_time.hour)
+        features.append(current_time.weekday())
+        
+        <span class="hljs-comment"># Customer features</span>
+        <span class="hljs-keyword">if</span> payment_request.customer_id:
+            customer_stats = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.get_customer_stats(payment_request.customer_id)
+            features.extend([
+                customer_stats.avg_transaction_amount,
+                customer_stats.transaction_count,
+                customer_stats.days_since_first_transaction
+            ])
+        <span class="hljs-keyword">else</span>:
+            features.extend([<span class="hljs-number">0.0</span>, <span class="hljs-number">0.0</span>, <span class="hljs-number">0.0</span>])  <span class="hljs-comment"># Guest checkout</span>
+        
+        <span class="hljs-comment"># Merchant features</span>
+        merchant_stats = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.get_merchant_stats(payment_request.merchant_id)
+        features.extend([
+            merchant_stats.avg_transaction_amount,
+            merchant_stats.chargeback_rate,
+            merchant_stats.refund_rate
+        ])
+        
+        <span class="hljs-keyword">return</span> features</code></pre></div><h3 id="section-6">Tokenization Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> cryptography.fernet <span class="hljs-keyword">import</span> Fernet
+<span class="hljs-keyword">import</span> secrets
+<span class="hljs-keyword">import</span> hashlib
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentTokenizer</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.encryption_key = Fernet.generate_key()
+        <span class="hljs-variable language_">self</span>.cipher = Fernet(<span class="hljs-variable language_">self</span>.encryption_key)
+        <span class="hljs-variable language_">self</span>.vault_storage = VaultStorage()
+        
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">tokenize_payment_method</span>(<span class="hljs-params">
+        self, 
+        payment_method_data: <span class="hljs-built_in">dict</span>,
+        customer_id: <span class="hljs-built_in">str</span>
+    </span>) -&gt; <span class="hljs-built_in">str</span>:
+        <span class="hljs-string">&quot;&quot;&quot;Tokenize sensitive payment method data&quot;&quot;&quot;</span>
+        
+        <span class="hljs-comment"># Generate unique token</span>
+        token = <span class="hljs-string">f&quot;pm_<span class="hljs-subst">{secrets.token_urlsafe(<span class="hljs-number">32</span>)}</span>&quot;</span>
+        
+        <span class="hljs-comment"># Create fingerprint for deduplication</span>
+        fingerprint = <span class="hljs-variable language_">self</span>.create_fingerprint(payment_method_data)
+        
+        <span class="hljs-comment"># Check for existing token with same fingerprint</span>
+        existing_token = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.vault_storage.find_by_fingerprint(
+            customer_id=customer_id,
+            fingerprint=fingerprint
+        )
+        
+        <span class="hljs-keyword">if</span> existing_token:
+            <span class="hljs-keyword">return</span> existing_token
+        
+        <span class="hljs-comment"># Encrypt sensitive data</span>
+        encrypted_data = <span class="hljs-variable language_">self</span>.cipher.encrypt(
+            json.dumps(payment_method_data).encode()
+        )
+        
+        <span class="hljs-comment"># Store in vault</span>
+        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.vault_storage.store(
+            token=token,
+            customer_id=customer_id,
+            encrypted_data=encrypted_data,
+            fingerprint=fingerprint,
+            created_at=datetime.utcnow()
+        )
+        
+        <span class="hljs-keyword">return</span> token
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">create_fingerprint</span>(<span class="hljs-params">self, payment_method_data: <span class="hljs-built_in">dict</span></span>) -&gt; <span class="hljs-built_in">str</span>:
+        <span class="hljs-string">&quot;&quot;&quot;Create fingerprint for payment method deduplication&quot;&quot;&quot;</span>
+        
+        <span class="hljs-keyword">if</span> payment_method_data[<span class="hljs-string">&#x27;type&#x27;</span>] == <span class="hljs-string">&#x27;card&#x27;</span>:
+            <span class="hljs-comment"># Use last 4 digits + expiry for cards</span>
+            last_four = payment_method_data[<span class="hljs-string">&#x27;number&#x27;</span>][-<span class="hljs-number">4</span>:]
+            expiry = <span class="hljs-string">f&quot;<span class="hljs-subst">{payment_method_data[<span class="hljs-string">&#x27;exp_month&#x27;</span>]}</span>/<span class="hljs-subst">{payment_method_data[<span class="hljs-string">&#x27;exp_year&#x27;</span>]}</span>&quot;</span>
+            fingerprint_data = <span class="hljs-string">f&quot;card:<span class="hljs-subst">{last_four}</span>:<span class="hljs-subst">{expiry}</span>&quot;</span>
+        <span class="hljs-keyword">elif</span> payment_method_data[<span class="hljs-string">&#x27;type&#x27;</span>] == <span class="hljs-string">&#x27;bank_account&#x27;</span>:
+            <span class="hljs-comment"># Use last 4 digits of account number</span>
+            last_four = payment_method_data[<span class="hljs-string">&#x27;account_number&#x27;</span>][-<span class="hljs-number">4</span>:]
+            routing = payment_method_data[<span class="hljs-string">&#x27;routing_number&#x27;</span>]
+            fingerprint_data = <span class="hljs-string">f&quot;bank:<span class="hljs-subst">{last_four}</span>:<span class="hljs-subst">{routing}</span>&quot;</span>
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-comment"># Generic fingerprint for other methods</span>
+            fingerprint_data = <span class="hljs-string">f&quot;<span class="hljs-subst">{payment_method_data[<span class="hljs-string">&#x27;type&#x27;</span>]}</span>:<span class="hljs-subst">{payment_method_data.get(<span class="hljs-string">&#x27;identifier&#x27;</span>, <span class="hljs-string">&#x27;&#x27;</span>)}</span>&quot;</span>
+        
+        <span class="hljs-keyword">return</span> hashlib.sha256(fingerprint_data.encode()).hexdigest()
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">detokenize</span>(<span class="hljs-params">self, token: <span class="hljs-built_in">str</span>, customer_id: <span class="hljs-built_in">str</span></span>) -&gt; <span class="hljs-built_in">dict</span>:
+        <span class="hljs-string">&quot;&quot;&quot;Retrieve payment method data from token&quot;&quot;&quot;</span>
+        
+        <span class="hljs-comment"># Retrieve from vault</span>
+        vault_record = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.vault_storage.retrieve(
+            token=token,
+            customer_id=customer_id
+        )
+        
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> vault_record:
+            <span class="hljs-keyword">raise</span> InvalidTokenException(<span class="hljs-string">f&quot;Token <span class="hljs-subst">{token}</span> not found&quot;</span>)
+        
+        <span class="hljs-comment"># Decrypt data</span>
+        decrypted_data = <span class="hljs-variable language_">self</span>.cipher.decrypt(vault_record.encrypted_data)
+        payment_method_data = json.loads(decrypted_data.decode())
+        
+        <span class="hljs-keyword">return</span> payment_method_data</code></pre></div><h2 id="section-7">Data Architecture</h2>
+<h3 id="section-8">Database Design</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Transactions table (main payment records)</span>
+<span class="hljs-keyword">CREATE TABLE</span> transactions (
+    id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    merchant_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    customer_id UUID,
+    amount <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- Amount in cents</span>
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">NOT NULL</span>,
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,
+    gateway_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    gateway_transaction_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    payment_method_token <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    description TEXT,
+    metadata JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    fraud_score <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">5</span>,<span class="hljs-number">4</span>),
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-keyword">CONSTRAINT</span> valid_amount <span class="hljs-keyword">CHECK</span> (amount <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span>),
+    <span class="hljs-keyword">CONSTRAINT</span> valid_status <span class="hljs-keyword">CHECK</span> (status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;pending&#x27;</span>, <span class="hljs-string">&#x27;succeeded&#x27;</span>, <span class="hljs-string">&#x27;failed&#x27;</span>, <span class="hljs-string">&#x27;cancelled&#x27;</span>))
+);
+
+<span class="hljs-comment">-- Indexes for performance</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_merchant_id <span class="hljs-keyword">ON</span> transactions(merchant_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_customer_id <span class="hljs-keyword">ON</span> transactions(customer_id) <span class="hljs-keyword">WHERE</span> customer_id <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_created_at <span class="hljs-keyword">ON</span> transactions(created_at <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_status <span class="hljs-keyword">ON</span> transactions(status) <span class="hljs-keyword">WHERE</span> status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;pending&#x27;</span>, <span class="hljs-string">&#x27;failed&#x27;</span>);
+
+<span class="hljs-comment">-- Payment methods vault (tokenized)</span>
+<span class="hljs-keyword">CREATE TABLE</span> payment_methods_vault (
+    token <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">PRIMARY KEY</span>,
+    customer_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    encrypted_data BYTEA <span class="hljs-keyword">NOT NULL</span>,
+    fingerprint <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">64</span>) <span class="hljs-keyword">NOT NULL</span>,
+    payment_method_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,
+    last_four <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">4</span>),
+    expires_at <span class="hljs-type">DATE</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-keyword">UNIQUE</span>(customer_id, fingerprint)
+);
+
+<span class="hljs-comment">-- Fraud detection features</span>
+<span class="hljs-keyword">CREATE TABLE</span> fraud_features (
+    transaction_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">REFERENCES</span> transactions(id),
+    features JSONB <span class="hljs-keyword">NOT NULL</span>,
+    ml_score <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">5</span>,<span class="hljs-number">4</span>),
+    rule_violations TEXT[],
+    risk_level <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>) <span class="hljs-keyword">NOT NULL</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW()
+);</code></pre></div><h3 id="section-9">Event Streaming Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> kafka <span class="hljs-keyword">import</span> KafkaProducer, KafkaConsumer
+<span class="hljs-keyword">import</span> json
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentEventPublisher</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.producer = KafkaProducer(
+            bootstrap_servers=[<span class="hljs-string">&#x27;kafka-1:9092&#x27;</span>, <span class="hljs-string">&#x27;kafka-2:9092&#x27;</span>],
+            value_serializer=<span class="hljs-keyword">lambda</span> v: json.dumps(v).encode(<span class="hljs-string">&#x27;utf-8&#x27;</span>),
+            key_serializer=<span class="hljs-keyword">lambda</span> k: k.encode(<span class="hljs-string">&#x27;utf-8&#x27;</span>) <span class="hljs-keyword">if</span> k <span class="hljs-keyword">else</span> <span class="hljs-literal">None</span>
+        )
+        
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">publish_payment_event</span>(<span class="hljs-params">self, event_type: <span class="hljs-built_in">str</span>, transaction: Transaction</span>):
+        <span class="hljs-string">&quot;&quot;&quot;Publish payment events to Kafka&quot;&quot;&quot;</span>
+        
+        event_data = {
+            <span class="hljs-string">&#x27;event_type&#x27;</span>: event_type,
+            <span class="hljs-string">&#x27;transaction_id&#x27;</span>: transaction.<span class="hljs-built_in">id</span>,
+            <span class="hljs-string">&#x27;merchant_id&#x27;</span>: transaction.merchant_id,
+            <span class="hljs-string">&#x27;amount&#x27;</span>: transaction.amount,
+            <span class="hljs-string">&#x27;currency&#x27;</span>: transaction.currency,
+            <span class="hljs-string">&#x27;status&#x27;</span>: transaction.status,
+            <span class="hljs-string">&#x27;timestamp&#x27;</span>: datetime.utcnow().isoformat()
+        }
+        
+        <span class="hljs-comment"># Use merchant_id as partition key for ordering</span>
+        <span class="hljs-variable language_">self</span>.producer.send(
+            topic=<span class="hljs-string">&#x27;payment-events&#x27;</span>,
+            key=transaction.merchant_id,
+            value=event_data
+        )
+        
+        <span class="hljs-comment"># Flush to ensure delivery</span>
+        <span class="hljs-variable language_">self</span>.producer.flush()
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentEventConsumer</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.consumer = KafkaConsumer(
+            <span class="hljs-string">&#x27;payment-events&#x27;</span>,
+            bootstrap_servers=[<span class="hljs-string">&#x27;kafka-1:9092&#x27;</span>, <span class="hljs-string">&#x27;kafka-2:9092&#x27;</span>],
+            value_deserializer=<span class="hljs-keyword">lambda</span> m: json.loads(m.decode(<span class="hljs-string">&#x27;utf-8&#x27;</span>)),
+            group_id=<span class="hljs-string">&#x27;payment-analytics&#x27;</span>
+        )
+        
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">process_events</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;Process payment events for analytics and notifications&quot;&quot;&quot;</span>
+        
+        <span class="hljs-keyword">for</span> message <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.consumer:
+            event_data = message.value
+            
+            <span class="hljs-keyword">try</span>:
+                <span class="hljs-keyword">if</span> event_data[<span class="hljs-string">&#x27;event_type&#x27;</span>] == <span class="hljs-string">&#x27;payment.succeeded&#x27;</span>:
+                    <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.handle_payment_success(event_data)
+                <span class="hljs-keyword">elif</span> event_data[<span class="hljs-string">&#x27;event_type&#x27;</span>] == <span class="hljs-string">&#x27;payment.failed&#x27;</span>:
+                    <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.handle_payment_failure(event_data)
+                <span class="hljs-keyword">elif</span> event_data[<span class="hljs-string">&#x27;event_type&#x27;</span>] == <span class="hljs-string">&#x27;payment.disputed&#x27;</span>:
+                    <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.handle_payment_dispute(event_data)
+                    
+            <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+                logger.error(<span class="hljs-string">f&quot;Error processing event: <span class="hljs-subst">{e}</span>&quot;</span>)
+                <span class="hljs-comment"># Send to dead letter queue for manual review</span>
+                <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.send_to_dlq(message)</code></pre></div><h2 id="section-10">Security Architecture</h2>
+<h3 id="section-11">API Security</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> fastapi <span class="hljs-keyword">import</span> Depends, HTTPException, Security
+<span class="hljs-keyword">from</span> fastapi.security <span class="hljs-keyword">import</span> HTTPBearer, HTTPAuthorizationCredentials
+<span class="hljs-keyword">import</span> jwt
+
+security = HTTPBearer()
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">APIKeyValidator</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.api_keys_cache = {}
+        
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">validate_api_key</span>(<span class="hljs-params">
+        self, 
+        credentials: HTTPAuthorizationCredentials = Security(<span class="hljs-params">security</span>)
+    </span>) -&gt; <span class="hljs-built_in">dict</span>:
+        <span class="hljs-string">&quot;&quot;&quot;Validate API key and return merchant context&quot;&quot;&quot;</span>
+        
+        api_key = credentials.credentials
+        
+        <span class="hljs-comment"># Check cache first</span>
+        <span class="hljs-keyword">if</span> api_key <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.api_keys_cache:
+            <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.api_keys_cache[api_key]
+        
+        <span class="hljs-comment"># Validate against database</span>
+        merchant_data = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.get_merchant_by_api_key(api_key)
+        
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> merchant_data:
+            <span class="hljs-keyword">raise</span> HTTPException(
+                status_code=<span class="hljs-number">401</span>,
+                detail=<span class="hljs-string">&quot;Invalid API key&quot;</span>
+            )
+        
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> merchant_data[<span class="hljs-string">&#x27;active&#x27;</span>]:
+            <span class="hljs-keyword">raise</span> HTTPException(
+                status_code=<span class="hljs-number">403</span>,
+                detail=<span class="hljs-string">&quot;API key suspended&quot;</span>
+            )
+        
+        <span class="hljs-comment"># Cache for 5 minutes</span>
+        <span class="hljs-variable language_">self</span>.api_keys_cache[api_key] = merchant_data
+        asyncio.create_task(<span class="hljs-variable language_">self</span>.expire_cache_entry(api_key, <span class="hljs-number">300</span>))
+        
+        <span class="hljs-keyword">return</span> merchant_data
+
+<span class="hljs-comment"># Dependency for protected endpoints</span>
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_current_merchant</span>(<span class="hljs-params">
+    merchant_data: <span class="hljs-built_in">dict</span> = Depends(<span class="hljs-params">APIKeyValidator(<span class="hljs-params"></span>).validate_api_key</span>)
+</span>) -&gt; <span class="hljs-built_in">dict</span>:
+    <span class="hljs-keyword">return</span> merchant_data
+
+<span class="hljs-meta">@app.post(<span class="hljs-params"><span class="hljs-string">&quot;/v1/payments&quot;</span></span>)</span>
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">create_payment</span>(<span class="hljs-params">
+    request: PaymentRequest,
+    merchant: <span class="hljs-built_in">dict</span> = Depends(<span class="hljs-params">get_current_merchant</span>)
+</span>):
+    <span class="hljs-comment"># Merchant context available from API key validation</span>
+    request.merchant_id = merchant[<span class="hljs-string">&#x27;id&#x27;</span>]
+    
+    processor = PaymentProcessor()
+    <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> processor.process_payment(request)</code></pre></div><h3 id="section-12">Encryption and Key Management</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> boto3
+<span class="hljs-keyword">from</span> cryptography.fernet <span class="hljs-keyword">import</span> Fernet
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">KeyManagementService</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.kms_client = boto3.client(<span class="hljs-string">&#x27;kms&#x27;</span>)
+        <span class="hljs-variable language_">self</span>.key_aliases = {
+            <span class="hljs-string">&#x27;payment_data&#x27;</span>: <span class="hljs-string">&#x27;alias/payment-service-encryption&#x27;</span>,
+            <span class="hljs-string">&#x27;pii_data&#x27;</span>: <span class="hljs-string">&#x27;alias/payment-service-pii&#x27;</span>,
+            <span class="hljs-string">&#x27;audit_logs&#x27;</span>: <span class="hljs-string">&#x27;alias/payment-service-audit&#x27;</span>
+        }
+        
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">encrypt_sensitive_data</span>(<span class="hljs-params">self, data: <span class="hljs-built_in">str</span>, context: <span class="hljs-built_in">str</span></span>) -&gt; <span class="hljs-built_in">dict</span>:
+        <span class="hljs-string">&quot;&quot;&quot;Encrypt sensitive data using AWS KMS&quot;&quot;&quot;</span>
+        
+        key_alias = <span class="hljs-variable language_">self</span>.key_aliases.get(context, <span class="hljs-variable language_">self</span>.key_aliases[<span class="hljs-string">&#x27;payment_data&#x27;</span>])
+        
+        response = <span class="hljs-variable language_">self</span>.kms_client.encrypt(
+            KeyId=key_alias,
+            Plaintext=data.encode(),
+            EncryptionContext={
+                <span class="hljs-string">&#x27;service&#x27;</span>: <span class="hljs-string">&#x27;payment-service&#x27;</span>,
+                <span class="hljs-string">&#x27;context&#x27;</span>: context,
+                <span class="hljs-string">&#x27;timestamp&#x27;</span>: <span class="hljs-built_in">str</span>(<span class="hljs-built_in">int</span>(datetime.utcnow().timestamp()))
+            }
+        )
+        
+        <span class="hljs-keyword">return</span> {
+            <span class="hljs-string">&#x27;encrypted_data&#x27;</span>: base64.b64encode(response[<span class="hljs-string">&#x27;CiphertextBlob&#x27;</span>]).decode(),
+            <span class="hljs-string">&#x27;key_id&#x27;</span>: response[<span class="hljs-string">&#x27;KeyId&#x27;</span>]
+        }
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">decrypt_sensitive_data</span>(<span class="hljs-params">self, encrypted_data: <span class="hljs-built_in">str</span>, context: <span class="hljs-built_in">str</span></span>) -&gt; <span class="hljs-built_in">str</span>:
+        <span class="hljs-string">&quot;&quot;&quot;Decrypt sensitive data using AWS KMS&quot;&quot;&quot;</span>
+        
+        ciphertext_blob = base64.b64decode(encrypted_data.encode())
+        
+        response = <span class="hljs-variable language_">self</span>.kms_client.decrypt(
+            CiphertextBlob=ciphertext_blob,
+            EncryptionContext={
+                <span class="hljs-string">&#x27;service&#x27;</span>: <span class="hljs-string">&#x27;payment-service&#x27;</span>,
+                <span class="hljs-string">&#x27;context&#x27;</span>: context
+            }
+        )
+        
+        <span class="hljs-keyword">return</span> response[<span class="hljs-string">&#x27;Plaintext&#x27;</span>].decode()</code></pre></div><p><em>Reading Time: ~20 minutes</em></p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/payment-service/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/payment-service/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
+<a href="#section-1" class="toc-link toc-link--sub">Microservices Architecture Overview</a>
+<a href="#section-2" class="toc-link ">Core Payment Services</a>
+<a href="#section-3" class="toc-link toc-link--sub">Payment Processing Service</a>
+<a href="#section-4" class="toc-link toc-link--sub">Gateway Routing Service</a>
+<a href="#section-5" class="toc-link toc-link--sub">Fraud Detection Service</a>
+<a href="#section-6" class="toc-link toc-link--sub">Tokenization Service</a>
+<a href="#section-7" class="toc-link ">Data Architecture</a>
+<a href="#section-8" class="toc-link toc-link--sub">Database Design</a>
+<a href="#section-9" class="toc-link toc-link--sub">Event Streaming Architecture</a>
+<a href="#section-10" class="toc-link ">Security Architecture</a>
+<a href="#section-11" class="toc-link toc-link--sub">API Security</a>
+<a href="#section-12" class="toc-link toc-link--sub">Encryption and Key Management</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

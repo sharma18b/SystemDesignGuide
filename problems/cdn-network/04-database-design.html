@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Cdn Network | Learn System Design</title>
+  <meta name="description" content="Database Design for Cdn Network system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Cdn Network">
+  <meta property="og:description" content="Database Design for Cdn Network system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/cdn-network/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/cdn-network/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Cdn Network",
+    "description": "Database Design for Cdn Network system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/cdn-network/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Cdn Network</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Cdn Network</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/cdn-network/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/cdn-network/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/cdn-network/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/cdn-network/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/cdn-network/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/cdn-network/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/cdn-network/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/cdn-network/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/cdn-network/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/cdn-network/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/cdn-network/">Cdn Network</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>CDN Network - Database Design</h1>
+<h2 id="section-0">Content Metadata Schema</h2>
+<h3 id="section-1">Cache Entry (Per-Object Metadata)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Stored in-memory and on local SSD at each edge server</span>
+<span class="hljs-comment">-- Optimized for fast lookup by URL hash</span>
+
+CacheEntry {
+    url_hash:          BYTES(<span class="hljs-number">32</span>)       <span class="hljs-comment">-- SHA-256 of normalized URL (primary key)</span>
+    original_url:      STRING(<span class="hljs-number">4096</span>)    <span class="hljs-comment">-- Full URL including query params</span>
+    content_hash:      BYTES(<span class="hljs-number">32</span>)       <span class="hljs-comment">-- SHA-256 of response body (for dedup)</span>
+    content_type:      STRING(<span class="hljs-number">128</span>)     <span class="hljs-comment">-- MIME type (e.g., &quot;image/webp&quot;)</span>
+    content_encoding:  STRING(<span class="hljs-number">32</span>)      <span class="hljs-comment">-- Compression (gzip, br, identity)</span>
+    content_length:    INT64           <span class="hljs-comment">-- Size in bytes</span>
+
+    <span class="hljs-comment">-- Cache control</span>
+    ttl_seconds:       INT32           <span class="hljs-comment">-- Time-to-live from origin</span>
+    created_at:        <span class="hljs-type">TIMESTAMP</span>       <span class="hljs-comment">-- When cached at this edge</span>
+    expires_at:        <span class="hljs-type">TIMESTAMP</span>       <span class="hljs-comment">-- Absolute expiration time</span>
+    last_modified:     <span class="hljs-type">TIMESTAMP</span>       <span class="hljs-comment">-- Origin Last-Modified header</span>
+    etag:              STRING(<span class="hljs-number">256</span>)     <span class="hljs-comment">-- Origin ETag for conditional requests</span>
+
+    <span class="hljs-comment">-- Vary handling</span>
+    vary_headers:      STRING(<span class="hljs-number">512</span>)     <span class="hljs-comment">-- Vary header value</span>
+    vary_key:          BYTES(<span class="hljs-number">32</span>)       <span class="hljs-comment">-- Hash of varied header values</span>
+
+    <span class="hljs-comment">-- Storage location</span>
+    disk_path:         STRING(<span class="hljs-number">512</span>)     <span class="hljs-comment">-- Path on local SSD/HDD</span>
+    disk_offset:       INT64           <span class="hljs-comment">-- Offset within storage file</span>
+    memory_cached:     BOOL            <span class="hljs-comment">-- Currently in RAM cache</span>
+
+    <span class="hljs-comment">-- Access patterns</span>
+    hit_count:         INT64           <span class="hljs-comment">-- Total hits since cached</span>
+    last_accessed:     <span class="hljs-type">TIMESTAMP</span>       <span class="hljs-comment">-- For LRU eviction</span>
+    access_frequency:  FLOAT32         <span class="hljs-comment">-- Exponentially weighted moving avg</span>
+
+    <span class="hljs-comment">-- Response headers to preserve</span>
+    response_headers:  MAP<span class="hljs-operator">&lt;</span>STRING, STRING<span class="hljs-operator">&gt;</span>
+    status_code:       INT16           <span class="hljs-comment">-- Original response status</span>
+
+    <span class="hljs-comment">-- Metadata</span>
+    origin_id:         STRING(<span class="hljs-number">64</span>)      <span class="hljs-comment">-- Which origin served this</span>
+    distribution_id:   STRING(<span class="hljs-number">64</span>)      <span class="hljs-comment">-- Customer distribution identifier</span>
+    is_negative_cache: BOOL            <span class="hljs-comment">-- Cached 404/error response</span>
+}</code></pre></div><h3 id="section-2">Variant Storage (for Vary header support)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql">CacheVariant {
+    url_hash:       BYTES(<span class="hljs-number">32</span>)          <span class="hljs-comment">-- Same URL</span>
+    variant_key:    BYTES(<span class="hljs-number">32</span>)          <span class="hljs-comment">-- Hash of vary header values</span>
+    cache_entry_id: BYTES(<span class="hljs-number">32</span>)          <span class="hljs-comment">-- Points to specific CacheEntry</span>
+    vary_values:    MAP<span class="hljs-operator">&lt;</span>STRING, STRING<span class="hljs-operator">&gt;</span> <span class="hljs-comment">-- Actual header values</span>
+}</code></pre></div><hr>
+<h2 id="section-3">Cache Index Data Structures</h2>
+<h3 id="section-4">Primary Index: Hash Table (In-Memory)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Architecture: <span class="hljs-keyword">Open</span>-addressing hash <span class="hljs-keyword">table</span> <span class="hljs-keyword">with</span> linear probing
+- Key: SHA<span class="hljs-number">-256</span>(normalized_url + variant_key) = <span class="hljs-number">32</span> bytes
+- <span class="hljs-keyword">Value</span>: Pointer <span class="hljs-keyword">to</span> metadata + disk <span class="hljs-keyword">location</span> = <span class="hljs-number">24</span> bytes
+- <span class="hljs-keyword">Load</span> factor: <span class="hljs-number">0.7</span> (resize at <span class="hljs-number">70</span>% capacity)
+- Total entries per <span class="hljs-keyword">server</span>: <span class="hljs-number">500</span>M - <span class="hljs-number">2</span>B objects
+- Memory <span class="hljs-keyword">usage</span>: ~<span class="hljs-number">30</span><span class="hljs-number">-100</span> GB per <span class="hljs-keyword">server</span>
+
+Lookup complexity: O(<span class="hljs-number">1</span>) average, O(n) worst <span class="hljs-keyword">case</span>
+<span class="hljs-keyword">Insert</span> complexity: O(<span class="hljs-number">1</span>) amortized</code></pre></div><h3 id="section-5">LRU Eviction Structure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Architecture:</span> Segmented LRU (SLRU) <span class="hljs-keyword">with</span> two segments
+
+Probationary Segment (<span class="hljs-number">20%</span> <span class="hljs-keyword">of</span> cache):
+- <span class="hljs-built_in">New</span> objects enter here
+- Evicted first <span class="hljs-keyword">when</span> space needed
+- Promoted <span class="hljs-keyword">to</span> <span class="hljs-keyword">protected</span> <span class="hljs-keyword">on</span> second access
+
+<span class="hljs-keyword">Protected</span> Segment (<span class="hljs-number">80%</span> <span class="hljs-keyword">of</span> cache):
+- Frequently accessed objects
+- Evicted only <span class="hljs-keyword">when</span> probationary <span class="hljs-built_in">is</span> empty
+- Demoted <span class="hljs-keyword">to</span> probationary tail <span class="hljs-keyword">on</span> eviction
+
+<span class="hljs-symbol">Implementation:</span> Doubly-linked list <span class="hljs-keyword">with</span> hash map <span class="hljs-keyword">for</span> O(<span class="hljs-number">1</span>) ops
+- Move <span class="hljs-keyword">to</span> head <span class="hljs-keyword">on</span> access: O(<span class="hljs-number">1</span>)
+- Evict <span class="hljs-keyword">from</span> tail: O(<span class="hljs-number">1</span>)
+- Lookup <span class="hljs-keyword">by</span> <span class="hljs-keyword">key</span>: O(<span class="hljs-number">1</span>) via hash map</code></pre></div><h3 id="section-6">Bloom Filters (Negative Lookup Optimization)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Purpose: Quickly determine<span class="hljs-built_in"> if </span>an object is NOT in cache
+- Avoids expensive disk lookups for uncached objects
+- False positive rate: 1% (tunable)
+- Size: ~10 bits per object = 1.2 GB for 1 billion objects
+- Hash functions: 7 (optimal for 1% FPR)
+
+Usage flow:
+1. Request arrives -<span class="hljs-built_in"> check </span>bloom filter
+2. If <span class="hljs-string">&quot;no&quot;</span> - guaranteed miss - fetch from origin
+3. If <span class="hljs-string">&quot;maybe&quot;</span> -<span class="hljs-built_in"> check </span>hash table - may still be miss</code></pre></div><h3 id="section-7">Consistent Hash Ring (Intra-PoP Distribution)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Purpose: Distribute objects across servers within a PoP
+- Virtual nodes: 150-200 per physical server
+- Hash function: xxHash64 for speed
+- Rebalancing on server add/remove: only 1/N objects<span class="hljs-built_in"> move
+</span>- Weighted nodes: more capacity = more virtual nodes
+
+Ring structure:
+- Sorted<span class="hljs-built_in"> array </span>of (hash_value, server_id) pairs
+- Binary search for lookup: O(log N)
+- N = num_virtual_nodes (typically 10,000-50,000 per PoP)</code></pre></div><hr>
+<h2 id="section-8">Origin Configuration</h2>
+<h3 id="section-9">Origin Server Registry</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> origins (
+    origin_id           UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    distribution_id     UUID <span class="hljs-keyword">NOT NULL</span>,
+    hostname            <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>) <span class="hljs-keyword">NOT NULL</span>,
+    ip_addresses        INET[],
+    protocol            ENUM(<span class="hljs-string">&#x27;HTTP&#x27;</span>, <span class="hljs-string">&#x27;HTTPS&#x27;</span>, <span class="hljs-string">&#x27;HTTP2&#x27;</span>),
+    port                <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">443</span>,
+
+    <span class="hljs-comment">-- Connection settings</span>
+    connect_timeout_ms  <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">5000</span>,
+    read_timeout_ms     <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">30000</span>,
+    keepalive_timeout   <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">60000</span>,
+    max_connections     <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1024</span>,
+
+    <span class="hljs-comment">-- TLS to origin</span>
+    origin_ssl_protocols    <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">64</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;TLSv1.2,TLSv1.3&#x27;</span>,
+    origin_ssl_verify       BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    custom_ca_cert          TEXT,
+    client_cert_id          UUID,
+
+    <span class="hljs-comment">-- Custom headers</span>
+    custom_origin_headers   JSONB,
+    host_header_override    <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>),
+
+    <span class="hljs-comment">-- Failover</span>
+    failover_origin_id      UUID <span class="hljs-keyword">REFERENCES</span> origins(origin_id),
+    failover_criteria       JSONB,
+
+    <span class="hljs-comment">-- Health</span>
+    health_status           ENUM(<span class="hljs-string">&#x27;HEALTHY&#x27;</span>, <span class="hljs-string">&#x27;DEGRADED&#x27;</span>, <span class="hljs-string">&#x27;UNHEALTHY&#x27;</span>),
+    last_health_check       <span class="hljs-type">TIMESTAMP</span>,
+    consecutive_failures    <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+
+    created_at              <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at              <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> origin_health_checks (
+    check_id            UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    origin_id           UUID <span class="hljs-keyword">REFERENCES</span> origins(origin_id),
+    check_type          ENUM(<span class="hljs-string">&#x27;HTTP&#x27;</span>, <span class="hljs-string">&#x27;HTTPS&#x27;</span>, <span class="hljs-string">&#x27;TCP&#x27;</span>),
+    path                <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">2048</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;/health&#x27;</span>,
+    interval_seconds    <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">30</span>,
+    timeout_ms          <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">5000</span>,
+    healthy_threshold   <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">3</span>,
+    unhealthy_threshold <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">2</span>,
+    expected_status     <span class="hljs-type">INT</span>[] <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{200}&#x27;</span>,
+    expected_body       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">1024</span>),
+    enabled             BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>
+);</code></pre></div><h3 id="section-10">Origin Group (Failover Configuration)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> origin_groups (
+    group_id            UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    distribution_id     UUID <span class="hljs-keyword">NOT NULL</span>,
+    name                <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">128</span>),
+    primary_origin_id   UUID <span class="hljs-keyword">REFERENCES</span> origins(origin_id),
+    failover_origins    UUID[],
+    failover_codes      <span class="hljs-type">INT</span>[] <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{500,502,503,504}&#x27;</span>,
+    failover_timeout_ms <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">10000</span>
+);</code></pre></div><hr>
+<h2 id="section-11">SSL Certificate Storage</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> ssl_certificates (
+    cert_id             UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    distribution_id     UUID <span class="hljs-keyword">NOT NULL</span>,
+    domain_names        <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>)[],
+
+    <span class="hljs-comment">-- Certificate data (encrypted at rest)</span>
+    certificate_pem     TEXT <span class="hljs-keyword">NOT NULL</span>,
+    private_key_pem     TEXT <span class="hljs-keyword">NOT NULL</span>,
+    ca_bundle_pem       TEXT,
+
+    <span class="hljs-comment">-- Metadata</span>
+    issuer              <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">256</span>),
+    serial_number       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">128</span>),
+    fingerprint_sha256  <span class="hljs-type">CHAR</span>(<span class="hljs-number">64</span>),
+    key_algorithm       ENUM(<span class="hljs-string">&#x27;RSA-2048&#x27;</span>,<span class="hljs-string">&#x27;RSA-4096&#x27;</span>,<span class="hljs-string">&#x27;ECDSA-P256&#x27;</span>,<span class="hljs-string">&#x27;ECDSA-P384&#x27;</span>),
+
+    <span class="hljs-comment">-- Validity</span>
+    not_before          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span>,
+    not_after           <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span>,
+    auto_renew          BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    renewal_days_before <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">30</span>,
+
+    <span class="hljs-comment">-- Deployment status</span>
+    status              ENUM(<span class="hljs-string">&#x27;PENDING_VALIDATION&#x27;</span>,<span class="hljs-string">&#x27;ISSUED&#x27;</span>,<span class="hljs-string">&#x27;DEPLOYED&#x27;</span>,<span class="hljs-string">&#x27;EXPIRED&#x27;</span>,<span class="hljs-string">&#x27;REVOKED&#x27;</span>),
+    deployed_edges      <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    last_deployed_at    <span class="hljs-type">TIMESTAMP</span>,
+
+    <span class="hljs-comment">-- OCSP</span>
+    ocsp_response       BYTEA,
+    ocsp_expires_at     <span class="hljs-type">TIMESTAMP</span>,
+
+    created_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_cert_domains <span class="hljs-keyword">ON</span> ssl_certificates <span class="hljs-keyword">USING</span> GIN (domain_names);
+<span class="hljs-keyword">CREATE</span> INDEX idx_cert_expiry <span class="hljs-keyword">ON</span> ssl_certificates (not_after) <span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;DEPLOYED&#x27;</span>;</code></pre></div><hr>
+<h2 id="section-12">Access Logs Schema</h2>
+<h3 id="section-13">Real-Time Log Entry</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Volume: 10-50 million log entries/second globally</span>
+
+AccessLog {
+    <span class="hljs-type">timestamp</span>:          <span class="hljs-type">TIMESTAMP</span>(microseconds)
+    edge_id:            STRING(<span class="hljs-number">32</span>)
+    server_id:          STRING(<span class="hljs-number">32</span>)
+
+    <span class="hljs-comment">-- Client info</span>
+    client_ip:          BYTES(<span class="hljs-number">16</span>)
+    client_port:        UINT16
+    client_country:     <span class="hljs-type">CHAR</span>(<span class="hljs-number">2</span>)
+    client_asn:         UINT32
+    user_agent:         STRING(<span class="hljs-number">512</span>)
+
+    <span class="hljs-comment">-- Request</span>
+    <span class="hljs-keyword">method</span>:             ENUM(<span class="hljs-keyword">GET</span>, HEAD, POST, PUT, <span class="hljs-keyword">DELETE</span>, OPTIONS)
+    host:               STRING(<span class="hljs-number">253</span>)
+    path:               STRING(<span class="hljs-number">4096</span>)
+    query_string:       STRING(<span class="hljs-number">4096</span>)
+    protocol:           ENUM(HTTP<span class="hljs-operator">/</span><span class="hljs-number">1.1</span>, HTTP<span class="hljs-operator">/</span><span class="hljs-number">2</span>, HTTP<span class="hljs-operator">/</span><span class="hljs-number">3</span>)
+    request_bytes:      INT64
+
+    <span class="hljs-comment">-- Response</span>
+    status_code:        UINT16
+    response_bytes:     INT64
+    content_type:       STRING(<span class="hljs-number">128</span>)
+
+    <span class="hljs-comment">-- Cache</span>
+    cache_status:       ENUM(HIT, MISS, EXPIRED, STALE, BYPASS, ERROR)
+    cache_key:          STRING(<span class="hljs-number">4096</span>)
+    time_to_first_byte: FLOAT32
+
+    <span class="hljs-comment">-- Timing</span>
+    total_time_ms:      FLOAT32
+    origin_time_ms:     FLOAT32
+    tls_time_ms:        FLOAT32
+
+    <span class="hljs-comment">-- Connection</span>
+    connection_reused:  BOOL
+    tls_version:        STRING(<span class="hljs-number">8</span>)
+    tls_cipher:         STRING(<span class="hljs-number">64</span>)
+
+    <span class="hljs-comment">-- Distribution</span>
+    distribution_id:    STRING(<span class="hljs-number">64</span>)
+    origin_id:          STRING(<span class="hljs-number">64</span>)
+
+    <span class="hljs-comment">-- Security</span>
+    waf_action:         ENUM(ALLOW, BLOCK, COUNT, CHALLENGE)
+    waf_rule_id:        STRING(<span class="hljs-number">64</span>)
+    bot_score:          FLOAT32
+}</code></pre></div><h3 id="section-14">Log Storage Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot</span> tier (<span class="hljs-number">0</span>-<span class="hljs-number">24</span> hours):   Kafka/Kinesis for real-time analytics
+<span class="hljs-attribute">Warm</span> tier (<span class="hljs-number">1</span>-<span class="hljs-number">30</span> days):   ClickHouse/Druid for ad-hoc queries
+<span class="hljs-attribute">Cold</span> tier (<span class="hljs-number">30</span>-<span class="hljs-number">365</span> days): S3/GCS in Parquet for compliance
+<span class="hljs-attribute">Archive</span> (<span class="hljs-number">1</span>+ years):      Glacier/Archive tier for legal hold
+
+<span class="hljs-attribute">Compression</span>: <span class="hljs-number">10</span>-<span class="hljs-number">20</span>x with columnar + zstd
+<span class="hljs-attribute">Partitioning</span>: By distribution_id, date, edge_region</code></pre></div><hr>
+<h2 id="section-15">Analytics Aggregation Tables</h2>
+<h3 id="section-16">Per-Minute Aggregation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> analytics_1min (
+    distribution_id     UUID,
+    edge_region         <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">32</span>),
+    timestamp_minute    <span class="hljs-type">TIMESTAMP</span>,
+
+    <span class="hljs-comment">-- Request metrics</span>
+    total_requests      <span class="hljs-type">BIGINT</span>,
+    cache_hits          <span class="hljs-type">BIGINT</span>,
+    cache_misses        <span class="hljs-type">BIGINT</span>,
+    status_2xx          <span class="hljs-type">BIGINT</span>,
+    status_3xx          <span class="hljs-type">BIGINT</span>,
+    status_4xx          <span class="hljs-type">BIGINT</span>,
+    status_5xx          <span class="hljs-type">BIGINT</span>,
+
+    <span class="hljs-comment">-- Bandwidth</span>
+    bytes_sent          <span class="hljs-type">BIGINT</span>,
+    bytes_received      <span class="hljs-type">BIGINT</span>,
+
+    <span class="hljs-comment">-- Latency percentiles</span>
+    latency_p50_ms      <span class="hljs-type">FLOAT</span>,
+    latency_p95_ms      <span class="hljs-type">FLOAT</span>,
+    latency_p99_ms      <span class="hljs-type">FLOAT</span>,
+    latency_avg_ms      <span class="hljs-type">FLOAT</span>,
+
+    <span class="hljs-comment">-- Error tracking</span>
+    origin_errors       <span class="hljs-type">BIGINT</span>,
+    tls_errors          <span class="hljs-type">BIGINT</span>,
+    timeout_errors      <span class="hljs-type">BIGINT</span>,
+
+    <span class="hljs-keyword">PRIMARY KEY</span> (distribution_id, edge_region, timestamp_minute)
+);
+
+<span class="hljs-comment">-- Roll up to hourly, daily, monthly</span>
+<span class="hljs-keyword">CREATE TABLE</span> analytics_1hour  (<span class="hljs-keyword">LIKE</span> analytics_1min);
+<span class="hljs-keyword">CREATE TABLE</span> analytics_1day   (<span class="hljs-keyword">LIKE</span> analytics_1min);
+<span class="hljs-keyword">CREATE TABLE</span> analytics_1month (<span class="hljs-keyword">LIKE</span> analytics_1min);</code></pre></div><h3 id="section-17">Top-N Tables</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> top_urls_hourly (
+    distribution_id     UUID,
+    <span class="hljs-keyword">hour</span>                <span class="hljs-type">TIMESTAMP</span>,
+    url_path            <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">4096</span>),
+    request_count       <span class="hljs-type">BIGINT</span>,
+    bytes_transferred   <span class="hljs-type">BIGINT</span>,
+    cache_hit_ratio     <span class="hljs-type">FLOAT</span>,
+    avg_latency_ms      <span class="hljs-type">FLOAT</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (distribution_id, <span class="hljs-keyword">hour</span>, url_path)
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> top_referrers_hourly (
+    distribution_id     UUID,
+    <span class="hljs-keyword">hour</span>                <span class="hljs-type">TIMESTAMP</span>,
+    referrer            <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">4096</span>),
+    request_count       <span class="hljs-type">BIGINT</span>,
+    unique_visitors     <span class="hljs-type">BIGINT</span>
+);</code></pre></div><hr>
+<h2 id="section-18">Configuration Management</h2>
+<h3 id="section-19">Distribution Configuration</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> distributions (
+    distribution_id     UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    account_id          UUID <span class="hljs-keyword">NOT NULL</span>,
+    domain_names        <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>)[],
+    cdn_domain          <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>) <span class="hljs-keyword">UNIQUE</span>,
+
+    <span class="hljs-comment">-- Default behavior</span>
+    default_origin_id   UUID <span class="hljs-keyword">REFERENCES</span> origins(origin_id),
+    default_ttl         <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">86400</span>,
+
+    <span class="hljs-comment">-- Features</span>
+    http2_enabled       BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    http3_enabled       BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    ipv6_enabled        BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    compression_enabled BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+
+    <span class="hljs-comment">-- Access</span>
+    price_class         ENUM(<span class="hljs-string">&#x27;ALL&#x27;</span>, <span class="hljs-string">&#x27;NA_EU&#x27;</span>, <span class="hljs-string">&#x27;NA_EU_ASIA&#x27;</span>),
+    geo_restrictions    JSONB,
+
+    <span class="hljs-comment">-- Status</span>
+    status              ENUM(<span class="hljs-string">&#x27;DEPLOYING&#x27;</span>,<span class="hljs-string">&#x27;ACTIVE&#x27;</span>,<span class="hljs-string">&#x27;DISABLED&#x27;</span>,<span class="hljs-string">&#x27;DELETING&#x27;</span>),
+    last_deployed_at    <span class="hljs-type">TIMESTAMP</span>,
+    config_version      <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,
+
+    created_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);</code></pre></div><h3 id="section-20">Cache Behavior Rules</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> cache_behaviors (
+    behavior_id         UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    distribution_id     UUID <span class="hljs-keyword">REFERENCES</span> distributions(distribution_id),
+    priority            <span class="hljs-type">INT</span> <span class="hljs-keyword">NOT NULL</span>,
+    path_pattern        <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">2048</span>) <span class="hljs-keyword">NOT NULL</span>,
+
+    <span class="hljs-comment">-- Origin</span>
+    origin_id           UUID <span class="hljs-keyword">REFERENCES</span> origins(origin_id),
+    origin_group_id     UUID <span class="hljs-keyword">REFERENCES</span> origin_groups(group_id),
+
+    <span class="hljs-comment">-- Cache settings</span>
+    min_ttl             <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    max_ttl             <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">31536000</span>,
+    default_ttl         <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">86400</span>,
+
+    <span class="hljs-comment">-- Query string handling</span>
+    query_string_behavior ENUM(<span class="hljs-string">&#x27;NONE&#x27;</span>,<span class="hljs-string">&#x27;WHITELIST&#x27;</span>,<span class="hljs-string">&#x27;ALL&#x27;</span>,<span class="hljs-string">&#x27;ALL_EXCEPT&#x27;</span>),
+    query_string_keys   <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">128</span>)[],
+
+    <span class="hljs-comment">-- Headers</span>
+    forward_headers     ENUM(<span class="hljs-string">&#x27;NONE&#x27;</span>, <span class="hljs-string">&#x27;WHITELIST&#x27;</span>, <span class="hljs-string">&#x27;ALL&#x27;</span>),
+    whitelisted_headers <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">128</span>)[],
+
+    <span class="hljs-comment">-- Cookies</span>
+    forward_cookies     ENUM(<span class="hljs-string">&#x27;NONE&#x27;</span>, <span class="hljs-string">&#x27;WHITELIST&#x27;</span>, <span class="hljs-string">&#x27;ALL&#x27;</span>),
+    whitelisted_cookies <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">128</span>)[],
+
+    <span class="hljs-comment">-- Protocol</span>
+    viewer_protocol     ENUM(<span class="hljs-string">&#x27;HTTP_HTTPS&#x27;</span>,<span class="hljs-string">&#x27;REDIRECT_HTTPS&#x27;</span>,<span class="hljs-string">&#x27;HTTPS_ONLY&#x27;</span>),
+    allowed_methods     <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">16</span>)[] <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{GET,HEAD}&#x27;</span>,
+    compress            BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+
+    <span class="hljs-comment">-- Edge functions</span>
+    edge_function_associations JSONB
+);</code></pre></div><h3 id="section-21">Purge Queue</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> purge_requests (
+    purge_id            UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    distribution_id     UUID <span class="hljs-keyword">NOT NULL</span>,
+    requested_at        <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    requested_by        UUID,
+
+    <span class="hljs-comment">-- What to purge</span>
+    purge_type          ENUM(<span class="hljs-string">&#x27;URL&#x27;</span>, <span class="hljs-string">&#x27;PREFIX&#x27;</span>, <span class="hljs-string">&#x27;WILDCARD&#x27;</span>, <span class="hljs-string">&#x27;ALL&#x27;</span>),
+    paths               <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">4096</span>)[],
+
+    <span class="hljs-comment">-- Status tracking</span>
+    status              ENUM(<span class="hljs-string">&#x27;PENDING&#x27;</span>,<span class="hljs-string">&#x27;IN_PROGRESS&#x27;</span>,<span class="hljs-string">&#x27;COMPLETED&#x27;</span>,<span class="hljs-string">&#x27;FAILED&#x27;</span>),
+    edges_total         <span class="hljs-type">INT</span>,
+    edges_completed     <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    completed_at        <span class="hljs-type">TIMESTAMP</span>,
+    error_message       TEXT,
+
+    caller_quota_used   <span class="hljs-type">INT</span>
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_purge_status
+    <span class="hljs-keyword">ON</span> purge_requests (distribution_id, status, requested_at <span class="hljs-keyword">DESC</span>);</code></pre></div><hr>
+<h2 id="section-22">DNS Zone Records and Routing Policies</h2>
+<h3 id="section-23">DNS Record Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> dns_zones (
+    zone_id             UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    domain_name         <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>) <span class="hljs-keyword">NOT NULL</span>,
+    distribution_id     UUID <span class="hljs-keyword">REFERENCES</span> distributions(distribution_id),
+    primary_ns          <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>),
+    admin_email         <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>),
+    serial_number       <span class="hljs-type">BIGINT</span>,
+    refresh_seconds     <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">3600</span>,
+    retry_seconds       <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">900</span>,
+    expire_seconds      <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">604800</span>,
+    min_ttl             <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">60</span>
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> dns_records (
+    record_id           UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    zone_id             UUID <span class="hljs-keyword">REFERENCES</span> dns_zones(zone_id),
+    name                <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">253</span>) <span class="hljs-keyword">NOT NULL</span>,
+    type                ENUM(<span class="hljs-string">&#x27;A&#x27;</span>,<span class="hljs-string">&#x27;AAAA&#x27;</span>,<span class="hljs-string">&#x27;CNAME&#x27;</span>,<span class="hljs-string">&#x27;NS&#x27;</span>,<span class="hljs-string">&#x27;TXT&#x27;</span>,<span class="hljs-string">&#x27;MX&#x27;</span>,<span class="hljs-string">&#x27;SRV&#x27;</span>),
+    ttl                 <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">60</span>,
+
+    <span class="hljs-comment">-- Record value</span>
+    <span class="hljs-keyword">value</span>               <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">4096</span>),
+    priority            <span class="hljs-type">INT</span>,
+
+    <span class="hljs-comment">-- Routing policy</span>
+    routing_policy      ENUM(<span class="hljs-string">&#x27;SIMPLE&#x27;</span>,<span class="hljs-string">&#x27;WEIGHTED&#x27;</span>,<span class="hljs-string">&#x27;LATENCY&#x27;</span>,<span class="hljs-string">&#x27;GEOLOCATION&#x27;</span>,<span class="hljs-string">&#x27;FAILOVER&#x27;</span>,<span class="hljs-string">&#x27;MULTIVALUE&#x27;</span>),
+    weight              <span class="hljs-type">INT</span>,
+    region              <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">32</span>),
+    geo_location        <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">64</span>),
+    health_check_id     UUID,
+    failover_type       ENUM(<span class="hljs-string">&#x27;PRIMARY&#x27;</span>, <span class="hljs-string">&#x27;SECONDARY&#x27;</span>),
+    set_identifier      <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">128</span>),
+
+    <span class="hljs-comment">-- Anycast</span>
+    anycast_group_id    UUID,
+
+    enabled             BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    created_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_dns_lookup <span class="hljs-keyword">ON</span> dns_records (zone_id, name, type)
+    <span class="hljs-keyword">WHERE</span> enabled <span class="hljs-operator">=</span> <span class="hljs-literal">TRUE</span>;</code></pre></div><h3 id="section-24">Routing Policy Engine</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GeoDNS Resolution Flow:
+1.<span class="hljs-built_in"> Client DNS </span>query arrives at authoritative nameserver
+2. Extract<span class="hljs-built_in"> client IP </span>(<span class="hljs-keyword">or</span> EDNS<span class="hljs-built_in"> Client </span>Subnet <span class="hljs-keyword">if</span> available)
+3. Map<span class="hljs-built_in"> IP </span><span class="hljs-keyword">to</span> geographic location (MaxMind GeoIP database)
+4. Query<span class="hljs-built_in"> routing </span>policies <span class="hljs-keyword">for</span> matching geo rules
+5. Apply<span class="hljs-built_in"> health </span>check status (exclude unhealthy endpoints)
+6. Return closest healthy edge PoP IP(s)
+7. TTL: 30-60 seconds (balance freshness vs<span class="hljs-built_in"> DNS </span>load)
+
+Anycast Resolution Flow:
+1. All edge PoPs announce same<span class="hljs-built_in"> IP prefix </span>via<span class="hljs-built_in"> BGP
+</span>2. Internet<span class="hljs-built_in"> routing </span>naturally directs <span class="hljs-keyword">to</span> nearest PoP
+3. <span class="hljs-literal">No</span> DNS-level geographic<span class="hljs-built_in"> routing </span>needed
+4. Failover: withdraw<span class="hljs-built_in"> BGP </span>announcement <span class="hljs-keyword">from</span> unhealthy PoP</code></pre></div><hr>
+<h2 id="section-25">Data Store Technology Choices</h2>
+<table>
+<thead>
+<tr>
+<th>Data Type</th>
+<th>Technology</th>
+<th>Rationale</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cache index</td>
+<td>Custom in-memory hash table</td>
+<td>Ultra-low latency; no serialization</td>
+</tr>
+<tr>
+<td>Cache content</td>
+<td>Local SSD/HDD custom filesystem</td>
+<td>Direct I/O, no FS overhead</td>
+</tr>
+<tr>
+<td>Configuration</td>
+<td>etcd / Consul</td>
+<td>Distributed consensus, watches</td>
+</tr>
+<tr>
+<td>Certificates</td>
+<td>HashiCorp Vault / AWS ACM</td>
+<td>Encrypted, access-controlled</td>
+</tr>
+<tr>
+<td>Access logs</td>
+<td>Kafka then ClickHouse then S3</td>
+<td>Throughput, queries, cheap archive</td>
+</tr>
+<tr>
+<td>Analytics</td>
+<td>ClickHouse / Apache Druid</td>
+<td>Real-time OLAP, pre-aggregation</td>
+</tr>
+<tr>
+<td>DNS records</td>
+<td>Custom in-memory store</td>
+<td>Sub-millisecond lookups required</td>
+</tr>
+<tr>
+<td>Purge queue</td>
+<td>Redis Streams / Kafka</td>
+<td>Ordered, distributed delivery</td>
+</tr>
+<tr>
+<td>Customer config</td>
+<td>PostgreSQL + Redis cache</td>
+<td>ACID for writes, fast reads</td>
+</tr>
+</tbody></table>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/cdn-network/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/cdn-network/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Content Metadata Schema</a>
+<a href="#section-1" class="toc-link toc-link--sub">Cache Entry (Per-Object Metadata)</a>
+<a href="#section-2" class="toc-link toc-link--sub">Variant Storage (for Vary header support)</a>
+<a href="#section-3" class="toc-link ">Cache Index Data Structures</a>
+<a href="#section-4" class="toc-link toc-link--sub">Primary Index: Hash Table (In-Memory)</a>
+<a href="#section-5" class="toc-link toc-link--sub">LRU Eviction Structure</a>
+<a href="#section-6" class="toc-link toc-link--sub">Bloom Filters (Negative Lookup Optimization)</a>
+<a href="#section-7" class="toc-link toc-link--sub">Consistent Hash Ring (Intra-PoP Distribution)</a>
+<a href="#section-8" class="toc-link ">Origin Configuration</a>
+<a href="#section-9" class="toc-link toc-link--sub">Origin Server Registry</a>
+<a href="#section-10" class="toc-link toc-link--sub">Origin Group (Failover Configuration)</a>
+<a href="#section-11" class="toc-link ">SSL Certificate Storage</a>
+<a href="#section-12" class="toc-link ">Access Logs Schema</a>
+<a href="#section-13" class="toc-link toc-link--sub">Real-Time Log Entry</a>
+<a href="#section-14" class="toc-link toc-link--sub">Log Storage Strategy</a>
+<a href="#section-15" class="toc-link ">Analytics Aggregation Tables</a>
+<a href="#section-16" class="toc-link toc-link--sub">Per-Minute Aggregation</a>
+<a href="#section-17" class="toc-link toc-link--sub">Top-N Tables</a>
+<a href="#section-18" class="toc-link ">Configuration Management</a>
+<a href="#section-19" class="toc-link toc-link--sub">Distribution Configuration</a>
+<a href="#section-20" class="toc-link toc-link--sub">Cache Behavior Rules</a>
+<a href="#section-21" class="toc-link toc-link--sub">Purge Queue</a>
+<a href="#section-22" class="toc-link ">DNS Zone Records and Routing Policies</a>
+<a href="#section-23" class="toc-link toc-link--sub">DNS Record Storage</a>
+<a href="#section-24" class="toc-link toc-link--sub">Routing Policy Engine</a>
+<a href="#section-25" class="toc-link ">Data Store Technology Choices</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

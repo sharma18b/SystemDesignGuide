@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Web Cache | Learn System Design</title>
+  <meta name="description" content="Architecture for Web Cache system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Web Cache">
+  <meta property="og:description" content="Architecture for Web Cache system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/web-cache/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/web-cache/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Web Cache",
+    "description": "Architecture for Web Cache system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/web-cache/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Web Cache</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Web Cache</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/web-cache/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/web-cache/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/web-cache/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/web-cache/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/web-cache/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/web-cache/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/web-cache/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/web-cache/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/web-cache/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/web-cache/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/web-cache/">Web Cache</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      <div class="gen-animation-embed"><iframe src="/animations/cache-flow.html" title="Interactive: cache flow" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+      <article class="gen-article markdown-content">
+        <h1>Web Cache - System Architecture</h1>
+<h2 id="section-0">High-Level Architecture</h2>
+<h3 id="section-1">System Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
+│                        Client Layer                             │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐       │
+│  │ Browser  │  │  Mobile  │  │   API    │  │   CDN    │       │
+│  │ Clients  │  │   Apps   │  │ Clients  │  │  Edge    │       │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘       │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                     Load Balancer Layer                         │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │  Global Load Balancer (GeoDNS, Anycast)                  │  │
+│  │  - Geographic routing                                     │  │
+│  │  - Health checking                                        │  │
+│  │  - DDoS protection                                        │  │
+│  └──────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                      Cache Layer (L1)                           │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐       │
+│  │  Cache   │  │  Cache   │  │  Cache   │  │  Cache   │       │
+│  │  <span class="hljs-keyword">Node</span> <span class="hljs-title">1</span>  │  │  <span class="hljs-keyword">Node</span> <span class="hljs-title">2</span>  │  │  <span class="hljs-keyword">Node</span> <span class="hljs-title">3</span>  │  │  <span class="hljs-keyword">Node</span> <span class="hljs-title">N</span>  │       │
+│  │          │  │          │  │          │  │          │       │
+│  │ Memory   │  │ Memory   │  │ Memory   │  │ Memory   │       │
+│  │  + SSD   │  │  + SSD   │  │  + SSD   │  │  + SSD   │       │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘       │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼ (Cache Miss)
+┌─────────────────────────────────────────────────────────────────┐
+│                      Origin Layer                               │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │  Origin Servers (Web Servers, App Servers, Storage)      │  │
+│  └──────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-2">Cache Node Architecture</h2>
+<h3 id="section-3">Internal Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
+│                      <span class="hljs-keyword">Cache</span> Node                                 │
+├─────────────────────────────────────────────────────────────────┤
+│  Request Handler                                                │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ - HTTP/HTTPS termination                                  │  │
+│  │ - Request parsing                                         │  │
+│  │ - <span class="hljs-keyword">Cache</span> key generation                                    │  │
+│  │ - Header processing                                       │  │
+│  └──────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-keyword">Cache</span> Lookup Engine                                            │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ L1: Memory <span class="hljs-keyword">Cache</span> (<span class="hljs-number">128</span>GB)                                  │  │
+│  │  - Hash <span class="hljs-keyword">table</span> <span class="hljs-keyword">for</span> O(<span class="hljs-number">1</span>) lookup                             │  │
+│  │  - LRU eviction <span class="hljs-keyword">policy</span>                                    │  │
+│  │  - &lt;<span class="hljs-number">1</span>ms latency                                           │  │
+│  ├──────────────────────────────────────────────────────────┤  │
+│  │ L2: SSD <span class="hljs-keyword">Cache</span> (<span class="hljs-number">10</span>TB)                                      │  │
+│  │  - B-tree <span class="hljs-keyword">index</span> <span class="hljs-keyword">for</span> fast lookup                           │  │
+│  │  - LRU eviction <span class="hljs-keyword">policy</span>                                    │  │
+│  │  - &lt;<span class="hljs-number">5</span>ms latency                                           │  │
+│  └──────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────┤
+│  Origin Fetcher                                                 │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ - <span class="hljs-keyword">Connection</span> pooling                                      │  │
+│  │ - Request coalescing                                      │  │
+│  │ - Circuit breaker                                         │  │
+│  │ - Retry logic                                             │  │
+│  └──────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-keyword">Cache</span> Manager                                                  │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ - Eviction policy enforcement                             │  │
+│  │ - TTL management                                          │  │
+│  │ - Invalidation handling                                   │  │
+│  │ - Statistics collection                                   │  │
+│  └──────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-4">Request Flow</h2>
+<h3 id="section-5">Cache Hit Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Client Request
+   ↓
+<span class="hljs-number">2.</span> <span class="hljs-keyword">Load</span> Balancer → Route <span class="hljs-keyword">to</span> nearest <span class="hljs-keyword">cache</span> node
+   ↓
+<span class="hljs-number">3.</span> <span class="hljs-keyword">Cache</span> Node → Parse request, generate <span class="hljs-keyword">cache</span> key
+   ↓
+<span class="hljs-number">4.</span> L1 Memory <span class="hljs-keyword">Cache</span> → Lookup (hit!)
+   ↓
+<span class="hljs-number">5.</span> <span class="hljs-keyword">Validate</span> freshness (TTL, ETag)
+   ↓
+<span class="hljs-number">6.</span> <span class="hljs-keyword">Return</span> cached response <span class="hljs-keyword">to</span> client
+   
+Total <span class="hljs-type">Time</span>: &lt;<span class="hljs-number">1</span>ms</code></pre></div><h3 id="section-6">Cache Miss Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Client Request
+   ↓
+<span class="hljs-number">2.</span> <span class="hljs-keyword">Load</span> Balancer → Route <span class="hljs-keyword">to</span> nearest <span class="hljs-keyword">cache</span> node
+   ↓
+<span class="hljs-number">3.</span> <span class="hljs-keyword">Cache</span> Node → Parse request, generate <span class="hljs-keyword">cache</span> key
+   ↓
+<span class="hljs-number">4.</span> L1 Memory <span class="hljs-keyword">Cache</span> → Lookup (miss)
+   ↓
+<span class="hljs-number">5.</span> L2 SSD <span class="hljs-keyword">Cache</span> → Lookup (miss)
+   ↓
+<span class="hljs-number">6.</span> Origin Fetcher → Request coalescing <span class="hljs-keyword">check</span>
+   ↓
+<span class="hljs-number">7.</span> <span class="hljs-keyword">Fetch</span> <span class="hljs-keyword">from</span> origin <span class="hljs-keyword">server</span>
+   ↓
+<span class="hljs-number">8.</span> Store <span class="hljs-keyword">in</span> L2 SSD <span class="hljs-keyword">Cache</span>
+   ↓
+<span class="hljs-number">9.</span> Store <span class="hljs-keyword">in</span> L1 Memory <span class="hljs-keyword">Cache</span>
+   ↓
+<span class="hljs-number">10.</span> <span class="hljs-keyword">Return</span> response <span class="hljs-keyword">to</span> client
+   
+Total <span class="hljs-type">Time</span>: &lt;<span class="hljs-number">100</span>ms</code></pre></div><h3 id="section-7">Conditional Request Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Client Request with If-Modified-Since header
+   ↓
+<span class="hljs-bullet">2.</span> Cache Lookup → Found cached content
+   ↓
+<span class="hljs-bullet">3.</span> Compare timestamps
+   ↓
+<span class="hljs-bullet">4.</span> If not modified:
+<span class="hljs-bullet">   -</span> Return 304 Not Modified
+<span class="hljs-bullet">   -</span> No body transfer
+   ↓
+<span class="hljs-bullet">5.</span> If modified:
+<span class="hljs-bullet">   -</span> Fetch fresh content from origin
+<span class="hljs-bullet">   -</span> Update cache
+<span class="hljs-bullet">   -</span> Return 200 OK with new content</code></pre></div><h2 id="section-8">Cache Key Generation</h2>
+<h3 id="section-9">Cache Key Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Cache Key = hash(
+  scheme +          // http or https
+  host +            // www.example.com
+  port +            // <span class="hljs-number">80</span>, <span class="hljs-number">443</span>
+  path +            // /api/users
+  query_string +    // ?id=<span class="hljs-number">123</span>&amp;sort=name
+  vary_headers      // Accept-Encoding, Accept-Language
+)
+
+Examples:
+<span class="hljs-number">1</span>. Simple: <span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:example.com:/index.html&quot;</span>
+<span class="hljs-number">2</span>. With query: <span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:example.com:/api/users?id=123&quot;</span>
+<span class="hljs-number">3</span>. With vary: <span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:example.com:/page.html:gzip:en-US&quot;</span>
+<span class="hljs-number">4</span>. Custom: <span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:example.com:/api/data:user_id=456&quot;</span></code></pre></div><h3 id="section-10">Vary Header Handling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Response Headers:
+  Vary: Accept-Encoding, Accept-Language
+
+Cache Keys Generated:
+  - <span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:example.com:/page:gzip:en-US&quot;</span>
+  - <span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:example.com:/page:gzip:es-ES&quot;</span>
+  - <span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:example.com:/page:identity:en-US&quot;</span>
+  - <span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:example.com:/page:identity:es-ES&quot;</span>
+
+Each combination cached separately</code></pre></div><h2 id="section-11">Eviction Policies</h2>
+<h3 id="section-12">LRU (Least Recently Used)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span>:
+<span class="hljs-literal">-</span> Hash table for O(1) lookup
+<span class="hljs-literal">-</span> Doubly linked list for O(1) eviction
+<span class="hljs-literal">-</span> Move to head on access
+<span class="hljs-literal">-</span> Evict from tail when full
+
+<span class="hljs-attribute">Pros</span>: Simple, effective for most workloads
+<span class="hljs-attribute">Cons</span>: One-time access can evict useful data</code></pre></div><h3 id="section-13">LFU (Least Frequently Used)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span>:
+<span class="hljs-literal">-</span> Track access frequency per item
+<span class="hljs-literal">-</span> Min-heap for O(log n) eviction
+<span class="hljs-literal">-</span> Evict least frequently accessed
+
+<span class="hljs-attribute">Pros</span>: Better for skewed access patterns
+<span class="hljs-attribute">Cons</span>: Higher overhead, slow to adapt</code></pre></div><h3 id="section-14">TTL-Based Eviction</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Implementation</span>:
+<span class="hljs-literal">-</span> Store expiration timestamp
+<span class="hljs-literal">-</span> Background thread scans for expired items
+<span class="hljs-literal">-</span> Lazy eviction on access
+
+<span class="hljs-attribute">Pros</span>: Respects cache-control headers
+<span class="hljs-attribute">Cons</span>: May keep stale data longer</code></pre></div><h2 id="section-15">Cache Invalidation</h2>
+<h3 id="section-16">Invalidation Methods</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> TTL Expiration:
+<span class="hljs-bullet">   -</span> Automatic expiration after TTL
+<span class="hljs-bullet">   -</span> Lazy deletion on access
+<span class="hljs-bullet">   -</span> Background cleanup
+
+<span class="hljs-bullet">2.</span> Explicit Purge:
+<span class="hljs-bullet">   -</span> Purge specific URL
+<span class="hljs-bullet">   -</span> Purge by pattern/wildcard
+<span class="hljs-bullet">   -</span> Purge by tag
+<span class="hljs-bullet">   -</span> Purge all
+
+<span class="hljs-bullet">3.</span> Conditional Invalidation:
+<span class="hljs-bullet">   -</span> If-Modified-Since validation
+<span class="hljs-bullet">   -</span> ETag validation
+<span class="hljs-bullet">   -</span> Stale-while-revalidate
+
+<span class="hljs-bullet">4.</span> Event-Based:
+<span class="hljs-bullet">   -</span> Webhook triggers
+<span class="hljs-bullet">   -</span> Message queue events
+<span class="hljs-bullet">   -</span> Database change streams</code></pre></div><h3 id="section-17">Invalidation Propagation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────┐
+│ Invalidation│
+│   Request   │
+└──────┬──────┘
+       │
+       ▼
+┌─────────────────┐
+│  Invalidation   │
+│   Coordinator   │
+└──────┬──────────┘
+       │
+       ├──────────────┬──────────────┬──────────────┐
+       ▼              ▼              ▼              ▼
+┌──────────┐   ┌──────────┐   ┌──────────┐   ┌──────────┐
+│ Cache    │   │ Cache    │   │ Cache    │   │ Cache    │
+│ <span class="hljs-keyword">Node</span> <span class="hljs-title">1</span>   │   │ <span class="hljs-keyword">Node</span> <span class="hljs-title">2</span>   │   │ <span class="hljs-keyword">Node</span> <span class="hljs-title">3</span>   │   │ <span class="hljs-keyword">Node</span> <span class="hljs-title">N</span>   │
+└──────────┘   └──────────┘   └──────────┘   └──────────┘
+
+Propagation Time: <span class="hljs-tag">&lt;1 second</span></code></pre></div><h2 id="section-18">Cache Stampede Prevention</h2>
+<h3 id="section-19">Request Coalescing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Scenario: <span class="hljs-number">1000</span> concurrent requests <span class="hljs-keyword">for</span> same uncached URL
+
+<span class="hljs-keyword">Without</span> Coalescing:
+<span class="hljs-operator">-</span> <span class="hljs-number">1000</span> requests <span class="hljs-keyword">to</span> origin
+<span class="hljs-operator">-</span> Origin overload
+<span class="hljs-operator">-</span> High latency
+
+<span class="hljs-keyword">With</span> Coalescing:
+<span class="hljs-number">1.</span> <span class="hljs-keyword">First</span> request → <span class="hljs-keyword">Fetch</span> <span class="hljs-keyword">from</span> origin
+<span class="hljs-number">2.</span> Subsequent <span class="hljs-number">999</span> requests → Wait <span class="hljs-keyword">for</span> <span class="hljs-keyword">first</span>
+<span class="hljs-number">3.</span> <span class="hljs-keyword">All</span> <span class="hljs-number">1000</span> requests served <span class="hljs-keyword">from</span> single origin <span class="hljs-keyword">fetch</span>
+
+Implementation:
+<span class="hljs-operator">-</span> Lock <span class="hljs-keyword">on</span> cache key
+<span class="hljs-operator">-</span> <span class="hljs-keyword">First</span> request fetches
+<span class="hljs-operator">-</span> Others wait <span class="hljs-keyword">on</span> lock
+<span class="hljs-operator">-</span> Broadcast <span class="hljs-keyword">result</span> <span class="hljs-keyword">to</span> <span class="hljs-keyword">all</span> waiters</code></pre></div><h3 id="section-20">Stale-While-Revalidate</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Cache-Control</span><span class="hljs-punctuation">:</span> <span class="hljs-string">max-age=3600, stale-while-revalidate=86400</span>
+
+<span class="hljs-attribute">Behavior</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Content fresh for 1 hour</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">After 1 hour, serve stale content</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Async refresh in background</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Next request gets fresh content</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No user-facing latency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Origin load spread over time</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Always serve fast responses</span></code></pre></div><h2 id="section-21">Compression and Content Encoding</h2>
+<h3 id="section-22">Compression Support</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Supported Algorithms:
+<span class="hljs-bullet">-</span> Gzip: Good compression, wide support
+<span class="hljs-bullet">-</span> Brotli: Better compression, modern browsers
+<span class="hljs-bullet">-</span> Deflate: Legacy support
+
+Compression Strategy:
+<span class="hljs-bullet">1.</span> Check Accept-Encoding header
+<span class="hljs-bullet">2.</span> Serve pre-compressed if available
+<span class="hljs-bullet">3.</span> Compress on-the-fly if needed
+<span class="hljs-bullet">4.</span> Cache both compressed and uncompressed
+
+Storage:
+<span class="hljs-bullet">-</span> Store compressed version
+<span class="hljs-bullet">-</span> Decompress if client doesn&#x27;t support
+<span class="hljs-bullet">-</span> Trade-off: CPU vs storage</code></pre></div><h2 id="section-23">Monitoring and Observability</h2>
+<h3 id="section-24">Key Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Performance</span>:
+<span class="hljs-literal">-</span> Cache hit rate (%)
+<span class="hljs-literal">-</span> P50, P95, P99 latency
+<span class="hljs-literal">-</span> Requests per second
+<span class="hljs-literal">-</span> Bandwidth (in/out)
+
+<span class="hljs-attribute">Resource</span>:
+<span class="hljs-literal">-</span> CPU utilization
+<span class="hljs-literal">-</span> Memory usage
+<span class="hljs-literal">-</span> Disk usage
+<span class="hljs-literal">-</span> Network bandwidth
+
+<span class="hljs-attribute">Cache</span>:
+<span class="hljs-literal">-</span> Cache size (items, bytes)
+<span class="hljs-literal">-</span> Eviction rate
+<span class="hljs-literal">-</span> Invalidation rate
+<span class="hljs-literal">-</span> Miss rate by reason
+
+<span class="hljs-attribute">Origin</span>:
+<span class="hljs-literal">-</span> Origin requests
+<span class="hljs-literal">-</span> Origin latency
+<span class="hljs-literal">-</span> Origin errors
+<span class="hljs-literal">-</span> Origin bandwidth</code></pre></div><p>This architecture provides a comprehensive foundation for building a high-performance, scalable distributed web caching system.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/web-cache/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/web-cache/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
+<a href="#section-1" class="toc-link toc-link--sub">System Components</a>
+<a href="#section-2" class="toc-link ">Cache Node Architecture</a>
+<a href="#section-3" class="toc-link toc-link--sub">Internal Components</a>
+<a href="#section-4" class="toc-link ">Request Flow</a>
+<a href="#section-5" class="toc-link toc-link--sub">Cache Hit Flow</a>
+<a href="#section-6" class="toc-link toc-link--sub">Cache Miss Flow</a>
+<a href="#section-7" class="toc-link toc-link--sub">Conditional Request Flow</a>
+<a href="#section-8" class="toc-link ">Cache Key Generation</a>
+<a href="#section-9" class="toc-link toc-link--sub">Cache Key Components</a>
+<a href="#section-10" class="toc-link toc-link--sub">Vary Header Handling</a>
+<a href="#section-11" class="toc-link ">Eviction Policies</a>
+<a href="#section-12" class="toc-link toc-link--sub">LRU (Least Recently Used)</a>
+<a href="#section-13" class="toc-link toc-link--sub">LFU (Least Frequently Used)</a>
+<a href="#section-14" class="toc-link toc-link--sub">TTL-Based Eviction</a>
+<a href="#section-15" class="toc-link ">Cache Invalidation</a>
+<a href="#section-16" class="toc-link toc-link--sub">Invalidation Methods</a>
+<a href="#section-17" class="toc-link toc-link--sub">Invalidation Propagation</a>
+<a href="#section-18" class="toc-link ">Cache Stampede Prevention</a>
+<a href="#section-19" class="toc-link toc-link--sub">Request Coalescing</a>
+<a href="#section-20" class="toc-link toc-link--sub">Stale-While-Revalidate</a>
+<a href="#section-21" class="toc-link ">Compression and Content Encoding</a>
+<a href="#section-22" class="toc-link toc-link--sub">Compression Support</a>
+<a href="#section-23" class="toc-link ">Monitoring and Observability</a>
+<a href="#section-24" class="toc-link toc-link--sub">Key Metrics</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

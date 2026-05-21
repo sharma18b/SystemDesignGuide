@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Web Cache | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Web Cache system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Web Cache">
+  <meta property="og:description" content="Scale & Constraints for Web Cache system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/web-cache/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/web-cache/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Web Cache",
+    "description": "Scale & Constraints for Web Cache system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/web-cache/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Web Cache</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Web Cache</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/web-cache/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/web-cache/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/web-cache/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/web-cache/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/web-cache/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/web-cache/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/web-cache/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/web-cache/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/web-cache/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/web-cache/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/web-cache/">Web Cache</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Web Cache - Scale and Constraints</h1>
+<h2 id="section-0">Traffic Estimation</h2>
+<h3 id="section-1">Request Volume</h3>
+<ul>
+<li><strong>Total Requests</strong>: 100 billion requests per day</li>
+<li><strong>Cache Hits</strong>: 90 billion (90% hit rate)</li>
+<li><strong>Cache Misses</strong>: 10 billion (10% miss rate)</li>
+<li><strong>Peak Traffic</strong>: 3x average during peak hours</li>
+<li><strong>Requests per Second</strong>: ~1.16M average, 3.5M peak</li>
+<li><strong>Geographic Distribution</strong>: 40% US, 30% EU, 20% Asia, 10% Other</li>
+</ul>
+<h3 id="section-2">Request Types</h3>
+<ul>
+<li><strong>Static Assets</strong>: 60% (images, CSS, JS, fonts)</li>
+<li><strong>HTML Pages</strong>: 20% (full page caching)</li>
+<li><strong>API Responses</strong>: 15% (JSON/XML data)</li>
+<li><strong>Video Content</strong>: 5% (streaming segments)</li>
+</ul>
+<h3 id="section-3">User Metrics</h3>
+<ul>
+<li><strong>Active Users</strong>: 500 million daily active users</li>
+<li><strong>Requests per User</strong>: 200 requests per day average</li>
+<li><strong>Session Duration</strong>: 15 minutes average</li>
+<li><strong>Concurrent Users</strong>: 10 million peak concurrent</li>
+</ul>
+<h2 id="section-4">Storage Capacity Planning</h2>
+<h3 id="section-5">Content Size Distribution</h3>
+<ul>
+<li><strong>Tiny (&lt;10KB)</strong>: 40% - HTML, CSS, JS, JSON (avg 5KB)</li>
+<li><strong>Small (10KB-100KB)</strong>: 30% - Images, small files (avg 50KB)</li>
+<li><strong>Medium (100KB-1MB)</strong>: 20% - Large images, documents (avg 500KB)</li>
+<li><strong>Large (1MB-10MB)</strong>: 8% - Videos, PDFs (avg 5MB)</li>
+<li><strong>Very Large (&gt;10MB)</strong>: 2% - Large videos, downloads (avg 50MB)</li>
+</ul>
+<h3 id="section-6">Storage Requirements</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Calculation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Unique URLs: 10 billion</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Average object size: 200KB (weighted average)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total raw data: 10B × 200KB = 2PB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compression ratio: 2x (gzip/brotli)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compressed data: 1PB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot data (30 days): 300TB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm data (90 days): 700TB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total active cache: 1PB</span>
+
+<span class="hljs-attribute">Per-Node Storage (100 nodes)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot tier (NVMe): 3TB per node</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm tier (SSD): 7TB per node</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 10TB per node</span></code></pre></div><h3 id="section-7">Cache Growth</h3>
+<ul>
+<li><strong>Daily New Content</strong>: 100GB per day</li>
+<li><strong>Monthly Growth</strong>: 3TB per month</li>
+<li><strong>Annual Growth</strong>: 36TB per year</li>
+<li><strong>Retention Policy</strong>: 90 days for most content</li>
+<li><strong>Long-term Storage</strong>: Archive old content to object storage</li>
+</ul>
+<h2 id="section-8">Performance Requirements</h2>
+<h3 id="section-9">Latency Targets</h3>
+<ul>
+<li><strong>Memory Cache Hit</strong>: &lt;500μs (P99)</li>
+<li><strong>SSD Cache Hit</strong>: &lt;5ms (P99)</li>
+<li><strong>Cache Miss</strong>: &lt;100ms (P99, includes origin fetch)</li>
+<li><strong>Cache Write</strong>: &lt;10ms (async, non-blocking)</li>
+<li><strong>Invalidation</strong>: &lt;1s propagation across cluster</li>
+<li><strong>Health Check</strong>: &lt;100ms response</li>
+</ul>
+<h3 id="section-10">Throughput Requirements</h3>
+<ul>
+<li><strong>Per-Node Read</strong>: 100K requests/sec</li>
+<li><strong>Per-Node Write</strong>: 10K cache updates/sec</li>
+<li><strong>Cluster Read</strong>: 10M requests/sec (100 nodes)</li>
+<li><strong>Cluster Write</strong>: 1M cache updates/sec</li>
+<li><strong>Origin Requests</strong>: 1M requests/sec (10% miss rate)</li>
+<li><strong>Invalidations</strong>: 10K/sec cluster-wide</li>
+</ul>
+<h3 id="section-11">Connection Handling</h3>
+<ul>
+<li><strong>Concurrent Connections</strong>: 100K per node</li>
+<li><strong>New Connections</strong>: 10K/sec per node</li>
+<li><strong>Keep-Alive</strong>: 60 seconds default</li>
+<li><strong>Connection Pool</strong>: 1K connections to origin per node</li>
+<li><strong>WebSocket Support</strong>: 10K concurrent WebSocket connections</li>
+</ul>
+<h2 id="section-12">Network Bandwidth</h2>
+<h3 id="section-13">Inbound Traffic</h3>
+<ul>
+<li><strong>Cache Misses</strong>: 10B requests/day × 200KB = 2PB/day</li>
+<li><strong>Average Inbound</strong>: 23GB/sec</li>
+<li><strong>Peak Inbound</strong>: 69GB/sec (3x average)</li>
+<li><strong>Per-Node Inbound</strong>: 230MB/sec average, 690MB/sec peak</li>
+</ul>
+<h3 id="section-14">Outbound Traffic</h3>
+<ul>
+<li><strong>Cache Hits</strong>: 90B requests/day × 200KB = 18PB/day</li>
+<li><strong>Cache Misses</strong>: 10B requests/day × 200KB = 2PB/day</li>
+<li><strong>Total Outbound</strong>: 20PB/day</li>
+<li><strong>Average Outbound</strong>: 231GB/sec</li>
+<li><strong>Peak Outbound</strong>: 693GB/sec</li>
+<li><strong>Per-Node Outbound</strong>: 2.3GB/sec average, 6.9GB/sec peak</li>
+</ul>
+<h3 id="section-15">Internal Traffic</h3>
+<ul>
+<li><strong>Cache Synchronization</strong>: 1TB/day (invalidations, metadata)</li>
+<li><strong>Health Checks</strong>: 100MB/day</li>
+<li><strong>Monitoring</strong>: 10GB/day (metrics, logs)</li>
+<li><strong>Total Internal</strong>: ~1.1TB/day = 12.7MB/sec</li>
+</ul>
+<h2 id="section-16">Memory Requirements</h2>
+<h3 id="section-17">Per-Node Memory Allocation</h3>
+<ul>
+<li><strong>Hot Cache</strong>: 128GB (most frequently accessed)</li>
+<li><strong>Index/Metadata</strong>: 16GB (cache keys, headers, metadata)</li>
+<li><strong>Connection Buffers</strong>: 8GB (100K connections × 80KB)</li>
+<li><strong>Request Processing</strong>: 4GB (request parsing, response building)</li>
+<li><strong>Operating System</strong>: 4GB</li>
+<li><strong>Total per Node</strong>: 160GB RAM</li>
+</ul>
+<h3 id="section-18">Cluster Memory</h3>
+<ul>
+<li><strong>Total Nodes</strong>: 100 nodes</li>
+<li><strong>Total Cluster Memory</strong>: 16TB RAM</li>
+<li><strong>Effective Cache</strong>: 12.8TB (hot data)</li>
+<li><strong>Cache Hit Rate</strong>: 95% for hot data</li>
+<li><strong>Memory Efficiency</strong>: 80% utilization</li>
+</ul>
+<h3 id="section-19">Memory Distribution</h3>
+<ul>
+<li><strong>L1 Cache (Memory)</strong>: 128GB per node, &lt;1ms latency</li>
+<li><strong>L2 Cache (SSD)</strong>: 10TB per node, &lt;5ms latency</li>
+<li><strong>L3 (Origin)</strong>: Unlimited, &lt;100ms latency</li>
+</ul>
+<h2 id="section-20">Compute Resources</h2>
+<h3 id="section-21">CPU Requirements</h3>
+<ul>
+<li><strong>Per-Node CPU</strong>: 32 cores (2 × 16-core processors)</li>
+<li><strong>CPU Utilization</strong>: 50% average, 80% peak</li>
+<li><strong>Request Processing</strong>: 0.1ms CPU per request</li>
+<li><strong>Compression</strong>: 10% CPU for gzip/brotli</li>
+<li><strong>TLS Termination</strong>: 15% CPU for HTTPS</li>
+<li><strong>Cache Management</strong>: 5% CPU for eviction, invalidation</li>
+</ul>
+<h3 id="section-22">Cluster Compute</h3>
+<ul>
+<li><strong>Total Nodes</strong>: 100 nodes</li>
+<li><strong>Total CPU Cores</strong>: 3,200 cores</li>
+<li><strong>Compute Capacity</strong>: 1.16M req/sec at 50% CPU</li>
+<li><strong>Headroom</strong>: 50% capacity for growth and spikes</li>
+</ul>
+<h2 id="section-23">Disk I/O Requirements</h2>
+<h3 id="section-24">Disk Specifications</h3>
+<ul>
+<li><p><strong>Hot Tier</strong>: NVMe SSD, 3TB per node</p>
+<ul>
+<li>Read IOPS: 500K IOPS</li>
+<li>Write IOPS: 100K IOPS</li>
+<li>Sequential Read: 3GB/sec</li>
+<li>Sequential Write: 2GB/sec</li>
+</ul>
+</li>
+<li><p><strong>Warm Tier</strong>: SATA SSD, 7TB per node</p>
+<ul>
+<li>Read IOPS: 100K IOPS</li>
+<li>Write IOPS: 50K IOPS</li>
+<li>Sequential Read: 500MB/sec</li>
+<li>Sequential Write: 400MB/sec</li>
+</ul>
+</li>
+</ul>
+<h3 id="section-25">I/O Patterns</h3>
+<ul>
+<li><strong>Read I/O</strong>: 10K IOPS per node (10% miss rate)</li>
+<li><strong>Write I/O</strong>: 5K IOPS per node (cache updates)</li>
+<li><strong>Sequential Reads</strong>: 500MB/sec (large file streaming)</li>
+<li><strong>Sequential Writes</strong>: 200MB/sec (cache population)</li>
+</ul>
+<h2 id="section-26">Cache Hit Rate Analysis</h2>
+<h3 id="section-27">Hit Rate by Content Type</h3>
+<ul>
+<li><strong>Static Assets</strong>: 95% hit rate (CSS, JS, images)</li>
+<li><strong>HTML Pages</strong>: 85% hit rate (with personalization)</li>
+<li><strong>API Responses</strong>: 70% hit rate (shorter TTL)</li>
+<li><strong>Video Content</strong>: 90% hit rate (popular content)</li>
+<li><strong>Overall</strong>: 90% weighted average hit rate</li>
+</ul>
+<h3 id="section-28">Hit Rate by Time</h3>
+<ul>
+<li><strong>Peak Hours</strong>: 92% hit rate (hot content in cache)</li>
+<li><strong>Off-Peak</strong>: 88% hit rate (some cache eviction)</li>
+<li><strong>After Deployment</strong>: 60% hit rate (cold cache)</li>
+<li><strong>Steady State</strong>: 90% hit rate (warm cache)</li>
+</ul>
+<h3 id="section-29">Factors Affecting Hit Rate</h3>
+<ul>
+<li><strong>TTL Configuration</strong>: Longer TTL = higher hit rate</li>
+<li><strong>Cache Size</strong>: Larger cache = higher hit rate</li>
+<li><strong>Traffic Patterns</strong>: Predictable traffic = higher hit rate</li>
+<li><strong>Content Popularity</strong>: Zipf distribution (80/20 rule)</li>
+<li><strong>Invalidation Frequency</strong>: More invalidations = lower hit rate</li>
+</ul>
+<h2 id="section-30">Geographic Distribution</h2>
+<h3 id="section-31">Regional Deployment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Region</span>: US-East
+<span class="hljs-literal">-</span> Nodes: 30
+<span class="hljs-literal">-</span> Traffic: 40% of total
+<span class="hljs-literal">-</span> Latency: &lt;5ms local, &lt;50ms cross-region
+
+<span class="hljs-attribute">Region</span>: US-West
+<span class="hljs-literal">-</span> Nodes: 20
+<span class="hljs-literal">-</span> Traffic: 20% of total
+<span class="hljs-literal">-</span> Latency: &lt;5ms local, &lt;70ms cross-region
+
+<span class="hljs-attribute">Region</span>: EU-West
+<span class="hljs-literal">-</span> Nodes: 25
+<span class="hljs-literal">-</span> Traffic: 30% of total
+<span class="hljs-literal">-</span> Latency: &lt;5ms local, &lt;100ms cross-US
+
+<span class="hljs-attribute">Region</span>: Asia-Pacific
+<span class="hljs-literal">-</span> Nodes: 15
+<span class="hljs-literal">-</span> Traffic: 15% of total
+<span class="hljs-literal">-</span> Latency: &lt;5ms local, &lt;150ms cross-US
+
+<span class="hljs-attribute">Region</span>: Other
+<span class="hljs-literal">-</span> Nodes: 10
+<span class="hljs-literal">-</span> Traffic: 5% of total
+<span class="hljs-literal">-</span> Latency: &lt;10ms local, &lt;200ms cross-region</code></pre></div><h3 id="section-32">Cross-Region Traffic</h3>
+<ul>
+<li><strong>Cache Synchronization</strong>: Invalidations propagated globally</li>
+<li><strong>Origin Failover</strong>: Route to nearest healthy origin</li>
+<li><strong>Content Replication</strong>: Popular content replicated across regions</li>
+<li><strong>Latency Impact</strong>: &lt;100ms for cross-region cache misses</li>
+</ul>
+<h2 id="section-33">Cost Estimation</h2>
+<h3 id="section-34">Infrastructure Costs (Monthly)</h3>
+<ul>
+<li><strong>Compute</strong>: 100 nodes × $500 = $50,000</li>
+<li><strong>Memory</strong>: 16TB RAM included in compute</li>
+<li><strong>Storage</strong>: 1PB × $0.10/GB = $100,000</li>
+<li><strong>Network</strong>: 600TB/month × $0.05/GB = $30,000</li>
+<li><strong>Load Balancers</strong>: $5,000</li>
+<li><strong>Total Infrastructure</strong>: $185,000/month</li>
+</ul>
+<h3 id="section-35">Operational Costs (Monthly)</h3>
+<ul>
+<li><strong>Monitoring</strong>: $3,000</li>
+<li><strong>Logging</strong>: $2,000</li>
+<li><strong>Support</strong>: $10,000</li>
+<li><strong>Personnel</strong>: 3 engineers × $15,000 = $45,000</li>
+<li><strong>Total Operational</strong>: $60,000/month</li>
+</ul>
+<h3 id="section-36">Total Cost of Ownership</h3>
+<ul>
+<li><strong>Monthly Total</strong>: $245,000</li>
+<li><strong>Annual Total</strong>: $2,940,000</li>
+<li><strong>Cost per Request</strong>: $0.0000000245 per request</li>
+<li><strong>Cost per GB Served</strong>: $0.012 per GB</li>
+</ul>
+<h3 id="section-37">Cost Savings</h3>
+<ul>
+<li><strong>Origin Infrastructure Savings</strong>: $500,000/month (85% offload)</li>
+<li><strong>Bandwidth Savings</strong>: $200,000/month (80% reduction)</li>
+<li><strong>Total Savings</strong>: $700,000/month</li>
+<li><strong>Net Savings</strong>: $455,000/month ($5.46M/year)</li>
+<li><strong>ROI</strong>: 186% return on investment</li>
+</ul>
+<p>This scale analysis provides the foundation for capacity planning, infrastructure provisioning, and cost optimization for a production-grade distributed web caching system.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/web-cache/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/web-cache/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Traffic Estimation</a>
+<a href="#section-1" class="toc-link toc-link--sub">Request Volume</a>
+<a href="#section-2" class="toc-link toc-link--sub">Request Types</a>
+<a href="#section-3" class="toc-link toc-link--sub">User Metrics</a>
+<a href="#section-4" class="toc-link ">Storage Capacity Planning</a>
+<a href="#section-5" class="toc-link toc-link--sub">Content Size Distribution</a>
+<a href="#section-6" class="toc-link toc-link--sub">Storage Requirements</a>
+<a href="#section-7" class="toc-link toc-link--sub">Cache Growth</a>
+<a href="#section-8" class="toc-link ">Performance Requirements</a>
+<a href="#section-9" class="toc-link toc-link--sub">Latency Targets</a>
+<a href="#section-10" class="toc-link toc-link--sub">Throughput Requirements</a>
+<a href="#section-11" class="toc-link toc-link--sub">Connection Handling</a>
+<a href="#section-12" class="toc-link ">Network Bandwidth</a>
+<a href="#section-13" class="toc-link toc-link--sub">Inbound Traffic</a>
+<a href="#section-14" class="toc-link toc-link--sub">Outbound Traffic</a>
+<a href="#section-15" class="toc-link toc-link--sub">Internal Traffic</a>
+<a href="#section-16" class="toc-link ">Memory Requirements</a>
+<a href="#section-17" class="toc-link toc-link--sub">Per-Node Memory Allocation</a>
+<a href="#section-18" class="toc-link toc-link--sub">Cluster Memory</a>
+<a href="#section-19" class="toc-link toc-link--sub">Memory Distribution</a>
+<a href="#section-20" class="toc-link ">Compute Resources</a>
+<a href="#section-21" class="toc-link toc-link--sub">CPU Requirements</a>
+<a href="#section-22" class="toc-link toc-link--sub">Cluster Compute</a>
+<a href="#section-23" class="toc-link ">Disk I/O Requirements</a>
+<a href="#section-24" class="toc-link toc-link--sub">Disk Specifications</a>
+<a href="#section-25" class="toc-link toc-link--sub">I/O Patterns</a>
+<a href="#section-26" class="toc-link ">Cache Hit Rate Analysis</a>
+<a href="#section-27" class="toc-link toc-link--sub">Hit Rate by Content Type</a>
+<a href="#section-28" class="toc-link toc-link--sub">Hit Rate by Time</a>
+<a href="#section-29" class="toc-link toc-link--sub">Factors Affecting Hit Rate</a>
+<a href="#section-30" class="toc-link ">Geographic Distribution</a>
+<a href="#section-31" class="toc-link toc-link--sub">Regional Deployment</a>
+<a href="#section-32" class="toc-link toc-link--sub">Cross-Region Traffic</a>
+<a href="#section-33" class="toc-link ">Cost Estimation</a>
+<a href="#section-34" class="toc-link toc-link--sub">Infrastructure Costs (Monthly)</a>
+<a href="#section-35" class="toc-link toc-link--sub">Operational Costs (Monthly)</a>
+<a href="#section-36" class="toc-link toc-link--sub">Total Cost of Ownership</a>
+<a href="#section-37" class="toc-link toc-link--sub">Cost Savings</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

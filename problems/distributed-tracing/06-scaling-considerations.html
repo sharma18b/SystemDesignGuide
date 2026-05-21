@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scaling Considerations — Distributed Tracing | Learn System Design</title>
+  <meta name="description" content="Scaling Considerations for Distributed Tracing system design. Part 6 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scaling Considerations — Distributed Tracing">
+  <meta property="og:description" content="Scaling Considerations for Distributed Tracing system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/distributed-tracing/06-scaling-considerations.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/distributed-tracing/06-scaling-considerations.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scaling Considerations — Distributed Tracing",
+    "description": "Scaling Considerations for Distributed Tracing system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/distributed-tracing/06-scaling-considerations.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Distributed Tracing</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Distributed Tracing</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/distributed-tracing/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/distributed-tracing/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/distributed-tracing/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/distributed-tracing/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/distributed-tracing/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/distributed-tracing/06-scaling-considerations.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scaling Considerations</span></a>
+<a href="/problems/distributed-tracing/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/distributed-tracing/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/distributed-tracing/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/distributed-tracing/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/distributed-tracing/">Distributed Tracing</a> › Scaling Considerations
+        </nav>
+        <h1 class="gen-title">Scaling Considerations</h1>
+        <div class="gen-meta">
+          <span>📖 14 min read</span>
+          <span>📄 Part 6 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Tracing System - Scaling Considerations</h1>
+<h2 id="section-0">Overview</h2>
+<p>Scaling a distributed tracing system presents unique challenges: the system must handle write volumes that grow linearly with application traffic, support bursty query patterns during incidents, and maintain low overhead on instrumented services. Unlike most systems where reads dominate, tracing is heavily write-biased (1000:1 write-to-read ratio). The scaling strategy must address collection, storage, indexing, and query serving independently since each has different bottlenecks.</p>
+<hr>
+<h2 id="section-1">Collector Scaling</h2>
+<h3 id="section-2">Horizontal Scaling Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Collector Cluster Design:
+┌─────────────────────────────────────────────────────────────┐
+│                    Load Balancer (L4)                        │
+│              (DNS <span class="hljs-keyword">round-robin</span> or NLB)                        │
+└─────────────┬──────────┬──────────┬──────────┬─────────────┘
+              │          │          │          │
+        ┌─────▼──┐ ┌─────▼──┐ ┌─────▼──┐ ┌─────▼──┐
+        │Collect1│ │Collect2│ │Collect3│ │Collect4│
+        │ <span class="hljs-number">50</span>K/s  │ │ <span class="hljs-number">50</span>K/s  │ │ <span class="hljs-number">50</span>K/s  │ │ <span class="hljs-number">50</span>K/s  │
+        └────┬───┘ └────┬───┘ └────┬───┘ └────┬───┘
+             │          │          │          │
+        ┌────▼──────────▼──────────▼──────────▼────┐
+        │              Kafka Cluster                 │
+        │     (partitioned by trace_id hash)         │
+        └──────────────────────────────────────────┘
+
+Key Design Decisions:
+- Collectors are stateless (<span class="hljs-keyword">no</span> local <span class="hljs-keyword">state</span>, easy <span class="hljs-keyword">to</span> scale)
+- Load balancing: L4 (TCP) <span class="hljs-keyword">for</span> gRPC, L7 <span class="hljs-keyword">for</span> HTTP
+- No affinity required (<span class="hljs-literal">any</span> collector handles <span class="hljs-literal">any</span> span)
+- Auto-scaling trigger: CPU &gt; <span class="hljs-number">70</span>% or <span class="hljs-keyword">queue</span> depth &gt; <span class="hljs-number">10</span>K</code></pre></div><h3 id="section-3">Load Balancing by Trace ID</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Why Trace-ID Affinity Matters (for tail-based sampling)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tail-based sampling requires seeing ALL spans of a trace</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">If spans scatter across collectors, no single collector sees the full trace</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Solution: Hash trace_id to route all spans of a trace to same collector</span>
+
+<span class="hljs-attribute">Implementation Options</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">1. Consistent Hashing at Load Balancer</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Extract trace_id from header/payload</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Hash to collector ring</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Handles collector additions/removals gracefully</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Complexity: Requires L7 load balancer with custom routing</span>
+
+<span class="hljs-attribute">2. Two-Tier Collection</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Tier 1: Stateless receivers (accept from agents, no routing)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Tier 2: Trace-affinity processors (Kafka consumer groups)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Kafka partition key = trace_id</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Each partition processed by one consumer → sees full trace</span>
+
+<span class="hljs-attribute">3. Gossip-Based Redistribution</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Collectors gossip about partial traces</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Forward spans to &quot;owner&quot; collector for that trace_id</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Higher network overhead but simpler deployment</span>
+
+<span class="hljs-attribute">Recommended</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Two-tier with Kafka (most production systems use this)</span></code></pre></div><h3 id="section-4">Collector Processing Pipeline</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per-Collector Processing <span class="hljs-params">Stages:</span>
+<span class="hljs-number">1</span>. Receive (gRPC<span class="hljs-operator">/</span>HTTP) → deserialize spans
+<span class="hljs-number">2</span>. Validate (schema check, required fields)
+<span class="hljs-number">3</span>. Enrich (add collector metadata, normalize timestamps)
+<span class="hljs-number">4</span>. Sample (<span class="hljs-params">head-based:</span> check trace flags; <span class="hljs-params">tail-based:</span> buffer)
+<span class="hljs-number">5</span>. Batch (group spans for efficient downstream writes)
+<span class="hljs-number">6</span>. Export (write to Kafka <span class="hljs-symbol">/</span> direct to storage)
+
+Performance <span class="hljs-params">Characteristics:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Receive:</span> <span class="hljs-number">100</span>K spans<span class="hljs-symbol">/sec</span> per core (gRPC <span class="hljs-keyword">with</span> protobuf)
+<span class="hljs-operator">-</span> <span class="hljs-params">Validate:</span> <span class="hljs-number">500</span>K spans<span class="hljs-symbol">/sec</span> per core (simple field checks)
+<span class="hljs-operator">-</span> <span class="hljs-params">Enrich:</span> <span class="hljs-number">300</span>K spans<span class="hljs-symbol">/sec</span> per core (timestamp normalization)
+<span class="hljs-operator">-</span> <span class="hljs-params">Sample:</span> <span class="hljs-number">1</span>M spans<span class="hljs-symbol">/sec</span> per core (probabilistic check)
+<span class="hljs-operator">-</span> <span class="hljs-params">Batch:</span> Accumulate <span class="hljs-number">500</span> spans <span class="hljs-keyword">or</span> <span class="hljs-number">1</span> second, whichever first
+<span class="hljs-operator">-</span> <span class="hljs-params">Export:</span> Bounded by downstream (Kafka write latency ~<span class="hljs-number">5</span>ms)
+
+<span class="hljs-params">Bottleneck:</span> Usually network I<span class="hljs-symbol">/O</span> <span class="hljs-keyword">or</span> downstream write capacity
+<span class="hljs-params">Scaling:</span> Add collectors linearly; <span class="hljs-number">1</span> collector per <span class="hljs-number">50</span>K spans<span class="hljs-operator">/</span>sec</code></pre></div><hr>
+<h2 id="section-5">Storage Scaling</h2>
+<h3 id="section-6">Sharding by Time + Trace ID Hash</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Cassandra Sharding Strategy</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Partition key: trace_id (natural distribution via UUID)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Time-based compaction: TimeWindowCompactionStrategy</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Token range: 256 vnodes per node (even distribution)</span>
+
+<span class="hljs-attribute">Write Distribution</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">trace_id is UUID → uniform hash distribution across nodes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No hot spots for span writes (unlike service-based partitioning)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Index tables use (service_name, date_bucket) → potential hot spots</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Mitigation: Add hash_bucket to partition key for hot services</span>
+
+<span class="hljs-attribute">Scaling Triggers</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Disk usage &gt; 60%: Add nodes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Write latency P99 &gt; 50ms: Add nodes or tune compaction</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Read latency P99 &gt; 100ms: Add nodes or add read replicas</span>
+
+<span class="hljs-attribute">Capacity per Node (i3.2xlarge)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Write: 15K spans/sec sustained</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Storage: 1.7 TB usable (after replication)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Read: 5K trace lookups/sec</span></code></pre></div><h3 id="section-7">Elasticsearch Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Index Sharding Strategy</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Daily indices: jaeger-span-2024-01-15</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Shards per index: 5 primary + 1 replica = 10 total</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Shard size target: 30-50 GB (optimal for search performance)</span>
+
+<span class="hljs-attribute">Scaling Dimensions</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Write throughput</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Add data nodes (each handles ~10K docs/sec)</span>
+<span class="hljs-attribute">2. Search performance</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Add replicas (more shards to search in parallel)</span>
+<span class="hljs-attribute">3. Storage capacity</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Add nodes with larger disks</span>
+<span class="hljs-attribute">4. Query concurrency</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Add coordinating-only nodes</span>
+
+<span class="hljs-attribute">Hot-Warm-Cold Architecture</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot nodes (NVMe SSD): Current day&#x27;s index, all writes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm nodes (SSD): 2-7 day old indices, read-only</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cold nodes (HDD): 7-30 day old indices, frozen</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Frozen tier (S3): 30+ days, searchable snapshots</span>
+
+<span class="hljs-attribute">Node Sizing</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot: i3.2xlarge (8 vCPU, 61 GB RAM, 1.9 TB NVMe) × 6</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm: d2.2xlarge (8 vCPU, 61 GB RAM, 12 TB HDD) × 4</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cold: d2.xlarge (4 vCPU, 30 GB RAM, 6 TB HDD) × 4</span></code></pre></div><h3 id="section-8">ClickHouse Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Sharding </span>+ Replication:
+- Cluster: <span class="hljs-number">3</span> <span class="hljs-keyword">shards </span>× <span class="hljs-number">2</span> replicas = <span class="hljs-number">6</span> nodes
+- <span class="hljs-keyword">Distributed </span>table routes <span class="hljs-keyword">inserts </span><span class="hljs-keyword">by </span>rand() <span class="hljs-keyword">or </span>cityHash64(trace_id)
+- Each <span class="hljs-keyword">shard </span>handles ~<span class="hljs-number">50</span>K <span class="hljs-keyword">inserts/sec
+</span>- Total cluster: <span class="hljs-number">150</span>K <span class="hljs-keyword">inserts/sec
+</span>
+Partition Pruning:
+- Queries always include time range → partition pruning eliminates old data
+- <span class="hljs-keyword">ORDER </span><span class="hljs-keyword">BY </span>(service_name, operation_name, start_time) → efficient filtering
+- Materialized views pre-aggregate → dashboards query aggregates, not raw data
+
+<span class="hljs-keyword">Scaling </span>Triggers:
+- <span class="hljs-keyword">Insert </span>latency &gt; <span class="hljs-number">100</span>ms: <span class="hljs-keyword">Add </span><span class="hljs-keyword">shards
+</span>- Query latency &gt; <span class="hljs-number">5</span>s: <span class="hljs-keyword">Add </span>replicas <span class="hljs-keyword">or </span>optimize materialized views
+- <span class="hljs-keyword">Disk </span>&gt; <span class="hljs-number">70</span>%: <span class="hljs-keyword">Add </span>storage <span class="hljs-keyword">or </span>reduce TTL</code></pre></div><hr>
+<h2 id="section-9">Query Scaling</h2>
+<h3 id="section-10">Read Replicas and Caching</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Query Tier Architecture:
+┌──────────────────────────────────────────────────────┐
+│                   API Gateway                         │
+│            (rate limiting, auth)                      │
+└──────────┬───────────────────────────┬───────────────┘
+           │                           │
+    ┌──────▼──────┐            ┌───────▼──────┐
+    │ Query <span class="hljs-keyword">Cache</span> │            │ Query Router  │
+    │  (Redis)    │            │              │
+    └──────┬──────┘            └───────┬──────┘
+           │ miss                      │
+    ┌──────▼──────────────────────────▼────────┐
+    │           Query Executors                  │
+    │  (fan<span class="hljs-params">-out</span> <span class="hljs-keyword">to</span> appropriate storage)         │
+    └──┬──────────┬──────────────┬─────────────┘
+       │          │              │
+  ┌────▼───┐ ┌───▼────┐  ┌─────▼──────┐
+  │Cassandra│ │  ES    │  │ ClickHouse │
+  │(<span class="hljs-keyword">by</span> ID) │ │(search)│  │(analytics) │
+  └────────┘ └────────┘  └────────────┘
+
+Caching Strategy:
+- Trace <span class="hljs-keyword">by</span> ID: <span class="hljs-keyword">Cache</span> <span class="hljs-keyword">in</span> Redis (TTL: <span class="hljs-number">5</span> minutes)
+  - Hit rate: <span class="hljs-number">60</span><span class="hljs-number">-70</span>% (developers reload same trace)
+  - <span class="hljs-keyword">Cache</span> size: <span class="hljs-number">10</span> GB (stores ~<span class="hljs-number">20</span>M compressed traces)
+  
+- Service <span class="hljs-built_in">list</span>: <span class="hljs-keyword">Cache</span> indefinitely (invalidate <span class="hljs-keyword">on</span> <span class="hljs-literal">new</span> service)
+- Operation <span class="hljs-built_in">list</span>: <span class="hljs-keyword">Cache</span> <span class="hljs-number">5</span> minutes
+- Dependency graph: <span class="hljs-keyword">Cache</span> <span class="hljs-number">1</span> minute (frequently refreshed dashboards)
+- Search results: <span class="hljs-keyword">Do</span> <span class="hljs-literal">NOT</span> <span class="hljs-keyword">cache</span> (time<span class="hljs-params">-sensitive</span>, low repeat rate)</code></pre></div><h3 id="section-11">Query Optimization Techniques</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">1. Trace-by-ID Optimization</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Direct Cassandra lookup (single partition read)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Parallel fetch: read all spans in one partition scan</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Response streaming for large traces (&gt;100 spans)</span>
+
+<span class="hljs-attribute">2. Search Query Optimization</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Push filters to storage layer (don&#x27;t fetch then filter)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Time range is always required (bounds the search space)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Use Elasticsearch for complex tag queries</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Use Cassandra indexes for simple service+time queries</span>
+
+<span class="hljs-attribute">3. Analytics Query Optimization</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Pre-aggregated materialized views in ClickHouse</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Dashboard queries hit aggregates, never raw spans</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Percentile approximation (t-digest) for fast P99 computation</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Query result pagination with cursor-based approach</span>
+
+<span class="hljs-attribute">4. Fan-Out Query Pattern</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;Find traces where service A calls service B with error&quot;</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Step 1: Query ES for spans matching service A + error</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Step 2: For each trace_id, fetch full trace from Cassandra</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Step 3: Filter traces where B is called by A</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Optimization: Store caller-callee pairs in dedicated index</span></code></pre></div><hr>
+<h2 id="section-12">Sampling Strategies at Scale</h2>
+<h3 id="section-13">Head-Based Sampling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Decision Point</span><span class="hljs-punctuation">:</span> <span class="hljs-string">At trace creation (first span)</span>
+<span class="hljs-attribute">Propagation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Sampling decision travels with trace context</span>
+
+<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Generate random number from trace_id hash</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compare against sampling rate threshold</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Decision is deterministic per trace_id (consistent across services)</span>
+
+<span class="hljs-attribute">Advantages</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Zero buffering required</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Minimal CPU overhead (&lt;0.1%)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Predictable storage costs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Simple implementation</span>
+
+<span class="hljs-attribute">Disadvantages</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cannot sample based on trace outcome (errors, latency)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">May miss rare but important traces</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fixed rate doesn&#x27;t adapt to traffic patterns</span>
+
+<span class="hljs-attribute">Configuration</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">default_sampling_rate</span><span class="hljs-punctuation">:</span> <span class="hljs-string">0.01  # 1% of all traces</span>
+  <span class="hljs-attribute">per_service_overrides</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">payment-service</span><span class="hljs-punctuation">:</span> <span class="hljs-string">0.10      # 10% (critical service)</span>
+    <span class="hljs-attribute">health-check</span><span class="hljs-punctuation">:</span> <span class="hljs-string">0.0001       # 0.01% (noisy, low value)</span>
+  <span class="hljs-attribute">per_operation_overrides</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">&quot;POST /api/orders&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">0.05   # 5% (important flow)</span></code></pre></div><h3 id="section-14">Tail-Based Sampling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Decision Point</span><span class="hljs-punctuation">:</span> <span class="hljs-string">After trace is complete (all spans collected)</span>
+<span class="hljs-attribute">Requirement</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Buffer all spans until decision is made</span>
+
+<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Collector buffers spans for each trace (60-second window)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">When trace is &quot;complete&quot; (no new spans for 30s), evaluate policies</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Keep trace if: has error, exceeds latency threshold, matches rules</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Discard trace if: normal, fast, no errors</span>
+
+<span class="hljs-attribute">Policies (evaluated in order)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Always keep</span><span class="hljs-punctuation">:</span> <span class="hljs-string">status_code = ERROR</span>
+<span class="hljs-attribute">2. Always keep</span><span class="hljs-punctuation">:</span> <span class="hljs-string">duration &gt; P99 threshold (dynamic)</span>
+<span class="hljs-attribute">3. Always keep</span><span class="hljs-punctuation">:</span> <span class="hljs-string">matches alert rule patterns</span>
+<span class="hljs-attribute">4. Probabilistic</span><span class="hljs-punctuation">:</span> <span class="hljs-string">keep 1% of remaining traces</span>
+<span class="hljs-attribute">5. Rate limit</span><span class="hljs-punctuation">:</span> <span class="hljs-string">max 10,000 traces/sec total output</span>
+
+<span class="hljs-attribute">Resource Requirements</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory per collector: 8-16 GB (buffering in-flight traces)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">In-flight traces: 600K concurrent (60s window × 10K traces/sec)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory per trace: ~10 KB (10 spans × 1 KB each)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total buffer: 600K × 10 KB = 6 GB per collector</span>
+
+<span class="hljs-attribute">Advantages</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Captures all errors and slow traces</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Adaptive to actual trace characteristics</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better signal-to-noise ratio in stored data</span>
+
+<span class="hljs-attribute">Disadvantages</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Higher memory usage (buffering)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Higher latency to storage (60s delay)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complex implementation (trace completion detection)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Requires trace-ID affinity routing</span></code></pre></div><h3 id="section-15">Adaptive Sampling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Dynamic Rate Adjustment:
+- Monitor incoming span rate per service
+- Adjust sampling rate <span class="hljs-built_in">to</span> maintain target storage budget
+- React <span class="hljs-built_in">to</span> traffic spikes <span class="hljs-keyword">by</span> reducing sampling rate
+- React <span class="hljs-built_in">to</span> low traffic <span class="hljs-keyword">by</span> increasing sampling rate
+
+Algorithm:
+  target_spans_per_sec = <span class="hljs-number">100</span>,<span class="hljs-number">000</span>  <span class="hljs-comment"># storage budget</span>
+  
+  <span class="hljs-keyword">for</span> <span class="hljs-keyword">each</span> service:
+    current_rate = observed_spans_per_sec[service]
+    current_sampling = sampling_rate[service]
+    actual_stored = current_rate * current_sampling
+    
+    <span class="hljs-comment"># Adjust to hit target proportionally</span>
+    service_budget = target_spans_per_sec * (service_weight / total_weight)
+    new_sampling = <span class="hljs-built_in">min</span>(<span class="hljs-number">1.0</span>, service_budget / current_rate)
+    
+    <span class="hljs-comment"># Smooth adjustment (avoid oscillation)</span>
+    sampling_rate[service] = <span class="hljs-number">0.8</span> * current_sampling + <span class="hljs-number">0.2</span> * new_sampling
+
+Update Frequency: Every <span class="hljs-number">30</span> <span class="hljs-built_in">seconds</span>
+Propagation: Collectors fetch latest rates <span class="hljs-built_in">from</span> config service</code></pre></div><hr>
+<h2 id="section-16">Agent-Side Buffering and Batching</h2>
+<h3 id="section-17">Agent Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">In-Process Agent (Sidecar or Library):</span>
+<span class="hljs-string">┌─────────────────────────────────────────┐</span>
+<span class="hljs-string">│</span>              <span class="hljs-string">Application</span>                 <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">┌─────────────────────────────────┐</span>    <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">│</span>     <span class="hljs-string">OpenTelemetry</span> <span class="hljs-string">SDK</span>           <span class="hljs-string">│</span>    <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">│</span>  <span class="hljs-string">┌──────────┐</span>  <span class="hljs-string">┌────────────┐</span>  <span class="hljs-string">│</span>    <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">│</span>  <span class="hljs-string">│</span> <span class="hljs-string">Span</span>     <span class="hljs-string">│</span>  <span class="hljs-string">│</span> <span class="hljs-string">Batch</span>      <span class="hljs-string">│</span>  <span class="hljs-string">│</span>    <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">│</span>  <span class="hljs-string">│</span> <span class="hljs-string">Creator</span>  <span class="hljs-string">│→</span> <span class="hljs-string">│</span> <span class="hljs-string">Processor</span>  <span class="hljs-string">│</span>  <span class="hljs-string">│</span>    <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">│</span>  <span class="hljs-string">└──────────┘</span>  <span class="hljs-string">└─────┬──────┘</span>  <span class="hljs-string">│</span>    <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">└───────────────────────┼─────────┘</span>    <span class="hljs-string">│</span>
+<span class="hljs-string">└──────────────────────────┼──────────────┘</span>
+                           <span class="hljs-string">│</span>
+                    <span class="hljs-string">┌──────▼──────┐</span>
+                    <span class="hljs-string">│</span>   <span class="hljs-string">Exporter</span>  <span class="hljs-string">│</span>
+                    <span class="hljs-string">│</span>  <span class="hljs-string">(gRPC/HTTP)│</span>
+                    <span class="hljs-string">└──────┬──────┘</span>
+                           <span class="hljs-string">│</span> <span class="hljs-string">Batched</span> <span class="hljs-string">spans</span>
+                    <span class="hljs-string">┌──────▼──────┐</span>
+                    <span class="hljs-string">│</span>  <span class="hljs-string">Collector</span>  <span class="hljs-string">│</span>
+                    <span class="hljs-string">└─────────────┘</span>
+
+<span class="hljs-attr">Batching Configuration:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">max_queue_size:</span> <span class="hljs-number">2048 </span><span class="hljs-string">spans</span> <span class="hljs-string">(backpressure</span> <span class="hljs-string">threshold)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">max_export_batch_size:</span> <span class="hljs-number">512</span> <span class="hljs-string">spans</span> <span class="hljs-string">per</span> <span class="hljs-string">batch</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">schedule_delay:</span> <span class="hljs-string">5000ms</span> <span class="hljs-string">(flush</span> <span class="hljs-string">interval)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">export_timeout:</span> <span class="hljs-string">30000ms</span> <span class="hljs-string">(per</span> <span class="hljs-string">batch</span> <span class="hljs-string">export</span> <span class="hljs-string">timeout)</span>
+
+<span class="hljs-attr">Memory Budget:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Queue:</span> <span class="hljs-number">2048 </span><span class="hljs-string">spans</span> <span class="hljs-string">×</span> <span class="hljs-number">1</span> <span class="hljs-string">KB</span> <span class="hljs-string">=</span> <span class="hljs-number">2</span> <span class="hljs-string">MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Export buffer:</span> <span class="hljs-number">512</span> <span class="hljs-string">spans</span> <span class="hljs-string">×</span> <span class="hljs-number">1</span> <span class="hljs-string">KB</span> <span class="hljs-string">=</span> <span class="hljs-number">512</span> <span class="hljs-string">KB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Total agent memory:</span> <span class="hljs-string">~5</span> <span class="hljs-string">MB</span> <span class="hljs-string">(including</span> <span class="hljs-string">SDK</span> <span class="hljs-string">overhead)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">CPU overhead:</span> <span class="hljs-string">&lt;2%</span> <span class="hljs-string">of</span> <span class="hljs-string">host</span> <span class="hljs-string">CPU</span></code></pre></div><h3 id="section-18">Backpressure Handling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">When Collector is Unavailable:
+<span class="hljs-number">1</span>. <span class="hljs-built_in">Agent</span> buffers spans <span class="hljs-built_in">in</span> memory queue (up <span class="hljs-keyword">to</span> max_queue_size)
+<span class="hljs-number">2</span>. <span class="hljs-keyword">If</span> queue full: <span class="hljs-built_in">drop</span> oldest spans (<span class="hljs-built_in">or</span> <span class="hljs-built_in">drop</span> by <span class="hljs-built_in">priority</span>)
+<span class="hljs-number">3</span>. Retry export <span class="hljs-keyword">with</span> exponential backoff: <span class="hljs-number">1</span>s, <span class="hljs-number">2</span>s, <span class="hljs-number">4</span>s, <span class="hljs-number">8</span>s, <span class="hljs-number">16</span>s, <span class="hljs-number">30</span>s
+<span class="hljs-number">4</span>. Report dropped span <span class="hljs-built_in">count</span> as metric
+<span class="hljs-number">5</span>. Never block application threads (async export only)
+
+<span class="hljs-built_in">Priority</span>-Based Dropping:
+- <span class="hljs-built_in">Priority</span> <span class="hljs-number">1</span> (never <span class="hljs-built_in">drop</span>): Error spans, root spans
+- <span class="hljs-built_in">Priority</span> <span class="hljs-number">2</span> (<span class="hljs-built_in">drop</span> last): Spans <span class="hljs-keyword">with</span> interesting tags
+- <span class="hljs-built_in">Priority</span> <span class="hljs-number">3</span> (<span class="hljs-built_in">drop</span> first): Normal internal spans, health checks
+
+Disk Buffering (optional, <span class="hljs-keyword">for</span> critical traces):
+- Spill <span class="hljs-keyword">to</span> <span class="hljs-keyword">local</span> disk when memory queue is full
+- Replay <span class="hljs-keyword">from</span> disk when collector recovers
+- Bounded disk usage: <span class="hljs-number">100</span> MB <span class="hljs-built_in">max</span>
+- Used by: Datadog <span class="hljs-built_in">Agent</span>, Elastic APM <span class="hljs-built_in">Agent</span></code></pre></div><hr>
+<h2 id="section-19">Kafka as Intermediate Buffer</h2>
+<h3 id="section-20">Kafka Topology</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Kafka Cluster <span class="hljs-params">Configuration:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Topics:</span> spans-raw (ingestion), spans-sampled (post-sampling)
+<span class="hljs-operator">-</span> <span class="hljs-params">Partitions:</span> <span class="hljs-number">64</span> per topic (allows <span class="hljs-number">64</span> parallel consumers)
+<span class="hljs-operator">-</span> Replication <span class="hljs-params">factor:</span> <span class="hljs-number">3</span> (durability)
+<span class="hljs-operator">-</span> <span class="hljs-params">Retention:</span> <span class="hljs-number">4</span> hours (buffer for downstream outages)
+<span class="hljs-operator">-</span> Segment <span class="hljs-params">size:</span> <span class="hljs-number">1</span> GB
+<span class="hljs-operator">-</span> <span class="hljs-params">Compression:</span> LZ4 (best throughput<span class="hljs-symbol">/compression</span> ratio)
+
+Partition Key <span class="hljs-params">Strategy:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">spans-raw:</span> trace_id (ensures all spans of a trace go to same partition)
+<span class="hljs-operator">-</span> <span class="hljs-params">spans-sampled:</span> service_name (balances storage writes by service)
+
+<span class="hljs-params">Throughput:</span>
+<span class="hljs-operator">-</span> Per <span class="hljs-params">partition:</span> ~<span class="hljs-number">10</span> MB<span class="hljs-symbol">/sec</span> write, ~<span class="hljs-number">30</span> MB<span class="hljs-symbol">/sec</span> read
+<span class="hljs-operator">-</span> <span class="hljs-number">64</span> <span class="hljs-params">partitions:</span> <span class="hljs-number">640</span> MB<span class="hljs-symbol">/sec</span> write capacity
+<span class="hljs-operator">-</span> At <span class="hljs-number">500</span> bytes<span class="hljs-operator">/</span><span class="hljs-params">span:</span> <span class="hljs-number">1.28</span>M spans<span class="hljs-symbol">/sec</span> capacity (<span class="hljs-number">12</span>x headroom)</code></pre></div><h3 id="section-21">Benefits of Kafka Buffer</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">1. Decoupling</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Collectors write to Kafka regardless of storage health</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Storage can be upgraded/restarted without data loss</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Multiple consumers can read same data (ES + Cassandra + ClickHouse)</span>
+
+<span class="hljs-attribute">2. Backpressure Absorption</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Traffic spikes buffered in Kafka (hours of retention)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Consumers process at their own pace</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">No data loss during storage maintenance windows</span>
+
+<span class="hljs-attribute">3. Replay Capability</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Re-process historical spans (e.g., after index schema change)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Reset consumer offset to reindex data</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Useful for backfilling new analytics views</span>
+
+<span class="hljs-attribute">4. Fan-Out</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Single write from collector</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Multiple consumers: storage writer, indexer, metrics aggregator, alerting</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Each consumer group processes independently</span>
+
+<span class="hljs-attribute">Consumer Groups</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">storage-writer: Writes to Cassandra (primary storage)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">search-indexer: Writes to Elasticsearch (search index)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">metrics-aggregator: Computes RED metrics, writes to ClickHouse</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">tail-sampler: Buffers traces, makes sampling decisions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">alerting-engine: Evaluates trace-based alert rules</span></code></pre></div><hr>
+<h2 id="section-22">Index Optimization</h2>
+<h3 id="section-23">Pre-Aggregated Service Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Instead of querying raw spans for dashboards, pre-compute metrics</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">Aggregation Pipeline</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Raw Spans → Kafka → Metrics Aggregator → ClickHouse Materialized Views
+
+Pre-Computed Metrics (per service, per operation, per minute)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Request count</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Error count</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration percentiles (P50, P95, P99)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Throughput (requests/sec)</span>
+
+<span class="hljs-attribute">Storage Savings</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Raw query: Scan 8.6M spans to compute 1-hour P99 for one service</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Pre-aggregated: Read 60 rows (one per minute) from materialized view</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Speedup: 100,000x for dashboard queries</span>
+
+<span class="hljs-attribute">Implementation in ClickHouse</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">AggregatingMergeTree with quantileState() for percentiles</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">SummingMergeTree for counts and sums</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Automatic background merging keeps aggregates fresh</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Query latency: &lt;100ms for any time range</span></code></pre></div><h3 id="section-24">Bloom Filters for Tag Existence</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Problem: &quot;Find traces with tag customer_id=12345&quot; requires scanning <span class="hljs-keyword">all</span> spans
+Solution: Bloom <span class="hljs-keyword">filter</span> index <span class="hljs-keyword">per</span> <span class="hljs-type">time</span> bucket
+
+Implementation:
+<span class="hljs-operator">-</span> <span class="hljs-keyword">One</span> bloom <span class="hljs-keyword">filter</span> <span class="hljs-keyword">per</span> (service, tag_key, time_bucket)
+<span class="hljs-operator">-</span> <span class="hljs-keyword">Filter</span> answers: &quot;Does this time bucket contain tag_key=tag_value?&quot;
+<span class="hljs-operator">-</span> <span class="hljs-literal">False</span> positive rate: <span class="hljs-number">1</span><span class="hljs-operator">%</span> (acceptable <span class="hljs-keyword">for</span> narrowing <span class="hljs-keyword">search</span>)
+<span class="hljs-operator">-</span> Memory: <span class="hljs-number">10</span> bits <span class="hljs-keyword">per</span> entry × <span class="hljs-number">1</span>M entries <span class="hljs-operator">=</span> <span class="hljs-number">1.2</span> MB <span class="hljs-keyword">per</span> <span class="hljs-keyword">filter</span>
+
+Query Flow:
+<span class="hljs-number">1.</span> <span class="hljs-keyword">Check</span> bloom filters <span class="hljs-keyword">for</span> <span class="hljs-keyword">each</span> <span class="hljs-type">time</span> bucket
+<span class="hljs-number">2.</span> <span class="hljs-keyword">Only</span> scan buckets <span class="hljs-keyword">where</span> bloom <span class="hljs-keyword">filter</span> says &quot;maybe yes&quot;
+<span class="hljs-number">3.</span> Verify actual <span class="hljs-keyword">matches</span> <span class="hljs-keyword">in</span> those buckets
+<span class="hljs-number">4.</span> Reduces scan <span class="hljs-keyword">from</span> <span class="hljs-number">100</span><span class="hljs-operator">%</span> <span class="hljs-keyword">to</span> <span class="hljs-operator">~</span><span class="hljs-number">5</span><span class="hljs-operator">%</span> <span class="hljs-keyword">of</span> data</code></pre></div><hr>
+<h2 id="section-25">Multi-Region Collection and Centralized Querying</h2>
+<h3 id="section-26">Architecture Options</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Option</span> <span class="hljs-number">1</span>: Regional Collection, Centralized <span class="hljs-keyword">Storage</span>
+┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+│  US-East    │  │  US-West    │  │  EU-West    │
+│ Collectors  │  │ Collectors  │  │ Collectors  │
+└──────┬──────┘  └──────┬──────┘  └──────┬──────┘
+       │                │                │
+       └────────────────┼────────────────┘
+                        │ <span class="hljs-keyword">Cross</span>-region <span class="hljs-keyword">replication</span>
+                 ┌──────▼──────┐
+                 │  Central    │
+                 │  <span class="hljs-keyword">Storage</span>    │
+                 │ (US-East)   │
+                 └─────────────┘
+
+Pros: Single query endpoint, complete trace visibility
+Cons: <span class="hljs-keyword">Cross</span>-region bandwidth <span class="hljs-keyword">cost</span>, higher <span class="hljs-keyword">write</span> latency
+
+<span class="hljs-keyword">Option</span> <span class="hljs-number">2</span>: Regional <span class="hljs-keyword">Storage</span>, Federated Query
+┌─────────────┐  ┌─────────────┐  ┌─────────────┐
+│  US-East    │  │  US-West    │  │  EU-West    │
+│ Collectors  │  │ Collectors  │  │ Collectors  │
+│ + <span class="hljs-keyword">Storage</span>   │  │ + <span class="hljs-keyword">Storage</span>   │  │ + <span class="hljs-keyword">Storage</span>   │
+└──────┬──────┘  └──────┬──────┘  └──────┬──────┘
+       │                │                │
+       └────────────────┼────────────────┘
+                        │
+                 ┌──────▼──────┐
+                 │  Federated  │
+                 │  Query Layer│
+                 └─────────────┘
+
+Pros: Low <span class="hljs-keyword">write</span> latency, data locality, GDPR compliance
+Cons: Complex query routing, <span class="hljs-keyword">cross</span>-region traces need fan-<span class="hljs-keyword">out</span>
+
+<span class="hljs-keyword">Option</span> <span class="hljs-number">3</span>: Hybrid (Recommended)
+- Store spans regionally (low latency writes)
+- Replicate trace metadata centrally (lightweight)
+- Query router determines which regions <span class="hljs-keyword">to</span> query
+- <span class="hljs-keyword">Cross</span>-region trace assembly <span class="hljs-keyword">on</span> demand</code></pre></div><h3 id="section-27">Cross-Region Trace Assembly</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Challenge: A single trace may span multiple regions
+Example: <span class="hljs-keyword">User</span> <span class="hljs-keyword">in</span> EU → EU API Gateway → US<span class="hljs-operator">-</span>East Payment Service
+
+Solution:
+<span class="hljs-number">1.</span> Trace metadata index <span class="hljs-keyword">is</span> <span class="hljs-keyword">global</span> (replicated <span class="hljs-keyword">to</span> <span class="hljs-keyword">all</span> regions)
+   <span class="hljs-operator">-</span> <span class="hljs-keyword">Contains</span>: trace_id, regions_involved, root_service, duration
+   <span class="hljs-operator">-</span> Size: <span class="hljs-operator">~</span><span class="hljs-number">100</span> bytes <span class="hljs-keyword">per</span> trace (lightweight replication)
+
+<span class="hljs-number">2.</span> Query flow <span class="hljs-keyword">for</span> <span class="hljs-keyword">cross</span><span class="hljs-operator">-</span>region trace:
+   a. Look up trace_id <span class="hljs-keyword">in</span> <span class="hljs-keyword">global</span> metadata index
+   b. Identify regions: [eu<span class="hljs-operator">-</span>west<span class="hljs-number">-1</span>, us<span class="hljs-operator">-</span>east<span class="hljs-number">-1</span>]
+   c. Fan<span class="hljs-operator">-</span><span class="hljs-keyword">out</span> queries <span class="hljs-keyword">to</span> <span class="hljs-keyword">both</span> regions <span class="hljs-keyword">in</span> parallel
+   d. <span class="hljs-keyword">Merge</span> spans <span class="hljs-keyword">from</span> <span class="hljs-keyword">both</span> regions
+   e. Assemble complete trace
+
+<span class="hljs-number">3.</span> Latency impact:
+   <span class="hljs-operator">-</span> Same<span class="hljs-operator">-</span>region trace: <span class="hljs-number">50</span>ms (P95)
+   <span class="hljs-operator">-</span> <span class="hljs-keyword">Cross</span><span class="hljs-operator">-</span>region trace: <span class="hljs-number">200</span>ms (P95) due <span class="hljs-keyword">to</span> network RTT
+   <span class="hljs-operator">-</span> Acceptable <span class="hljs-keyword">for</span> debugging workflows (<span class="hljs-keyword">not</span> <span class="hljs-type">real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span>)</code></pre></div><hr>
+<h2 id="section-28">Scaling Checklist by Traffic Level</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">10</span>K spans/sec (Startup):
+- <span class="hljs-number">2</span> collectors (c5.xlarge)
+- <span class="hljs-number">3</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Cassandra</span> cluster
+- <span class="hljs-number">3</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Elasticsearch</span> cluster
+- No Kafka needed (direct <span class="hljs-keyword">write</span>)
+- Head-based sampling at <span class="hljs-number">10</span>%
+
+<span class="hljs-number">100</span>K spans/sec (Growth):
+- <span class="hljs-number">4</span> collectors (c5.<span class="hljs-number">2</span>xlarge)
+- <span class="hljs-number">6</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Cassandra</span> cluster
+- <span class="hljs-number">6</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Elasticsearch</span> cluster
+- <span class="hljs-number">3</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Kafka</span> cluster
+- Head-based sampling at <span class="hljs-number">1</span>%
+- Add ClickHouse for analytics
+
+<span class="hljs-number">1M</span> spans/sec (Scale):
+- <span class="hljs-number">20</span> collectors (c5.<span class="hljs-number">2</span>xlarge)
+- <span class="hljs-number">12</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Cassandra</span> cluster
+- <span class="hljs-number">12</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Elasticsearch</span> cluster
+- <span class="hljs-number">6</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Kafka</span> cluster
+- <span class="hljs-number">3</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">ClickHouse</span> cluster
+- Tail-based sampling
+- Multi-tier storage
+
+<span class="hljs-number">10M</span> spans/sec (Hyperscale):
+- <span class="hljs-number">200</span> collectors (auto-scaled)
+- <span class="hljs-number">50</span>+ <span class="hljs-keyword">node</span> <span class="hljs-title">Cassandra</span> cluster (multi-DC)
+- <span class="hljs-number">30</span>+ <span class="hljs-keyword">node</span> <span class="hljs-title">Elasticsearch</span> cluster
+- <span class="hljs-number">12</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">Kafka</span> cluster
+- <span class="hljs-number">6</span>-<span class="hljs-keyword">node</span> <span class="hljs-title">ClickHouse</span> cluster
+- Adaptive sampling with budget control
+- Multi-region deployment
+- Object storage for cold data (S3/GCS)</code></pre></div><p>This scaling guide provides a roadmap for growing a distributed tracing system from startup scale to hyperscale, following patterns proven by Uber (Jaeger), Google (Dapper/Cloud Trace), and Datadog APM.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/distributed-tracing/05-api-design.html" class="gen-page-btn gen-page-prev">← API Design</a>
+        <a href="/problems/distributed-tracing/07-tradeoffs-alternatives.html" class="gen-page-btn gen-page-next">Trade-offs & Alternatives →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Collector Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Horizontal Scaling Architecture</a>
+<a href="#section-3" class="toc-link toc-link--sub">Load Balancing by Trace ID</a>
+<a href="#section-4" class="toc-link toc-link--sub">Collector Processing Pipeline</a>
+<a href="#section-5" class="toc-link ">Storage Scaling</a>
+<a href="#section-6" class="toc-link toc-link--sub">Sharding by Time + Trace ID Hash</a>
+<a href="#section-7" class="toc-link toc-link--sub">Elasticsearch Scaling</a>
+<a href="#section-8" class="toc-link toc-link--sub">ClickHouse Scaling</a>
+<a href="#section-9" class="toc-link ">Query Scaling</a>
+<a href="#section-10" class="toc-link toc-link--sub">Read Replicas and Caching</a>
+<a href="#section-11" class="toc-link toc-link--sub">Query Optimization Techniques</a>
+<a href="#section-12" class="toc-link ">Sampling Strategies at Scale</a>
+<a href="#section-13" class="toc-link toc-link--sub">Head-Based Sampling</a>
+<a href="#section-14" class="toc-link toc-link--sub">Tail-Based Sampling</a>
+<a href="#section-15" class="toc-link toc-link--sub">Adaptive Sampling</a>
+<a href="#section-16" class="toc-link ">Agent-Side Buffering and Batching</a>
+<a href="#section-17" class="toc-link toc-link--sub">Agent Architecture</a>
+<a href="#section-18" class="toc-link toc-link--sub">Backpressure Handling</a>
+<a href="#section-19" class="toc-link ">Kafka as Intermediate Buffer</a>
+<a href="#section-20" class="toc-link toc-link--sub">Kafka Topology</a>
+<a href="#section-21" class="toc-link toc-link--sub">Benefits of Kafka Buffer</a>
+<a href="#section-22" class="toc-link ">Index Optimization</a>
+<a href="#section-23" class="toc-link toc-link--sub">Pre-Aggregated Service Metrics</a>
+<a href="#section-24" class="toc-link toc-link--sub">Bloom Filters for Tag Existence</a>
+<a href="#section-25" class="toc-link ">Multi-Region Collection and Centralized Querying</a>
+<a href="#section-26" class="toc-link toc-link--sub">Architecture Options</a>
+<a href="#section-27" class="toc-link toc-link--sub">Cross-Region Trace Assembly</a>
+<a href="#section-28" class="toc-link ">Scaling Checklist by Traffic Level</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

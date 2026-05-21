@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Google Docs | Learn System Design</title>
+  <meta name="description" content="Database Design for Google Docs system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Google Docs">
+  <meta property="og:description" content="Database Design for Google Docs system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/google-docs/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/google-docs/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Google Docs",
+    "description": "Database Design for Google Docs system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/google-docs/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Google Docs</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-messaging" class="gen-sidebar-back">← Messaging & Real-time Collaboration</a>
+        <h2 class="gen-sidebar-title">Google Docs</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/google-docs/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/google-docs/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/google-docs/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/google-docs/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/google-docs/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/google-docs/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/google-docs/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/google-docs/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/google-docs/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/google-docs/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/google-docs/">Google Docs</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 10 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Google Docs - Database Design</h1>
+<h2 id="section-0">Database Architecture Overview</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                    <span class="hljs-keyword">Database</span> Layer                           │
+├─────────────────┬─────────────────┬─────────────────────────┤
+│   Spanner       │     Redis       │      Bigtable           │
+│   (Documents)   │   (<span class="hljs-type">Real</span>-<span class="hljs-type">time</span>)   │     (Revisions)         │
+├─────────────────┼─────────────────┼─────────────────────────┤
+│ • Documents     │ • OT State      │ • Revision History      │
+│ • Users         │ • Presence      │ • Operation Logs        │
+│ • Permissions   │ • Cursors       │ • Document Snapshots    │
+│ • Comments      │ • Sessions      │ • Analytics Events      │
+└─────────────────┴─────────────────┴─────────────────────────┘</code></pre></div><h2 id="section-1">Spanner Schema (Primary Database)</h2>
+<h3 id="section-2">Documents Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> documents (
+    document_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    title STRING(<span class="hljs-number">500</span>) <span class="hljs-keyword">NOT NULL</span>,
+    owner_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Content and Structure</span>
+    content JSON <span class="hljs-keyword">NOT NULL</span>,
+    content_type STRING(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;rich_text&#x27;</span>,
+    word_count INT64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    character_count INT64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    page_count INT64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,
+    
+    <span class="hljs-comment">-- Versioning</span>
+    current_version INT64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,
+    latest_revision_id STRING(<span class="hljs-number">36</span>),
+    
+    <span class="hljs-comment">-- Collaboration Settings</span>
+    sharing_mode STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;private&#x27;</span>, <span class="hljs-comment">-- private, link_sharing, public</span>
+    default_permission STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;view&#x27;</span>, <span class="hljs-comment">-- view, comment, edit</span>
+    allow_comments BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    allow_suggestions BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    
+    <span class="hljs-comment">-- Document Settings</span>
+    <span class="hljs-keyword">language</span> STRING(<span class="hljs-number">10</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;en&#x27;</span>,
+    page_setup JSON, <span class="hljs-comment">-- margins, orientation, size</span>
+    styles JSON, <span class="hljs-comment">-- custom styles and formatting</span>
+    
+    <span class="hljs-comment">-- Status and Metadata</span>
+    status STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>, <span class="hljs-comment">-- active, archived, deleted</span>
+    folder_id STRING(<span class="hljs-number">36</span>),
+    template_id STRING(<span class="hljs-number">36</span>),
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    last_accessed_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Indexes</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> (document_id),
+    INDEX idx_documents_owner (owner_id, created_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_documents_folder (folder_id, updated_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_documents_status (status, updated_at <span class="hljs-keyword">DESC</span>)
+) <span class="hljs-keyword">PRIMARY KEY</span> (document_id),
+  INTERLEAVE <span class="hljs-keyword">IN</span> PARENT users (owner_id);</code></pre></div><h3 id="section-3">Users Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> users (
+    user_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    email STRING(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    display_name STRING(<span class="hljs-number">200</span>) <span class="hljs-keyword">NOT NULL</span>,
+    avatar_url STRING(<span class="hljs-number">500</span>),
+    
+    <span class="hljs-comment">-- User Preferences</span>
+    <span class="hljs-keyword">language</span> STRING(<span class="hljs-number">10</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;en&#x27;</span>,
+    timezone STRING(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;UTC&#x27;</span>,
+    editor_preferences JSON, <span class="hljs-comment">-- font, theme, shortcuts</span>
+    
+    <span class="hljs-comment">-- Account Information</span>
+    account_type STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;personal&#x27;</span>, <span class="hljs-comment">-- personal, workspace, enterprise</span>
+    organization_id STRING(<span class="hljs-number">36</span>),
+    
+    <span class="hljs-comment">-- Usage Statistics</span>
+    documents_created INT64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    documents_edited INT64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    last_active_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Status</span>
+    status STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>, <span class="hljs-comment">-- active, suspended, deleted</span>
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    
+    <span class="hljs-comment">-- Constraints and Indexes</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id),
+    <span class="hljs-keyword">UNIQUE</span> INDEX idx_users_email (email),
+    INDEX idx_users_organization (organization_id, status),
+    INDEX idx_users_last_active (last_active_at <span class="hljs-keyword">DESC</span>)
+) <span class="hljs-keyword">PRIMARY KEY</span> (user_id);</code></pre></div><h3 id="section-4">Document Permissions Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> document_permissions (
+    permission_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    document_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    user_id STRING(<span class="hljs-number">36</span>),
+    email STRING(<span class="hljs-number">255</span>), <span class="hljs-comment">-- For sharing with non-users</span>
+    
+    <span class="hljs-comment">-- Permission Details</span>
+    permission_type STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- view, comment, edit, owner</span>
+    granted_by STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- user who granted permission</span>
+    
+    <span class="hljs-comment">-- Sharing Context</span>
+    share_type STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;direct&#x27;</span>, <span class="hljs-comment">-- direct, link, domain</span>
+    share_token STRING(<span class="hljs-number">100</span>), <span class="hljs-comment">-- For link sharing</span>
+    
+    <span class="hljs-comment">-- Expiration and Restrictions</span>
+    expires_at <span class="hljs-type">TIMESTAMP</span>,
+    can_share BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    can_download BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    can_copy BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    
+    <span class="hljs-comment">-- Status</span>
+    status STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>, <span class="hljs-comment">-- active, revoked, expired</span>
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    last_accessed_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Constraints and Indexes</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> (document_id, permission_id),
+    INDEX idx_permissions_user (user_id, status),
+    INDEX idx_permissions_email (email, status),
+    INDEX idx_permissions_token (share_token),
+    INDEX idx_permissions_expires (expires_at)
+) <span class="hljs-keyword">PRIMARY KEY</span> (document_id, permission_id),
+  INTERLEAVE <span class="hljs-keyword">IN</span> PARENT documents (document_id);</code></pre></div><h3 id="section-5">Comments Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> comments (
+    comment_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    document_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    user_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Comment Content</span>
+    content TEXT <span class="hljs-keyword">NOT NULL</span>,
+    comment_type STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;comment&#x27;</span>, <span class="hljs-comment">-- comment, suggestion</span>
+    
+    <span class="hljs-comment">-- Position in Document</span>
+    anchor_start INT64 <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- Character position</span>
+    anchor_end INT64 <span class="hljs-keyword">NOT NULL</span>,
+    anchor_text STRING(<span class="hljs-number">1000</span>), <span class="hljs-comment">-- Original text for context</span>
+    
+    <span class="hljs-comment">-- Threading</span>
+    parent_comment_id STRING(<span class="hljs-number">36</span>), <span class="hljs-comment">-- For replies</span>
+    thread_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- Groups related comments</span>
+    
+    <span class="hljs-comment">-- Suggestion Details (if comment_type = &#x27;suggestion&#x27;)</span>
+    suggested_text TEXT,
+    suggestion_type STRING(<span class="hljs-number">20</span>), <span class="hljs-comment">-- insert, delete, replace</span>
+    
+    <span class="hljs-comment">-- Status and Resolution</span>
+    status STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;open&#x27;</span>, <span class="hljs-comment">-- open, resolved, deleted</span>
+    resolved_by STRING(<span class="hljs-number">36</span>),
+    resolved_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Mentions and Notifications</span>
+    mentioned_users <span class="hljs-keyword">ARRAY</span><span class="hljs-operator">&lt;</span>STRING(<span class="hljs-number">36</span>)<span class="hljs-operator">&gt;</span>,
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    
+    <span class="hljs-comment">-- Constraints and Indexes</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> (document_id, comment_id),
+    INDEX idx_comments_user (user_id, created_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_comments_thread (thread_id, created_at),
+    INDEX idx_comments_status (status, created_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_comments_position (anchor_start, anchor_end)
+) <span class="hljs-keyword">PRIMARY KEY</span> (document_id, comment_id),
+  INTERLEAVE <span class="hljs-keyword">IN</span> PARENT documents (document_id);</code></pre></div><h3 id="section-6">Document Collaborators Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> document_collaborators (
+    document_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    user_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Collaboration Details</span>
+    role STRING(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- viewer, commenter, editor, owner</span>
+    last_edit_at <span class="hljs-type">TIMESTAMP</span>,
+    edit_count INT64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    
+    <span class="hljs-comment">-- Session Information</span>
+    is_active BOOL <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    last_seen_at <span class="hljs-type">TIMESTAMP</span>,
+    cursor_position INT64,
+    selection_start INT64,
+    selection_end INT64,
+    
+    <span class="hljs-comment">-- User Context</span>
+    display_name STRING(<span class="hljs-number">200</span>),
+    avatar_url STRING(<span class="hljs-number">500</span>),
+    user_color STRING(<span class="hljs-number">7</span>), <span class="hljs-comment">-- Hex color for cursor/selection</span>
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    first_accessed_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    last_accessed_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> OPTIONS (allow_commit_timestamp<span class="hljs-operator">=</span><span class="hljs-literal">true</span>),
+    
+    <span class="hljs-comment">-- Constraints and Indexes</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> (document_id, user_id),
+    INDEX idx_collaborators_active (is_active, last_seen_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_collaborators_last_edit (last_edit_at <span class="hljs-keyword">DESC</span>)
+) <span class="hljs-keyword">PRIMARY KEY</span> (document_id, user_id),
+  INTERLEAVE <span class="hljs-keyword">IN</span> PARENT documents (document_id);</code></pre></div><h2 id="section-7">Redis Schema (Real-time State)</h2>
+<h3 id="section-8">Operational Transform State</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Document OT State</span>
+<span class="hljs-type">HSET</span> ot_state:{document_id} 
+    version <span class="hljs-number">1234</span>
+    last_operation_id <span class="hljs-string">&quot;op_uuid&quot;</span>
+    pending_operations <span class="hljs-string">&quot;[]&quot;</span>
+    active_editors <span class="hljs-string">&quot;[&#x27;user1&#x27;, &#x27;user2&#x27;]&quot;</span>
+    last_updated <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>
+
+<span class="hljs-comment"># Operation Queue (per document)</span>
+<span class="hljs-type">LPUSH</span> ot_queue:{document_id} &#x27;{
+    <span class="hljs-string">&quot;operation_id&quot;</span>: <span class="hljs-string">&quot;op_uuid&quot;</span>,
+    <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;insert&quot;</span>,
+    <span class="hljs-string">&quot;position&quot;</span>: <span class="hljs-number">150</span>,
+    <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-string">&quot;Hello World&quot;</span>,
+    <span class="hljs-string">&quot;user_id&quot;</span>: <span class="hljs-string">&quot;user_uuid&quot;</span>,
+    <span class="hljs-string">&quot;client_id&quot;</span>: <span class="hljs-string">&quot;client_uuid&quot;</span>,
+    <span class="hljs-string">&quot;timestamp&quot;</span>: <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>,
+    <span class="hljs-string">&quot;version&quot;</span>: <span class="hljs-number">1234</span>
+}&#x27;
+<span class="hljs-type">LTRIM</span> ot_queue:{document_id} <span class="hljs-number">0</span> <span class="hljs-number">999</span>  <span class="hljs-comment"># Keep last 1000 operations</span>
+
+<span class="hljs-comment"># Transform Cache (for performance)</span>
+<span class="hljs-type">SET</span> transform_cache:{op1_hash}:{op2_hash} &#x27;{
+    <span class="hljs-string">&quot;transformed_op1&quot;</span>: <span class="hljs-meta">{...}</span>,
+    <span class="hljs-string">&quot;transformed_op2&quot;</span>: <span class="hljs-meta">{...}</span>,
+    <span class="hljs-string">&quot;cached_at&quot;</span>: <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>
+}&#x27; <span class="hljs-type">EX</span> <span class="hljs-number">3600</span>  <span class="hljs-comment"># 1 hour expiry</span></code></pre></div><h3 id="section-9">Real-time Presence</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># User Presence in Document</span>
+<span class="hljs-attribute">HSET</span> presence:{document_id}:{user_id}
+    <span class="hljs-attribute">status</span> <span class="hljs-string">&quot;editing&quot;</span>
+    <span class="hljs-attribute">cursor_position</span> <span class="hljs-number">150</span>
+    <span class="hljs-attribute">selection_start</span> <span class="hljs-number">100</span>
+    <span class="hljs-attribute">selection_end</span> <span class="hljs-number">200</span>
+    <span class="hljs-attribute">last_activity</span> <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>
+    <span class="hljs-attribute">user_color</span> <span class="hljs-string">&quot;#FF5733&quot;</span>
+    <span class="hljs-attribute">display_name</span> <span class="hljs-string">&quot;John Doe&quot;</span>
+
+<span class="hljs-attribute">EXPIRE</span> presence:{document_id}:{user_id} <span class="hljs-number">300</span>  # <span class="hljs-number">5</span> minute expiry
+
+<span class="hljs-comment"># Active Users in Document</span>
+<span class="hljs-attribute">SADD</span> active_users:{document_id} user_id
+<span class="hljs-attribute">EXPIRE</span> active_users:{document_id} <span class="hljs-number">300</span>
+
+<span class="hljs-comment"># Typing Indicators</span>
+<span class="hljs-attribute">SET</span> typing:{document_id}:{user_id} <span class="hljs-string">&quot;1&quot;</span> EX <span class="hljs-number">10</span>  # <span class="hljs-number">10</span> second expiry</code></pre></div><h3 id="section-10">WebSocket Session Management</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># WebSocket Connection Mapping</span>
+<span class="hljs-attribute">HSET</span> ws_connections:{connection_id}
+    <span class="hljs-attribute">user_id</span> <span class="hljs-string">&quot;user_uuid&quot;</span>
+    <span class="hljs-attribute">document_id</span> <span class="hljs-string">&quot;doc_uuid&quot;</span>
+    <span class="hljs-attribute">connected_at</span> <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>
+    <span class="hljs-attribute">last_heartbeat</span> <span class="hljs-string">&quot;2024-01-15T10:35:00Z&quot;</span>
+    <span class="hljs-attribute">client_type</span> <span class="hljs-string">&quot;web&quot;</span>
+
+<span class="hljs-attribute">EXPIRE</span> ws_connections:{connection_id} <span class="hljs-number">7200</span>  # <span class="hljs-number">2</span> hour expiry
+
+<span class="hljs-comment"># User to Connection Mapping</span>
+<span class="hljs-attribute">SADD</span> user_connections:{user_id} connection_id
+<span class="hljs-attribute">EXPIRE</span> user_connections:{user_id} <span class="hljs-number">7200</span>
+
+<span class="hljs-comment"># Document to Connection Mapping</span>
+<span class="hljs-attribute">SADD</span> doc_connections:{document_id} connection_id
+<span class="hljs-attribute">EXPIRE</span> doc_connections:{document_id} <span class="hljs-number">7200</span></code></pre></div><h3 id="section-11">Document Cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Document Content Cache</span>
+<span class="hljs-type">SET</span> doc_content:{document_id} &#x27;{
+    <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-meta">{...}</span>,
+    <span class="hljs-string">&quot;version&quot;</span>: <span class="hljs-number">1234</span>,
+    <span class="hljs-string">&quot;word_count&quot;</span>: <span class="hljs-number">500</span>,
+    <span class="hljs-string">&quot;last_modified&quot;</span>: <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>
+}&#x27; <span class="hljs-type">EX</span> <span class="hljs-number">1800</span>  <span class="hljs-comment"># 30 minute expiry</span>
+
+<span class="hljs-comment"># Document Metadata Cache</span>
+<span class="hljs-type">HSET</span> doc_meta:{document_id}
+    title <span class="hljs-string">&quot;My Document&quot;</span>
+    owner_id <span class="hljs-string">&quot;user_uuid&quot;</span>
+    sharing_mode <span class="hljs-string">&quot;link_sharing&quot;</span>
+    word_count <span class="hljs-number">500</span>
+    updated_at <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>
+
+<span class="hljs-type">EXPIRE</span> doc_meta:{document_id} <span class="hljs-number">3600</span>  <span class="hljs-comment"># 1 hour expiry</span>
+
+<span class="hljs-comment"># Permission Cache</span>
+<span class="hljs-type">SET</span> doc_permissions:{document_id}:{user_id} &#x27;{
+    <span class="hljs-string">&quot;permission_type&quot;</span>: <span class="hljs-string">&quot;edit&quot;</span>,
+    <span class="hljs-string">&quot;can_share&quot;</span>: <span class="hljs-literal">true</span>,
+    <span class="hljs-string">&quot;can_comment&quot;</span>: <span class="hljs-literal">true</span>,
+    <span class="hljs-string">&quot;expires_at&quot;</span>: null
+}&#x27; <span class="hljs-type">EX</span> <span class="hljs-number">1800</span>  <span class="hljs-comment"># 30 minute expiry</span></code></pre></div><h2 id="section-12">Bigtable Schema (Revision History)</h2>
+<h3 id="section-13">Document Revisions Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Row <span class="hljs-params">Key:</span> {document_id}<span class="hljs-comment">#{timestamp_reverse}#{revision_id}</span>
+Column <span class="hljs-params">Families:</span>
+  <span class="hljs-operator">-</span> <span class="hljs-params">content:</span> Document content and metadata
+  <span class="hljs-operator">-</span> <span class="hljs-params">operations:</span> Individual operations that created this revision
+  <span class="hljs-operator">-</span> <span class="hljs-params">user:</span> User information and attribution
+  <span class="hljs-operator">-</span> <span class="hljs-params">diff:</span> Differences from previous revision
+
+Example <span class="hljs-params">Row:</span>
+doc_12345<span class="hljs-comment">#9223372036854775807-1642248000000#rev_67890</span>
+  <span class="hljs-params">content:</span>
+    <span class="hljs-params">full_content:</span> <span class="hljs-operator">&lt;</span>compressed document content<span class="hljs-operator">&gt;</span>
+    <span class="hljs-params">word_count:</span> <span class="hljs-number">1500</span>
+    <span class="hljs-params">character_count:</span> <span class="hljs-number">8500</span>
+    <span class="hljs-params">content_hash:</span> <span class="hljs-string">&quot;sha256_hash&quot;</span>
+  <span class="hljs-params">operations:</span>
+    <span class="hljs-params">operation_count:</span> <span class="hljs-number">15</span>
+    <span class="hljs-params">operations_json:</span> <span class="hljs-operator">&lt;</span>compressed operations array<span class="hljs-operator">&gt;</span>
+    <span class="hljs-params">operation_types:</span> <span class="hljs-string">&quot;insert,delete,format&quot;</span>
+  <span class="hljs-params">user:</span>
+    <span class="hljs-params">user_id:</span> <span class="hljs-string">&quot;user_uuid&quot;</span>
+    <span class="hljs-params">display_name:</span> <span class="hljs-string">&quot;John Doe&quot;</span>
+    <span class="hljs-params">user_agent:</span> <span class="hljs-string">&quot;Chrome/96.0&quot;</span>
+    <span class="hljs-params">ip_address_hash:</span> <span class="hljs-string">&quot;hashed_ip&quot;</span>
+  <span class="hljs-params">diff:</span>
+    <span class="hljs-params">diff_size:</span> <span class="hljs-number">150</span>
+    <span class="hljs-params">diff_json:</span> <span class="hljs-operator">&lt;</span>compressed diff data<span class="hljs-operator">&gt;</span>
+    <span class="hljs-params">change_summary:</span> <span class="hljs-string">&quot;Added paragraph, fixed typos&quot;</span></code></pre></div><h3 id="section-14">Operation Log Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Row <span class="hljs-params">Key:</span> {document_id}<span class="hljs-comment">#{timestamp}#{operation_id}</span>
+Column <span class="hljs-params">Families:</span>
+  <span class="hljs-operator">-</span> <span class="hljs-params">op:</span> Operation details
+  <span class="hljs-operator">-</span> <span class="hljs-params">transform:</span> Transformation information
+  <span class="hljs-operator">-</span> <span class="hljs-params">client:</span> Client context
+
+Example <span class="hljs-params">Row:</span>
+doc_12345<span class="hljs-comment">#1642248000000#op_abc123</span>
+  <span class="hljs-params">op:</span>
+    <span class="hljs-params">type:</span> <span class="hljs-string">&quot;insert&quot;</span>
+    <span class="hljs-params">position:</span> <span class="hljs-number">150</span>
+    <span class="hljs-params">content:</span> <span class="hljs-string">&quot;Hello World&quot;</span>
+    <span class="hljs-params">length:</span> <span class="hljs-number">11</span>
+  <span class="hljs-params">transform:</span>
+    <span class="hljs-params">base_version:</span> <span class="hljs-number">1233</span>
+    <span class="hljs-params">transformed_version:</span> <span class="hljs-number">1234</span>
+    <span class="hljs-params">concurrent_ops:</span> <span class="hljs-number">2</span>
+    <span class="hljs-params">transform_time_ms:</span> <span class="hljs-number">5</span>
+  <span class="hljs-params">client:</span>
+    <span class="hljs-params">user_id:</span> <span class="hljs-string">&quot;user_uuid&quot;</span>
+    <span class="hljs-params">client_id:</span> <span class="hljs-string">&quot;client_uuid&quot;</span>
+    <span class="hljs-params">session_id:</span> <span class="hljs-string">&quot;session_uuid&quot;</span>
+    <span class="hljs-params">timestamp:</span> <span class="hljs-number">1642248000000</span></code></pre></div><h3 id="section-15">Document Snapshots Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Row <span class="hljs-params">Key:</span> {document_id}<span class="hljs-comment">#{snapshot_type}#{timestamp}</span>
+Column <span class="hljs-params">Families:</span>
+  <span class="hljs-operator">-</span> <span class="hljs-params">snapshot:</span> Full document snapshot
+  <span class="hljs-operator">-</span> <span class="hljs-params">metadata:</span> Snapshot metadata
+
+Snapshot <span class="hljs-params">Types:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">daily:</span> Daily snapshots for quick recovery
+<span class="hljs-operator">-</span> <span class="hljs-params">major:</span> Major version snapshots (every <span class="hljs-number">100</span> versions)
+<span class="hljs-operator">-</span> <span class="hljs-params">manual:</span> User-created snapshots
+
+Example <span class="hljs-params">Row:</span>
+doc_12345<span class="hljs-comment">#daily#1642204800000</span>
+  <span class="hljs-params">snapshot:</span>
+    <span class="hljs-params">content:</span> <span class="hljs-operator">&lt;</span>compressed full document<span class="hljs-operator">&gt;</span>
+    <span class="hljs-params">version:</span> <span class="hljs-number">1200</span>
+    <span class="hljs-params">size_bytes:</span> <span class="hljs-number">25600</span>
+    <span class="hljs-params">compression_ratio:</span> <span class="hljs-number">0.3</span>
+  <span class="hljs-params">metadata:</span>
+    <span class="hljs-params">word_count:</span> <span class="hljs-number">1500</span>
+    <span class="hljs-params">collaborator_count:</span> <span class="hljs-number">5</span>
+    <span class="hljs-params">comment_count:</span> <span class="hljs-number">12</span>
+    <span class="hljs-params">created_reason:</span> <span class="hljs-string">&quot;daily_snapshot&quot;</span></code></pre></div><h2 id="section-16">Database Partitioning Strategy</h2>
+<h3 id="section-17">Spanner Partitioning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Documents partitioned by owner_id for locality</span>
+<span class="hljs-comment">-- Interleaved tables for related data co-location</span>
+
+<span class="hljs-comment">-- Partition by user for better locality</span>
+<span class="hljs-keyword">CREATE TABLE</span> documents (
+    owner_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    document_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    ...
+) <span class="hljs-keyword">PRIMARY KEY</span> (owner_id, document_id);
+
+<span class="hljs-comment">-- Interleave permissions with documents</span>
+<span class="hljs-keyword">CREATE TABLE</span> document_permissions (
+    owner_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    document_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    permission_id STRING(<span class="hljs-number">36</span>) <span class="hljs-keyword">NOT NULL</span>,
+    ...
+) <span class="hljs-keyword">PRIMARY KEY</span> (owner_id, document_id, permission_id),
+  INTERLEAVE <span class="hljs-keyword">IN</span> PARENT documents (owner_id, document_id);</code></pre></div><h3 id="section-18">Bigtable Row Key Design</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Reverse timestamp for recent-first ordering</span>
+<span class="hljs-keyword">function</span> <span class="hljs-title function_">generateRowKey</span>(<span class="hljs-params">documentId, timestamp, revisionId</span>) {
+    <span class="hljs-keyword">const</span> reverseTimestamp = <span class="hljs-title class_">Long</span>.<span class="hljs-property">MAX_VALUE</span> - timestamp;
+    <span class="hljs-keyword">return</span> <span class="hljs-string">`<span class="hljs-subst">${documentId}</span>#<span class="hljs-subst">${reverseTimestamp}</span>#<span class="hljs-subst">${revisionId}</span>`</span>;
+}
+
+<span class="hljs-comment">// Efficient range scans for document history</span>
+<span class="hljs-keyword">function</span> <span class="hljs-title function_">getDocumentRevisions</span>(<span class="hljs-params">documentId, limit = <span class="hljs-number">50</span></span>) {
+    <span class="hljs-keyword">const</span> startKey = <span class="hljs-string">`<span class="hljs-subst">${documentId}</span>#`</span>;
+    <span class="hljs-keyword">const</span> endKey = <span class="hljs-string">`<span class="hljs-subst">${documentId}</span>#~`</span>;
+    <span class="hljs-keyword">return</span> bigtable.<span class="hljs-title function_">scanRange</span>(startKey, endKey, limit);
+}</code></pre></div><h2 id="section-19">Data Consistency and Transactions</h2>
+<h3 id="section-20">Spanner Transactions</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Atomic document update with version increment</span>
+<span class="hljs-keyword">BEGIN</span> TRANSACTION;
+    <span class="hljs-keyword">UPDATE</span> documents 
+    <span class="hljs-keyword">SET</span> content <span class="hljs-operator">=</span> <span class="hljs-variable">@new_content</span>,
+        current_version <span class="hljs-operator">=</span> current_version <span class="hljs-operator">+</span> <span class="hljs-number">1</span>,
+        updated_at <span class="hljs-operator">=</span> PENDING_COMMIT_TIMESTAMP()
+    <span class="hljs-keyword">WHERE</span> document_id <span class="hljs-operator">=</span> <span class="hljs-variable">@document_id</span>
+    <span class="hljs-keyword">AND</span> current_version <span class="hljs-operator">=</span> <span class="hljs-variable">@expected_version</span>;
+    
+    <span class="hljs-keyword">INSERT INTO</span> document_revisions (
+        revision_id, document_id, version, content, user_id, created_at
+    ) <span class="hljs-keyword">VALUES</span> (
+        <span class="hljs-variable">@revision_id</span>, <span class="hljs-variable">@document_id</span>, <span class="hljs-variable">@new_version</span>, <span class="hljs-variable">@new_content</span>, <span class="hljs-variable">@user_id</span>, PENDING_COMMIT_TIMESTAMP()
+    );
+<span class="hljs-keyword">COMMIT</span> TRANSACTION;</code></pre></div><h3 id="section-21">Operational Transform Consistency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-keyword">class</span> <span class="hljs-title class_">OTConsistencyManager</span> {
+    <span class="hljs-keyword">async</span> <span class="hljs-title function_">applyOperationAtomically</span>(<span class="hljs-params">documentId, operation, expectedVersion</span>) {
+        <span class="hljs-keyword">const</span> transaction = <span class="hljs-variable language_">this</span>.<span class="hljs-property">spanner</span>.<span class="hljs-title function_">transaction</span>();
+        
+        <span class="hljs-keyword">try</span> {
+            <span class="hljs-comment">// Read current document state</span>
+            <span class="hljs-keyword">const</span> [rows] = <span class="hljs-keyword">await</span> transaction.<span class="hljs-title function_">read</span>(<span class="hljs-string">&#x27;documents&#x27;</span>, {
+                <span class="hljs-attr">keys</span>: [documentId],
+                <span class="hljs-attr">columns</span>: [<span class="hljs-string">&#x27;current_version&#x27;</span>, <span class="hljs-string">&#x27;content&#x27;</span>]
+            });
+            
+            <span class="hljs-keyword">if</span> (rows.<span class="hljs-property">length</span> === <span class="hljs-number">0</span>) {
+                <span class="hljs-keyword">throw</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Error</span>(<span class="hljs-string">&#x27;Document not found&#x27;</span>);
+            }
+            
+            <span class="hljs-keyword">const</span> currentVersion = rows[<span class="hljs-number">0</span>].<span class="hljs-property">current_version</span>;
+            <span class="hljs-keyword">if</span> (currentVersion !== expectedVersion) {
+                <span class="hljs-keyword">throw</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Error</span>(<span class="hljs-string">&#x27;Version conflict&#x27;</span>);
+            }
+            
+            <span class="hljs-comment">// Apply operation</span>
+            <span class="hljs-keyword">const</span> newContent = <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">applyOperation</span>(rows[<span class="hljs-number">0</span>].<span class="hljs-property">content</span>, operation);
+            <span class="hljs-keyword">const</span> newVersion = currentVersion + <span class="hljs-number">1</span>;
+            
+            <span class="hljs-comment">// Update document</span>
+            <span class="hljs-keyword">await</span> transaction.<span class="hljs-title function_">update</span>(<span class="hljs-string">&#x27;documents&#x27;</span>, {
+                <span class="hljs-attr">document_id</span>: documentId,
+                <span class="hljs-attr">content</span>: newContent,
+                <span class="hljs-attr">current_version</span>: newVersion,
+                <span class="hljs-attr">updated_at</span>: <span class="hljs-keyword">new</span> <span class="hljs-title class_">Date</span>()
+            });
+            
+            <span class="hljs-comment">// Record operation</span>
+            <span class="hljs-keyword">await</span> transaction.<span class="hljs-title function_">insert</span>(<span class="hljs-string">&#x27;operation_log&#x27;</span>, {
+                <span class="hljs-attr">operation_id</span>: operation.<span class="hljs-property">id</span>,
+                <span class="hljs-attr">document_id</span>: documentId,
+                <span class="hljs-attr">operation_data</span>: operation,
+                <span class="hljs-attr">version</span>: newVersion,
+                <span class="hljs-attr">created_at</span>: <span class="hljs-keyword">new</span> <span class="hljs-title class_">Date</span>()
+            });
+            
+            <span class="hljs-keyword">await</span> transaction.<span class="hljs-title function_">commit</span>();
+            
+            <span class="hljs-keyword">return</span> { <span class="hljs-attr">success</span>: <span class="hljs-literal">true</span>, <span class="hljs-attr">newVersion</span>: newVersion };
+            
+        } <span class="hljs-keyword">catch</span> (error) {
+            <span class="hljs-keyword">await</span> transaction.<span class="hljs-title function_">rollback</span>();
+            <span class="hljs-keyword">throw</span> error;
+        }
+    }
+}</code></pre></div><h2 id="section-22">Data Retention and Archival</h2>
+<h3 id="section-23">Automated Cleanup Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Archive old revisions (keep last 100 per document)</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">OR</span> REPLACE <span class="hljs-keyword">PROCEDURE</span> archive_old_revisions()
+<span class="hljs-keyword">BEGIN</span>
+    <span class="hljs-keyword">DECLARE</span> document_cursor <span class="hljs-keyword">CURSOR</span> <span class="hljs-keyword">FOR</span> 
+        <span class="hljs-keyword">SELECT</span> document_id <span class="hljs-keyword">FROM</span> documents <span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;active&#x27;</span>;
+    
+    <span class="hljs-keyword">FOR</span> document_record <span class="hljs-keyword">IN</span> document_cursor DO
+        <span class="hljs-comment">-- Keep only last 100 revisions per document</span>
+        <span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> document_revisions 
+        <span class="hljs-keyword">WHERE</span> document_id <span class="hljs-operator">=</span> document_record.document_id
+        <span class="hljs-keyword">AND</span> revision_id <span class="hljs-keyword">NOT</span> <span class="hljs-keyword">IN</span> (
+            <span class="hljs-keyword">SELECT</span> revision_id 
+            <span class="hljs-keyword">FROM</span> document_revisions 
+            <span class="hljs-keyword">WHERE</span> document_id <span class="hljs-operator">=</span> document_record.document_id
+            <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> created_at <span class="hljs-keyword">DESC</span> 
+            LIMIT <span class="hljs-number">100</span>
+        );
+    <span class="hljs-keyword">END</span> <span class="hljs-keyword">FOR</span>;
+<span class="hljs-keyword">END</span>;</code></pre></div><h3 id="section-24">Bigtable TTL Configuration</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Configure TTL for different data types</span>
+<span class="hljs-keyword">const</span> bigtableConfig = {
+    <span class="hljs-attr">revisions</span>: {
+        <span class="hljs-attr">maxAge</span>: <span class="hljs-string">&#x27;365d&#x27;</span>, <span class="hljs-comment">// 1 year retention</span>
+        <span class="hljs-attr">maxVersions</span>: <span class="hljs-number">100</span> <span class="hljs-comment">// Keep last 100 versions</span>
+    },
+    <span class="hljs-attr">operations</span>: {
+        <span class="hljs-attr">maxAge</span>: <span class="hljs-string">&#x27;90d&#x27;</span>, <span class="hljs-comment">// 3 months retention</span>
+        <span class="hljs-attr">maxVersions</span>: <span class="hljs-number">1000</span> <span class="hljs-comment">// Keep last 1000 operations</span>
+    },
+    <span class="hljs-attr">snapshots</span>: {
+        <span class="hljs-attr">maxAge</span>: <span class="hljs-string">&#x27;2555d&#x27;</span>, <span class="hljs-comment">// 7 years retention</span>
+        <span class="hljs-attr">maxVersions</span>: <span class="hljs-number">50</span> <span class="hljs-comment">// Keep last 50 snapshots</span>
+    }
+};</code></pre></div><h2 id="section-25">Performance Optimization</h2>
+<h3 id="section-26">Indexing Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Composite indexes for common query patterns</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_documents_owner_updated 
+<span class="hljs-keyword">ON</span> documents (owner_id, updated_at <span class="hljs-keyword">DESC</span>);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_documents_collaborator_access
+<span class="hljs-keyword">ON</span> document_collaborators (user_id, last_accessed_at <span class="hljs-keyword">DESC</span>);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_comments_document_status
+<span class="hljs-keyword">ON</span> comments (document_id, status, created_at <span class="hljs-keyword">DESC</span>);
+
+<span class="hljs-comment">-- Covering indexes to avoid table lookups</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_documents_list_view
+<span class="hljs-keyword">ON</span> documents (owner_id, status, updated_at <span class="hljs-keyword">DESC</span>)
+STORING (title, sharing_mode, word_count);</code></pre></div><h3 id="section-27">Query Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Optimized query for user&#x27;s recent documents</span>
+<span class="hljs-keyword">SELECT</span> d.document_id, d.title, d.updated_at, d.word_count
+<span class="hljs-keyword">FROM</span> documents d
+<span class="hljs-keyword">WHERE</span> d.owner_id <span class="hljs-operator">=</span> <span class="hljs-variable">@user_id</span>
+    <span class="hljs-keyword">AND</span> d.status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;active&#x27;</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> d.updated_at <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">50</span>;
+
+<span class="hljs-comment">-- Optimized query for document collaborators</span>
+<span class="hljs-keyword">SELECT</span> dc.user_id, dc.display_name, dc.role, dc.is_active
+<span class="hljs-keyword">FROM</span> document_collaborators dc
+<span class="hljs-keyword">WHERE</span> dc.document_id <span class="hljs-operator">=</span> <span class="hljs-variable">@document_id</span>
+    <span class="hljs-keyword">AND</span> dc.last_accessed_at <span class="hljs-operator">&gt;</span> TIMESTAMP_SUB(<span class="hljs-built_in">CURRENT_TIMESTAMP</span>(), <span class="hljs-type">INTERVAL</span> <span class="hljs-number">30</span> <span class="hljs-keyword">DAY</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> dc.is_active <span class="hljs-keyword">DESC</span>, dc.last_accessed_at <span class="hljs-keyword">DESC</span>;</code></pre></div><h3 id="section-28">Caching Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-keyword">class</span> <span class="hljs-title class_">DocumentCacheStrategy</span> {
+    <span class="hljs-title function_">getCacheKey</span>(<span class="hljs-params">type, documentId, userId = <span class="hljs-literal">null</span></span>) {
+        <span class="hljs-keyword">const</span> keys = {
+            <span class="hljs-string">&#x27;document_content&#x27;</span>: <span class="hljs-string">`doc:<span class="hljs-subst">${documentId}</span>:content`</span>,
+            <span class="hljs-string">&#x27;document_metadata&#x27;</span>: <span class="hljs-string">`doc:<span class="hljs-subst">${documentId}</span>:meta`</span>,
+            <span class="hljs-string">&#x27;user_permissions&#x27;</span>: <span class="hljs-string">`doc:<span class="hljs-subst">${documentId}</span>:perm:<span class="hljs-subst">${userId}</span>`</span>,
+            <span class="hljs-string">&#x27;collaborators&#x27;</span>: <span class="hljs-string">`doc:<span class="hljs-subst">${documentId}</span>:collab`</span>,
+            <span class="hljs-string">&#x27;recent_operations&#x27;</span>: <span class="hljs-string">`doc:<span class="hljs-subst">${documentId}</span>:ops`</span>
+        };
+        <span class="hljs-keyword">return</span> keys[type];
+    }
+    
+    <span class="hljs-title function_">getCacheTTL</span>(<span class="hljs-params">type</span>) {
+        <span class="hljs-keyword">const</span> ttls = {
+            <span class="hljs-string">&#x27;document_content&#x27;</span>: <span class="hljs-number">1800</span>,    <span class="hljs-comment">// 30 minutes</span>
+            <span class="hljs-string">&#x27;document_metadata&#x27;</span>: <span class="hljs-number">3600</span>,   <span class="hljs-comment">// 1 hour</span>
+            <span class="hljs-string">&#x27;user_permissions&#x27;</span>: <span class="hljs-number">900</span>,     <span class="hljs-comment">// 15 minutes</span>
+            <span class="hljs-string">&#x27;collaborators&#x27;</span>: <span class="hljs-number">300</span>,        <span class="hljs-comment">// 5 minutes</span>
+            <span class="hljs-string">&#x27;recent_operations&#x27;</span>: <span class="hljs-number">60</span>      <span class="hljs-comment">// 1 minute</span>
+        };
+        <span class="hljs-keyword">return</span> ttls[type] || <span class="hljs-number">300</span>;
+    }
+}</code></pre></div>
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/google-docs/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/google-docs/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Database Architecture Overview</a>
+<a href="#section-1" class="toc-link ">Spanner Schema (Primary Database)</a>
+<a href="#section-2" class="toc-link toc-link--sub">Documents Table</a>
+<a href="#section-3" class="toc-link toc-link--sub">Users Table</a>
+<a href="#section-4" class="toc-link toc-link--sub">Document Permissions Table</a>
+<a href="#section-5" class="toc-link toc-link--sub">Comments Table</a>
+<a href="#section-6" class="toc-link toc-link--sub">Document Collaborators Table</a>
+<a href="#section-7" class="toc-link ">Redis Schema (Real-time State)</a>
+<a href="#section-8" class="toc-link toc-link--sub">Operational Transform State</a>
+<a href="#section-9" class="toc-link toc-link--sub">Real-time Presence</a>
+<a href="#section-10" class="toc-link toc-link--sub">WebSocket Session Management</a>
+<a href="#section-11" class="toc-link toc-link--sub">Document Cache</a>
+<a href="#section-12" class="toc-link ">Bigtable Schema (Revision History)</a>
+<a href="#section-13" class="toc-link toc-link--sub">Document Revisions Table</a>
+<a href="#section-14" class="toc-link toc-link--sub">Operation Log Table</a>
+<a href="#section-15" class="toc-link toc-link--sub">Document Snapshots Table</a>
+<a href="#section-16" class="toc-link ">Database Partitioning Strategy</a>
+<a href="#section-17" class="toc-link toc-link--sub">Spanner Partitioning</a>
+<a href="#section-18" class="toc-link toc-link--sub">Bigtable Row Key Design</a>
+<a href="#section-19" class="toc-link ">Data Consistency and Transactions</a>
+<a href="#section-20" class="toc-link toc-link--sub">Spanner Transactions</a>
+<a href="#section-21" class="toc-link toc-link--sub">Operational Transform Consistency</a>
+<a href="#section-22" class="toc-link ">Data Retention and Archival</a>
+<a href="#section-23" class="toc-link toc-link--sub">Automated Cleanup Policies</a>
+<a href="#section-24" class="toc-link toc-link--sub">Bigtable TTL Configuration</a>
+<a href="#section-25" class="toc-link ">Performance Optimization</a>
+<a href="#section-26" class="toc-link toc-link--sub">Indexing Strategy</a>
+<a href="#section-27" class="toc-link toc-link--sub">Query Optimization</a>
+<a href="#section-28" class="toc-link toc-link--sub">Caching Strategy</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

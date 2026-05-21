@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Web Analytics | Learn System Design</title>
+  <meta name="description" content="Architecture for Web Analytics system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Web Analytics">
+  <meta property="og:description" content="Architecture for Web Analytics system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/web-analytics/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/web-analytics/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Web Analytics",
+    "description": "Architecture for Web Analytics system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/web-analytics/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Web Analytics</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-data-analytics" class="gen-sidebar-back">← Data, Analytics & Logging</a>
+        <h2 class="gen-sidebar-title">Web Analytics</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/web-analytics/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/web-analytics/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/web-analytics/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/web-analytics/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/web-analytics/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/web-analytics/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/web-analytics/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/web-analytics/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/web-analytics/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/web-analytics/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/web-analytics/">Web Analytics</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 8 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Web Analytics Tool - Architecture</h1>
+<h2 id="section-0">High-Level Architecture</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
+│                        Client Layer                              │
+├─────────────────────────────────────────────────────────────────┤
+│  Web Browsers  │  Mobile Apps  │  Server-side  │  IoT Devices  │
+│  (JS SDK)      │  (Native SDK) │  (API)        │  (Embedded)   │
+└────────┬────────────────┬────────────────┬──────────────────────┘
+         │                │                │
+         └────────────────┴────────────────┘
+                          │
+                    ┌─────▼─────┐
+                    │    CDN    │ (Static Assets, SDK)
+                    └─────┬─────┘
+                          │
+         ┌────────────────┴────────────────┐
+         │                                  │
+    ┌────▼────┐                      ┌─────▼─────┐
+    │  Load   │                      │   API     │
+    │ Balancer│                      │  Gateway  │
+    └────┬────┘                      └─────┬─────┘
+         │                                  │
+┌────────┴──────────────────────────────────┴────────────┐
+│              Ingestion Layer                            │
+├─────────────────────────────────────────────────────────┤
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐             │
+│  │ Tracking │  │  Event   │  │  Data    │             │
+│  │ Endpoint │→ │Validator │→ │Enrichment│             │
+│  └──────────┘  └──────────┘  └──────────┘             │
+│         │             │              │                  │
+│         └─────────────┴──────────────┘                 │
+│                       │                                 │
+│                  ┌────▼────┐                           │
+│                  │  Kafka  │ (Event Stream)            │
+│                  └────┬────┘                           │
+└───────────────────────┼─────────────────────────────────┘
+                        │
+        ┌───────────────┼───────────────┐
+        │               │               │
+┌───────▼──────┐ ┌──────▼──────┐ ┌─────▼──────┐
+│  Real-<span class="hljs-selector-tag">time</span>   │ │   Batch     │ │  Session   │
+│  Processing  │ │ Processing  │ │ Processor  │
+│  (Flink)     │ │  (Spark)    │ │            │
+└───────┬──────┘ └──────┬──────┘ └─────┬──────┘
+        │               │               │
+        └───────────────┴───────────────┘
+                        │
+        ┌───────────────┼───────────────┐
+        │               │               │
+┌───────▼──────┐ ┌──────▼──────┐ ┌─────▼──────┐
+│  Event Store │ │ Aggregation │ │  Session   │
+│ (ClickHouse) │ │Store (Druid)│ │<span class="hljs-built_in">Store</span>(Redis)│
+└───────┬──────┘ └──────┬──────┘ └─────┬──────┘
+        │               │               │
+        └───────────────┴───────────────┘
+                        │
+┌───────────────────────┼─────────────────────────────────┐
+│              Query Layer                                 │
+├──────────────────────────────────────────────────────────┤
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
+│  │  Query   │  │  Cache   │  │  Query   │              │
+│  │ Optimizer│→ │  Layer   │→ │ Executor │              │
+│  └──────────┘  └──────────┘  └──────────┘              │
+└───────────────────────┬──────────────────────────────────┘
+                        │
+┌───────────────────────┼─────────────────────────────────┐
+│           Application Layer                              │
+├──────────────────────────────────────────────────────────┤
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
+│  │Dashboard │  │ Reporting│  │   API    │              │
+│  │ Service  │  │ Service  │  │ Service  │              │
+│  └──────────┘  └──────────┘  └──────────┘              │
+└───────────────────────┬──────────────────────────────────┘
+                        │
+                   ┌────▼────┐
+                   │  Users  │
+                   └─────────┘</code></pre></div><h2 id="section-1">Component Architecture</h2>
+<h3 id="section-2">1. Client Layer</h3>
+<h4>JavaScript SDK</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Lightweight tracking library</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">AnalyticsSDK</span> {
+  <span class="hljs-title function_">constructor</span>(<span class="hljs-params">trackingId, config</span>) {
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">trackingId</span> = trackingId;
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">config</span> = config;
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">queue</span> = [];
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">sessionId</span> = <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">generateSessionId</span>();
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">userId</span> = <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">getUserId</span>();
+    <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">init</span>();
+  }
+
+  <span class="hljs-comment">// Track page view</span>
+  <span class="hljs-title function_">trackPageView</span>(<span class="hljs-params">page, title</span>) {
+    <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">track</span>(<span class="hljs-string">&#x27;pageview&#x27;</span>, {
+      <span class="hljs-attr">page</span>: page,
+      <span class="hljs-attr">title</span>: title,
+      <span class="hljs-attr">referrer</span>: <span class="hljs-variable language_">document</span>.<span class="hljs-property">referrer</span>,
+      <span class="hljs-attr">timestamp</span>: <span class="hljs-title class_">Date</span>.<span class="hljs-title function_">now</span>()
+    });
+  }
+
+  <span class="hljs-comment">// Track custom event</span>
+  <span class="hljs-title function_">trackEvent</span>(<span class="hljs-params">category, action, label, value</span>) {
+    <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">track</span>(<span class="hljs-string">&#x27;event&#x27;</span>, {
+      category, action, label, value,
+      <span class="hljs-attr">timestamp</span>: <span class="hljs-title class_">Date</span>.<span class="hljs-title function_">now</span>()
+    });
+  }
+
+  <span class="hljs-comment">// Send to backend</span>
+  <span class="hljs-title function_">track</span>(<span class="hljs-params">type, data</span>) {
+    <span class="hljs-keyword">const</span> event = {
+      <span class="hljs-attr">type</span>: type,
+      <span class="hljs-attr">tracking_id</span>: <span class="hljs-variable language_">this</span>.<span class="hljs-property">trackingId</span>,
+      <span class="hljs-attr">session_id</span>: <span class="hljs-variable language_">this</span>.<span class="hljs-property">sessionId</span>,
+      <span class="hljs-attr">user_id</span>: <span class="hljs-variable language_">this</span>.<span class="hljs-property">userId</span>,
+      <span class="hljs-attr">data</span>: data,
+      <span class="hljs-attr">context</span>: <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">getContext</span>()
+    };
+    
+    <span class="hljs-variable language_">this</span>.<span class="hljs-property">queue</span>.<span class="hljs-title function_">push</span>(event);
+    <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">flush</span>();
+  }
+
+  <span class="hljs-comment">// Batch send events</span>
+  <span class="hljs-title function_">flush</span>(<span class="hljs-params"></span>) {
+    <span class="hljs-keyword">if</span> (<span class="hljs-variable language_">this</span>.<span class="hljs-property">queue</span>.<span class="hljs-property">length</span> === <span class="hljs-number">0</span>) <span class="hljs-keyword">return</span>;
+    
+    <span class="hljs-keyword">const</span> events = <span class="hljs-variable language_">this</span>.<span class="hljs-property">queue</span>.<span class="hljs-title function_">splice</span>(<span class="hljs-number">0</span>, <span class="hljs-number">20</span>);
+    navigator.<span class="hljs-title function_">sendBeacon</span>(
+      <span class="hljs-variable language_">this</span>.<span class="hljs-property">config</span>.<span class="hljs-property">endpoint</span>,
+      <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>(events)
+    );
+  }
+}</code></pre></div><h4>Mobile SDK Architecture</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────┐
+│         Mobile SDK                  │
+├─────────────────────────────────────┤
+│  ┌──────────┐  ┌──────────┐        │
+│  │  Event   │  │  Queue   │        │
+│  │ Tracker  │→ │ Manager  │        │
+│  └──────────┘  └────┬─────┘        │
+│                     │               │
+│  ┌──────────┐  ┌───▼──────┐       │
+│  │ Session  │  │  <span class="hljs-keyword">Batch </span>  │        │
+│  │ Manager  │  │  Sender  │        │
+│  └──────────┘  └──────────┘        │
+│                                     │
+│  ┌──────────┐  ┌──────────┐       │
+│  │ Offline  │  │  <span class="hljs-built_in">Config</span>  │        │
+│  │ Storage  │  │  Manager │        │
+│  └──────────┘  └──────────┘        │
+└─────────────────────────────────────┘</code></pre></div><h3 id="section-3">2. Ingestion Layer</h3>
+<h4>Tracking Endpoint</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># High-performance event ingestion</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">TrackingEndpoint</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.validator = EventValidator()
+        <span class="hljs-variable language_">self</span>.enricher = DataEnricher()
+        <span class="hljs-variable language_">self</span>.kafka_producer = KafkaProducer()
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">handle_event</span>(<span class="hljs-params">self, request</span>):
+        <span class="hljs-comment"># Parse and validate</span>
+        events = <span class="hljs-keyword">await</span> request.json()
+        valid_events = []
+        
+        <span class="hljs-keyword">for</span> event <span class="hljs-keyword">in</span> events:
+            <span class="hljs-comment"># Validate event structure</span>
+            <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> <span class="hljs-variable language_">self</span>.validator.validate(event):
+                <span class="hljs-keyword">continue</span>
+            
+            <span class="hljs-comment"># Enrich with server-side data</span>
+            enriched = <span class="hljs-variable language_">self</span>.enricher.enrich(event, request)
+            valid_events.append(enriched)
+        
+        <span class="hljs-comment"># Send to Kafka</span>
+        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.kafka_producer.send_batch(
+            topic=<span class="hljs-string">&#x27;raw_events&#x27;</span>,
+            events=valid_events
+        )
+        
+        <span class="hljs-keyword">return</span> {<span class="hljs-string">&#x27;status&#x27;</span>: <span class="hljs-string">&#x27;ok&#x27;</span>, <span class="hljs-string">&#x27;received&#x27;</span>: <span class="hljs-built_in">len</span>(valid_events)}</code></pre></div><h4>Data Enrichment</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">DataEnricher</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">enrich</span>(<span class="hljs-params">self, event, request</span>):
+        <span class="hljs-comment"># Add server-side metadata</span>
+        event[<span class="hljs-string">&#x27;server_timestamp&#x27;</span>] = time.time()
+        event[<span class="hljs-string">&#x27;ip_address&#x27;</span>] = request.client.host
+        
+        <span class="hljs-comment"># Geo-location lookup</span>
+        event[<span class="hljs-string">&#x27;geo&#x27;</span>] = <span class="hljs-variable language_">self</span>.geo_lookup(event[<span class="hljs-string">&#x27;ip_address&#x27;</span>])
+        
+        <span class="hljs-comment"># User-agent parsing</span>
+        event[<span class="hljs-string">&#x27;device&#x27;</span>] = <span class="hljs-variable language_">self</span>.parse_user_agent(
+            request.headers.get(<span class="hljs-string">&#x27;user-agent&#x27;</span>)
+        )
+        
+        <span class="hljs-comment"># Bot detection</span>
+        event[<span class="hljs-string">&#x27;is_bot&#x27;</span>] = <span class="hljs-variable language_">self</span>.detect_bot(event)
+        
+        <span class="hljs-comment"># Session enrichment</span>
+        event[<span class="hljs-string">&#x27;session_info&#x27;</span>] = <span class="hljs-variable language_">self</span>.get_session_info(
+            event[<span class="hljs-string">&#x27;session_id&#x27;</span>]
+        )
+        
+        <span class="hljs-keyword">return</span> event</code></pre></div><h3 id="section-4">3. Stream Processing Layer</h3>
+<h4>Real-time Processing (Apache Flink)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-java"><span class="hljs-comment">// Real-time event processing pipeline</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">class</span> <span class="hljs-title class_">RealTimeProcessor</span> {
+    <span class="hljs-keyword">public</span> <span class="hljs-keyword">static</span> <span class="hljs-keyword">void</span> <span class="hljs-title function_">main</span><span class="hljs-params">(String[] args)</span> {
+        <span class="hljs-type">StreamExecutionEnvironment</span> <span class="hljs-variable">env</span> <span class="hljs-operator">=</span> 
+            StreamExecutionEnvironment.getExecutionEnvironment();
+        
+        <span class="hljs-comment">// Read from Kafka</span>
+        DataStream&lt;Event&gt; events = env
+            .addSource(<span class="hljs-keyword">new</span> <span class="hljs-title class_">FlinkKafkaConsumer</span>&lt;&gt;(
+                <span class="hljs-string">&quot;raw_events&quot;</span>,
+                <span class="hljs-keyword">new</span> <span class="hljs-title class_">EventDeserializer</span>(),
+                properties
+            ));
+        
+        <span class="hljs-comment">// Filter bots</span>
+        DataStream&lt;Event&gt; validEvents = events
+            .filter(event -&gt; !event.isBot());
+        
+        <span class="hljs-comment">// Sessionize events</span>
+        DataStream&lt;Session&gt; sessions = validEvents
+            .keyBy(event -&gt; event.getSessionId())
+            .window(EventTimeSessionWindows.withGap(
+                Time.minutes(<span class="hljs-number">30</span>)
+            ))
+            .process(<span class="hljs-keyword">new</span> <span class="hljs-title class_">SessionProcessor</span>());
+        
+        <span class="hljs-comment">// Real-time aggregations</span>
+        DataStream&lt;Metric&gt; metrics = validEvents
+            .keyBy(event -&gt; event.getWebsiteId())
+            .timeWindow(Time.seconds(<span class="hljs-number">10</span>))
+            .aggregate(<span class="hljs-keyword">new</span> <span class="hljs-title class_">MetricAggregator</span>());
+        
+        <span class="hljs-comment">// Write to stores</span>
+        metrics.addSink(<span class="hljs-keyword">new</span> <span class="hljs-title class_">RedisSink</span>());
+        sessions.addSink(<span class="hljs-keyword">new</span> <span class="hljs-title class_">ClickHouseSink</span>());
+        
+        env.execute(<span class="hljs-string">&quot;Real-time Analytics&quot;</span>);
+    }
+}</code></pre></div><h4>Batch Processing (Apache Spark)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Daily aggregation job</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">DailyAggregation</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">run</span>(<span class="hljs-params">self, date</span>):
+        spark = SparkSession.builder.appName(<span class="hljs-string">&quot;DailyAgg&quot;</span>).getOrCreate()
+        
+        <span class="hljs-comment"># Read raw events</span>
+        events = spark.read.parquet(
+            <span class="hljs-string">f&quot;s3://events/<span class="hljs-subst">{date}</span>/*.parquet&quot;</span>
+        )
+        
+        <span class="hljs-comment"># Page view aggregations</span>
+        page_views = events \
+            .<span class="hljs-built_in">filter</span>(col(<span class="hljs-string">&quot;type&quot;</span>) == <span class="hljs-string">&quot;pageview&quot;</span>) \
+            .groupBy(<span class="hljs-string">&quot;website_id&quot;</span>, <span class="hljs-string">&quot;page&quot;</span>, <span class="hljs-string">&quot;date&quot;</span>) \
+            .agg(
+                count(<span class="hljs-string">&quot;*&quot;</span>).alias(<span class="hljs-string">&quot;views&quot;</span>),
+                countDistinct(<span class="hljs-string">&quot;user_id&quot;</span>).alias(<span class="hljs-string">&quot;unique_users&quot;</span>),
+                avg(<span class="hljs-string">&quot;time_on_page&quot;</span>).alias(<span class="hljs-string">&quot;avg_time&quot;</span>)
+            )
+        
+        <span class="hljs-comment"># Traffic source aggregations</span>
+        sources = events \
+            .groupBy(<span class="hljs-string">&quot;website_id&quot;</span>, <span class="hljs-string">&quot;source&quot;</span>, <span class="hljs-string">&quot;medium&quot;</span>, <span class="hljs-string">&quot;date&quot;</span>) \
+            .agg(
+                count(<span class="hljs-string">&quot;*&quot;</span>).alias(<span class="hljs-string">&quot;sessions&quot;</span>),
+                countDistinct(<span class="hljs-string">&quot;user_id&quot;</span>).alias(<span class="hljs-string">&quot;users&quot;</span>),
+                <span class="hljs-built_in">sum</span>(<span class="hljs-string">&quot;revenue&quot;</span>).alias(<span class="hljs-string">&quot;revenue&quot;</span>)
+            )
+        
+        <span class="hljs-comment"># Write to OLAP store</span>
+        page_views.write.<span class="hljs-built_in">format</span>(<span class="hljs-string">&quot;druid&quot;</span>).save()
+        sources.write.<span class="hljs-built_in">format</span>(<span class="hljs-string">&quot;druid&quot;</span>).save()</code></pre></div><h3 id="section-5">4. Storage Layer</h3>
+<h4>Event Store (ClickHouse)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Events table schema</span>
+<span class="hljs-keyword">CREATE TABLE</span> events (
+    event_id UUID,
+    website_id String,
+    session_id String,
+    user_id String,
+    event_type String,
+    <span class="hljs-type">timestamp</span> DateTime,
+    page String,
+    referrer String,
+    ip_address String,
+    country String,
+    city String,
+    device_type String,
+    browser String,
+    os String,
+    properties Map(String, String),
+    INDEX idx_website website_id TYPE bloom_filter,
+    INDEX idx_session session_id TYPE bloom_filter,
+    INDEX idx_timestamp <span class="hljs-type">timestamp</span> TYPE minmax
+)
+ENGINE <span class="hljs-operator">=</span> MergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(<span class="hljs-type">timestamp</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (website_id, <span class="hljs-type">timestamp</span>, event_id)
+TTL <span class="hljs-type">timestamp</span> <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">14</span> <span class="hljs-keyword">MONTH</span>;
+
+<span class="hljs-comment">-- Materialized view for page views</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> page_views_mv
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(<span class="hljs-type">date</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (website_id, page, <span class="hljs-type">date</span>)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    website_id,
+    page,
+    toDate(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">as</span> <span class="hljs-type">date</span>,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> views,
+    uniqExact(user_id) <span class="hljs-keyword">as</span> unique_users,
+    <span class="hljs-built_in">avg</span>(time_on_page) <span class="hljs-keyword">as</span> avg_time
+<span class="hljs-keyword">FROM</span> events
+<span class="hljs-keyword">WHERE</span> event_type <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;pageview&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> website_id, page, <span class="hljs-type">date</span>;</code></pre></div><h4>Aggregation Store (Apache Druid)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;dataSchema&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;dataSource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;page_views&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;timestampSpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;column&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;timestamp&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;format&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;auto&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;dimensionsSpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;dimensions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;website_id&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;page&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;country&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;device_type&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;browser&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;source&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;medium&quot;</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;metricsSpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;count&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;views&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;hyperUnique&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;unique_users&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;fieldName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;user_id&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;doubleSum&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;total_time&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;fieldName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;time_on_page&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;doubleSum&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;revenue&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;fieldName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;revenue&quot;</span><span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;granularitySpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;segmentGranularity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;day&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;queryGranularity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;minute&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;rollup&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-6">5. Query Layer</h3>
+<h4>Query Service</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">QueryService</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.clickhouse = ClickHouseClient()
+        <span class="hljs-variable language_">self</span>.druid = DruidClient()
+        <span class="hljs-variable language_">self</span>.cache = RedisCache()
+        <span class="hljs-variable language_">self</span>.optimizer = QueryOptimizer()
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">execute_query</span>(<span class="hljs-params">self, query_request</span>):
+        <span class="hljs-comment"># Generate cache key</span>
+        cache_key = <span class="hljs-variable language_">self</span>.generate_cache_key(query_request)
+        
+        <span class="hljs-comment"># Check cache</span>
+        cached = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.cache.get(cache_key)
+        <span class="hljs-keyword">if</span> cached:
+            <span class="hljs-keyword">return</span> cached
+        
+        <span class="hljs-comment"># Optimize query</span>
+        optimized = <span class="hljs-variable language_">self</span>.optimizer.optimize(query_request)
+        
+        <span class="hljs-comment"># Route to appropriate store</span>
+        <span class="hljs-keyword">if</span> optimized.is_realtime:
+            result = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.clickhouse.query(optimized)
+        <span class="hljs-keyword">else</span>:
+            result = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.druid.query(optimized)
+        
+        <span class="hljs-comment"># Cache result</span>
+        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.cache.<span class="hljs-built_in">set</span>(
+            cache_key,
+            result,
+            ttl=optimized.cache_ttl
+        )
+        
+        <span class="hljs-keyword">return</span> result</code></pre></div><h4>Query Optimizer</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">QueryOptimizer</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">optimize</span>(<span class="hljs-params">self, query</span>):
+        <span class="hljs-comment"># Choose data source</span>
+        <span class="hljs-keyword">if</span> query.time_range &lt;= timedelta(days=<span class="hljs-number">7</span>):
+            query.data_source = <span class="hljs-string">&#x27;clickhouse&#x27;</span>  <span class="hljs-comment"># Hot data</span>
+        <span class="hljs-keyword">else</span>:
+            query.data_source = <span class="hljs-string">&#x27;druid&#x27;</span>  <span class="hljs-comment"># Aggregated data</span>
+        
+        <span class="hljs-comment"># Apply sampling for large datasets</span>
+        <span class="hljs-keyword">if</span> query.estimated_rows &gt; <span class="hljs-number">10_000_000</span>:
+            query.sample_rate = <span class="hljs-number">0.1</span>
+        
+        <span class="hljs-comment"># Push down filters</span>
+        query.filters = <span class="hljs-variable language_">self</span>.push_down_filters(query.filters)
+        
+        <span class="hljs-comment"># Optimize aggregations</span>
+        <span class="hljs-keyword">if</span> query.has_aggregations:
+            query = <span class="hljs-variable language_">self</span>.use_materialized_views(query)
+        
+        <span class="hljs-comment"># Set cache TTL</span>
+        query.cache_ttl = <span class="hljs-variable language_">self</span>.calculate_cache_ttl(query)
+        
+        <span class="hljs-keyword">return</span> query</code></pre></div><h3 id="section-7">6. Application Layer</h3>
+<h4>Dashboard Service</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">DashboardService</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.query_service = QueryService()
+        <span class="hljs-variable language_">self</span>.websocket_manager = WebSocketManager()
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_realtime_dashboard</span>(<span class="hljs-params">self, website_id</span>):
+        <span class="hljs-comment"># Real-time metrics</span>
+        metrics = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.query_service.execute_query({
+            <span class="hljs-string">&#x27;website_id&#x27;</span>: website_id,
+            <span class="hljs-string">&#x27;metrics&#x27;</span>: [<span class="hljs-string">&#x27;active_users&#x27;</span>, <span class="hljs-string">&#x27;pageviews&#x27;</span>, <span class="hljs-string">&#x27;events&#x27;</span>],
+            <span class="hljs-string">&#x27;time_range&#x27;</span>: <span class="hljs-string">&#x27;last_30_minutes&#x27;</span>,
+            <span class="hljs-string">&#x27;granularity&#x27;</span>: <span class="hljs-string">&#x27;minute&#x27;</span>
+        })
+        
+        <span class="hljs-comment"># Subscribe to real-time updates</span>
+        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.websocket_manager.subscribe(
+            website_id,
+            <span class="hljs-variable language_">self</span>.send_realtime_updates
+        )
+        
+        <span class="hljs-keyword">return</span> metrics
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_historical_report</span>(<span class="hljs-params">self, website_id, date_range</span>):
+        <span class="hljs-comment"># Historical data</span>
+        report = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.query_service.execute_query({
+            <span class="hljs-string">&#x27;website_id&#x27;</span>: website_id,
+            <span class="hljs-string">&#x27;metrics&#x27;</span>: [<span class="hljs-string">&#x27;users&#x27;</span>, <span class="hljs-string">&#x27;sessions&#x27;</span>, <span class="hljs-string">&#x27;pageviews&#x27;</span>, <span class="hljs-string">&#x27;bounce_rate&#x27;</span>],
+            <span class="hljs-string">&#x27;dimensions&#x27;</span>: [<span class="hljs-string">&#x27;date&#x27;</span>, <span class="hljs-string">&#x27;source&#x27;</span>, <span class="hljs-string">&#x27;device&#x27;</span>],
+            <span class="hljs-string">&#x27;date_range&#x27;</span>: date_range,
+            <span class="hljs-string">&#x27;granularity&#x27;</span>: <span class="hljs-string">&#x27;day&#x27;</span>
+        })
+        
+        <span class="hljs-keyword">return</span> report</code></pre></div><h2 id="section-8">Data Flow</h2>
+<h3 id="section-9">Event Ingestion Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Client sends event → Load Balancer
+<span class="hljs-bullet">2.</span> Load Balancer → Tracking Endpoint
+<span class="hljs-bullet">3.</span> Tracking Endpoint validates and enriches event
+<span class="hljs-bullet">4.</span> Enriched event → Kafka topic
+<span class="hljs-bullet">5.</span> Kafka → Stream processors (Flink)
+<span class="hljs-bullet">6.</span> Stream processors → Multiple stores:
+<span class="hljs-bullet">   -</span> ClickHouse (raw events)
+<span class="hljs-bullet">   -</span> Redis (real-time metrics)
+<span class="hljs-bullet">   -</span> Druid (aggregated data)</code></pre></div><h3 id="section-10">Query Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> User requests report → API Gateway
+<span class="hljs-bullet">2.</span> API Gateway → Query Service
+<span class="hljs-bullet">3.</span> Query Service checks cache
+<span class="hljs-bullet">4.</span> If cache miss:
+<span class="hljs-bullet">   -</span> Query Optimizer determines best data source
+<span class="hljs-bullet">   -</span> Execute query on ClickHouse or Druid
+<span class="hljs-bullet">   -</span> Cache result in Redis
+<span class="hljs-bullet">5.</span> Return result to user</code></pre></div><h3 id="section-11">Real-time Update Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Event arrives → Flink processor
+<span class="hljs-number">2.</span> Flink updates <span class="hljs-type">real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span> metrics <span class="hljs-keyword">in</span> Redis
+<span class="hljs-number">3.</span> Redis pub<span class="hljs-operator">/</span>sub notifies Dashboard Service
+<span class="hljs-number">4.</span> Dashboard Service pushes <span class="hljs-keyword">update</span> via WebSocket
+<span class="hljs-number">5.</span> <span class="hljs-keyword">User</span> sees <span class="hljs-type">real</span><span class="hljs-operator">-</span><span class="hljs-type">time</span> <span class="hljs-keyword">update</span> <span class="hljs-keyword">in</span> dashboard</code></pre></div><p>This architecture provides a scalable, performant foundation for a web analytics platform capable of handling billions of events while delivering real-time insights.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/web-analytics/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/web-analytics/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
+<a href="#section-1" class="toc-link ">Component Architecture</a>
+<a href="#section-2" class="toc-link toc-link--sub">1. Client Layer</a>
+<a href="#section-3" class="toc-link toc-link--sub">2. Ingestion Layer</a>
+<a href="#section-4" class="toc-link toc-link--sub">3. Stream Processing Layer</a>
+<a href="#section-5" class="toc-link toc-link--sub">4. Storage Layer</a>
+<a href="#section-6" class="toc-link toc-link--sub">5. Query Layer</a>
+<a href="#section-7" class="toc-link toc-link--sub">6. Application Layer</a>
+<a href="#section-8" class="toc-link ">Data Flow</a>
+<a href="#section-9" class="toc-link toc-link--sub">Event Ingestion Flow</a>
+<a href="#section-10" class="toc-link toc-link--sub">Query Flow</a>
+<a href="#section-11" class="toc-link toc-link--sub">Real-time Update Flow</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

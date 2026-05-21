@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Webhook Service | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Webhook Service system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Webhook Service">
+  <meta property="og:description" content="Scale & Constraints for Webhook Service system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/webhook-service/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/webhook-service/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Webhook Service",
+    "description": "Scale & Constraints for Webhook Service system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/webhook-service/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Webhook Service</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Webhook Service</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/webhook-service/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/webhook-service/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/webhook-service/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/webhook-service/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/webhook-service/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/webhook-service/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/webhook-service/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/webhook-service/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/webhook-service/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/webhook-service/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/webhook-service/">Webhook Service</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 6 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Webhook Notification Service - Scale and Constraints</h1>
+<h2 id="section-0">Traffic Scale Analysis</h2>
+<h3 id="section-1">Webhook Volume</h3>
+<ul>
+<li><strong>Peak Webhooks</strong>: 100,000 webhooks per second</li>
+<li><strong>Average Webhooks</strong>: 30,000 webhooks per second</li>
+<li><strong>Daily Webhooks</strong>: 2.5 billion webhooks per day</li>
+<li><strong>Event Volume</strong>: 100 million events per day</li>
+<li><strong>Webhook per Event</strong>: Average 25 webhooks per event (fan-out)</li>
+<li><strong>Retry Rate</strong>: 10% of webhooks require retry</li>
+</ul>
+<h3 id="section-2">Webhook Distribution</h3>
+<ul>
+<li><strong>Registered Webhooks</strong>: 1 million active webhook endpoints</li>
+<li><strong>Active Subscriptions</strong>: 10 million event subscriptions</li>
+<li><strong>Events per Webhook</strong>: Average 10 events subscribed</li>
+<li><strong>High-Volume Webhooks</strong>: 10K webhooks (&gt;1000 deliveries/day)</li>
+<li><strong>Medium-Volume Webhooks</strong>: 100K webhooks (100-1000 deliveries/day)</li>
+<li><strong>Low-Volume Webhooks</strong>: 890K webhooks (&lt;100 deliveries/day)</li>
+</ul>
+<h2 id="section-3">Storage Requirements</h2>
+<h3 id="section-4">Webhook Configuration Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Webhook</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Webhook ID: 16 bytes (UUID)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">URL: 200 bytes average</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Secret: 64 bytes (HMAC key)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Configuration: 500 bytes (retry, timeout, filters)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Metadata: 200 bytes (created_at, updated_at, status)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total per webhook: ~1 KB</span>
+
+<span class="hljs-attribute">Total Webhooks</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1M × 1 KB = 1 GB</span>
+<span class="hljs-attribute">With indexes (2x)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">2 GB</span>
+<span class="hljs-attribute">With replication (3x)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">6 GB</span></code></pre></div><h3 id="section-5">Event Queue Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Event</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Event ID: 16 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Event type: 50 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Payload: 5 KB average</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Metadata: 200 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total per event: ~5.3 KB</span>
+
+<span class="hljs-attribute">Queue Depth</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1M events × 5.3 KB = 5.3 GB</span>
+<span class="hljs-attribute">With replication (3x)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">16 GB</span></code></pre></div><h3 id="section-6">Delivery History Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-params">Delivery:</span>
+<span class="hljs-operator">-</span> Delivery <span class="hljs-params">ID:</span> <span class="hljs-number">16</span> bytes
+<span class="hljs-operator">-</span> Webhook <span class="hljs-params">ID:</span> <span class="hljs-number">16</span> bytes
+<span class="hljs-operator">-</span> Event <span class="hljs-params">ID:</span> <span class="hljs-number">16</span> bytes
+<span class="hljs-operator">-</span> <span class="hljs-params">Status:</span> <span class="hljs-number">20</span> bytes
+<span class="hljs-operator">-</span> <span class="hljs-params">Response:</span> <span class="hljs-number">1</span> KB average
+<span class="hljs-operator">-</span> <span class="hljs-params">Timestamps:</span> <span class="hljs-number">24</span> bytes
+<span class="hljs-operator">-</span> Total per <span class="hljs-params">delivery:</span> ~<span class="hljs-number">1.1</span> KB
+
+Daily <span class="hljs-params">Deliveries:</span> <span class="hljs-number">2.5</span>B × <span class="hljs-number">1.1</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">2.75</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-params">Monthly:</span> <span class="hljs-number">82.5</span> TB
+With compression (<span class="hljs-number">10</span>:<span class="hljs-number">1</span>): <span class="hljs-number">8.25</span> TB<span class="hljs-symbol">/month</span>
+Retention (<span class="hljs-number">90</span> days): <span class="hljs-number">24.75</span> TB</code></pre></div><h2 id="section-7">Network Bandwidth</h2>
+<h3 id="section-8">Outbound Traffic (Webhook Deliveries)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Webhook <span class="hljs-params">Requests:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">100</span>K webhooks<span class="hljs-symbol">/s</span> × <span class="hljs-number">5</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">500</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> HTTP overhead (<span class="hljs-number">20</span>%): <span class="hljs-number">100</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Total <span class="hljs-params">outbound:</span> ~<span class="hljs-number">600</span> MB<span class="hljs-symbol">/s</span> peak
+
+Retry <span class="hljs-params">Traffic:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K retries<span class="hljs-symbol">/s</span> × <span class="hljs-number">5</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">50</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Total <span class="hljs-keyword">with</span> <span class="hljs-params">retries:</span> ~<span class="hljs-number">650</span> MB<span class="hljs-symbol">/s</span> peak</code></pre></div><h3 id="section-9">Inbound Traffic (Responses)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Webhook <span class="hljs-params">Responses:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">100</span>K responses<span class="hljs-symbol">/s</span> × <span class="hljs-number">1</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">100</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> HTTP overhead (<span class="hljs-number">20</span>%): <span class="hljs-number">20</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Total <span class="hljs-params">inbound:</span> ~<span class="hljs-number">120</span> MB<span class="hljs-symbol">/s</span> peak</code></pre></div><h3 id="section-10">Internal Traffic (Queue)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Event <span class="hljs-params">Publishing:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">100</span>K events<span class="hljs-symbol">/s</span> × <span class="hljs-number">5.3</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">530</span> MB<span class="hljs-symbol">/s</span>
+
+Queue <span class="hljs-params">Replication:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">530</span> MB<span class="hljs-symbol">/s</span> × <span class="hljs-number">2</span> (replicas) <span class="hljs-operator">=</span> <span class="hljs-number">1.06</span> GB<span class="hljs-symbol">/s</span>
+
+Total <span class="hljs-params">Internal:</span> ~<span class="hljs-number">1.6</span> GB<span class="hljs-operator">/</span>s</code></pre></div><h2 id="section-11">Compute Requirements</h2>
+<h3 id="section-12">Webhook Dispatcher</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per Dispatcher:
+- Event processing:<span class="hljs-number"> 2 </span>CPU cores
+- Webhook matching:<span class="hljs-number"> 2 </span>CPU cores
+- Queue management:<span class="hljs-number"> 1 </span>CPU core
+- Total:<span class="hljs-number"> 5 </span>CPU cores
+
+Cluster:<span class="hljs-number"> 20 </span>dispatchers ×<span class="hljs-number"> 5 </span>cores =<span class="hljs-number"> 100 </span>CPU cores</code></pre></div><h3 id="section-13">Delivery Workers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Per Worker:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">HTTP client:</span> <span class="hljs-number">2</span> <span class="hljs-string">CPU</span> <span class="hljs-string">cores</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Retry logic:</span> <span class="hljs-number">1</span> <span class="hljs-string">CPU</span> <span class="hljs-string">core</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Logging:</span> <span class="hljs-number">0.5</span> <span class="hljs-string">CPU</span> <span class="hljs-string">cores</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Total:</span> <span class="hljs-number">3.5</span> <span class="hljs-string">CPU</span> <span class="hljs-string">cores</span>
+
+<span class="hljs-attr">Cluster:</span> <span class="hljs-number">1000 </span><span class="hljs-string">workers</span> <span class="hljs-string">×</span> <span class="hljs-number">3.5</span> <span class="hljs-string">cores</span> <span class="hljs-string">=</span> <span class="hljs-number">3</span><span class="hljs-string">,500</span> <span class="hljs-string">CPU</span> <span class="hljs-string">cores</span></code></pre></div><h3 id="section-14">Total Compute</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Dispatchers</span>: <span class="hljs-number">100</span> cores
+<span class="hljs-attribute">Workers</span>: <span class="hljs-number">3</span>,<span class="hljs-number">500</span> cores
+<span class="hljs-attribute">Coordinators</span>: <span class="hljs-number">12</span> cores
+<span class="hljs-attribute">Total</span>: <span class="hljs-number">3</span>,<span class="hljs-number">612</span> CPU cores</code></pre></div><h2 id="section-15">Memory Requirements</h2>
+<h3 id="section-16">Dispatcher Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Dispatcher</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Event queue: 5 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Webhook cache: 2 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Connection pool: 1 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Application: 2 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~10 GB</span>
+
+<span class="hljs-attribute">Cluster</span><span class="hljs-punctuation">:</span> <span class="hljs-string">20 dispatchers × 10 GB = 200 GB</span></code></pre></div><h3 id="section-17">Worker Nodes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Per Worker:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">HTTP connections:</span> <span class="hljs-number">1</span> <span class="hljs-string">GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Retry queue:</span> <span class="hljs-number">500</span> <span class="hljs-string">MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Response buffers:</span> <span class="hljs-number">500</span> <span class="hljs-string">MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Application:</span> <span class="hljs-number">1</span> <span class="hljs-string">GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Total:</span> <span class="hljs-string">~3</span> <span class="hljs-string">GB</span>
+
+<span class="hljs-attr">Cluster:</span> <span class="hljs-number">1000 </span><span class="hljs-string">workers</span> <span class="hljs-string">×</span> <span class="hljs-number">3</span> <span class="hljs-string">GB</span> <span class="hljs-string">=</span> <span class="hljs-number">3</span> <span class="hljs-string">TB</span></code></pre></div><h3 id="section-18">Database and Cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">PostgreSQL</span>:
+<span class="hljs-literal">-</span> Webhook config: 6 GB
+<span class="hljs-literal">-</span> Delivery history: 25 TB
+<span class="hljs-literal">-</span> Total: ~25 TB
+
+<span class="hljs-attribute">Redis</span>:
+<span class="hljs-literal">-</span> Event queue: 16 GB
+<span class="hljs-literal">-</span> Webhook cache: 10 GB
+<span class="hljs-literal">-</span> Retry queue: 5 GB
+<span class="hljs-literal">-</span> Total: ~31 GB</code></pre></div><h2 id="section-19">Latency Constraints</h2>
+<h3 id="section-20">End-to-End Latency Breakdown</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Event</span> Generated: <span class="hljs-number">0</span>ms
+<span class="hljs-attribute">Event</span> Published to Queue: <span class="hljs-number">10</span>ms
+<span class="hljs-attribute">Dispatcher</span> Picks Up: <span class="hljs-number">50</span>ms (poll interval)
+<span class="hljs-attribute">Webhook</span> Matching: <span class="hljs-number">5</span>ms
+<span class="hljs-attribute">Worker</span> Picks Up: <span class="hljs-number">50</span>ms (poll interval)
+<span class="hljs-attribute">HTTP</span> Request: <span class="hljs-number">200</span>ms (network + endpoint processing)
+<span class="hljs-attribute">Response</span> Processing: <span class="hljs-number">10</span>ms
+<span class="hljs-attribute">Status</span> Update: <span class="hljs-number">20</span>ms
+<span class="hljs-attribute">Total</span>: <span class="hljs-number">345</span>ms (P50), <span class="hljs-number">1000</span>ms (P99)</code></pre></div><h3 id="section-21">Retry Latency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Attempt</span> <span class="hljs-number">1</span>: Immediate
+<span class="hljs-attribute">Attempt</span> <span class="hljs-number">2</span>: +<span class="hljs-number">1</span> second
+<span class="hljs-attribute">Attempt</span> <span class="hljs-number">3</span>: +<span class="hljs-number">2</span> seconds
+<span class="hljs-attribute">Attempt</span> <span class="hljs-number">4</span>: +<span class="hljs-number">4</span> seconds
+<span class="hljs-attribute">Attempt</span> <span class="hljs-number">5</span>: +<span class="hljs-number">8</span> seconds
+<span class="hljs-attribute">Total</span>: <span class="hljs-number">15</span> seconds for <span class="hljs-literal">all</span> retries</code></pre></div><h2 id="section-22">Failure Scenarios</h2>
+<h3 id="section-23">Endpoint Failures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Timeout (30s)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: Slow delivery, resource usage</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: Retry with backoff</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rate: 5% of deliveries</span>
+
+<span class="hljs-attribute">5xx Errors</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: Temporary failure</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: Retry immediately</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rate: 2% of deliveries</span>
+
+<span class="hljs-attribute">4xx Errors</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: Permanent failure</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: Don&#x27;t retry (except 429)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rate: 1% of deliveries</span></code></pre></div><h3 id="section-24">System Failures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Worker Failure:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Impact:</span> <span class="hljs-string">In-flight</span> <span class="hljs-string">webhooks</span> <span class="hljs-string">lost</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Recovery:</span> <span class="hljs-string">Requeue</span> <span class="hljs-string">from</span> <span class="hljs-string">database</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Time:</span> <span class="hljs-string">&lt;30</span> <span class="hljs-string">seconds</span>
+
+<span class="hljs-attr">Queue Failure:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Impact:</span> <span class="hljs-literal">No</span> <span class="hljs-string">new</span> <span class="hljs-string">deliveries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Recovery:</span> <span class="hljs-string">Failover</span> <span class="hljs-string">to</span> <span class="hljs-string">replica</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Time:</span> <span class="hljs-string">&lt;10</span> <span class="hljs-string">seconds</span>
+
+<span class="hljs-attr">Database Failure:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Impact:</span> <span class="hljs-string">Cannot</span> <span class="hljs-string">track</span> <span class="hljs-string">status</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Recovery:</span> <span class="hljs-string">Replica</span> <span class="hljs-string">promotion</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Time:</span> <span class="hljs-string">&lt;30</span> <span class="hljs-string">seconds</span></code></pre></div><h2 id="section-25">Cost Analysis</h2>
+<h3 id="section-26">Infrastructure Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Dispatchers:
+- 20 instances × <span class="hljs-variable">$200</span> = <span class="hljs-variable">$4</span>,000
+
+Workers:
+- 1000 instances × <span class="hljs-variable">$100</span> = <span class="hljs-variable">$100</span>,000
+
+Database:
+- 25 TB storage × <span class="hljs-variable">$0</span>.10/GB = <span class="hljs-variable">$2</span>,500
+- Compute: <span class="hljs-variable">$5</span>,000
+
+Queue (Kafka):
+- 10 brokers × <span class="hljs-variable">$500</span> = <span class="hljs-variable">$5</span>,000
+
+Load Balancers:
+- 5 × <span class="hljs-variable">$50</span> = <span class="hljs-variable">$250</span>
+
+Total Infrastructure: ~<span class="hljs-variable">$117</span>,000/month</code></pre></div><h3 id="section-27">Operational Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Engineering</span>: $<span class="hljs-number">20</span>,<span class="hljs-number">000</span>
+<span class="hljs-attribute">Monitoring</span>: $<span class="hljs-number">2</span>,<span class="hljs-number">000</span>
+<span class="hljs-attribute">Support</span>: $<span class="hljs-number">5</span>,<span class="hljs-number">000</span>
+<span class="hljs-attribute">Total</span> Operational: $<span class="hljs-number">27</span>,<span class="hljs-number">000</span>
+
+<span class="hljs-attribute">Total</span> Monthly Cost: $<span class="hljs-number">144</span>,<span class="hljs-number">000</span></code></pre></div><h3 id="section-28">Cost Per Webhook</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Monthly</span> Deliveries: <span class="hljs-number">2</span>.<span class="hljs-number">5</span>B × <span class="hljs-number">30</span> = <span class="hljs-number">75</span> billion
+<span class="hljs-attribute">Cost</span> per webhook: $<span class="hljs-number">144</span>,<span class="hljs-number">000</span> ÷ <span class="hljs-number">75</span>B = $<span class="hljs-number">0</span>.<span class="hljs-number">00000192</span>
+<span class="hljs-attribute">Cost</span> per <span class="hljs-number">1000</span> webhooks: $<span class="hljs-number">0</span>.<span class="hljs-number">00192</span>
+<span class="hljs-attribute">Cost</span> per million webhooks: $<span class="hljs-number">1</span>.<span class="hljs-number">92</span></code></pre></div><h2 id="section-29">Scaling Strategies</h2>
+<h3 id="section-30">Horizontal Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Add </span>Workers:
+- Linear <span class="hljs-keyword">scaling </span>up to <span class="hljs-number">10</span>,<span class="hljs-number">000</span> workers
+- Auto-<span class="hljs-keyword">scale </span><span class="hljs-keyword">based </span>on queue depth
+- Handle traffic spikes
+
+<span class="hljs-keyword">Add </span><span class="hljs-keyword">Dispatchers:
+</span>- <span class="hljs-keyword">Scale </span>up to <span class="hljs-number">100</span> <span class="hljs-keyword">dispatchers
+</span>- Partition events <span class="hljs-keyword">by </span>type
+- Parallel processing
+
+<span class="hljs-keyword">Add </span>Queue <span class="hljs-keyword">Brokers:
+</span>- <span class="hljs-keyword">Scale </span>Kafka cluster
+- <span class="hljs-keyword">Add </span>partitions
+- Increase throughput</code></pre></div><h2 id="section-31">Bottleneck Analysis</h2>
+<h3 id="section-32">Primary Bottlenecks</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> HTTP Request Latency:
+<span class="hljs-bullet">   -</span> Slow endpoints (&gt;5s response)
+<span class="hljs-bullet">   -</span> Mitigation: Timeout, async processing
+
+<span class="hljs-bullet">2.</span> Retry Storm:
+<span class="hljs-bullet">   -</span> Many webhooks retrying simultaneously
+<span class="hljs-bullet">   -</span> Mitigation: Jitter, rate limiting
+
+<span class="hljs-bullet">3.</span> Queue Throughput:
+<span class="hljs-bullet">   -</span> 100K events/s limit
+<span class="hljs-bullet">   -</span> Mitigation: More partitions, brokers
+
+<span class="hljs-bullet">4.</span> Database Writes:
+<span class="hljs-bullet">   -</span> 10K writes/s per shard
+<span class="hljs-bullet">   -</span> Mitigation: Batch writes, sharding
+
+<span class="hljs-bullet">5.</span> Network Bandwidth:
+<span class="hljs-bullet">   -</span> 10 Gbps per server
+<span class="hljs-bullet">   -</span> Mitigation: Compression, batching</code></pre></div><p>This scale analysis provides the foundation for designing a webhook service that handles massive delivery volumes while maintaining reliability and low latency.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/webhook-service/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/webhook-service/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Traffic Scale Analysis</a>
+<a href="#section-1" class="toc-link toc-link--sub">Webhook Volume</a>
+<a href="#section-2" class="toc-link toc-link--sub">Webhook Distribution</a>
+<a href="#section-3" class="toc-link ">Storage Requirements</a>
+<a href="#section-4" class="toc-link toc-link--sub">Webhook Configuration Storage</a>
+<a href="#section-5" class="toc-link toc-link--sub">Event Queue Storage</a>
+<a href="#section-6" class="toc-link toc-link--sub">Delivery History Storage</a>
+<a href="#section-7" class="toc-link ">Network Bandwidth</a>
+<a href="#section-8" class="toc-link toc-link--sub">Outbound Traffic (Webhook Deliveries)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Inbound Traffic (Responses)</a>
+<a href="#section-10" class="toc-link toc-link--sub">Internal Traffic (Queue)</a>
+<a href="#section-11" class="toc-link ">Compute Requirements</a>
+<a href="#section-12" class="toc-link toc-link--sub">Webhook Dispatcher</a>
+<a href="#section-13" class="toc-link toc-link--sub">Delivery Workers</a>
+<a href="#section-14" class="toc-link toc-link--sub">Total Compute</a>
+<a href="#section-15" class="toc-link ">Memory Requirements</a>
+<a href="#section-16" class="toc-link toc-link--sub">Dispatcher Service</a>
+<a href="#section-17" class="toc-link toc-link--sub">Worker Nodes</a>
+<a href="#section-18" class="toc-link toc-link--sub">Database and Cache</a>
+<a href="#section-19" class="toc-link ">Latency Constraints</a>
+<a href="#section-20" class="toc-link toc-link--sub">End-to-End Latency Breakdown</a>
+<a href="#section-21" class="toc-link toc-link--sub">Retry Latency</a>
+<a href="#section-22" class="toc-link ">Failure Scenarios</a>
+<a href="#section-23" class="toc-link toc-link--sub">Endpoint Failures</a>
+<a href="#section-24" class="toc-link toc-link--sub">System Failures</a>
+<a href="#section-25" class="toc-link ">Cost Analysis</a>
+<a href="#section-26" class="toc-link toc-link--sub">Infrastructure Costs (Monthly)</a>
+<a href="#section-27" class="toc-link toc-link--sub">Operational Costs (Monthly)</a>
+<a href="#section-28" class="toc-link toc-link--sub">Cost Per Webhook</a>
+<a href="#section-29" class="toc-link ">Scaling Strategies</a>
+<a href="#section-30" class="toc-link toc-link--sub">Horizontal Scaling</a>
+<a href="#section-31" class="toc-link ">Bottleneck Analysis</a>
+<a href="#section-32" class="toc-link toc-link--sub">Primary Bottlenecks</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

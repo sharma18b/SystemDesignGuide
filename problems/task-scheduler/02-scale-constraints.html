@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Task Scheduler | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Task Scheduler system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Task Scheduler">
+  <meta property="og:description" content="Scale & Constraints for Task Scheduler system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/task-scheduler/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/task-scheduler/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Task Scheduler",
+    "description": "Scale & Constraints for Task Scheduler system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/task-scheduler/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Task Scheduler</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Task Scheduler</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/task-scheduler/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/task-scheduler/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/task-scheduler/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/task-scheduler/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/task-scheduler/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/task-scheduler/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/task-scheduler/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/task-scheduler/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/task-scheduler/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/task-scheduler/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/task-scheduler/">Task Scheduler</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Task Scheduler - Scale and Constraints</h1>
+<h2 id="section-0">Traffic Scale Analysis</h2>
+<h3 id="section-1">Task Volume</h3>
+<ul>
+<li><strong>Total Scheduled Tasks</strong>: 100 million active tasks</li>
+<li><strong>New Tasks per Day</strong>: 1 million new schedules</li>
+<li><strong>Task Executions per Day</strong>: 10 million executions</li>
+<li><strong>Peak Executions</strong>: 10,000 tasks per second</li>
+<li><strong>Average Executions</strong>: 3,000 tasks per second</li>
+<li><strong>Concurrent Running Tasks</strong>: 100,000 at peak</li>
+</ul>
+<h3 id="section-2">Task Distribution</h3>
+<ul>
+<li><strong>One-Time Tasks</strong>: 30% (30M tasks)</li>
+<li><strong>Recurring Tasks</strong>: 50% (50M tasks)</li>
+<li><strong>Cron Tasks</strong>: 20% (20M tasks)</li>
+<li><strong>High Priority</strong>: 10% (10M tasks)</li>
+<li><strong>Medium Priority</strong>: 60% (60M tasks)</li>
+<li><strong>Low Priority</strong>: 30% (30M tasks)</li>
+</ul>
+<h2 id="section-3">Storage Requirements</h2>
+<h3 id="section-4">Task Metadata Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Task</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Task ID: 16 bytes (UUID)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Schedule: 100 bytes (cron expression, timezone)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Payload: 1 KB average (task data)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Metadata: 200 bytes (status, timestamps, retries)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total per task: ~1.3 KB</span>
+
+<span class="hljs-attribute">Total Tasks</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100M × 1.3 KB = 130 GB</span>
+
+<span class="hljs-attribute">With indexes (2x)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">260 GB</span>
+<span class="hljs-attribute">With replication (3x)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">780 GB</span></code></pre></div><h3 id="section-5">Execution History Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-params">Execution:</span>
+<span class="hljs-operator">-</span> Execution <span class="hljs-params">ID:</span> <span class="hljs-number">16</span> bytes
+<span class="hljs-operator">-</span> Task <span class="hljs-params">ID:</span> <span class="hljs-number">16</span> bytes
+<span class="hljs-operator">-</span> Start<span class="hljs-symbol">/End</span> <span class="hljs-params">time:</span> <span class="hljs-number">16</span> bytes
+<span class="hljs-operator">-</span> <span class="hljs-params">Status:</span> <span class="hljs-number">1</span> byte
+<span class="hljs-operator">-</span> <span class="hljs-params">Duration:</span> <span class="hljs-number">8</span> bytes
+<span class="hljs-operator">-</span> <span class="hljs-params">Logs:</span> <span class="hljs-number">10</span> KB average
+<span class="hljs-operator">-</span> Total per <span class="hljs-params">execution:</span> ~<span class="hljs-number">10</span> KB
+
+Daily <span class="hljs-params">Executions:</span> <span class="hljs-number">10</span>M × <span class="hljs-number">10</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">100</span> GB<span class="hljs-symbol">/day</span>
+<span class="hljs-params">Monthly:</span> <span class="hljs-number">3</span> TB
+With compression (<span class="hljs-number">10</span>:<span class="hljs-number">1</span>): <span class="hljs-number">300</span> GB<span class="hljs-symbol">/month</span>
+Retention (<span class="hljs-number">90</span> days): <span class="hljs-number">900</span> GB</code></pre></div><h3 id="section-6">Worker State Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Worker</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Worker ID: 16 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Heartbeat: 8 bytes (timestamp)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Capacity: 4 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Current tasks: 100 bytes (list of task IDs)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total per worker: ~128 bytes</span>
+
+<span class="hljs-attribute">Total Workers</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10,000 × 128 bytes = 1.28 MB</span>
+Negligible storage</code></pre></div><h2 id="section-7">Network Bandwidth</h2>
+<h3 id="section-8">Inbound Traffic (Task Scheduling)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Task <span class="hljs-params">Scheduling:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">1</span>M tasks<span class="hljs-symbol">/day</span> ÷ <span class="hljs-number">86400</span>s <span class="hljs-operator">=</span> <span class="hljs-number">12</span> tasks<span class="hljs-symbol">/s</span> average
+<span class="hljs-operator">-</span> <span class="hljs-params">Peak:</span> <span class="hljs-number">120</span> tasks<span class="hljs-symbol">/s</span> (<span class="hljs-number">10</span>x average)
+<span class="hljs-operator">-</span> <span class="hljs-params">Payload:</span> <span class="hljs-number">1.3</span> KB per task
+<span class="hljs-operator">-</span> <span class="hljs-params">Total:</span> <span class="hljs-number">120</span> × <span class="hljs-number">1.3</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">156</span> KB<span class="hljs-symbol">/s</span> peak</code></pre></div><h3 id="section-9">Outbound Traffic (Task Execution)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Task Distribution to <span class="hljs-params">Workers:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K tasks<span class="hljs-symbol">/s</span> × <span class="hljs-number">1.3</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">13</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Execution <span class="hljs-params">results:</span> <span class="hljs-number">10</span>K tasks<span class="hljs-symbol">/s</span> × <span class="hljs-number">10</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">100</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Total <span class="hljs-params">outbound:</span> ~<span class="hljs-number">113</span> MB<span class="hljs-symbol">/s</span> peak</code></pre></div><h3 id="section-10">Internal Traffic (Coordination)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Worker <span class="hljs-params">Heartbeats:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K workers × <span class="hljs-number">100</span> bytes × <span class="hljs-number">1</span><span class="hljs-symbol">/second</span> <span class="hljs-operator">=</span> <span class="hljs-number">1</span> MB<span class="hljs-symbol">/s</span>
+
+Task Status <span class="hljs-params">Updates:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K tasks<span class="hljs-symbol">/s</span> × <span class="hljs-number">200</span> bytes <span class="hljs-operator">=</span> <span class="hljs-number">2</span> MB<span class="hljs-symbol">/s</span>
+
+Leader <span class="hljs-params">Election:</span>
+<span class="hljs-operator">-</span> Negligible (<span class="hljs-operator">&lt;</span><span class="hljs-number">1</span> MB<span class="hljs-operator">/</span>s)
+
+Total <span class="hljs-params">Internal:</span> ~<span class="hljs-number">3</span> MB<span class="hljs-operator">/</span>s</code></pre></div><h2 id="section-11">Compute Requirements</h2>
+<h3 id="section-12">Scheduler Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per Scheduler Instance:
+- Task scanning: 2 CPU cores
+- Task matching: 2 CPU cores
+- Task distribution: 1 CPU core
+- Coordination: 1 CPU core
+- Total: 6 CPU cores per<span class="hljs-built_in"> instance
+</span>
+Cluster: 10 instances × 6 cores = 60 CPU cores</code></pre></div><h3 id="section-13">Worker Nodes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Worker</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Task execution: 4 CPU cores</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Communication: 0.5 CPU cores</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monitoring: 0.5 CPU cores</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 5 CPU cores per worker</span>
+
+<span class="hljs-attribute">Cluster</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10,000 workers × 5 cores = 50,000 CPU cores</span></code></pre></div><h3 id="section-14">Coordinator Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per Coordinator:
+- Leader election:<span class="hljs-number"> 1 </span>CPU core
+- State management:<span class="hljs-number"> 2 </span>CPU cores
+- Health monitoring:<span class="hljs-number"> 1 </span>CPU core
+- Total:<span class="hljs-number"> 4 </span>CPU cores
+
+Cluster:<span class="hljs-number"> 3 </span>coordinators ×<span class="hljs-number"> 4 </span>cores =<span class="hljs-number"> 12 </span>CPU cores</code></pre></div><h2 id="section-15">Memory Requirements</h2>
+<h3 id="section-16">Scheduler Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per Instance:
+- Task queue: 10 GB (upcoming tasks)
+- Task cache: 5 GB (hot tasks)
+- Worker registry: 100 MB
+- Application: 2 GB
+- Total: ~17 GB per<span class="hljs-built_in"> instance
+</span>
+Cluster: 10 instances × 17 GB = 170 GB</code></pre></div><h3 id="section-17">Worker Nodes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Worker</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Task execution: 2 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Task queue: 500 MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Application: 500 MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~3 GB per worker</span>
+
+<span class="hljs-attribute">Cluster</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10,000 workers × 3 GB = 30 TB</span></code></pre></div><h3 id="section-18">Database</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Task Database</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Active data: 260 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Indexes: 260 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Buffer pool: 100 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~620 GB</span>
+
+<span class="hljs-attribute">Execution History</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recent data: 900 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Indexes: 300 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~1.2 TB</span></code></pre></div><h2 id="section-19">Latency Constraints</h2>
+<h3 id="section-20">Scheduling Latency Breakdown</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Client</span> → API Gateway: <span class="hljs-number">10</span>ms
+<span class="hljs-attribute">API</span> Gateway → Scheduler: <span class="hljs-number">5</span>ms
+<span class="hljs-attribute">Scheduler</span> Processing: <span class="hljs-number">20</span>ms
+<span class="hljs-attribute">Database</span> Write: <span class="hljs-number">30</span>ms
+<span class="hljs-attribute">Response</span>: <span class="hljs-number">10</span>ms
+<span class="hljs-attribute">Total</span>: <span class="hljs-number">75</span>ms (P50), <span class="hljs-number">150</span>ms (P99)</code></pre></div><h3 id="section-21">Execution Latency Breakdown</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Scheduled</span> Time Reached: <span class="hljs-number">0</span>ms
+<span class="hljs-attribute">Scheduler</span> Detects: <span class="hljs-number">100</span>ms (scan interval)
+<span class="hljs-attribute">Task</span> Queued: <span class="hljs-number">10</span>ms
+<span class="hljs-attribute">Worker</span> Picks Up: <span class="hljs-number">50</span>ms (poll interval)
+<span class="hljs-attribute">Task</span> Starts: <span class="hljs-number">100</span>ms (worker processing)
+<span class="hljs-attribute">Total</span>: <span class="hljs-number">260</span>ms (P50), <span class="hljs-number">1000</span>ms (P99)</code></pre></div><h3 id="section-22">Query Latency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Task Status Query</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit: 5ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Database query: 50ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 5-50ms</span>
+
+<span class="hljs-attribute">Task History Query</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Database query: 100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Aggregation: 50ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 150ms</span></code></pre></div><h2 id="section-23">Timing Precision</h2>
+<h3 id="section-24">Clock Synchronization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">NTP Synchronization</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Sync interval: 60 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Accuracy: ±10ms typical</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Max drift: ±100ms before resync</span>
+
+<span class="hljs-attribute">Clock Skew Handling</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monitor skew across servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Alert if skew &gt;1 second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reject tasks if skew &gt;5 seconds</span></code></pre></div><h3 id="section-25">Scheduling Precision</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Precision Tiers</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">High Precision (±100ms)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">10% of tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Higher resource usage</span>
+
+<span class="hljs-attribute">Normal Precision (±1s)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">80% of tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 1 second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Standard resource usage</span>
+
+<span class="hljs-attribute">Low Precision (±10s)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">10% of tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 10 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower resource usage</span></code></pre></div><h2 id="section-26">Failure Scenarios</h2>
+<h3 id="section-27">Scheduler Failures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Single Scheduler Failure:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Impact:</span> <span class="hljs-number">10</span><span class="hljs-string">%</span> <span class="hljs-string">capacity</span> <span class="hljs-string">loss</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Recovery:</span> <span class="hljs-string">&lt;10</span> <span class="hljs-string">seconds</span> <span class="hljs-string">(failover)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Data loss:</span> <span class="hljs-number">0</span> <span class="hljs-string">(replicated</span> <span class="hljs-string">state)</span>
+
+<span class="hljs-attr">All Schedulers Failure:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Impact:</span> <span class="hljs-literal">No</span> <span class="hljs-string">new</span> <span class="hljs-string">task</span> <span class="hljs-string">executions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Recovery:</span> <span class="hljs-string">&lt;30</span> <span class="hljs-string">seconds</span> <span class="hljs-string">(restart)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Data loss:</span> <span class="hljs-number">0</span> <span class="hljs-string">(persistent</span> <span class="hljs-string">storage)</span></code></pre></div><h3 id="section-28">Worker Failures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Single Worker Failure</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: 0.01% capacity loss</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: Immediate (task reassignment)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: In-flight tasks (retry)</span>
+
+<span class="hljs-attribute">Mass Worker Failure (10%)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: 10% capacity loss</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: &lt;5 minutes (auto-scaling)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: In-flight tasks (retry)</span></code></pre></div><h3 id="section-29">Database Failures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Primary Database Failure</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: Read-only mode</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: &lt;30 seconds (replica promotion)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: &lt;1 second of writes</span>
+
+<span class="hljs-attribute">Complete Database Failure</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: System halt</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: &lt;15 minutes (restore from backup)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: &lt;1 minute (WAL replay)</span></code></pre></div><h2 id="section-30">Cost Analysis</h2>
+<h3 id="section-31">Infrastructure Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Schedulers:
+- 10 instances × <span class="hljs-variable">$200</span> = <span class="hljs-variable">$2</span>,000
+
+Workers:
+- 10,000 instances × <span class="hljs-variable">$100</span> = <span class="hljs-variable">$1</span>,000,000
+
+Coordinators:
+- 3 instances × <span class="hljs-variable">$200</span> = <span class="hljs-variable">$600</span>
+
+Database:
+- 2 TB storage × <span class="hljs-variable">$0</span>.10/GB = <span class="hljs-variable">$200</span>
+- Compute: <span class="hljs-variable">$5</span>,000
+
+Load Balancers:
+- 5 × <span class="hljs-variable">$50</span> = <span class="hljs-variable">$250</span>
+
+Total Infrastructure: ~<span class="hljs-variable">$1</span>,008,000/month</code></pre></div><h3 id="section-32">Operational Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Engineering</span>: $<span class="hljs-number">50</span>,<span class="hljs-number">000</span>
+<span class="hljs-attribute">Monitoring</span>: $<span class="hljs-number">5</span>,<span class="hljs-number">000</span>
+<span class="hljs-attribute">Support</span>: $<span class="hljs-number">10</span>,<span class="hljs-number">000</span>
+<span class="hljs-attribute">Total</span> Operational: $<span class="hljs-number">65</span>,<span class="hljs-number">000</span>
+
+<span class="hljs-attribute">Total</span> Monthly Cost: $<span class="hljs-number">1</span>,<span class="hljs-number">073</span>,<span class="hljs-number">000</span></code></pre></div><h3 id="section-33">Cost Per Task</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Monthly</span> Executions: <span class="hljs-number">10</span>M × <span class="hljs-number">30</span> = <span class="hljs-number">300</span>M tasks
+<span class="hljs-attribute">Cost</span> per task: $<span class="hljs-number">1</span>,<span class="hljs-number">073</span>,<span class="hljs-number">000</span> ÷ <span class="hljs-number">300</span>M = $<span class="hljs-number">0</span>.<span class="hljs-number">0036</span>
+<span class="hljs-attribute">Cost</span> per <span class="hljs-number">1000</span> tasks: $<span class="hljs-number">3</span>.<span class="hljs-number">60</span></code></pre></div><h2 id="section-34">Scaling Strategies</h2>
+<h3 id="section-35">Horizontal Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Add </span><span class="hljs-keyword">Schedulers:
+</span>- Linear <span class="hljs-keyword">scaling </span>up to <span class="hljs-number">100</span> <span class="hljs-keyword">instances
+</span>- Partition tasks <span class="hljs-keyword">by </span>hash
+- No coordination overhead
+
+<span class="hljs-keyword">Add </span>Workers:
+- Linear <span class="hljs-keyword">scaling </span>up to <span class="hljs-number">100</span>,<span class="hljs-number">000</span> workers
+- Auto-<span class="hljs-keyword">scaling </span><span class="hljs-keyword">based </span>on queue depth
+- Elastic capacity
+
+<span class="hljs-keyword">Add </span>Database <span class="hljs-keyword">Shards:
+</span>- <span class="hljs-keyword">Shard </span><span class="hljs-keyword">by </span>task ID
+- <span class="hljs-number">10</span> <span class="hljs-keyword">shards </span>→ <span class="hljs-number">100</span> <span class="hljs-keyword">shards
+</span>- Linear <span class="hljs-keyword">scaling</span></code></pre></div><h3 id="section-36">Vertical Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Larger Schedulers:
+- Up to 32 cores, 128 GB RAM
+- 10x capacity per<span class="hljs-built_in"> instance
+</span>- Reduce cluster size
+
+Larger Workers:
+- Up to 64 cores, 256 GB RAM
+- Run more concurrent tasks
+- Better resource utilization</code></pre></div><h2 id="section-37">Bottleneck Analysis</h2>
+<h3 id="section-38">Primary Bottlenecks</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Database Write Throughput:
+<span class="hljs-bullet">   -</span> 10K writes/second limit
+<span class="hljs-bullet">   -</span> Mitigation: Batch writes, sharding
+
+<span class="hljs-bullet">2.</span> Task Scanning:
+<span class="hljs-bullet">   -</span> O(n) scan of upcoming tasks
+<span class="hljs-bullet">   -</span> Mitigation: Time-based indexing, partitioning
+
+<span class="hljs-bullet">3.</span> Worker Communication:
+<span class="hljs-bullet">   -</span> Network latency to workers
+<span class="hljs-bullet">   -</span> Mitigation: Regional deployment, batching
+
+<span class="hljs-bullet">4.</span> Clock Synchronization:
+<span class="hljs-bullet">   -</span> Drift causes timing issues
+<span class="hljs-bullet">   -</span> Mitigation: NTP, monitoring, tolerance
+
+<span class="hljs-bullet">5.</span> Coordination Overhead:
+<span class="hljs-bullet">   -</span> Leader election, state sync
+<span class="hljs-bullet">   -</span> Mitigation: Raft, efficient protocols</code></pre></div><p>This scale analysis provides the foundation for designing a task scheduler that handles millions of tasks while maintaining precise timing and reliability.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/task-scheduler/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/task-scheduler/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Traffic Scale Analysis</a>
+<a href="#section-1" class="toc-link toc-link--sub">Task Volume</a>
+<a href="#section-2" class="toc-link toc-link--sub">Task Distribution</a>
+<a href="#section-3" class="toc-link ">Storage Requirements</a>
+<a href="#section-4" class="toc-link toc-link--sub">Task Metadata Storage</a>
+<a href="#section-5" class="toc-link toc-link--sub">Execution History Storage</a>
+<a href="#section-6" class="toc-link toc-link--sub">Worker State Storage</a>
+<a href="#section-7" class="toc-link ">Network Bandwidth</a>
+<a href="#section-8" class="toc-link toc-link--sub">Inbound Traffic (Task Scheduling)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Outbound Traffic (Task Execution)</a>
+<a href="#section-10" class="toc-link toc-link--sub">Internal Traffic (Coordination)</a>
+<a href="#section-11" class="toc-link ">Compute Requirements</a>
+<a href="#section-12" class="toc-link toc-link--sub">Scheduler Service</a>
+<a href="#section-13" class="toc-link toc-link--sub">Worker Nodes</a>
+<a href="#section-14" class="toc-link toc-link--sub">Coordinator Service</a>
+<a href="#section-15" class="toc-link ">Memory Requirements</a>
+<a href="#section-16" class="toc-link toc-link--sub">Scheduler Service</a>
+<a href="#section-17" class="toc-link toc-link--sub">Worker Nodes</a>
+<a href="#section-18" class="toc-link toc-link--sub">Database</a>
+<a href="#section-19" class="toc-link ">Latency Constraints</a>
+<a href="#section-20" class="toc-link toc-link--sub">Scheduling Latency Breakdown</a>
+<a href="#section-21" class="toc-link toc-link--sub">Execution Latency Breakdown</a>
+<a href="#section-22" class="toc-link toc-link--sub">Query Latency</a>
+<a href="#section-23" class="toc-link ">Timing Precision</a>
+<a href="#section-24" class="toc-link toc-link--sub">Clock Synchronization</a>
+<a href="#section-25" class="toc-link toc-link--sub">Scheduling Precision</a>
+<a href="#section-26" class="toc-link ">Failure Scenarios</a>
+<a href="#section-27" class="toc-link toc-link--sub">Scheduler Failures</a>
+<a href="#section-28" class="toc-link toc-link--sub">Worker Failures</a>
+<a href="#section-29" class="toc-link toc-link--sub">Database Failures</a>
+<a href="#section-30" class="toc-link ">Cost Analysis</a>
+<a href="#section-31" class="toc-link toc-link--sub">Infrastructure Costs (Monthly)</a>
+<a href="#section-32" class="toc-link toc-link--sub">Operational Costs (Monthly)</a>
+<a href="#section-33" class="toc-link toc-link--sub">Cost Per Task</a>
+<a href="#section-34" class="toc-link ">Scaling Strategies</a>
+<a href="#section-35" class="toc-link toc-link--sub">Horizontal Scaling</a>
+<a href="#section-36" class="toc-link toc-link--sub">Vertical Scaling</a>
+<a href="#section-37" class="toc-link ">Bottleneck Analysis</a>
+<a href="#section-38" class="toc-link toc-link--sub">Primary Bottlenecks</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

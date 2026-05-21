@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scaling Considerations — Distributed Counter | Learn System Design</title>
+  <meta name="description" content="Scaling Considerations for Distributed Counter system design. Part 6 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scaling Considerations — Distributed Counter">
+  <meta property="og:description" content="Scaling Considerations for Distributed Counter system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/distributed-counter/06-scaling-considerations.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/distributed-counter/06-scaling-considerations.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scaling Considerations — Distributed Counter",
+    "description": "Scaling Considerations for Distributed Counter system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/distributed-counter/06-scaling-considerations.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Distributed Counter</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Distributed Counter</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/distributed-counter/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/distributed-counter/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/distributed-counter/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/distributed-counter/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/distributed-counter/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/distributed-counter/06-scaling-considerations.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scaling Considerations</span></a>
+<a href="/problems/distributed-counter/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/distributed-counter/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/distributed-counter/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/distributed-counter/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/distributed-counter/">Distributed Counter</a> › Scaling Considerations
+        </nav>
+        <h1 class="gen-title">Scaling Considerations</h1>
+        <div class="gen-meta">
+          <span>📖 6 min read</span>
+          <span>📄 Part 6 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Counter - Scaling Considerations</h1>
+<h2 id="section-0">Horizontal Scaling</h2>
+<h3 id="section-1">Adding Servers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Initial: <span class="hljs-number">10</span> servers, <span class="hljs-number">10</span>M counters <span class="hljs-keyword">each</span>
+After scaling: <span class="hljs-number">20</span> servers, <span class="hljs-number">5</span>M counters <span class="hljs-keyword">each</span>
+
+Rebalancing Process:
+<span class="hljs-number">1.</span> Add <span class="hljs-built_in">new</span> servers <span class="hljs-built_in">to</span> cluster
+<span class="hljs-number">2.</span> Calculate <span class="hljs-built_in">new</span> hash ring positions
+<span class="hljs-number">3.</span> Migrate counters <span class="hljs-built_in">to</span> <span class="hljs-built_in">new</span> servers
+<span class="hljs-number">4.</span> Update routing tables
+<span class="hljs-number">5.</span> Remove old data <span class="hljs-keyword">after</span> migration
+
+Migration Strategy:
+- Gradual migration (<span class="hljs-number">10</span>% <span class="hljs-keyword">at</span> <span class="hljs-keyword">a</span> <span class="hljs-built_in">time</span>)
+- Dual-<span class="hljs-built_in">write</span> during migration
+- Verify consistency <span class="hljs-keyword">before</span> cutover
+- Rollback capability
+
+Downtime: Zero (online rebalancing)
+Duration: ~<span class="hljs-number">30</span> minutes <span class="hljs-keyword">for</span> <span class="hljs-number">10</span>M counters</code></pre></div><h3 id="section-2">Sharding Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Counter-Based Sharding</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">hash(counter_id) % num_servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Even distribution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Simple routing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Consistent hashing for rebalancing</span>
+
+<span class="hljs-attribute">Geographic Sharding</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">US counters → US servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">EU counters → EU servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Asia counters → Asia servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduces cross-region latency</span>
+
+<span class="hljs-attribute">Hybrid Sharding</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot counters → Dedicated servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm counters → Shared servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cold counters → Archived storage</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Optimizes resource usage</span></code></pre></div><h2 id="section-3">Performance Optimization</h2>
+<h3 id="section-4">Caching Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Multi-Level Cache</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">L1 (Application Memory)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot counters (top 1%)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Size: 100 MB per server</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 10 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 80%</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;0.1ms</span>
+
+<span class="hljs-attribute">L2 (Redis)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm counters (top 10%)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Size: 10 GB per cluster</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 60 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 95%</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;1ms</span>
+
+<span class="hljs-attribute">L3 (Database)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All counters</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Size: 100 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No TTL</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 100%</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;10ms</span>
+
+<span class="hljs-attribute">Cache Warming</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Pre-load hot counters on startup</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Predictive caching based on patterns</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Background refresh before expiration</span></code></pre></div><h3 id="section-5">Batching Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Write Batching</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Buffer increments for 100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch size: 1000 operations</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce database writes by 100x</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trade-off: 100ms delay</span>
+
+<span class="hljs-attribute">Example</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Time 0ms</span><span class="hljs-punctuation">:</span> <span class="hljs-string">increment(counter1, 1)</span>
+<span class="hljs-attribute">Time 10ms</span><span class="hljs-punctuation">:</span> <span class="hljs-string">increment(counter1, 1)</span>
+<span class="hljs-attribute">Time 20ms</span><span class="hljs-punctuation">:</span> <span class="hljs-string">increment(counter2, 1)</span>
+<span class="hljs-attribute">...
+Time 100ms</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Flush batch</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">counter1: +10</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">counter2: +5</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">counter3: +8</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce network calls</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce database load</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Higher throughput</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower cost</span>
+
+<span class="hljs-attribute">Read Batching</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch multiple counter reads</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Single database query</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Parallel processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce latency</span></code></pre></div><h3 id="section-6">Compression</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Counter ID Compression</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Original: &quot;page_views:article_123&quot; (24 bytes)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compressed: hash → 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Savings: 67%</span>
+
+<span class="hljs-attribute">Value Compression</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use variable-length encoding</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Small values: 1-2 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Large values: 4-8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Average savings: 50%</span>
+
+<span class="hljs-attribute">Network Compression</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Gzip for API responses</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">3:1 compression ratio</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce bandwidth by 67%</span></code></pre></div><h2 id="section-7">Sharded Counter Optimization</h2>
+<h3 id="section-8">Dynamic Shard Count</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Low Traffic Counter</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">1 shard</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&lt;100 ops/second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Simple, no overhead</span>
+
+<span class="hljs-attribute">Medium Traffic Counter</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">4 shards</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100-1000 ops/second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Good balance</span>
+
+<span class="hljs-attribute">High Traffic Counter</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">16 shards</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&gt;1000 ops/second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Maximum throughput</span>
+
+<span class="hljs-attribute">Auto-Scaling Shards</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">if ops_per_second &gt; 1000</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">increase_shards(counter_id, current_shards * 2)
+elif ops_per_second &lt; 100</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">decrease_shards(counter_id, current_shards / 2)
+
+Shard Migration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Create new shards</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Redistribute values</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Update routing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Remove old shards</span></code></pre></div><h3 id="section-9">Shard Aggregation Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Naive Approach:
+total = sum(shard[0..N<span class="hljs-string">-1</span>])
+<span class="hljs-keyword">Time:</span> O(N), N database queries
+
+Optimized Approach:
+1. Cache shard values
+2. Update cache on increment
+3. Aggregate from cache
+<span class="hljs-keyword">Time:</span> O(1), no database queries
+
+Incremental Aggregation:
+cached_total = 1000
+shard[0] += 10
+cached_total += 10  # Update incrementally
+return cached_total
+
+Periodic Reconciliation:
+- Every 60 seconds
+- Recalculate from shards
+- Update cached total
+- Detect drift</code></pre></div><h2 id="section-10">Geographic Distribution</h2>
+<h3 id="section-11">Multi-Region Deployment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Regions</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">US-East: 40% traffic</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">US-West: 20% traffic</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">EU-West: 25% traffic</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Asia-Pacific: 15% traffic</span>
+
+<span class="hljs-attribute">Counter Placement</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Global counters: Replicated in all regions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Regional counters: Single region only</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User counters: User&#x27;s home region</span>
+
+<span class="hljs-attribute">Cross-Region Sync</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Async replication</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100-500ms lag</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Eventual consistency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">CRDT for conflict resolution</span>
+
+<span class="hljs-attribute">Latency</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Same region: &lt;5ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cross-region: &lt;100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Global aggregation: &lt;500ms</span></code></pre></div><h3 id="section-12">Edge Caching</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">CDN Edge Locations</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache counter reads</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 10 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce origin load by 90%</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&lt;10ms latency globally</span>
+
+<span class="hljs-attribute">Edge Increments</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Buffer at edge</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch to origin every 1 second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce origin load</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trade-off: 1 second delay</span>
+
+<span class="hljs-attribute">Example</span><span class="hljs-punctuation">:</span>
+User in Tokyo → Edge in Tokyo
+<span class="hljs-bullet">-</span> <span class="hljs-string">Increment cached locally</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch to US-West every 1s</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User sees immediate update</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Origin sees batched update</span></code></pre></div><h2 id="section-13">Load Balancing</h2>
+<h3 id="section-14">Request Distribution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Round Robin</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Simple, even distribution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No state required</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">May cause hot spots</span>
+
+<span class="hljs-attribute">Least Connections</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Route to least busy server</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better load distribution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Requires connection tracking</span>
+
+<span class="hljs-attribute">Consistent Hashing</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Route by counter_id</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Same counter → same server</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better cache hit rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recommended approach</span>
+
+<span class="hljs-attribute">Weighted Distribution</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Larger servers get more traffic</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Proportional to capacity</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Flexible scaling</span></code></pre></div><h3 id="section-15">Hot Counter Handling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Detection:
+<span class="hljs-bullet">-</span> Monitor ops/second per counter
+<span class="hljs-bullet">-</span> Alert if &gt;10K ops/second
+<span class="hljs-bullet">-</span> Automatic mitigation
+
+Mitigation Strategies:
+<span class="hljs-bullet">1.</span> Increase shard count
+<span class="hljs-bullet">   -</span> Split into more shards
+<span class="hljs-bullet">   -</span> Distribute load
+
+<span class="hljs-bullet">2.</span> Dedicated server
+<span class="hljs-bullet">   -</span> Move to dedicated instance
+<span class="hljs-bullet">   -</span> Isolate from other counters
+
+<span class="hljs-bullet">3.</span> Approximate counting
+<span class="hljs-bullet">   -</span> Use HyperLogLog
+<span class="hljs-bullet">   -</span> Trade accuracy for performance
+
+<span class="hljs-bullet">4.</span> Rate limiting
+<span class="hljs-bullet">   -</span> Limit increments per second
+<span class="hljs-bullet">   -</span> Prevent abuse</code></pre></div><h2 id="section-16">Capacity Planning</h2>
+<h3 id="section-17">Growth Projections</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Current (Year 1)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100M counters</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">10M ops/second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100 servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">$10K/month</span>
+
+<span class="hljs-attribute">Year 2 (2x growth)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">200M counters</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">20M ops/second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">200 servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">$20K/month</span>
+
+<span class="hljs-attribute">Year 3 (3x growth)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">300M counters</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">30M ops/second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">300 servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">$30K/month</span>
+
+Linear scaling with traffic</code></pre></div><h3 id="section-18">Resource Allocation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-number">1</span>M ops<span class="hljs-operator">/</span><span class="hljs-params">second:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Servers:</span> <span class="hljs-number">10</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Memory:</span> <span class="hljs-number">10</span> GB
+<span class="hljs-operator">-</span> <span class="hljs-params">Storage:</span> <span class="hljs-number">10</span> GB
+<span class="hljs-operator">-</span> <span class="hljs-params">Network:</span> <span class="hljs-number">100</span> Mbps
+<span class="hljs-operator">-</span> <span class="hljs-params">Cost:</span> $<span class="hljs-number">1</span>K<span class="hljs-symbol">/month</span>
+
+<span class="hljs-params">Breakdown:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Compute:</span> <span class="hljs-number">60</span>% ($<span class="hljs-number">600</span>)
+<span class="hljs-operator">-</span> <span class="hljs-params">Storage:</span> <span class="hljs-number">20</span>% ($<span class="hljs-number">200</span>)
+<span class="hljs-operator">-</span> <span class="hljs-params">Network:</span> <span class="hljs-number">15</span>% ($<span class="hljs-number">150</span>)
+<span class="hljs-operator">-</span> <span class="hljs-params">Other:</span> <span class="hljs-number">5</span>% ($<span class="hljs-number">50</span>)</code></pre></div><h2 id="section-19">Monitoring and Auto-Scaling</h2>
+<h3 id="section-20">Key Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Performance</span>:
+<span class="hljs-literal">-</span> Ops/second (increment, read)
+<span class="hljs-literal">-</span> Latency (P50, P95, P99)
+<span class="hljs-literal">-</span> Cache hit rate
+<span class="hljs-literal">-</span> Error rate
+
+<span class="hljs-attribute">Resource</span>:
+<span class="hljs-literal">-</span> CPU utilization
+<span class="hljs-literal">-</span> Memory usage
+<span class="hljs-literal">-</span> Network bandwidth
+<span class="hljs-literal">-</span> Disk I/O
+
+<span class="hljs-attribute">Business</span>:
+<span class="hljs-literal">-</span> Active counters
+<span class="hljs-literal">-</span> Hot counters
+<span class="hljs-literal">-</span> Cost per operation</code></pre></div><h3 id="section-21">Auto-Scaling Rules</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Scale Up</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">CPU &gt; 70% for 5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory &gt; 80% for 5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency P99 &gt; 10ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Error rate &gt; 1%</span>
+
+<span class="hljs-attribute">Scale Down</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">CPU &lt; 30% for 15 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory &lt; 50% for 15 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency P99 &lt; 2ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No errors</span>
+
+<span class="hljs-attribute">Cooldown</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale up: 60 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale down: 300 seconds</span></code></pre></div><h2 id="section-22">Cost Optimization</h2>
+<h3 id="section-23">Right-Sizing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Over-Provisioned</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">200 servers × $100 = $20K</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">40% utilization</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Wasted: $12K</span>
+
+<span class="hljs-attribute">Right-Sized</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">120 servers × $100 = $12K</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">70% utilization</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Savings: $8K (40%)</span>
+
+<span class="hljs-attribute">Strategies</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monitor actual usage</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale down off-peak</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use spot instances (70% savings)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reserved instances (40% savings)</span></code></pre></div><h3 id="section-24">Storage Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot/Warm/Cold Tiering</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot (Redis): 1M counters, $500/month</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm (SSD): 10M counters, $1K/month</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cold (HDD): 89M counters, $500/month</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: $2K/month</span>
+
+<span class="hljs-attribute">Without Tiering</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All in Redis: 100M counters, $50K/month</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Savings: $48K/month (96%)</span>
+
+<span class="hljs-attribute">Retention Optimization</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delete inactive counters (&gt;90 days)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Archive old time-series data</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compress historical data</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce storage by 80%</span></code></pre></div><p>This comprehensive scaling strategy ensures the counter system can handle massive growth while maintaining performance and controlling costs.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/distributed-counter/05-api-design.html" class="gen-page-btn gen-page-prev">← API Design</a>
+        <a href="/problems/distributed-counter/07-tradeoffs-alternatives.html" class="gen-page-btn gen-page-next">Trade-offs & Alternatives →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
+<a href="#section-1" class="toc-link toc-link--sub">Adding Servers</a>
+<a href="#section-2" class="toc-link toc-link--sub">Sharding Strategies</a>
+<a href="#section-3" class="toc-link ">Performance Optimization</a>
+<a href="#section-4" class="toc-link toc-link--sub">Caching Strategy</a>
+<a href="#section-5" class="toc-link toc-link--sub">Batching Optimization</a>
+<a href="#section-6" class="toc-link toc-link--sub">Compression</a>
+<a href="#section-7" class="toc-link ">Sharded Counter Optimization</a>
+<a href="#section-8" class="toc-link toc-link--sub">Dynamic Shard Count</a>
+<a href="#section-9" class="toc-link toc-link--sub">Shard Aggregation Optimization</a>
+<a href="#section-10" class="toc-link ">Geographic Distribution</a>
+<a href="#section-11" class="toc-link toc-link--sub">Multi-Region Deployment</a>
+<a href="#section-12" class="toc-link toc-link--sub">Edge Caching</a>
+<a href="#section-13" class="toc-link ">Load Balancing</a>
+<a href="#section-14" class="toc-link toc-link--sub">Request Distribution</a>
+<a href="#section-15" class="toc-link toc-link--sub">Hot Counter Handling</a>
+<a href="#section-16" class="toc-link ">Capacity Planning</a>
+<a href="#section-17" class="toc-link toc-link--sub">Growth Projections</a>
+<a href="#section-18" class="toc-link toc-link--sub">Resource Allocation</a>
+<a href="#section-19" class="toc-link ">Monitoring and Auto-Scaling</a>
+<a href="#section-20" class="toc-link toc-link--sub">Key Metrics</a>
+<a href="#section-21" class="toc-link toc-link--sub">Auto-Scaling Rules</a>
+<a href="#section-22" class="toc-link ">Cost Optimization</a>
+<a href="#section-23" class="toc-link toc-link--sub">Right-Sizing</a>
+<a href="#section-24" class="toc-link toc-link--sub">Storage Optimization</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

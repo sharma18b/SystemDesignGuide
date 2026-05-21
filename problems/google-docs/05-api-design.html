@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Design — Google Docs | Learn System Design</title>
+  <meta name="description" content="API Design for Google Docs system design. Part 5 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="API Design — Google Docs">
+  <meta property="og:description" content="API Design for Google Docs system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/google-docs/05-api-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/google-docs/05-api-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "API Design — Google Docs",
+    "description": "API Design for Google Docs system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/google-docs/05-api-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Google Docs</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-messaging" class="gen-sidebar-back">← Messaging & Real-time Collaboration</a>
+        <h2 class="gen-sidebar-title">Google Docs</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/google-docs/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/google-docs/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/google-docs/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/google-docs/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/google-docs/05-api-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>API Design</span></a>
+<a href="/problems/google-docs/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/google-docs/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/google-docs/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/google-docs/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/google-docs/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/google-docs/">Google Docs</a> › API Design
+        </nav>
+        <h1 class="gen-title">API Design</h1>
+        <div class="gen-meta">
+          <span>📖 10 min read</span>
+          <span>📄 Part 5 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Google Docs - API Design</h1>
+<h2 id="section-0">API Architecture Overview</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                    API Gateway                              │
+│  • Authentication &amp; <span class="hljs-keyword">Authorization</span>                           │
+│  • Rate Limiting &amp; Request Validation                       │
+│  • Operation Transformation Routing                         │
+│  • WebSocket <span class="hljs-keyword">Connection</span> Management                          │
+└─────────────────────┬───────────────────────────────────────┘
+                      │
+        ┌─────────────┼─────────────┐
+        │             │             │
+        ▼             ▼             ▼
+┌─────────────┐ ┌─────────────┐ ┌─────────────┐
+│ WebSocket   │ │ REST API    │ │ GraphQL     │
+│ (<span class="hljs-type">Real</span>-<span class="hljs-type">time</span>) │ │ (CRUD)      │ │ (Flexible)  │
+└─────────────┘ └─────────────┘ └─────────────┘</code></pre></div><h2 id="section-1">WebSocket API (Real-time Collaboration)</h2>
+<h3 id="section-2">Connection and Document Joining</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Client Connection</span>
+<span class="hljs-keyword">const</span> socket = <span class="hljs-title function_">io</span>(<span class="hljs-string">&#x27;wss://docs-api.google.com/collaborate&#x27;</span>, {
+    <span class="hljs-attr">auth</span>: {
+        <span class="hljs-attr">token</span>: <span class="hljs-string">&#x27;jwt_token_here&#x27;</span>,
+        <span class="hljs-attr">document_id</span>: <span class="hljs-string">&#x27;document_uuid&#x27;</span>
+    },
+    <span class="hljs-attr">transports</span>: [<span class="hljs-string">&#x27;websocket&#x27;</span>]
+});
+
+<span class="hljs-comment">// Server Response - Document Joined</span>
+socket.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;document_joined&#x27;</span>, {
+    <span class="hljs-attr">success</span>: <span class="hljs-literal">true</span>,
+    <span class="hljs-attr">document</span>: {
+        <span class="hljs-attr">id</span>: <span class="hljs-string">&#x27;document_uuid&#x27;</span>,
+        <span class="hljs-attr">title</span>: <span class="hljs-string">&#x27;Project Proposal&#x27;</span>,
+        <span class="hljs-attr">content</span>: {...}, <span class="hljs-comment">// Full document content</span>
+        <span class="hljs-attr">version</span>: <span class="hljs-number">1234</span>,
+        <span class="hljs-attr">permissions</span>: {
+            <span class="hljs-attr">can_edit</span>: <span class="hljs-literal">true</span>,
+            <span class="hljs-attr">can_comment</span>: <span class="hljs-literal">true</span>,
+            <span class="hljs-attr">can_share</span>: <span class="hljs-literal">false</span>
+        }
+    },
+    <span class="hljs-attr">collaborators</span>: [
+        {
+            <span class="hljs-attr">user_id</span>: <span class="hljs-string">&#x27;user_uuid&#x27;</span>,
+            <span class="hljs-attr">display_name</span>: <span class="hljs-string">&#x27;Jane Smith&#x27;</span>,
+            <span class="hljs-attr">avatar_url</span>: <span class="hljs-string">&#x27;https://...&#x27;</span>,
+            <span class="hljs-attr">cursor_position</span>: <span class="hljs-number">150</span>,
+            <span class="hljs-attr">selection</span>: { <span class="hljs-attr">start</span>: <span class="hljs-number">100</span>, <span class="hljs-attr">end</span>: <span class="hljs-number">200</span> },
+            <span class="hljs-attr">color</span>: <span class="hljs-string">&#x27;#FF5733&#x27;</span>,
+            <span class="hljs-attr">is_typing</span>: <span class="hljs-literal">false</span>
+        }
+    ],
+    <span class="hljs-attr">your_user_id</span>: <span class="hljs-string">&#x27;current_user_uuid&#x27;</span>
+});</code></pre></div><h3 id="section-3">Operational Transform Events</h3>
+<h4>Send Operation</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Client sends edit operation</span>
+socket.<span class="hljs-title function_">emit</span>(<span class="hljs-string">&#x27;operation&#x27;</span>, {
+    <span class="hljs-attr">operation_id</span>: <span class="hljs-string">&#x27;client_generated_uuid&#x27;</span>,
+    <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert&#x27;</span>,
+    <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+    <span class="hljs-attr">content</span>: <span class="hljs-string">&#x27;Hello World!&#x27;</span>,
+    <span class="hljs-attr">attributes</span>: {
+        <span class="hljs-attr">bold</span>: <span class="hljs-literal">true</span>,
+        <span class="hljs-attr">fontSize</span>: <span class="hljs-number">12</span>,
+        <span class="hljs-attr">fontFamily</span>: <span class="hljs-string">&#x27;Arial&#x27;</span>
+    },
+    <span class="hljs-attr">base_version</span>: <span class="hljs-number">1234</span>,
+    <span class="hljs-attr">client_id</span>: <span class="hljs-string">&#x27;client_uuid&#x27;</span>,
+    <span class="hljs-attr">timestamp</span>: <span class="hljs-title class_">Date</span>.<span class="hljs-title function_">now</span>()
+});
+
+<span class="hljs-comment">// Server broadcasts transformed operation</span>
+socket.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;operation_applied&#x27;</span>, {
+    <span class="hljs-attr">operation_id</span>: <span class="hljs-string">&#x27;server_generated_uuid&#x27;</span>,
+    <span class="hljs-attr">original_operation_id</span>: <span class="hljs-string">&#x27;client_generated_uuid&#x27;</span>,
+    <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert&#x27;</span>,
+    <span class="hljs-attr">position</span>: <span class="hljs-number">155</span>, <span class="hljs-comment">// Transformed position</span>
+    <span class="hljs-attr">content</span>: <span class="hljs-string">&#x27;Hello World!&#x27;</span>,
+    <span class="hljs-attr">attributes</span>: {
+        <span class="hljs-attr">bold</span>: <span class="hljs-literal">true</span>,
+        <span class="hljs-attr">fontSize</span>: <span class="hljs-number">12</span>,
+        <span class="hljs-attr">fontFamily</span>: <span class="hljs-string">&#x27;Arial&#x27;</span>
+    },
+    <span class="hljs-attr">user_id</span>: <span class="hljs-string">&#x27;user_uuid&#x27;</span>,
+    <span class="hljs-attr">user_name</span>: <span class="hljs-string">&#x27;John Doe&#x27;</span>,
+    <span class="hljs-attr">version</span>: <span class="hljs-number">1235</span>,
+    <span class="hljs-attr">timestamp</span>: <span class="hljs-string">&#x27;2024-01-15T10:30:00Z&#x27;</span>,
+    <span class="hljs-attr">transform_info</span>: {
+        <span class="hljs-attr">concurrent_operations</span>: <span class="hljs-number">2</span>,
+        <span class="hljs-attr">transform_time_ms</span>: <span class="hljs-number">5</span>
+    }
+});</code></pre></div><h4>Operation Types</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Text Operations</span>
+<span class="hljs-keyword">const</span> textOperations = {
+    <span class="hljs-attr">insert</span>: {
+        <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert&#x27;</span>,
+        <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+        <span class="hljs-attr">content</span>: <span class="hljs-string">&#x27;Hello World!&#x27;</span>,
+        <span class="hljs-attr">attributes</span>: { <span class="hljs-attr">bold</span>: <span class="hljs-literal">true</span> }
+    },
+    <span class="hljs-attr">delete</span>: {
+        <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;delete&#x27;</span>,
+        <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+        <span class="hljs-attr">length</span>: <span class="hljs-number">11</span>
+    },
+    <span class="hljs-attr">format</span>: {
+        <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;format&#x27;</span>,
+        <span class="hljs-attr">start</span>: <span class="hljs-number">150</span>,
+        <span class="hljs-attr">end</span>: <span class="hljs-number">161</span>,
+        <span class="hljs-attr">attributes</span>: { <span class="hljs-attr">bold</span>: <span class="hljs-literal">true</span>, <span class="hljs-attr">italic</span>: <span class="hljs-literal">false</span> }
+    }
+};
+
+<span class="hljs-comment">// Structure Operations</span>
+<span class="hljs-keyword">const</span> structureOperations = {
+    <span class="hljs-attr">insert_paragraph</span>: {
+        <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert_paragraph&#x27;</span>,
+        <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+        <span class="hljs-attr">style</span>: <span class="hljs-string">&#x27;heading1&#x27;</span>
+    },
+    <span class="hljs-attr">insert_table</span>: {
+        <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert_table&#x27;</span>,
+        <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+        <span class="hljs-attr">rows</span>: <span class="hljs-number">3</span>,
+        <span class="hljs-attr">columns</span>: <span class="hljs-number">4</span>,
+        <span class="hljs-attr">style</span>: <span class="hljs-string">&#x27;default&#x27;</span>
+    },
+    <span class="hljs-attr">insert_image</span>: {
+        <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert_image&#x27;</span>,
+        <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+        <span class="hljs-attr">image_id</span>: <span class="hljs-string">&#x27;image_uuid&#x27;</span>,
+        <span class="hljs-attr">width</span>: <span class="hljs-number">400</span>,
+        <span class="hljs-attr">height</span>: <span class="hljs-number">300</span>,
+        <span class="hljs-attr">alignment</span>: <span class="hljs-string">&#x27;center&#x27;</span>
+    }
+};</code></pre></div><h4>Cursor and Selection Updates</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Cursor Position Update</span>
+socket.<span class="hljs-title function_">emit</span>(<span class="hljs-string">&#x27;cursor_update&#x27;</span>, {
+    <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+    <span class="hljs-attr">timestamp</span>: <span class="hljs-title class_">Date</span>.<span class="hljs-title function_">now</span>()
+});
+
+<span class="hljs-comment">// Text Selection Update</span>
+socket.<span class="hljs-title function_">emit</span>(<span class="hljs-string">&#x27;selection_update&#x27;</span>, {
+    <span class="hljs-attr">start</span>: <span class="hljs-number">100</span>,
+    <span class="hljs-attr">end</span>: <span class="hljs-number">200</span>,
+    <span class="hljs-attr">timestamp</span>: <span class="hljs-title class_">Date</span>.<span class="hljs-title function_">now</span>()
+});
+
+<span class="hljs-comment">// Receive Other Users&#x27; Cursors</span>
+socket.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;cursor_updated&#x27;</span>, {
+    <span class="hljs-attr">user_id</span>: <span class="hljs-string">&#x27;user_uuid&#x27;</span>,
+    <span class="hljs-attr">user_name</span>: <span class="hljs-string">&#x27;Jane Smith&#x27;</span>,
+    <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+    <span class="hljs-attr">color</span>: <span class="hljs-string">&#x27;#FF5733&#x27;</span>,
+    <span class="hljs-attr">timestamp</span>: <span class="hljs-string">&#x27;2024-01-15T10:30:00Z&#x27;</span>
+});
+
+<span class="hljs-comment">// Receive Other Users&#x27; Selections</span>
+socket.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;selection_updated&#x27;</span>, {
+    <span class="hljs-attr">user_id</span>: <span class="hljs-string">&#x27;user_uuid&#x27;</span>,
+    <span class="hljs-attr">user_name</span>: <span class="hljs-string">&#x27;Jane Smith&#x27;</span>,
+    <span class="hljs-attr">start</span>: <span class="hljs-number">100</span>,
+    <span class="hljs-attr">end</span>: <span class="hljs-number">200</span>,
+    <span class="hljs-attr">color</span>: <span class="hljs-string">&#x27;#FF5733&#x27;</span>,
+    <span class="hljs-attr">timestamp</span>: <span class="hljs-string">&#x27;2024-01-15T10:30:00Z&#x27;</span>
+});</code></pre></div><h4>Typing Indicators</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Start Typing</span>
+socket.<span class="hljs-title function_">emit</span>(<span class="hljs-string">&#x27;typing_start&#x27;</span>, {
+    <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>
+});
+
+<span class="hljs-comment">// Stop Typing</span>
+socket.<span class="hljs-title function_">emit</span>(<span class="hljs-string">&#x27;typing_stop&#x27;</span>);
+
+<span class="hljs-comment">// Typing Status Update</span>
+socket.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;typing_update&#x27;</span>, {
+    <span class="hljs-attr">typing_users</span>: [
+        {
+            <span class="hljs-attr">user_id</span>: <span class="hljs-string">&#x27;user_uuid&#x27;</span>,
+            <span class="hljs-attr">user_name</span>: <span class="hljs-string">&#x27;Jane Smith&#x27;</span>,
+            <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+            <span class="hljs-attr">color</span>: <span class="hljs-string">&#x27;#FF5733&#x27;</span>
+        }
+    ]
+});</code></pre></div><h2 id="section-4">REST API (HTTP Endpoints)</h2>
+<h3 id="section-5">Document Management</h3>
+<h4>Create Document</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/documents
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+    &quot;title&quot;: &quot;Project Proposal&quot;,
+    &quot;content&quot;: {
+        &quot;type&quot;: &quot;doc&quot;,
+        &quot;content&quot;: [
+            {
+                &quot;type&quot;: &quot;paragraph&quot;,
+                &quot;content&quot;: [
+                    {
+                        &quot;type&quot;: &quot;text&quot;,
+                        &quot;text&quot;: &quot;This is the initial content.&quot;
+                    }
+                ]
+            }
+        ]
+    },
+    &quot;template_id&quot;: null,
+    &quot;folder_id&quot;: &quot;folder_uuid&quot;
+}
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;document_id&quot;: &quot;document_uuid&quot;,
+    &quot;title&quot;: &quot;Project Proposal&quot;,
+    &quot;owner_id&quot;: &quot;user_uuid&quot;,
+    &quot;sharing_mode&quot;: &quot;private&quot;,
+    &quot;edit_url&quot;: &quot;https://docs.google.com/document/d/document_uuid/edit&quot;,
+    &quot;view_url&quot;: &quot;https://docs.google.com/document/d/document_uuid/view&quot;,
+    &quot;created_at&quot;: &quot;2024-01-15T10:30:00Z&quot;,
+    &quot;current_version&quot;: 1
+}</code></pre></div><h4>Get Document</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/documents/{document_id}?include_content=true&amp;version=latest
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;document_id&quot;: &quot;document_uuid&quot;,
+    &quot;title&quot;: &quot;Project Proposal&quot;,
+    &quot;owner_id&quot;: &quot;user_uuid&quot;,
+    &quot;content&quot;: {
+        &quot;type&quot;: &quot;doc&quot;,
+        &quot;content&quot;: [...]
+    },
+    &quot;current_version&quot;: 1234,
+    &quot;word_count&quot;: 1500,
+    &quot;character_count&quot;: 8500,
+    &quot;sharing_mode&quot;: &quot;link_sharing&quot;,
+    &quot;permissions&quot;: {
+        &quot;can_edit&quot;: true,
+        &quot;can_comment&quot;: true,
+        &quot;can_share&quot;: true,
+        &quot;can_download&quot;: true
+    },
+    &quot;created_at&quot;: &quot;2024-01-15T10:30:00Z&quot;,
+    &quot;updated_at&quot;: &quot;2024-01-15T11:45:00Z&quot;,
+    &quot;last_accessed_at&quot;: &quot;2024-01-15T11:50:00Z&quot;
+}</code></pre></div><h4>List User Documents</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/users/me/documents?folder_id=folder_uuid&amp;limit=50&amp;offset=0&amp;order_by=updated_at
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;documents&quot;: [
+        {
+            &quot;document_id&quot;: &quot;document_uuid&quot;,
+            &quot;title&quot;: &quot;Project Proposal&quot;,
+            &quot;word_count&quot;: 1500,
+            &quot;sharing_mode&quot;: &quot;private&quot;,
+            &quot;last_opened_at&quot;: &quot;2024-01-15T11:45:00Z&quot;,
+            &quot;updated_at&quot;: &quot;2024-01-15T11:45:00Z&quot;,
+            &quot;thumbnail_url&quot;: &quot;https://...&quot;,
+            &quot;collaborator_count&quot;: 3,
+            &quot;comment_count&quot;: 5
+        }
+    ],
+    &quot;total_count&quot;: 127,
+    &quot;has_more&quot;: true
+}</code></pre></div><h3 id="section-6">Sharing and Permissions</h3>
+<h4>Share Document</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/documents/{document_id}/share
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+    &quot;share_type&quot;: &quot;user&quot;, // user, email, link, domain
+    &quot;recipients&quot;: [
+        {
+            &quot;email&quot;: &quot;colleague@company.com&quot;,
+            &quot;permission&quot;: &quot;edit&quot;,
+            &quot;notify&quot;: true,
+            &quot;message&quot;: &quot;Please review this proposal&quot;
+        }
+    ],
+    &quot;link_sharing&quot;: {
+        &quot;enabled&quot;: true,
+        &quot;permission&quot;: &quot;comment&quot;,
+        &quot;expires_at&quot;: &quot;2024-02-15T10:30:00Z&quot;
+    }
+}
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;share_url&quot;: &quot;https://docs.google.com/document/d/document_uuid/edit?usp=sharing&quot;,
+    &quot;view_url&quot;: &quot;https://docs.google.com/document/d/document_uuid/view?usp=sharing&quot;,
+    &quot;permissions_granted&quot;: [
+        {
+            &quot;email&quot;: &quot;colleague@company.com&quot;,
+            &quot;permission&quot;: &quot;edit&quot;,
+            &quot;status&quot;: &quot;sent&quot;
+        }
+    ],
+    &quot;link_sharing&quot;: {
+        &quot;enabled&quot;: true,
+        &quot;share_token&quot;: &quot;share_token_here&quot;
+    }
+}</code></pre></div><h4>Get Document Permissions</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/documents/{document_id}/permissions
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;owner&quot;: {
+        &quot;user_id&quot;: &quot;owner_uuid&quot;,
+        &quot;display_name&quot;: &quot;John Doe&quot;,
+        &quot;email&quot;: &quot;john@company.com&quot;,
+        &quot;permission&quot;: &quot;owner&quot;
+    },
+    &quot;users&quot;: [
+        {
+            &quot;user_id&quot;: &quot;user_uuid&quot;,
+            &quot;display_name&quot;: &quot;Jane Smith&quot;,
+            &quot;email&quot;: &quot;jane@company.com&quot;,
+            &quot;permission&quot;: &quot;edit&quot;,
+            &quot;granted_at&quot;: &quot;2024-01-15T10:30:00Z&quot;,
+            &quot;last_accessed_at&quot;: &quot;2024-01-15T11:45:00Z&quot;
+        }
+    ],
+    &quot;link_sharing&quot;: {
+        &quot;enabled&quot;: true,
+        &quot;permission&quot;: &quot;comment&quot;,
+        &quot;share_url&quot;: &quot;https://...&quot;,
+        &quot;expires_at&quot;: &quot;2024-02-15T10:30:00Z&quot;
+    },
+    &quot;domain_sharing&quot;: {
+        &quot;enabled&quot;: false,
+        &quot;domain&quot;: &quot;company.com&quot;,
+        &quot;permission&quot;: &quot;view&quot;
+    }
+}</code></pre></div><h3 id="section-7">Comments and Suggestions</h3>
+<h4>Add Comment</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/documents/{document_id}/comments
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+    &quot;content&quot;: &quot;This section needs more detail about the timeline.&quot;,
+    &quot;anchor_start&quot;: 150,
+    &quot;anchor_end&quot;: 200,
+    &quot;anchor_text&quot;: &quot;project timeline&quot;,
+    &quot;comment_type&quot;: &quot;comment&quot;,
+    &quot;mentioned_users&quot;: [&quot;user_uuid_1&quot;, &quot;user_uuid_2&quot;]
+}
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;comment_id&quot;: &quot;comment_uuid&quot;,
+    &quot;content&quot;: &quot;This section needs more detail about the timeline.&quot;,
+    &quot;user&quot;: {
+        &quot;user_id&quot;: &quot;user_uuid&quot;,
+        &quot;display_name&quot;: &quot;Jane Smith&quot;,
+        &quot;avatar_url&quot;: &quot;https://...&quot;
+    },
+    &quot;anchor_start&quot;: 150,
+    &quot;anchor_end&quot;: 200,
+    &quot;anchor_text&quot;: &quot;project timeline&quot;,
+    &quot;thread_id&quot;: &quot;thread_uuid&quot;,
+    &quot;status&quot;: &quot;open&quot;,
+    &quot;created_at&quot;: &quot;2024-01-15T10:30:00Z&quot;
+}</code></pre></div><h4>Add Suggestion</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/documents/{document_id}/suggestions
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+    &quot;suggestion_type&quot;: &quot;replace&quot;,
+    &quot;anchor_start&quot;: 150,
+    &quot;anchor_end&quot;: 200,
+    &quot;original_text&quot;: &quot;project timeline&quot;,
+    &quot;suggested_text&quot;: &quot;detailed project timeline with milestones&quot;,
+    &quot;comment&quot;: &quot;Adding more specificity to the timeline reference&quot;
+}
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;suggestion_id&quot;: &quot;suggestion_uuid&quot;,
+    &quot;suggestion_type&quot;: &quot;replace&quot;,
+    &quot;original_text&quot;: &quot;project timeline&quot;,
+    &quot;suggested_text&quot;: &quot;detailed project timeline with milestones&quot;,
+    &quot;user&quot;: {
+        &quot;user_id&quot;: &quot;user_uuid&quot;,
+        &quot;display_name&quot;: &quot;Jane Smith&quot;
+    },
+    &quot;status&quot;: &quot;pending&quot;,
+    &quot;created_at&quot;: &quot;2024-01-15T10:30:00Z&quot;
+}</code></pre></div><h4>Accept/Reject Suggestion</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/suggestions/{suggestion_id}/accept
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;success&quot;: true,
+    &quot;operation_applied&quot;: {
+        &quot;type&quot;: &quot;replace&quot;,
+        &quot;position&quot;: 150,
+        &quot;delete_length&quot;: 16,
+        &quot;insert_content&quot;: &quot;detailed project timeline with milestones&quot;
+    },
+    &quot;new_version&quot;: 1235
+}
+
+POST /api/v1/suggestions/{suggestion_id}/reject
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+    &quot;reason&quot;: &quot;The original text is more appropriate for this context&quot;
+}</code></pre></div><h3 id="section-8">Version History</h3>
+<h4>Get Revision History</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/documents/{document_id}/revisions?limit=20&amp;offset=0
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;revisions&quot;: [
+        {
+            &quot;revision_id&quot;: &quot;revision_uuid&quot;,
+            &quot;version&quot;: 1234,
+            &quot;user&quot;: {
+                &quot;user_id&quot;: &quot;user_uuid&quot;,
+                &quot;display_name&quot;: &quot;John Doe&quot;,
+                &quot;avatar_url&quot;: &quot;https://...&quot;
+            },
+            &quot;timestamp&quot;: &quot;2024-01-15T10:30:00Z&quot;,
+            &quot;change_summary&quot;: &quot;Added introduction paragraph&quot;,
+            &quot;word_count_change&quot;: +25,
+            &quot;operation_count&quot;: 3,
+            &quot;is_major_revision&quot;: false
+        }
+    ],
+    &quot;total_count&quot;: 156,
+    &quot;has_more&quot;: true
+}</code></pre></div><h4>Compare Revisions</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/documents/{document_id}/revisions/compare?from={revision_id_1}&amp;to={revision_id_2}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;from_revision&quot;: {
+        &quot;revision_id&quot;: &quot;revision_uuid_1&quot;,
+        &quot;version&quot;: 1230,
+        &quot;timestamp&quot;: &quot;2024-01-15T09:30:00Z&quot;
+    },
+    &quot;to_revision&quot;: {
+        &quot;revision_id&quot;: &quot;revision_uuid_2&quot;, 
+        &quot;version&quot;: 1234,
+        &quot;timestamp&quot;: &quot;2024-01-15T10:30:00Z&quot;
+    },
+    &quot;diff&quot;: {
+        &quot;insertions&quot;: [
+            {
+                &quot;position&quot;: 150,
+                &quot;content&quot;: &quot;This is new text that was added.&quot;,
+                &quot;attributes&quot;: { &quot;bold&quot;: true }
+            }
+        ],
+        &quot;deletions&quot;: [
+            {
+                &quot;position&quot;: 200,
+                &quot;length&quot;: 25,
+                &quot;original_content&quot;: &quot;This text was removed.&quot;
+            }
+        ],
+        &quot;modifications&quot;: [
+            {
+                &quot;position&quot;: 300,
+                &quot;original_attributes&quot;: { &quot;italic&quot;: false },
+                &quot;new_attributes&quot;: { &quot;italic&quot;: true }
+            }
+        ]
+    },
+    &quot;summary&quot;: {
+        &quot;insertions_count&quot;: 1,
+        &quot;deletions_count&quot;: 1,
+        &quot;modifications_count&quot;: 1,
+        &quot;net_word_change&quot;: +3
+    }
+}</code></pre></div><h4>Restore Revision</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/documents/{document_id}/revisions/{revision_id}/restore
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;success&quot;: true,
+    &quot;new_revision&quot;: {
+        &quot;revision_id&quot;: &quot;new_revision_uuid&quot;,
+        &quot;version&quot;: 1235,
+        &quot;restored_from_version&quot;: 1200,
+        &quot;timestamp&quot;: &quot;2024-01-15T10:30:00Z&quot;
+    },
+    &quot;document_updated&quot;: true
+}</code></pre></div><h3 id="section-9">Export and Import</h3>
+<h4>Export Document</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/documents/{document_id}/export?format=pdf&amp;include_comments=true
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;export_id&quot;: &quot;export_uuid&quot;,
+    &quot;format&quot;: &quot;pdf&quot;,
+    &quot;status&quot;: &quot;processing&quot;,
+    &quot;estimated_completion&quot;: &quot;2024-01-15T10:32:00Z&quot;,
+    &quot;download_url&quot;: null // Will be populated when ready
+}
+
+# Check export status
+GET /api/v1/exports/{export_id}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;export_id&quot;: &quot;export_uuid&quot;,
+    &quot;status&quot;: &quot;completed&quot;,
+    &quot;format&quot;: &quot;pdf&quot;,
+    &quot;file_size&quot;: 2048000,
+    &quot;download_url&quot;: &quot;https://storage.googleapis.com/exports/export_uuid.pdf?signature=...&quot;,
+    &quot;expires_at&quot;: &quot;2024-01-16T10:30:00Z&quot;
+}</code></pre></div><h4>Import Document</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/documents/import
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer jwt_token
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>multipart/form-data
+
+<span class="hljs-attribute">file</span><span class="hljs-punctuation">: </span>[Word document binary data]
+<span class="hljs-attribute">title</span><span class="hljs-punctuation">: </span>&quot;Imported Document&quot;
+folder_id: &quot;folder_uuid&quot;
+convert_format: &quot;google_docs&quot;
+
+<span class="hljs-attribute">Response</span>:
+{
+    &quot;import_id&quot;: &quot;import_uuid&quot;,
+    &quot;status&quot;: &quot;processing&quot;,
+    &quot;estimated_completion&quot;: &quot;2024-01-15T10:32:00Z&quot;,
+    &quot;document_id&quot;: null // Will be populated when ready
+}</code></pre></div><h2 id="section-10">GraphQL API (Flexible Queries)</h2>
+<h3 id="section-11">Schema Definition</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-graphql"><span class="hljs-keyword">type</span> Document <span class="hljs-punctuation">{</span>
+    <span class="hljs-symbol">id</span><span class="hljs-punctuation">:</span> ID<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">title</span><span class="hljs-punctuation">:</span> String<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">content</span><span class="hljs-punctuation">:</span> JSON<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">owner</span><span class="hljs-punctuation">:</span> User<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">currentVersion</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">wordCount</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">characterCount</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">sharingMode</span><span class="hljs-punctuation">:</span> SharingMode<span class="hljs-punctuation">!</span>
+    permissions<span class="hljs-punctuation">(</span><span class="hljs-symbol">userId</span><span class="hljs-punctuation">:</span> ID<span class="hljs-punctuation">)</span><span class="hljs-punctuation">:</span> DocumentPermissions<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">collaborators</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>Collaborator<span class="hljs-punctuation">!</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">!</span>
+    comments<span class="hljs-punctuation">(</span><span class="hljs-symbol">resolved</span><span class="hljs-punctuation">:</span> Boolean<span class="hljs-punctuation">)</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>Comment<span class="hljs-punctuation">!</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">!</span>
+    suggestions<span class="hljs-punctuation">(</span><span class="hljs-symbol">status</span><span class="hljs-punctuation">:</span> SuggestionStatus<span class="hljs-punctuation">)</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>Suggestion<span class="hljs-punctuation">!</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">!</span>
+    revisions<span class="hljs-punctuation">(</span><span class="hljs-symbol">limit</span><span class="hljs-punctuation">:</span> Int, <span class="hljs-symbol">offset</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">)</span><span class="hljs-punctuation">:</span> RevisionConnection<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">createdAt</span><span class="hljs-punctuation">:</span> DateTime<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">updatedAt</span><span class="hljs-punctuation">:</span> DateTime<span class="hljs-punctuation">!</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-keyword">type</span> User <span class="hljs-punctuation">{</span>
+    <span class="hljs-symbol">id</span><span class="hljs-punctuation">:</span> ID<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">displayName</span><span class="hljs-punctuation">:</span> String<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">email</span><span class="hljs-punctuation">:</span> String<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">avatarUrl</span><span class="hljs-punctuation">:</span> String
+    documents<span class="hljs-punctuation">(</span><span class="hljs-symbol">limit</span><span class="hljs-punctuation">:</span> Int, <span class="hljs-symbol">offset</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">)</span><span class="hljs-punctuation">:</span> DocumentConnection<span class="hljs-punctuation">!</span>
+    sharedWithMe<span class="hljs-punctuation">(</span><span class="hljs-symbol">limit</span><span class="hljs-punctuation">:</span> Int, <span class="hljs-symbol">offset</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">)</span><span class="hljs-punctuation">:</span> DocumentConnection<span class="hljs-punctuation">!</span>
+    recentDocuments<span class="hljs-punctuation">(</span><span class="hljs-symbol">limit</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">)</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>Document<span class="hljs-punctuation">!</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">!</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-keyword">type</span> Collaborator <span class="hljs-punctuation">{</span>
+    <span class="hljs-symbol">user</span><span class="hljs-punctuation">:</span> User<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">role</span><span class="hljs-punctuation">:</span> CollaboratorRole<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">isActive</span><span class="hljs-punctuation">:</span> Boolean<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">cursorPosition</span><span class="hljs-punctuation">:</span> Int
+    <span class="hljs-symbol">selection</span><span class="hljs-punctuation">:</span> TextSelection
+    <span class="hljs-symbol">color</span><span class="hljs-punctuation">:</span> String<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">lastSeenAt</span><span class="hljs-punctuation">:</span> DateTime
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-keyword">type</span> Comment <span class="hljs-punctuation">{</span>
+    <span class="hljs-symbol">id</span><span class="hljs-punctuation">:</span> ID<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">content</span><span class="hljs-punctuation">:</span> String<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">user</span><span class="hljs-punctuation">:</span> User<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">anchorStart</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">anchorEnd</span><span class="hljs-punctuation">:</span> Int<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">anchorText</span><span class="hljs-punctuation">:</span> String<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">status</span><span class="hljs-punctuation">:</span> CommentStatus<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">replies</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>Comment<span class="hljs-punctuation">!</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">mentionedUsers</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>User<span class="hljs-punctuation">!</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">createdAt</span><span class="hljs-punctuation">:</span> DateTime<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">resolvedAt</span><span class="hljs-punctuation">:</span> DateTime
+    <span class="hljs-symbol">resolvedBy</span><span class="hljs-punctuation">:</span> User
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-keyword">type</span> Suggestion <span class="hljs-punctuation">{</span>
+    <span class="hljs-symbol">id</span><span class="hljs-punctuation">:</span> ID<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">suggestionType</span><span class="hljs-punctuation">:</span> SuggestionType<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">originalText</span><span class="hljs-punctuation">:</span> String<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">suggestedText</span><span class="hljs-punctuation">:</span> String<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">user</span><span class="hljs-punctuation">:</span> User<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">status</span><span class="hljs-punctuation">:</span> SuggestionStatus<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">comment</span><span class="hljs-punctuation">:</span> String
+    <span class="hljs-symbol">createdAt</span><span class="hljs-punctuation">:</span> DateTime<span class="hljs-punctuation">!</span>
+    <span class="hljs-symbol">reviewedAt</span><span class="hljs-punctuation">:</span> DateTime
+    <span class="hljs-symbol">reviewedBy</span><span class="hljs-punctuation">:</span> User
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-keyword">enum</span> SharingMode <span class="hljs-punctuation">{</span>
+    PRIVATE
+    LINK_SHARING
+    PUBLIC
+    DOMAIN_SHARING
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-keyword">enum</span> SuggestionType <span class="hljs-punctuation">{</span>
+    INSERT
+    DELETE
+    REPLACE
+    FORMAT
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-keyword">enum</span> SuggestionStatus <span class="hljs-punctuation">{</span>
+    PENDING
+    ACCEPTED
+    REJECTED
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-12">Example Queries</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-graphql"><span class="hljs-comment"># Get document with collaborators and recent comments</span>
+<span class="hljs-keyword">query</span> GetDocumentForEditing<span class="hljs-punctuation">(</span><span class="hljs-variable">$documentId</span>: ID<span class="hljs-punctuation">!</span><span class="hljs-punctuation">)</span> <span class="hljs-punctuation">{</span>
+    document<span class="hljs-punctuation">(</span><span class="hljs-symbol">id</span><span class="hljs-punctuation">:</span> <span class="hljs-variable">$documentId</span>) <span class="hljs-punctuation">{</span>
+        id
+        title
+        content
+        currentVersion
+        permissions <span class="hljs-punctuation">{</span>
+            canEdit
+            canComment
+            canShare
+        <span class="hljs-punctuation">}</span>
+        collaborators <span class="hljs-punctuation">{</span>
+            user <span class="hljs-punctuation">{</span>
+                id
+                displayName
+                avatarUrl
+            <span class="hljs-punctuation">}</span>
+            isActive
+            cursorPosition
+            selection <span class="hljs-punctuation">{</span>
+                start
+                end
+            <span class="hljs-punctuation">}</span>
+            color
+        <span class="hljs-punctuation">}</span>
+        comments<span class="hljs-punctuation">(</span><span class="hljs-symbol">resolved</span><span class="hljs-punctuation">:</span> <span class="hljs-literal">false</span><span class="hljs-punctuation">)</span> <span class="hljs-punctuation">{</span>
+            id
+            content
+            user <span class="hljs-punctuation">{</span>
+                displayName
+            <span class="hljs-punctuation">}</span>
+            anchorStart
+            anchorEnd
+            createdAt
+        <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment"># Get user&#x27;s recent documents with collaboration info</span>
+<span class="hljs-keyword">query</span> GetUserDashboard<span class="hljs-punctuation">(</span><span class="hljs-variable">$userId</span>: ID<span class="hljs-punctuation">!</span><span class="hljs-punctuation">)</span> <span class="hljs-punctuation">{</span>
+    user<span class="hljs-punctuation">(</span><span class="hljs-symbol">id</span><span class="hljs-punctuation">:</span> <span class="hljs-variable">$userId</span>) <span class="hljs-punctuation">{</span>
+        displayName
+        recentDocuments<span class="hljs-punctuation">(</span><span class="hljs-symbol">limit</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">)</span> <span class="hljs-punctuation">{</span>
+            id
+            title
+            updatedAt
+            wordCount
+            collaborators <span class="hljs-punctuation">{</span>
+                user <span class="hljs-punctuation">{</span>
+                    displayName
+                <span class="hljs-punctuation">}</span>
+                isActive
+            <span class="hljs-punctuation">}</span>
+            permissions <span class="hljs-punctuation">{</span>
+                canEdit
+            <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+        sharedWithMe<span class="hljs-punctuation">(</span><span class="hljs-symbol">limit</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5</span><span class="hljs-punctuation">)</span> <span class="hljs-punctuation">{</span>
+            edges <span class="hljs-punctuation">{</span>
+                node <span class="hljs-punctuation">{</span>
+                    id
+                    title
+                    owner <span class="hljs-punctuation">{</span>
+                        displayName
+                    <span class="hljs-punctuation">}</span>
+                    updatedAt
+                <span class="hljs-punctuation">}</span>
+            <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-13">Mutations</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-graphql"><span class="hljs-comment"># Create document</span>
+<span class="hljs-keyword">mutation</span> CreateDocument<span class="hljs-punctuation">(</span><span class="hljs-variable">$input</span>: CreateDocumentInput<span class="hljs-punctuation">!</span><span class="hljs-punctuation">)</span> <span class="hljs-punctuation">{</span>
+    createDocument<span class="hljs-punctuation">(</span><span class="hljs-symbol">input</span><span class="hljs-punctuation">:</span> <span class="hljs-variable">$input</span>) <span class="hljs-punctuation">{</span>
+        document <span class="hljs-punctuation">{</span>
+            id
+            title
+            editUrl
+            createdAt
+        <span class="hljs-punctuation">}</span>
+        errors <span class="hljs-punctuation">{</span>
+            field
+            message
+        <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment"># Share document</span>
+<span class="hljs-keyword">mutation</span> ShareDocument<span class="hljs-punctuation">(</span><span class="hljs-variable">$documentId</span>: ID<span class="hljs-punctuation">!</span>, <span class="hljs-variable">$input</span>: ShareDocumentInput<span class="hljs-punctuation">!</span><span class="hljs-punctuation">)</span> <span class="hljs-punctuation">{</span>
+    shareDocument<span class="hljs-punctuation">(</span><span class="hljs-symbol">documentId</span><span class="hljs-punctuation">:</span> <span class="hljs-variable">$documentId</span>, <span class="hljs-symbol">input</span><span class="hljs-punctuation">:</span> <span class="hljs-variable">$input</span>) <span class="hljs-punctuation">{</span>
+        shareUrl
+        permissions <span class="hljs-punctuation">{</span>
+            email
+            permission
+            status
+        <span class="hljs-punctuation">}</span>
+        errors <span class="hljs-punctuation">{</span>
+            field
+            message
+        <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-14">Real-time Operation API</h2>
+<h3 id="section-15">Operation Batching</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Batch multiple operations for efficiency</span>
+socket.<span class="hljs-title function_">emit</span>(<span class="hljs-string">&#x27;operation_batch&#x27;</span>, {
+    <span class="hljs-attr">batch_id</span>: <span class="hljs-string">&#x27;batch_uuid&#x27;</span>,
+    <span class="hljs-attr">operations</span>: [
+        {
+            <span class="hljs-attr">operation_id</span>: <span class="hljs-string">&#x27;op_1&#x27;</span>,
+            <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert&#x27;</span>,
+            <span class="hljs-attr">position</span>: <span class="hljs-number">150</span>,
+            <span class="hljs-attr">content</span>: <span class="hljs-string">&#x27;Hello &#x27;</span>
+        },
+        {
+            <span class="hljs-attr">operation_id</span>: <span class="hljs-string">&#x27;op_2&#x27;</span>, 
+            <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert&#x27;</span>,
+            <span class="hljs-attr">position</span>: <span class="hljs-number">156</span>,
+            <span class="hljs-attr">content</span>: <span class="hljs-string">&#x27;World!&#x27;</span>
+        },
+        {
+            <span class="hljs-attr">operation_id</span>: <span class="hljs-string">&#x27;op_3&#x27;</span>,
+            <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;format&#x27;</span>,
+            <span class="hljs-attr">start</span>: <span class="hljs-number">150</span>,
+            <span class="hljs-attr">end</span>: <span class="hljs-number">162</span>,
+            <span class="hljs-attr">attributes</span>: { <span class="hljs-attr">bold</span>: <span class="hljs-literal">true</span> }
+        }
+    ],
+    <span class="hljs-attr">base_version</span>: <span class="hljs-number">1234</span>
+});
+
+<span class="hljs-comment">// Server response with batch results</span>
+socket.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;operation_batch_applied&#x27;</span>, {
+    <span class="hljs-attr">batch_id</span>: <span class="hljs-string">&#x27;batch_uuid&#x27;</span>,
+    <span class="hljs-attr">results</span>: [
+        {
+            <span class="hljs-attr">operation_id</span>: <span class="hljs-string">&#x27;op_1&#x27;</span>,
+            <span class="hljs-attr">success</span>: <span class="hljs-literal">true</span>,
+            <span class="hljs-attr">transformed_position</span>: <span class="hljs-number">150</span>
+        },
+        {
+            <span class="hljs-attr">operation_id</span>: <span class="hljs-string">&#x27;op_2&#x27;</span>,
+            <span class="hljs-attr">success</span>: <span class="hljs-literal">true</span>,
+            <span class="hljs-attr">transformed_position</span>: <span class="hljs-number">156</span>
+        },
+        {
+            <span class="hljs-attr">operation_id</span>: <span class="hljs-string">&#x27;op_3&#x27;</span>,
+            <span class="hljs-attr">success</span>: <span class="hljs-literal">true</span>,
+            <span class="hljs-attr">transformed_range</span>: { <span class="hljs-attr">start</span>: <span class="hljs-number">150</span>, <span class="hljs-attr">end</span>: <span class="hljs-number">162</span> }
+        }
+    ],
+    <span class="hljs-attr">new_version</span>: <span class="hljs-number">1237</span>
+});</code></pre></div><h2 id="section-16">Error Handling and Recovery</h2>
+<h3 id="section-17">Operation Conflict Resolution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Handle operation conflicts</span>
+socket.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;operation_conflict&#x27;</span>, {
+    <span class="hljs-attr">original_operation_id</span>: <span class="hljs-string">&#x27;client_op_uuid&#x27;</span>,
+    <span class="hljs-attr">conflict_reason</span>: <span class="hljs-string">&#x27;concurrent_modification&#x27;</span>,
+    <span class="hljs-attr">server_version</span>: <span class="hljs-number">1235</span>,
+    <span class="hljs-attr">client_version</span>: <span class="hljs-number">1234</span>,
+    <span class="hljs-attr">resolution</span>: {
+        <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;transform_and_retry&#x27;</span>,
+        <span class="hljs-attr">transformed_operation</span>: {
+            <span class="hljs-attr">type</span>: <span class="hljs-string">&#x27;insert&#x27;</span>,
+            <span class="hljs-attr">position</span>: <span class="hljs-number">155</span>, <span class="hljs-comment">// Adjusted position</span>
+            <span class="hljs-attr">content</span>: <span class="hljs-string">&#x27;Hello World!&#x27;</span>
+        }
+    }
+});
+
+<span class="hljs-comment">// Client handles conflict resolution</span>
+socket.<span class="hljs-title function_">on</span>(<span class="hljs-string">&#x27;operation_conflict&#x27;</span>, <span class="hljs-function">(<span class="hljs-params">conflictData</span>) =&gt;</span> {
+    <span class="hljs-keyword">if</span> (conflictData.<span class="hljs-property">resolution</span>.<span class="hljs-property">type</span> === <span class="hljs-string">&#x27;transform_and_retry&#x27;</span>) {
+        <span class="hljs-comment">// Apply transformed operation</span>
+        <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">applyOperation</span>(conflictData.<span class="hljs-property">resolution</span>.<span class="hljs-property">transformed_operation</span>);
+    } <span class="hljs-keyword">else</span> <span class="hljs-keyword">if</span> (conflictData.<span class="hljs-property">resolution</span>.<span class="hljs-property">type</span> === <span class="hljs-string">&#x27;manual_resolution_required&#x27;</span>) {
+        <span class="hljs-comment">// Show conflict resolution UI to user</span>
+        <span class="hljs-variable language_">this</span>.<span class="hljs-title function_">showConflictResolutionDialog</span>(conflictData);
+    }
+});</code></pre></div><h3 id="section-18">Error Response Format</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DOCUMENT_NOT_FOUND&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;The specified document could not be found or you don&#x27;t have access&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;details&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;document_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;invalid-uuid&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;user_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;user-uuid&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;requested_permission&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;edit&quot;</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;request_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;req_123456789&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>
+    <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-19">Rate Limiting</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-comment"># Per User Limits (per hour)</span>
+<span class="hljs-attr">Personal Account:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Document Operations:</span> <span class="hljs-number">10</span><span class="hljs-string">,000/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Document Creation:</span> <span class="hljs-number">100</span><span class="hljs-string">/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Export Requests:</span> <span class="hljs-number">50</span><span class="hljs-string">/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Share Operations:</span> <span class="hljs-number">500</span><span class="hljs-string">/hour</span>
+
+<span class="hljs-attr">Workspace Account:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Document Operations:</span> <span class="hljs-number">100</span><span class="hljs-string">,000/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Document Creation:</span> <span class="hljs-number">1</span><span class="hljs-string">,000/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Export Requests:</span> <span class="hljs-number">500</span><span class="hljs-string">/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Share Operations:</span> <span class="hljs-number">5</span><span class="hljs-string">,000/hour</span>
+
+<span class="hljs-attr">Enterprise Account:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Document Operations:</span> <span class="hljs-number">1</span><span class="hljs-string">,000,000/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Document Creation:</span> <span class="hljs-number">10</span><span class="hljs-string">,000/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Export Requests:</span> <span class="hljs-number">5</span><span class="hljs-string">,000/hour</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Share Operations:</span> <span class="hljs-number">50</span><span class="hljs-string">,000/hour</span></code></pre></div>
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/google-docs/04-database-design.html" class="gen-page-btn gen-page-prev">← Database Design</a>
+        <a href="/problems/google-docs/06-scaling-considerations.html" class="gen-page-btn gen-page-next">Scaling Considerations →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">API Architecture Overview</a>
+<a href="#section-1" class="toc-link ">WebSocket API (Real-time Collaboration)</a>
+<a href="#section-2" class="toc-link toc-link--sub">Connection and Document Joining</a>
+<a href="#section-3" class="toc-link toc-link--sub">Operational Transform Events</a>
+<a href="#section-4" class="toc-link ">REST API (HTTP Endpoints)</a>
+<a href="#section-5" class="toc-link toc-link--sub">Document Management</a>
+<a href="#section-6" class="toc-link toc-link--sub">Sharing and Permissions</a>
+<a href="#section-7" class="toc-link toc-link--sub">Comments and Suggestions</a>
+<a href="#section-8" class="toc-link toc-link--sub">Version History</a>
+<a href="#section-9" class="toc-link toc-link--sub">Export and Import</a>
+<a href="#section-10" class="toc-link ">GraphQL API (Flexible Queries)</a>
+<a href="#section-11" class="toc-link toc-link--sub">Schema Definition</a>
+<a href="#section-12" class="toc-link toc-link--sub">Example Queries</a>
+<a href="#section-13" class="toc-link toc-link--sub">Mutations</a>
+<a href="#section-14" class="toc-link ">Real-time Operation API</a>
+<a href="#section-15" class="toc-link toc-link--sub">Operation Batching</a>
+<a href="#section-16" class="toc-link ">Error Handling and Recovery</a>
+<a href="#section-17" class="toc-link toc-link--sub">Operation Conflict Resolution</a>
+<a href="#section-18" class="toc-link toc-link--sub">Error Response Format</a>
+<a href="#section-19" class="toc-link toc-link--sub">Rate Limiting</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

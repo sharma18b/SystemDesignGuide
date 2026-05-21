@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trade-offs & Alternatives — Twitter | Learn System Design</title>
+  <meta name="description" content="Trade-offs & Alternatives for Twitter system design. Part 7 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Trade-offs & Alternatives — Twitter">
+  <meta property="og:description" content="Trade-offs & Alternatives for Twitter system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/twitter/07-tradeoffs-alternatives.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/twitter/07-tradeoffs-alternatives.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Trade-offs & Alternatives — Twitter",
+    "description": "Trade-offs & Alternatives for Twitter system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/twitter/07-tradeoffs-alternatives.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Twitter</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-social-feeds" class="gen-sidebar-back">← Social Feeds & Content Platforms</a>
+        <h2 class="gen-sidebar-title">Twitter</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/twitter/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/twitter/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/twitter/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/twitter/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/twitter/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/twitter/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scaling Considerations</span></a>
+<a href="/problems/twitter/07-tradeoffs-alternatives.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/twitter/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/twitter/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/twitter/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/twitter/">Twitter</a> › Trade-offs & Alternatives
+        </nav>
+        <h1 class="gen-title">Trade-offs & Alternatives</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 7 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Design Twitter - Tradeoffs and Alternatives</h1>
+<h2 id="section-0">Core Architecture Decisions</h2>
+<h3 id="section-1">1. Fan-out Strategy: Push vs Pull vs Hybrid</h3>
+<h4>Push Model (Fan-out on Write)</h4>
+<p><strong>Approach</strong>: Pre-compute timelines when tweet is posted</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Fast timeline reads (pre-computed)</li>
+<li>Simple implementation</li>
+<li>Consistent user experience</li>
+<li>Low read latency (&lt;100ms)</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Slow writes for celebrity users</li>
+<li>Storage overhead (duplicate data)</li>
+<li>Fan-out delay for large follower counts</li>
+<li>Wasted computation for inactive users</li>
+</ul>
+<p><strong>When to Use</strong>: Regular users with &lt;10K followers</p>
+<h4>Pull Model (Fan-out on Read)</h4>
+<p><strong>Approach</strong>: Compute timeline on-demand when user requests it</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Fast writes (no fan-out)</li>
+<li>No storage overhead</li>
+<li>Works well for celebrity users</li>
+<li>No wasted computation</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Slow reads (compute on-demand)</li>
+<li>Complex merge logic</li>
+<li>High read latency (500ms-1s)</li>
+<li>Database load on timeline requests</li>
+</ul>
+<p><strong>When to Use</strong>: Celebrity users with &gt;1M followers</p>
+<h4>Hybrid Model (Chosen Approach)</h4>
+<p><strong>Approach</strong>: Push for regular users, pull for celebrities</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Best of both worlds</li>
+<li>Optimized for different user types</li>
+<li>Scalable for all scenarios</li>
+<li>Balanced read/write performance</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Complex implementation</li>
+<li>Two code paths to maintain</li>
+<li>Threshold tuning required</li>
+<li>Increased operational complexity</li>
+</ul>
+<p><strong>Decision</strong>: Use hybrid approach with thresholds:</p>
+<ul>
+<li>&lt;10K followers: Pure push</li>
+<li>10K-1M followers: Partial push (active followers only)</li>
+<li><blockquote>
+<p>1M followers: Pure pull</p>
+</blockquote>
+</li>
+</ul>
+<h3 id="section-2">2. Database Choice: SQL vs NoSQL</h3>
+<h4>SQL (PostgreSQL)</h4>
+<p><strong>Use Cases</strong>: User data, account information</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>ACID compliance</li>
+<li>Strong consistency</li>
+<li>Complex queries and joins</li>
+<li>Mature ecosystem</li>
+<li>Data integrity constraints</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Vertical scaling limits</li>
+<li>Sharding complexity</li>
+<li>Lower write throughput</li>
+<li>Schema migrations difficult</li>
+</ul>
+<p><strong>Decision</strong>: Use for user data where consistency is critical</p>
+<h4>NoSQL (Cassandra)</h4>
+<p><strong>Use Cases</strong>: Tweets, timelines, social graph</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Horizontal scalability</li>
+<li>High write throughput</li>
+<li>Time-series data optimized</li>
+<li>No single point of failure</li>
+<li>Linear scalability</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Eventual consistency</li>
+<li>Limited query flexibility</li>
+<li>No joins</li>
+<li>Denormalization required</li>
+</ul>
+<p><strong>Decision</strong>: Use for high-volume, time-series data</p>
+<h4>Polyglot Persistence (Chosen Approach)</h4>
+<p><strong>Approach</strong>: Use multiple databases for different use cases</p>
+<p><strong>Benefits</strong>:</p>
+<ul>
+<li>Optimize for each data pattern</li>
+<li>Best tool for each job</li>
+<li>Independent scaling</li>
+<li>Flexibility</li>
+</ul>
+<p><strong>Challenges</strong>:</p>
+<ul>
+<li>Operational complexity</li>
+<li>Data consistency across databases</li>
+<li>Multiple technologies to maintain</li>
+<li>Increased learning curve</li>
+</ul>
+<p><strong>Decision</strong>: Use PostgreSQL for users, Cassandra for tweets/timelines, Redis for caching</p>
+<h3 id="section-3">3. Consistency Model: Strong vs Eventual</h3>
+<h4>Strong Consistency</h4>
+<p><strong>Approach</strong>: All reads see latest write immediately</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Simple mental model</li>
+<li>No stale data</li>
+<li>Easier to reason about</li>
+<li>Better user experience</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Higher latency</li>
+<li>Lower availability (CAP theorem)</li>
+<li>Reduced scalability</li>
+<li>More expensive</li>
+</ul>
+<p><strong>Use Cases</strong>: User authentication, account balance, follow/unfollow</p>
+<h4>Eventual Consistency</h4>
+<p><strong>Approach</strong>: Reads may see stale data temporarily</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Lower latency</li>
+<li>Higher availability</li>
+<li>Better scalability</li>
+<li>Cost-effective</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Stale reads possible</li>
+<li>Complex conflict resolution</li>
+<li>Harder to reason about</li>
+<li>Potential user confusion</li>
+</ul>
+<p><strong>Use Cases</strong>: Timeline delivery, follower counts, like counts</p>
+<h4>Hybrid Consistency (Chosen Approach)</h4>
+<p><strong>Approach</strong>: Strong consistency for critical data, eventual for rest</p>
+<p><strong>Decision Matrix</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Strong Consistency</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User authentication</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Account settings</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Follow/unfollow operations</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tweet deletion</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Payment transactions</span>
+
+<span class="hljs-attribute">Eventual Consistency</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Timeline delivery (5-second lag acceptable)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Follower/following counts</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Like and retweet counts</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trending topics</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Search results</span></code></pre></div><h3 id="section-4">4. Caching Strategy: Write-Through vs Cache-Aside</h3>
+<h4>Write-Through Cache</h4>
+<p><strong>Approach</strong>: Write to cache and database simultaneously</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Cache always consistent with database</li>
+<li>Simple implementation</li>
+<li>No cache misses on reads</li>
+<li>Predictable performance</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Higher write latency</li>
+<li>Wasted cache space (unused data)</li>
+<li>Cache pollution</li>
+<li>More complex writes</li>
+</ul>
+<p><strong>Use Cases</strong>: User profiles, tweet details</p>
+<h4>Cache-Aside (Lazy Loading)</h4>
+<p><strong>Approach</strong>: Load cache on first read miss</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Only cache requested data</li>
+<li>Lower write latency</li>
+<li>Efficient cache usage</li>
+<li>Simple writes</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Cache misses on first read</li>
+<li>Stale data possible</li>
+<li>Cache stampede risk</li>
+<li>More complex reads</li>
+</ul>
+<p><strong>Use Cases</strong>: Timelines, search results</p>
+<h4>Hybrid Caching (Chosen Approach)</h4>
+<p><strong>Approach</strong>: Write-through for hot data, cache-aside for cold data</p>
+<p><strong>Decision</strong>:</p>
+<ul>
+<li>Write-through: User profiles, recent tweets</li>
+<li>Cache-aside: Timelines, search results, trending topics</li>
+</ul>
+<h3 id="section-5">5. Media Storage: Self-Hosted vs Cloud Storage</h3>
+<h4>Self-Hosted Storage</h4>
+<p><strong>Approach</strong>: Own data centers with custom storage</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Full control</li>
+<li>Potentially lower cost at scale</li>
+<li>Custom optimizations</li>
+<li>No vendor lock-in</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>High upfront cost</li>
+<li>Operational complexity</li>
+<li>Scaling challenges</li>
+<li>Disaster recovery difficult</li>
+</ul>
+<h4>Cloud Storage (S3)</h4>
+<p><strong>Approach</strong>: Use managed object storage</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Infinite scalability</li>
+<li>11 9&#39;s durability</li>
+<li>Pay-as-you-go pricing</li>
+<li>Built-in CDN integration</li>
+<li>Automatic replication</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Vendor lock-in</li>
+<li>Egress costs</li>
+<li>Less control</li>
+<li>Potential latency</li>
+</ul>
+<p><strong>Decision</strong>: Use S3 for media storage with CloudFront CDN</p>
+<ul>
+<li>Cost-effective at scale</li>
+<li>Proven reliability</li>
+<li>Easy integration</li>
+<li>Focus on core product</li>
+</ul>
+<h2 id="section-6">Alternative Architectures</h2>
+<h3 id="section-7">1. Monolith vs Microservices</h3>
+<h4>Monolithic Architecture</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Simple deployment</li>
+<li>Easy to develop initially</li>
+<li>No network overhead</li>
+<li>Easier debugging</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Scaling entire app (not individual components)</li>
+<li>Technology lock-in</li>
+<li>Deployment risk (all-or-nothing)</li>
+<li>Team coordination difficult</li>
+</ul>
+<h4>Microservices Architecture (Chosen)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Independent scaling</li>
+<li>Technology flexibility</li>
+<li>Isolated failures</li>
+<li>Team autonomy</li>
+<li>Faster deployments</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Operational complexity</li>
+<li>Network latency</li>
+<li>Distributed debugging</li>
+<li>Data consistency challenges</li>
+</ul>
+<p><strong>Decision</strong>: Microservices for scalability and team autonomy</p>
+<h3 id="section-8">2. Synchronous vs Asynchronous Communication</h3>
+<h4>Synchronous (REST/gRPC)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Simple request-response</li>
+<li>Immediate feedback</li>
+<li>Easy error handling</li>
+<li>Familiar pattern</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Tight coupling</li>
+<li>Cascading failures</li>
+<li>Lower throughput</li>
+<li>Blocking operations</li>
+</ul>
+<p><strong>Use Cases</strong>: User-facing APIs, critical operations</p>
+<h4>Asynchronous (Message Queue)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Loose coupling</li>
+<li>High throughput</li>
+<li>Fault tolerance</li>
+<li>Buffering capability</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Complex error handling</li>
+<li>Eventual consistency</li>
+<li>Debugging difficult</li>
+<li>Message ordering challenges</li>
+</ul>
+<p><strong>Use Cases</strong>: Fan-out, notifications, analytics</p>
+<p><strong>Decision</strong>: Hybrid approach</p>
+<ul>
+<li>Synchronous: User-facing APIs</li>
+<li>Asynchronous: Background processing, fan-out, notifications</li>
+</ul>
+<h3 id="section-9">3. Real-time Updates: WebSocket vs Server-Sent Events vs Long Polling</h3>
+<h4>WebSocket</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Full-duplex communication</li>
+<li>Low latency</li>
+<li>Efficient (persistent connection)</li>
+<li>Real-time bidirectional</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Complex implementation</li>
+<li>Scaling challenges</li>
+<li>Firewall issues</li>
+<li>Connection management</li>
+</ul>
+<h4>Server-Sent Events (SSE)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Simple implementation</li>
+<li>Automatic reconnection</li>
+<li>HTTP-based (firewall-friendly)</li>
+<li>One-way server-to-client</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>No client-to-server real-time</li>
+<li>Limited browser support</li>
+<li>HTTP overhead</li>
+<li>Connection limits</li>
+</ul>
+<h4>Long Polling</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Works everywhere</li>
+<li>Simple fallback</li>
+<li>No special infrastructure</li>
+<li>Firewall-friendly</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>High latency</li>
+<li>Resource intensive</li>
+<li>Inefficient</li>
+<li>Scalability issues</li>
+</ul>
+<p><strong>Decision</strong>: WebSocket for real-time updates with SSE/Long Polling fallback</p>
+<h2 id="section-10">Performance vs Cost Tradeoffs</h2>
+<h3 id="section-11">1. Caching Aggressiveness</h3>
+<h4>Aggressive Caching (High Cache Hit Rate)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Lower database load</li>
+<li>Faster response times</li>
+<li>Better user experience</li>
+<li>Lower infrastructure cost</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Higher cache infrastructure cost</li>
+<li>Stale data more likely</li>
+<li>Cache invalidation complexity</li>
+<li>Memory overhead</li>
+</ul>
+<h4>Conservative Caching (Low Cache Hit Rate)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Fresher data</li>
+<li>Lower cache cost</li>
+<li>Simpler invalidation</li>
+<li>Less memory usage</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Higher database load</li>
+<li>Slower response times</li>
+<li>Higher infrastructure cost</li>
+<li>Scalability challenges</li>
+</ul>
+<p><strong>Decision</strong>: Aggressive caching (90%+ hit rate) for read-heavy workload</p>
+<h3 id="section-12">2. Replication Factor</h3>
+<h4>High Replication (5 replicas)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>High availability</li>
+<li>Better read performance</li>
+<li>Fault tolerance</li>
+<li>Geographic distribution</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>5x storage cost</li>
+<li>Higher write latency</li>
+<li>Replication lag</li>
+<li>Operational complexity</li>
+</ul>
+<h4>Low Replication (2 replicas)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Lower storage cost</li>
+<li>Faster writes</li>
+<li>Simpler operations</li>
+<li>Less replication lag</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Lower availability</li>
+<li>Limited read scaling</li>
+<li>Higher failure risk</li>
+<li>Less fault tolerance</li>
+</ul>
+<p><strong>Decision</strong>: 3 replicas for balance (1 master + 2 replicas)</p>
+<h3 id="section-13">3. Data Retention</h3>
+<h4>Long Retention (Unlimited)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Complete history</li>
+<li>Better analytics</li>
+<li>User satisfaction</li>
+<li>Compliance</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>High storage cost</li>
+<li>Slower queries</li>
+<li>Backup complexity</li>
+<li>Privacy concerns</li>
+</ul>
+<h4>Short Retention (1 year)</h4>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Lower storage cost</li>
+<li>Faster queries</li>
+<li>Simpler backups</li>
+<li>Privacy-friendly</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Lost historical data</li>
+<li>Limited analytics</li>
+<li>User dissatisfaction</li>
+<li>Compliance issues</li>
+</ul>
+<p><strong>Decision</strong>: Tiered storage</p>
+<ul>
+<li>Hot: 30 days (NVMe SSD)</li>
+<li>Warm: 1 year (SATA SSD)</li>
+<li>Cold: 5 years (S3 Glacier)</li>
+</ul>
+<h2 id="section-14">Availability vs Consistency Tradeoffs (CAP Theorem)</h2>
+<h3 id="section-15">CP System (Consistency + Partition Tolerance)</h3>
+<p><strong>Approach</strong>: Sacrifice availability for consistency</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>Strong consistency</li>
+<li>No stale data</li>
+<li>Simpler reasoning</li>
+<li>Better for financial data</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Lower availability</li>
+<li>Higher latency</li>
+<li>Reduced scalability</li>
+<li>Poor user experience during partitions</li>
+</ul>
+<p><strong>Use Cases</strong>: User authentication, account settings</p>
+<h3 id="section-16">AP System (Availability + Partition Tolerance)</h3>
+<p><strong>Approach</strong>: Sacrifice consistency for availability</p>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>High availability</li>
+<li>Low latency</li>
+<li>Better scalability</li>
+<li>Good user experience</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>Eventual consistency</li>
+<li>Stale reads possible</li>
+<li>Conflict resolution needed</li>
+<li>Complex reasoning</li>
+</ul>
+<p><strong>Use Cases</strong>: Timelines, social graph, engagement metrics</p>
+<p><strong>Decision</strong>: Hybrid approach based on data criticality</p>
+<h2 id="section-17">Technology Stack Alternatives</h2>
+<h3 id="section-18">Programming Language</h3>
+<h4>Java (Chosen for most services)</h4>
+<p><strong>Pros</strong>: Mature ecosystem, high performance, strong typing, excellent tooling
+<strong>Cons</strong>: Verbose, slower development, higher memory usage</p>
+<h4>Go (Chosen for high-performance services)</h4>
+<p><strong>Pros</strong>: Fast, concurrent, low memory, simple deployment
+<strong>Cons</strong>: Smaller ecosystem, less mature, limited generics</p>
+<h4>Python (Considered but not chosen)</h4>
+<p><strong>Pros</strong>: Fast development, great for ML, large ecosystem
+<strong>Cons</strong>: Slower runtime, GIL limitations, scaling challenges</p>
+<h3 id="section-19">Message Queue</h3>
+<h4>Kafka (Chosen)</h4>
+<p><strong>Pros</strong>: High throughput, durability, replay capability, partitioning
+<strong>Cons</strong>: Complex setup, higher latency, operational overhead</p>
+<h4>RabbitMQ (Alternative)</h4>
+<p><strong>Pros</strong>: Simple, flexible routing, lower latency, mature
+<strong>Cons</strong>: Lower throughput, no replay, scaling challenges</p>
+<h4>AWS SQS (Alternative)</h4>
+<p><strong>Pros</strong>: Managed, scalable, pay-per-use, no operations
+<strong>Cons</strong>: Vendor lock-in, higher cost, limited features</p>
+<p>This comprehensive analysis of tradeoffs and alternatives provides the foundation for making informed architectural decisions when building a Twitter-like platform.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/twitter/06-scaling-considerations.html" class="gen-page-btn gen-page-prev">← Scaling Considerations</a>
+        <a href="/problems/twitter/08-variations-followups.html" class="gen-page-btn gen-page-next">Variations & Follow-ups →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Core Architecture Decisions</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. Fan-out Strategy: Push vs Pull vs Hybrid</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Database Choice: SQL vs NoSQL</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. Consistency Model: Strong vs Eventual</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Caching Strategy: Write-Through vs Cache-Aside</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Media Storage: Self-Hosted vs Cloud Storage</a>
+<a href="#section-6" class="toc-link ">Alternative Architectures</a>
+<a href="#section-7" class="toc-link toc-link--sub">1. Monolith vs Microservices</a>
+<a href="#section-8" class="toc-link toc-link--sub">2. Synchronous vs Asynchronous Communication</a>
+<a href="#section-9" class="toc-link toc-link--sub">3. Real-time Updates: WebSocket vs Server-Sent Events vs Long Polling</a>
+<a href="#section-10" class="toc-link ">Performance vs Cost Tradeoffs</a>
+<a href="#section-11" class="toc-link toc-link--sub">1. Caching Aggressiveness</a>
+<a href="#section-12" class="toc-link toc-link--sub">2. Replication Factor</a>
+<a href="#section-13" class="toc-link toc-link--sub">3. Data Retention</a>
+<a href="#section-14" class="toc-link ">Availability vs Consistency Tradeoffs (CAP Theorem)</a>
+<a href="#section-15" class="toc-link toc-link--sub">CP System (Consistency + Partition Tolerance)</a>
+<a href="#section-16" class="toc-link toc-link--sub">AP System (Availability + Partition Tolerance)</a>
+<a href="#section-17" class="toc-link ">Technology Stack Alternatives</a>
+<a href="#section-18" class="toc-link toc-link--sub">Programming Language</a>
+<a href="#section-19" class="toc-link toc-link--sub">Message Queue</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

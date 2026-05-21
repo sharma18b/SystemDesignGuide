@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Resource Allocation | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Resource Allocation system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Resource Allocation">
+  <meta property="og:description" content="Scale & Constraints for Resource Allocation system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/resource-allocation/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/resource-allocation/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Resource Allocation",
+    "description": "Scale & Constraints for Resource Allocation system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/resource-allocation/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Resource Allocation</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Resource Allocation</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/resource-allocation/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/resource-allocation/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/resource-allocation/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/resource-allocation/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/resource-allocation/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/resource-allocation/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/resource-allocation/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/resource-allocation/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/resource-allocation/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/resource-allocation/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/resource-allocation/">Resource Allocation</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 11 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Resource Allocation Service - Scale and Constraints</h1>
+<h2 id="section-0">Overview</h2>
+<p>A production-grade resource allocation service must handle the scale of modern cloud infrastructure. This document defines the quantitative constraints that drive architectural decisions, referencing real-world systems like Google Borg (managing millions of tasks across hundreds of thousands of machines), Kubernetes (supporting 5,000+ node clusters), and YARN (managing petabytes of resources across thousands of nodes).</p>
+<hr>
+<h2 id="section-1">Cluster Scale</h2>
+<h3 id="section-2">Node Inventory</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Small Cluster</th>
+<th>Medium Cluster</th>
+<th>Large Cluster (Target)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Total Nodes</td>
+<td>500</td>
+<td>5,000</td>
+<td>50,000</td>
+</tr>
+<tr>
+<td>CPU Cores (total)</td>
+<td>32,000</td>
+<td>320,000</td>
+<td>3,200,000</td>
+</tr>
+<tr>
+<td>Memory (total)</td>
+<td>128 TB</td>
+<td>1.28 PB</td>
+<td>12.8 PB</td>
+</tr>
+<tr>
+<td>GPU Units</td>
+<td>200</td>
+<td>2,000</td>
+<td>20,000</td>
+</tr>
+<tr>
+<td>FPGA Units</td>
+<td>50</td>
+<td>500</td>
+<td>5,000</td>
+</tr>
+<tr>
+<td>NVMe Storage</td>
+<td>500 TB</td>
+<td>5 PB</td>
+<td>50 PB</td>
+</tr>
+<tr>
+<td>Network Bandwidth</td>
+<td>25 Gbps/node</td>
+<td>25-100 Gbps/node</td>
+<td>100 Gbps/node</td>
+</tr>
+</tbody></table>
+<h3 id="section-3">Node Configurations (Heterogeneous Fleet)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Standard Compute Node</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">64 CPU cores (Intel Xeon / AMD EPYC)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">256 GB RAM</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">2 TB NVMe SSD</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">25 Gbps network</span>
+
+<span class="hljs-attribute">GPU-Accelerated Node</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">48 CPU cores</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">512 GB RAM</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">8x NVIDIA A100 (80GB each)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">4 TB NVMe SSD</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100 Gbps network (RDMA-capable)</span>
+
+<span class="hljs-attribute">High-Memory Node</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">128 CPU cores</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">2 TB RAM</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">8 TB NVMe SSD</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">25 Gbps network</span>
+
+<span class="hljs-attribute">Storage-Optimized Node</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">32 CPU cores</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">128 GB RAM</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">24x 16TB HDD + 2x 3.2TB NVMe</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">25 Gbps network</span></code></pre></div><h3 id="section-4">Reference: Real-World Scale</h3>
+<ul>
+<li><strong>Google Borg</strong>: Manages hundreds of thousands of machines, billions of task-hours per month</li>
+<li><strong>Kubernetes</strong>: Officially supports up to 5,000 nodes per cluster, 150,000 pods</li>
+<li><strong>YARN at Meta</strong>: 300,000+ nodes, managing exabytes of storage</li>
+<li><strong>Azure</strong>: Millions of VMs across global regions</li>
+</ul>
+<hr>
+<h2 id="section-5">Request Volume</h2>
+<h3 id="section-6">Allocation Request Throughput</h3>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Average Rate</th>
+<th>Peak Rate</th>
+<th>Burst (10s window)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pod/Task Scheduling</td>
+<td>500/sec</td>
+<td>5,000/sec</td>
+<td>10,000/sec</td>
+</tr>
+<tr>
+<td>Resource Allocation Requests</td>
+<td>1,000/sec</td>
+<td>10,000/sec</td>
+<td>25,000/sec</td>
+</tr>
+<tr>
+<td>Resource Release</td>
+<td>800/sec</td>
+<td>8,000/sec</td>
+<td>20,000/sec</td>
+</tr>
+<tr>
+<td>Quota Check</td>
+<td>5,000/sec</td>
+<td>50,000/sec</td>
+<td>100,000/sec</td>
+</tr>
+<tr>
+<td>Status Queries</td>
+<td>10,000/sec</td>
+<td>100,000/sec</td>
+<td>200,000/sec</td>
+</tr>
+<tr>
+<td>Node Heartbeats</td>
+<td>50,000/sec (1/sec/node)</td>
+<td>50,000/sec</td>
+<td>50,000/sec</td>
+</tr>
+<tr>
+<td>Scheduling Decisions</td>
+<td>500/sec</td>
+<td>5,000/sec</td>
+<td>10,000/sec</td>
+</tr>
+</tbody></table>
+<h3 id="section-7">Request Patterns</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Daily Pattern</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Business hours (9am-6pm): 3x average load</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch job submission (2am-4am): 5x burst for ETL/ML training</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Deployment windows: 10x burst during rolling updates</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Auto-scaling events: Correlated bursts across tenants</span>
+
+<span class="hljs-attribute">Weekly Pattern</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monday morning: 2x average (cold start after weekend)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Friday evening: 0.5x average (workload wind-down)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">End of month: 1.5x (batch reporting jobs)</span></code></pre></div><hr>
+<h2 id="section-8">Resource Types and Quantities</h2>
+<h3 id="section-9">Compute Resources</h3>
+<table>
+<thead>
+<tr>
+<th>Resource Type</th>
+<th>Unit</th>
+<th>Granularity</th>
+<th>Overcommit Ratio</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CPU</td>
+<td>millicores</td>
+<td>1m (0.001 core)</td>
+<td>2:1 - 10:1</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>bytes</td>
+<td>1 MiB</td>
+<td>1.25:1 - 2:1</td>
+</tr>
+<tr>
+<td>GPU</td>
+<td>devices</td>
+<td>1 GPU or fractional (MIG)</td>
+<td>1:1 (no overcommit)</td>
+</tr>
+<tr>
+<td>FPGA</td>
+<td>devices</td>
+<td>1 FPGA</td>
+<td>1:1</td>
+</tr>
+<tr>
+<td>Ephemeral Storage</td>
+<td>bytes</td>
+<td>1 GiB</td>
+<td>1.5:1</td>
+</tr>
+<tr>
+<td>Persistent Storage</td>
+<td>bytes</td>
+<td>1 GiB</td>
+<td>1:1</td>
+</tr>
+<tr>
+<td>Network Bandwidth</td>
+<td>bits/sec</td>
+<td>1 Mbps</td>
+<td>3:1 - 5:1</td>
+</tr>
+<tr>
+<td>Hugepages (2Mi)</td>
+<td>pages</td>
+<td>1 page</td>
+<td>1:1</td>
+</tr>
+<tr>
+<td>Hugepages (1Gi)</td>
+<td>pages</td>
+<td>1 page</td>
+<td>1:1</td>
+</tr>
+</tbody></table>
+<h3 id="section-10">Extended Resources</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Custom<span class="hljs-symbol">/Extended</span> <span class="hljs-params">Resources:</span>
+<span class="hljs-operator">-</span> software-licenses<span class="hljs-operator">/</span><span class="hljs-params">matlab:</span> <span class="hljs-number">500</span> total seats
+<span class="hljs-operator">-</span> hardware<span class="hljs-operator">/</span><span class="hljs-params">infiniband:</span> <span class="hljs-number">200</span> ports
+<span class="hljs-operator">-</span> hardware<span class="hljs-operator">/</span><span class="hljs-params">rdma:</span> <span class="hljs-number">200</span> interfaces
+<span class="hljs-operator">-</span> accelerators<span class="hljs-operator">/</span><span class="hljs-params">tpu-v4:</span> <span class="hljs-number">1</span>,<span class="hljs-number">000</span> chips
+<span class="hljs-operator">-</span> networking<span class="hljs-operator">/</span><span class="hljs-params">elastic-ip:</span> <span class="hljs-number">10</span>,<span class="hljs-number">000</span> addresses
+<span class="hljs-operator">-</span> custom<span class="hljs-operator">/</span><span class="hljs-params">encryption-slots:</span> <span class="hljs-number">5</span>,<span class="hljs-number">000</span> HSM slots</code></pre></div><h3 id="section-11">Resource Dimensions per Allocation</h3>
+<p>A single allocation request may specify:</p>
+<ul>
+<li><strong>Requests</strong> (guaranteed minimum): CPU 100m, Memory 256Mi</li>
+<li><strong>Limits</strong> (maximum allowed): CPU 2000m, Memory 4Gi</li>
+<li><strong>Node Affinity</strong>: zone=us-east-1a, gpu-type=a100</li>
+<li><strong>Anti-Affinity</strong>: spread across failure domains</li>
+<li><strong>Tolerations</strong>: Accept tainted nodes (e.g., GPU-only nodes)</li>
+<li><strong>Topology Constraints</strong>: Max skew across zones</li>
+</ul>
+<hr>
+<h2 id="section-12">Tenant Scale</h2>
+<h3 id="section-13">Multi-Tenancy Dimensions</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Total Tenants (Organizations)</td>
+<td>1,000</td>
+</tr>
+<tr>
+<td>Namespaces per Tenant</td>
+<td>50-200</td>
+</tr>
+<tr>
+<td>Total Namespaces</td>
+<td>100,000</td>
+</tr>
+<tr>
+<td>Resource Quotas (active)</td>
+<td>500,000</td>
+</tr>
+<tr>
+<td>Service Accounts</td>
+<td>1,000,000</td>
+</tr>
+<tr>
+<td>Active Jobs/Pods per Tenant</td>
+<td>500-50,000</td>
+</tr>
+<tr>
+<td>Total Active Allocations</td>
+<td>5,000,000</td>
+</tr>
+</tbody></table>
+<h3 id="section-14">Quota Hierarchy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">Organization</span> <span class="hljs-string">(Tenant)</span>
+<span class="hljs-string">├──</span> <span class="hljs-string">Team</span> <span class="hljs-string">A</span> <span class="hljs-string">(50%</span> <span class="hljs-string">of</span> <span class="hljs-string">org</span> <span class="hljs-string">quota)</span>
+<span class="hljs-string">│</span>   <span class="hljs-string">├──</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">production</span> <span class="hljs-string">(70%</span> <span class="hljs-string">of</span> <span class="hljs-string">team</span> <span class="hljs-string">quota)</span>
+<span class="hljs-string">│</span>   <span class="hljs-string">├──</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">staging</span> <span class="hljs-string">(20%</span> <span class="hljs-string">of</span> <span class="hljs-string">team</span> <span class="hljs-string">quota)</span>
+<span class="hljs-string">│</span>   <span class="hljs-string">└──</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">development</span> <span class="hljs-string">(10%</span> <span class="hljs-string">of</span> <span class="hljs-string">team</span> <span class="hljs-string">quota)</span>
+<span class="hljs-string">├──</span> <span class="hljs-string">Team</span> <span class="hljs-string">B</span> <span class="hljs-string">(30%</span> <span class="hljs-string">of</span> <span class="hljs-string">org</span> <span class="hljs-string">quota)</span>
+<span class="hljs-string">│</span>   <span class="hljs-string">├──</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">ml-training</span> <span class="hljs-string">(80%</span> <span class="hljs-string">of</span> <span class="hljs-string">team</span> <span class="hljs-string">quota)</span>
+<span class="hljs-string">│</span>   <span class="hljs-string">└──</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">ml-inference</span> <span class="hljs-string">(20%</span> <span class="hljs-string">of</span> <span class="hljs-string">team</span> <span class="hljs-string">quota)</span>
+<span class="hljs-string">└──</span> <span class="hljs-string">Team</span> <span class="hljs-string">C</span> <span class="hljs-string">(20%</span> <span class="hljs-string">of</span> <span class="hljs-string">org</span> <span class="hljs-string">quota)</span>
+    <span class="hljs-string">└──</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">batch-processing</span> <span class="hljs-string">(100%</span> <span class="hljs-string">of</span> <span class="hljs-string">team</span> <span class="hljs-string">quota)</span>
+
+<span class="hljs-attr">Per-Namespace Quota Example:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">CPU:</span> <span class="hljs-number">1000 </span><span class="hljs-string">cores</span> <span class="hljs-string">(request),</span> <span class="hljs-number">2000 </span><span class="hljs-string">cores</span> <span class="hljs-string">(limit)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Memory:</span> <span class="hljs-number">4</span> <span class="hljs-string">TB</span> <span class="hljs-string">(request),</span> <span class="hljs-number">8</span> <span class="hljs-string">TB</span> <span class="hljs-string">(limit)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">GPU:</span> <span class="hljs-number">100</span> <span class="hljs-string">devices</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Pods:</span> <span class="hljs-number">10</span><span class="hljs-string">,000</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Services:</span> <span class="hljs-number">500</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">PersistentVolumeClaims:</span> <span class="hljs-number">1</span><span class="hljs-string">,000</span></code></pre></div><hr>
+<h2 id="section-15">Scheduling Latency Targets</h2>
+<h3 id="section-16">Latency SLOs</h3>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>P50</th>
+<th>P95</th>
+<th>P99</th>
+<th>Max Acceptable</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pod Scheduling (simple)</td>
+<td>5ms</td>
+<td>20ms</td>
+<td>50ms</td>
+<td>100ms</td>
+</tr>
+<tr>
+<td>Pod Scheduling (complex constraints)</td>
+<td>20ms</td>
+<td>100ms</td>
+<td>500ms</td>
+<td>2s</td>
+</tr>
+<tr>
+<td>Batch Job Admission</td>
+<td>50ms</td>
+<td>200ms</td>
+<td>1s</td>
+<td>5s</td>
+</tr>
+<tr>
+<td>Gang Scheduling (multi-pod)</td>
+<td>100ms</td>
+<td>500ms</td>
+<td>2s</td>
+<td>10s</td>
+</tr>
+<tr>
+<td>Preemption Decision</td>
+<td>10ms</td>
+<td>50ms</td>
+<td>200ms</td>
+<td>500ms</td>
+</tr>
+<tr>
+<td>Quota Check</td>
+<td>1ms</td>
+<td>5ms</td>
+<td>10ms</td>
+<td>50ms</td>
+</tr>
+<tr>
+<td>Node Scoring (per node)</td>
+<td>0.01ms</td>
+<td>0.05ms</td>
+<td>0.1ms</td>
+<td>1ms</td>
+</tr>
+<tr>
+<td>Resource Reservation</td>
+<td>2ms</td>
+<td>10ms</td>
+<td>50ms</td>
+<td>100ms</td>
+</tr>
+</tbody></table>
+<h3 id="section-17">Scheduling Throughput Targets</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Kubernetes Reference (<span class="hljs-number">5</span>,<span class="hljs-number">000</span> node cluster):
+- Scheduling throughput: <span class="hljs-number">100</span>+ pods/<span class="hljs-built_in">sec</span> sustained
+- Startup latency (schedule <span class="hljs-built_in">to</span> running): &lt; <span class="hljs-number">5</span> <span class="hljs-built_in">seconds</span>
+- API server latency: &lt; <span class="hljs-number">1</span> <span class="hljs-keyword">second</span> <span class="hljs-keyword">for</span> <span class="hljs-number">99</span>th percentile
+
+Our Target (<span class="hljs-number">50</span>,<span class="hljs-number">000</span> node cluster):
+- Scheduling throughput: <span class="hljs-number">500</span>+ allocations/<span class="hljs-built_in">sec</span> sustained
+- Burst scheduling: <span class="hljs-number">5</span>,<span class="hljs-number">000</span> allocations/<span class="hljs-built_in">sec</span> <span class="hljs-keyword">for</span> <span class="hljs-number">30</span> <span class="hljs-built_in">seconds</span>
+- End-<span class="hljs-built_in">to</span>-<span class="hljs-function"><span class="hljs-keyword">end</span> <span class="hljs-title">allocation</span> <span class="hljs-title">latency</span>: &lt; <span class="hljs-title">2</span> <span class="hljs-title">seconds</span> (<span class="hljs-title">P99</span>)</span>
+- Scheduling queue drain <span class="hljs-built_in">time</span>: &lt; <span class="hljs-number">60</span> <span class="hljs-built_in">seconds</span> <span class="hljs-keyword">after</span> burst</code></pre></div><h3 id="section-18">Latency Budget Breakdown</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Total Scheduling Latency Budget</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100ms (P95 for simple pods)</span>
+
+<span class="hljs-attribute">1. API Admission + Validation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">    10ms</span>
+<span class="hljs-attribute">2. Queue Wait Time</span><span class="hljs-punctuation">:</span> <span class="hljs-string">                5ms (P50), 50ms (P95)</span>
+<span class="hljs-attribute">3. Feasibility Filtering</span><span class="hljs-punctuation">:</span> <span class="hljs-string">         15ms (filter 50K nodes → ~500 candidates)</span>
+<span class="hljs-attribute">4. Scoring/Ranking</span><span class="hljs-punctuation">:</span> <span class="hljs-string">               25ms (score 500 candidates)</span>
+<span class="hljs-attribute">5. Optimistic Binding</span><span class="hljs-punctuation">:</span> <span class="hljs-string">            10ms</span>
+<span class="hljs-attribute">6. Persistence (etcd write)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">      15ms</span>
+<span class="hljs-attribute">7. Node Notification</span><span class="hljs-punctuation">:</span> <span class="hljs-string">             20ms</span>
+                                   <span class="hljs-attribute">─────
+Total</span><span class="hljs-punctuation">:</span> <span class="hljs-string">                            100ms</span></code></pre></div><hr>
+<h2 id="section-19">Storage Requirements</h2>
+<h3 id="section-20">State Categories</h3>
+<table>
+<thead>
+<tr>
+<th>State Type</th>
+<th>Storage System</th>
+<th>Size</th>
+<th>Access Pattern</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Resource Inventory (current)</td>
+<td>etcd / Redis</td>
+<td>500 MB</td>
+<td>Read-heavy, strong consistency</td>
+</tr>
+<tr>
+<td>Active Allocations</td>
+<td>etcd / Redis</td>
+<td>2 GB</td>
+<td>Read-write, strong consistency</td>
+</tr>
+<tr>
+<td>Scheduling Queue</td>
+<td>In-memory + WAL</td>
+<td>200 MB</td>
+<td>Write-heavy, ordered</td>
+</tr>
+<tr>
+<td>Quota State</td>
+<td>etcd / PostgreSQL</td>
+<td>100 MB</td>
+<td>Read-heavy, strong consistency</td>
+</tr>
+<tr>
+<td>Node Health/Heartbeats</td>
+<td>In-memory + Redis</td>
+<td>1 GB</td>
+<td>Write-heavy, time-series</td>
+</tr>
+<tr>
+<td>Allocation History</td>
+<td>PostgreSQL / ClickHouse</td>
+<td>5 TB/year</td>
+<td>Append-only, analytical</td>
+</tr>
+<tr>
+<td>Audit Logs</td>
+<td>Kafka → S3</td>
+<td>10 TB/year</td>
+<td>Append-only, compliance</td>
+</tr>
+<tr>
+<td>Metrics/Telemetry</td>
+<td>Prometheus / InfluxDB</td>
+<td>2 TB/year</td>
+<td>Time-series, aggregated</td>
+</tr>
+</tbody></table>
+<h3 id="section-21">etcd Constraints (Critical Path)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">etcd Limitations (Kubernetes reference)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Max database size: 8 GB (recommended)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Max request size: 1.5 MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Max key-value size: 1.5 MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recommended QPS: &lt; 10,000 read/sec, &lt; 1,000 write/sec</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Raft consensus latency: 1-10ms (same datacenter)</span>
+
+<span class="hljs-attribute">Implications</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cannot store all allocation history in etcd</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Must shard or tier state across storage systems</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Node heartbeats should NOT go through etcd</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use watch mechanism for change propagation</span></code></pre></div><h3 id="section-22">Storage Growth Projections</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Year 1:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Active state:</span> <span class="hljs-number">5</span> <span class="hljs-string">GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Historical data:</span> <span class="hljs-number">5</span> <span class="hljs-string">TB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Audit logs:</span> <span class="hljs-number">10</span> <span class="hljs-string">TB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Total:</span> <span class="hljs-string">~15</span> <span class="hljs-string">TB</span>
+
+<span class="hljs-attr">Year 3 (10x growth):</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Active state:</span> <span class="hljs-number">50</span> <span class="hljs-string">GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Historical data:</span> <span class="hljs-number">150</span> <span class="hljs-string">TB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Audit logs:</span> <span class="hljs-number">300</span> <span class="hljs-string">TB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-attr">Total:</span> <span class="hljs-string">~450</span> <span class="hljs-attr">TB (with compression:</span> <span class="hljs-string">~100</span> <span class="hljs-string">TB)</span></code></pre></div><hr>
+<h2 id="section-23">Network Requirements</h2>
+<h3 id="section-24">Control Plane Traffic</h3>
+<table>
+<thead>
+<tr>
+<th>Traffic Type</th>
+<th>Rate</th>
+<th>Payload Size</th>
+<th>Protocol</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Node Heartbeats</td>
+<td>50,000/sec</td>
+<td>1-5 KB</td>
+<td>gRPC</td>
+</tr>
+<tr>
+<td>Resource Status Updates</td>
+<td>10,000/sec</td>
+<td>2-10 KB</td>
+<td>gRPC streaming</td>
+</tr>
+<tr>
+<td>API Requests (external)</td>
+<td>10,000/sec</td>
+<td>1-50 KB</td>
+<td>HTTPS/REST</td>
+</tr>
+<tr>
+<td>Scheduler ↔ etcd</td>
+<td>5,000/sec</td>
+<td>0.5-5 KB</td>
+<td>gRPC</td>
+</tr>
+<tr>
+<td>Watch Notifications</td>
+<td>100,000/sec</td>
+<td>0.5-2 KB</td>
+<td>gRPC streaming</td>
+</tr>
+<tr>
+<td>Inter-scheduler Sync</td>
+<td>1,000/sec</td>
+<td>10-100 KB</td>
+<td>gRPC</td>
+</tr>
+</tbody></table>
+<h3 id="section-25">Bandwidth Calculations</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Control Plane <span class="hljs-params">Bandwidth:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Heartbeats:</span> <span class="hljs-number">50</span>,<span class="hljs-number">000</span><span class="hljs-symbol">/sec</span> × <span class="hljs-number">2</span>KB <span class="hljs-operator">=</span> <span class="hljs-number">100</span> MB<span class="hljs-symbol">/sec</span> <span class="hljs-operator">=</span> <span class="hljs-number">800</span> Mbps
+<span class="hljs-operator">-</span> Status <span class="hljs-params">updates:</span> <span class="hljs-number">10</span>,<span class="hljs-number">000</span><span class="hljs-symbol">/sec</span> × <span class="hljs-number">5</span>KB <span class="hljs-operator">=</span> <span class="hljs-number">50</span> MB<span class="hljs-symbol">/sec</span> <span class="hljs-operator">=</span> <span class="hljs-number">400</span> Mbps
+<span class="hljs-operator">-</span> API <span class="hljs-params">traffic:</span> <span class="hljs-number">10</span>,<span class="hljs-number">000</span><span class="hljs-symbol">/sec</span> × <span class="hljs-number">10</span>KB <span class="hljs-operator">=</span> <span class="hljs-number">100</span> MB<span class="hljs-symbol">/sec</span> <span class="hljs-operator">=</span> <span class="hljs-number">800</span> Mbps
+<span class="hljs-operator">-</span> Watch <span class="hljs-params">streams:</span> <span class="hljs-number">100</span>,<span class="hljs-number">000</span><span class="hljs-symbol">/sec</span> × <span class="hljs-number">1</span>KB <span class="hljs-operator">=</span> <span class="hljs-number">100</span> MB<span class="hljs-symbol">/sec</span> <span class="hljs-operator">=</span> <span class="hljs-number">800</span> Mbps
+<span class="hljs-operator">-</span> Total control <span class="hljs-params">plane:</span> ~<span class="hljs-number">3</span> Gbps sustained
+
+Network <span class="hljs-params">Requirements:</span>
+<span class="hljs-operator">-</span> Scheduler <span class="hljs-params">nodes:</span> <span class="hljs-number">10</span> Gbps NIC minimum
+<span class="hljs-operator">-</span> etcd <span class="hljs-params">nodes:</span> <span class="hljs-number">10</span> Gbps NIC, <span class="hljs-operator">&lt;</span> <span class="hljs-number">1</span>ms RTT between peers
+<span class="hljs-operator">-</span> API <span class="hljs-params">gateway:</span> <span class="hljs-number">25</span> Gbps aggregate
+<span class="hljs-operator">-</span> Cross-AZ <span class="hljs-params">traffic:</span> Minimize (cost <span class="hljs-operator">+</span> latency)</code></pre></div><h3 id="section-26">Failure Detection Timing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Heartbeat Configuration:
+- Heartbeat interval: <span class="hljs-number">10</span> <span class="hljs-built_in">seconds</span>
+- Heartbeat timeout: <span class="hljs-number">40</span> <span class="hljs-built_in">seconds</span> (<span class="hljs-number">4</span> missed heartbeats)
+- Node lease duration: <span class="hljs-number">40</span> <span class="hljs-built_in">seconds</span>
+- Pod eviction timeout: <span class="hljs-number">5</span> minutes (<span class="hljs-keyword">after</span> node marked NotReady)
+
+Implications:
+- <span class="hljs-number">50</span>,<span class="hljs-number">000</span> nodes × <span class="hljs-number">1</span> heartbeat/<span class="hljs-number">10</span>s = <span class="hljs-number">5</span>,<span class="hljs-number">000</span> heartbeats/<span class="hljs-built_in">sec</span>
+- Must <span class="hljs-built_in">process</span> <span class="hljs-keyword">within</span> <span class="hljs-number">1</span> <span class="hljs-keyword">second</span> <span class="hljs-built_in">to</span> avoid <span class="hljs-literal">false</span> positives
+- Network partitions detected <span class="hljs-keyword">within</span> <span class="hljs-number">40</span> <span class="hljs-built_in">seconds</span>
+- Full rescheduling triggered <span class="hljs-keyword">within</span> <span class="hljs-number">5</span> minutes</code></pre></div><hr>
+<h2 id="section-27">Cost Modeling</h2>
+<h3 id="section-28">Resource Utilization Targets</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Target</th>
+<th>Acceptable Range</th>
+<th>Alert Threshold</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CPU Utilization (cluster avg)</td>
+<td>65%</td>
+<td>50-80%</td>
+<td>&lt; 40% or &gt; 85%</td>
+</tr>
+<tr>
+<td>Memory Utilization</td>
+<td>75%</td>
+<td>60-85%</td>
+<td>&lt; 50% or &gt; 90%</td>
+</tr>
+<tr>
+<td>GPU Utilization</td>
+<td>80%</td>
+<td>70-95%</td>
+<td>&lt; 60% or &gt; 95%</td>
+</tr>
+<tr>
+<td>Storage Utilization</td>
+<td>70%</td>
+<td>50-80%</td>
+<td>&gt; 85%</td>
+</tr>
+<tr>
+<td>Network Utilization</td>
+<td>40%</td>
+<td>20-60%</td>
+<td>&gt; 70%</td>
+</tr>
+</tbody></table>
+<h3 id="section-29">Overcommit Ratios and Risk</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Overcommit <span class="hljs-params">Strategy:</span>
+┌─────────────────┬───────────┬──────────────┬─────────────────┐
+│ Resource        │ Ratio     │ Risk Level   │ Mitigation      │
+├─────────────────┼───────────┼──────────────┼─────────────────┤
+│ CPU             │ <span class="hljs-number">4</span>:<span class="hljs-number">1</span>       │ Medium       │ Throttling       │
+│ Memory          │ <span class="hljs-number">1.5</span>:<span class="hljs-number">1</span>     │ High         │ OOM killer       │
+│ GPU             │ <span class="hljs-number">1</span>:<span class="hljs-number">1</span>       │ N<span class="hljs-symbol">/A</span>          │ No overcommit    │
+│ Ephemeral Disk  │ <span class="hljs-number">1.5</span>:<span class="hljs-number">1</span>     │ Medium       │ Eviction         │
+│ Network         │ <span class="hljs-number">5</span>:<span class="hljs-number">1</span>       │ Low          │ Traffic shaping  │
+└─────────────────┴───────────┴──────────────┴─────────────────┘
+
+Cost <span class="hljs-params">Impact:</span>
+<span class="hljs-operator">-</span> Without <span class="hljs-params">overcommit:</span> $<span class="hljs-number">10</span>M<span class="hljs-symbol">/month</span> infrastructure
+<span class="hljs-operator">-</span> With CPU <span class="hljs-number">4</span>:<span class="hljs-number">1</span> <span class="hljs-params">overcommit:</span> $<span class="hljs-number">4</span>M<span class="hljs-symbol">/month</span> (<span class="hljs-number">60</span>% savings)
+<span class="hljs-operator">-</span> <span class="hljs-params">Risk:</span> <span class="hljs-number">2</span><span class="hljs-operator">-</span><span class="hljs-number">5</span>% of workloads experience throttling during peaks</code></pre></div><h3 id="section-30">Cost Per Resource Unit</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Hourly Cost Model (approximate):
+- 1 CPU core: <span class="hljs-variable">$0</span>.03/hour
+- 1 GB RAM: <span class="hljs-variable">$0</span>.004/hour
+- 1 GPU (A100): <span class="hljs-variable">$3</span>.00/hour
+- 1 TB SSD: <span class="hljs-variable">$0</span>.10/hour
+- 1 TB HDD: <span class="hljs-variable">$0</span>.02/hour
+- 1 Gbps network: <span class="hljs-variable">$0</span>.01/hour
+
+Monthly Cluster Cost (50,000 nodes):
+- Compute: <span class="hljs-variable">$70M</span> (hardware amortization + power + cooling)
+- Network: <span class="hljs-variable">$5M</span>
+- Storage: <span class="hljs-variable">$15M</span>
+- Operations: <span class="hljs-variable">$10M</span>
+- Total: ~<span class="hljs-variable">$100M</span>/month
+
+Efficiency Target:
+- Improve utilization from 40% → 65% = <span class="hljs-variable">$37</span>.5M/month savings
+- Justifies significant investment <span class="hljs-keyword">in</span> scheduler sophistication</code></pre></div><h3 id="section-31">Chargeback Model</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Tenant Billing Dimensio<span class="hljs-symbol">ns:</span>
+<span class="hljs-number">1</span>. Reserved capacity (guaranteed, pay regardless of use)
+<span class="hljs-number">2</span>. On-demand usage (actual consumption, higher <span class="hljs-built_in">rate</span>)
+<span class="hljs-number">3</span>. Burst/spot usage (preemptible, lowest <span class="hljs-built_in">rate</span>)
+<span class="hljs-number">4</span>. Priority premium (higher priority = higher cost multiplier)
+
+Priority Cost Multiplie<span class="hljs-symbol">rs:</span>
+- Critical (<span class="hljs-symbol">P0</span>)<span class="hljs-symbol">:</span> <span class="hljs-number">3.0</span>x <span class="hljs-built_in">base</span> <span class="hljs-built_in">rate</span>
+- High (<span class="hljs-symbol">P1</span>)<span class="hljs-symbol">:</span> <span class="hljs-number">2.0</span>x <span class="hljs-built_in">base</span> <span class="hljs-built_in">rate</span>
+- Normal (<span class="hljs-symbol">P2</span>)<span class="hljs-symbol">:</span> <span class="hljs-number">1.0</span>x <span class="hljs-built_in">base</span> <span class="hljs-built_in">rate</span>
+- Low (<span class="hljs-symbol">P3</span>)<span class="hljs-symbol">:</span> <span class="hljs-number">0.5</span>x <span class="hljs-built_in">base</span> <span class="hljs-built_in">rate</span>
+- Best-effort (<span class="hljs-symbol">P4</span>)<span class="hljs-symbol">:</span> <span class="hljs-number">0.2</span>x <span class="hljs-built_in">base</span> <span class="hljs-built_in">rate</span></code></pre></div><hr>
+<h2 id="section-32">Constraint Summary for Architecture Decisions</h2>
+<table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th>Impact on Design</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>50K nodes</td>
+<td>Partitioned scheduling, hierarchical state</td>
+</tr>
+<tr>
+<td>500 alloc/sec sustained</td>
+<td>Optimistic concurrency, batch processing</td>
+</tr>
+<tr>
+<td>100ms P95 scheduling</td>
+<td>In-memory state, pre-computed scores</td>
+</tr>
+<tr>
+<td>5M active allocations</td>
+<td>Sharded state store, efficient indexing</td>
+</tr>
+<tr>
+<td>50K heartbeats/sec</td>
+<td>Dedicated heartbeat path, not through API server</td>
+</tr>
+<tr>
+<td>8GB etcd limit</td>
+<td>Tiered storage, external state for history</td>
+</tr>
+<tr>
+<td>1000 tenants</td>
+<td>Hierarchical quotas, fair-share scheduling</td>
+</tr>
+<tr>
+<td>4:1 CPU overcommit</td>
+<td>Monitoring, throttling, priority-based eviction</td>
+</tr>
+<tr>
+<td>$100M/month cost</td>
+<td>Every 1% utilization improvement = $1M savings</td>
+</tr>
+</tbody></table>
+<p>These constraints directly inform the choice of scheduling algorithm, state management approach, and system architecture described in subsequent sections.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/resource-allocation/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/resource-allocation/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Cluster Scale</a>
+<a href="#section-2" class="toc-link toc-link--sub">Node Inventory</a>
+<a href="#section-3" class="toc-link toc-link--sub">Node Configurations (Heterogeneous Fleet)</a>
+<a href="#section-4" class="toc-link toc-link--sub">Reference: Real-World Scale</a>
+<a href="#section-5" class="toc-link ">Request Volume</a>
+<a href="#section-6" class="toc-link toc-link--sub">Allocation Request Throughput</a>
+<a href="#section-7" class="toc-link toc-link--sub">Request Patterns</a>
+<a href="#section-8" class="toc-link ">Resource Types and Quantities</a>
+<a href="#section-9" class="toc-link toc-link--sub">Compute Resources</a>
+<a href="#section-10" class="toc-link toc-link--sub">Extended Resources</a>
+<a href="#section-11" class="toc-link toc-link--sub">Resource Dimensions per Allocation</a>
+<a href="#section-12" class="toc-link ">Tenant Scale</a>
+<a href="#section-13" class="toc-link toc-link--sub">Multi-Tenancy Dimensions</a>
+<a href="#section-14" class="toc-link toc-link--sub">Quota Hierarchy</a>
+<a href="#section-15" class="toc-link ">Scheduling Latency Targets</a>
+<a href="#section-16" class="toc-link toc-link--sub">Latency SLOs</a>
+<a href="#section-17" class="toc-link toc-link--sub">Scheduling Throughput Targets</a>
+<a href="#section-18" class="toc-link toc-link--sub">Latency Budget Breakdown</a>
+<a href="#section-19" class="toc-link ">Storage Requirements</a>
+<a href="#section-20" class="toc-link toc-link--sub">State Categories</a>
+<a href="#section-21" class="toc-link toc-link--sub">etcd Constraints (Critical Path)</a>
+<a href="#section-22" class="toc-link toc-link--sub">Storage Growth Projections</a>
+<a href="#section-23" class="toc-link ">Network Requirements</a>
+<a href="#section-24" class="toc-link toc-link--sub">Control Plane Traffic</a>
+<a href="#section-25" class="toc-link toc-link--sub">Bandwidth Calculations</a>
+<a href="#section-26" class="toc-link toc-link--sub">Failure Detection Timing</a>
+<a href="#section-27" class="toc-link ">Cost Modeling</a>
+<a href="#section-28" class="toc-link toc-link--sub">Resource Utilization Targets</a>
+<a href="#section-29" class="toc-link toc-link--sub">Overcommit Ratios and Risk</a>
+<a href="#section-30" class="toc-link toc-link--sub">Cost Per Resource Unit</a>
+<a href="#section-31" class="toc-link toc-link--sub">Chargeback Model</a>
+<a href="#section-32" class="toc-link ">Constraint Summary for Architecture Decisions</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

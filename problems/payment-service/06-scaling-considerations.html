@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scaling Considerations — Payment Service | Learn System Design</title>
+  <meta name="description" content="Scaling Considerations for Payment Service system design. Part 6 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scaling Considerations — Payment Service">
+  <meta property="og:description" content="Scaling Considerations for Payment Service system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/payment-service/06-scaling-considerations.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/payment-service/06-scaling-considerations.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scaling Considerations — Payment Service",
+    "description": "Scaling Considerations for Payment Service system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/payment-service/06-scaling-considerations.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Payment Service</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-ecommerce" class="gen-sidebar-back">← E-commerce, Payments & Logistics</a>
+        <h2 class="gen-sidebar-title">Payment Service</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/payment-service/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/payment-service/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/payment-service/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/payment-service/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/payment-service/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/payment-service/06-scaling-considerations.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scaling Considerations</span></a>
+<a href="/problems/payment-service/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/payment-service/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/payment-service/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/payment-service/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/payment-service/">Payment Service</a> › Scaling Considerations
+        </nav>
+        <h1 class="gen-title">Scaling Considerations</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 6 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Scaling Considerations for Payment Service</h1>
+<h2 id="section-0">Overview</h2>
+<p>Scaling a payment service requires careful consideration of financial accuracy, regulatory compliance, and performance under extreme load. This document covers horizontal scaling, database optimization, caching strategies, and global distribution patterns.</p>
+<h2 id="section-1">Database Scaling Strategies</h2>
+<h3 id="section-2">1. Horizontal Partitioning (Sharding)</h3>
+<p><strong>Transaction Sharding by User ID:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Shard 1: user_id % 4 = 0</span>
+<span class="hljs-comment">-- Shard 2: user_id % 4 = 1</span>
+<span class="hljs-comment">-- Shard 3: user_id % 4 = 2</span>
+<span class="hljs-comment">-- Shard 4: user_id % 4 = 3</span>
+
+<span class="hljs-keyword">CREATE TABLE</span> transactions_shard_1 (
+    transaction_id UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    user_id <span class="hljs-type">BIGINT</span>,
+    amount <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">15</span>,<span class="hljs-number">2</span>),
+    created_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">CONSTRAINT</span> check_shard <span class="hljs-keyword">CHECK</span> (user_id <span class="hljs-operator">%</span> <span class="hljs-number">4</span> <span class="hljs-operator">=</span> <span class="hljs-number">0</span>)
+);</code></pre></div><p><strong>Time-based Partitioning for Analytics:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Monthly partitions for transaction history</span>
+<span class="hljs-keyword">CREATE TABLE</span> transactions_2024_01 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> transactions
+<span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-01-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>);
+
+<span class="hljs-keyword">CREATE TABLE</span> transactions_2024_02 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> transactions
+<span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-03-01&#x27;</span>);</code></pre></div><h3 id="section-3">2. Read Replicas for Query Distribution</h3>
+<p><strong>Master-Slave Configuration:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-comment"># Database cluster configuration</span>
+<span class="hljs-attr">database_cluster:</span>
+  <span class="hljs-attr">master:</span>
+    <span class="hljs-attr">host:</span> <span class="hljs-string">payment-db-master.internal</span>
+    <span class="hljs-attr">port:</span> <span class="hljs-number">5432</span>
+    <span class="hljs-attr">max_connections:</span> <span class="hljs-number">200</span>
+  
+  <span class="hljs-attr">read_replicas:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">host:</span> <span class="hljs-string">payment-db-replica-1.internal</span>
+      <span class="hljs-attr">port:</span> <span class="hljs-number">5432</span>
+      <span class="hljs-attr">weight:</span> <span class="hljs-number">50</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">host:</span> <span class="hljs-string">payment-db-replica-2.internal</span>
+      <span class="hljs-attr">port:</span> <span class="hljs-number">5432</span>
+      <span class="hljs-attr">weight:</span> <span class="hljs-number">50</span>
+  
+  <span class="hljs-attr">connection_pool:</span>
+    <span class="hljs-attr">min_size:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">max_size:</span> <span class="hljs-number">100</span>
+    <span class="hljs-attr">timeout:</span> <span class="hljs-string">30s</span></code></pre></div><h2 id="section-4">Microservices Scaling Architecture</h2>
+<h3 id="section-5">1. Service Decomposition</h3>
+<p><strong>Core Payment Services:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Payment Processing Service</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentProcessor</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.fraud_detector = FraudDetectionService()
+        <span class="hljs-variable language_">self</span>.vault_service = TokenVaultService()
+        <span class="hljs-variable language_">self</span>.gateway_router = PaymentGatewayRouter()
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">process_payment</span>(<span class="hljs-params">self, payment_request</span>):
+        <span class="hljs-comment"># Fraud check (async)</span>
+        fraud_score = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.fraud_detector.analyze(payment_request)
+        <span class="hljs-keyword">if</span> fraud_score &gt; <span class="hljs-number">0.8</span>:
+            <span class="hljs-keyword">return</span> PaymentResult(status=<span class="hljs-string">&quot;DECLINED&quot;</span>, reason=<span class="hljs-string">&quot;FRAUD_DETECTED&quot;</span>)
+        
+        <span class="hljs-comment"># Route to appropriate gateway</span>
+        gateway = <span class="hljs-variable language_">self</span>.gateway_router.select_gateway(payment_request)
+        result = <span class="hljs-keyword">await</span> gateway.charge(payment_request)
+        
+        <span class="hljs-keyword">return</span> result
+
+<span class="hljs-comment"># Separate service for wallet operations</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">WalletService</span>:
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_balance</span>(<span class="hljs-params">self, user_id</span>):
+        <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.db.fetch_balance(user_id)
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">update_balance</span>(<span class="hljs-params">self, user_id, amount, transaction_id</span>):
+        <span class="hljs-keyword">async</span> <span class="hljs-keyword">with</span> <span class="hljs-variable language_">self</span>.db.transaction():
+            current_balance = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.get_balance(user_id)
+            <span class="hljs-keyword">if</span> current_balance + amount &lt; <span class="hljs-number">0</span>:
+                <span class="hljs-keyword">raise</span> InsufficientFundsError()
+            
+            <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.db.update_balance(user_id, amount, transaction_id)</code></pre></div><h3 id="section-6">2. Auto-scaling Configuration</h3>
+<p><strong>Kubernetes HPA Setup:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">autoscaling/v2</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">HorizontalPodAutoscaler</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">payment-processor-hpa</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">scaleTargetRef:</span>
+    <span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">Deployment</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">payment-processor</span>
+  <span class="hljs-attr">minReplicas:</span> <span class="hljs-number">5</span>
+  <span class="hljs-attr">maxReplicas:</span> <span class="hljs-number">100</span>
+  <span class="hljs-attr">metrics:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Resource</span>
+    <span class="hljs-attr">resource:</span>
+      <span class="hljs-attr">name:</span> <span class="hljs-string">cpu</span>
+      <span class="hljs-attr">target:</span>
+        <span class="hljs-attr">type:</span> <span class="hljs-string">Utilization</span>
+        <span class="hljs-attr">averageUtilization:</span> <span class="hljs-number">70</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Resource</span>
+    <span class="hljs-attr">resource:</span>
+      <span class="hljs-attr">name:</span> <span class="hljs-string">memory</span>
+      <span class="hljs-attr">target:</span>
+        <span class="hljs-attr">type:</span> <span class="hljs-string">Utilization</span>
+        <span class="hljs-attr">averageUtilization:</span> <span class="hljs-number">80</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Pods</span>
+    <span class="hljs-attr">pods:</span>
+      <span class="hljs-attr">metric:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">payment_queue_length</span>
+      <span class="hljs-attr">target:</span>
+        <span class="hljs-attr">type:</span> <span class="hljs-string">AverageValue</span>
+        <span class="hljs-attr">averageValue:</span> <span class="hljs-string">&quot;10&quot;</span></code></pre></div><h2 id="section-7">Caching Strategies</h2>
+<h3 id="section-8">1. Multi-Level Caching</h3>
+<p><strong>Redis Cluster for Payment Data:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> redis.sentinel
+<span class="hljs-keyword">import</span> json
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentCache</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-comment"># Redis Sentinel for high availability</span>
+        <span class="hljs-variable language_">self</span>.sentinel = redis.sentinel.Sentinel([
+            (<span class="hljs-string">&#x27;redis-sentinel-1&#x27;</span>, <span class="hljs-number">26379</span>),
+            (<span class="hljs-string">&#x27;redis-sentinel-2&#x27;</span>, <span class="hljs-number">26379</span>),
+            (<span class="hljs-string">&#x27;redis-sentinel-3&#x27;</span>, <span class="hljs-number">26379</span>)
+        ])
+        <span class="hljs-variable language_">self</span>.master = <span class="hljs-variable language_">self</span>.sentinel.master_for(<span class="hljs-string">&#x27;payment-cache&#x27;</span>)
+        <span class="hljs-variable language_">self</span>.slave = <span class="hljs-variable language_">self</span>.sentinel.slave_for(<span class="hljs-string">&#x27;payment-cache&#x27;</span>)
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">cache_payment_method</span>(<span class="hljs-params">self, user_id, payment_method</span>):
+        key = <span class="hljs-string">f&quot;payment_method:<span class="hljs-subst">{user_id}</span>&quot;</span>
+        <span class="hljs-comment"># Cache for 1 hour</span>
+        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.master.setex(key, <span class="hljs-number">3600</span>, json.dumps(payment_method))
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_cached_payment_method</span>(<span class="hljs-params">self, user_id</span>):
+        key = <span class="hljs-string">f&quot;payment_method:<span class="hljs-subst">{user_id}</span>&quot;</span>
+        cached = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.slave.get(key)
+        <span class="hljs-keyword">return</span> json.loads(cached) <span class="hljs-keyword">if</span> cached <span class="hljs-keyword">else</span> <span class="hljs-literal">None</span>
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">cache_fraud_score</span>(<span class="hljs-params">self, transaction_id, score</span>):
+        key = <span class="hljs-string">f&quot;fraud_score:<span class="hljs-subst">{transaction_id}</span>&quot;</span>
+        <span class="hljs-comment"># Cache fraud scores for 24 hours</span>
+        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.master.setex(key, <span class="hljs-number">86400</span>, <span class="hljs-built_in">str</span>(score))</code></pre></div><h3 id="section-9">2. CDN for Static Content</h3>
+<p><strong>CloudFront Configuration:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-comment"># CDN configuration for payment forms and static assets</span>
+<span class="hljs-attr">cdn_config:</span>
+  <span class="hljs-attr">origins:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">domain:</span> <span class="hljs-string">payment-api.company.com</span>
+      <span class="hljs-attr">path_patterns:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;/static/*&quot;</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;/js/*&quot;</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;/css/*&quot;</span>
+  
+  <span class="hljs-attr">cache_behaviors:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">path_pattern:</span> <span class="hljs-string">&quot;/static/*&quot;</span>
+      <span class="hljs-attr">ttl:</span> <span class="hljs-number">86400</span>  <span class="hljs-comment"># 24 hours</span>
+      <span class="hljs-attr">compress:</span> <span class="hljs-literal">true</span>
+    
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">path_pattern:</span> <span class="hljs-string">&quot;/api/*&quot;</span>
+      <span class="hljs-attr">ttl:</span> <span class="hljs-number">0</span>  <span class="hljs-comment"># No caching for API calls</span>
+      <span class="hljs-attr">forward_headers:</span> [<span class="hljs-string">&quot;Authorization&quot;</span>, <span class="hljs-string">&quot;X-Request-ID&quot;</span>]</code></pre></div><h2 id="section-10">Message Queue Scaling</h2>
+<h3 id="section-11">1. Apache Kafka for Event Streaming</h3>
+<p><strong>Kafka Configuration:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-comment"># Kafka cluster for payment events</span>
+<span class="hljs-attr">kafka_cluster:</span>
+  <span class="hljs-attr">brokers:</span> <span class="hljs-number">9</span>
+  <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">partitions_per_topic:</span> <span class="hljs-number">12</span>
+  
+  <span class="hljs-attr">topics:</span>
+    <span class="hljs-attr">payment_events:</span>
+      <span class="hljs-attr">partitions:</span> <span class="hljs-number">24</span>
+      <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">retention_ms:</span> <span class="hljs-number">604800000</span>  <span class="hljs-comment"># 7 days</span>
+    
+    <span class="hljs-attr">fraud_alerts:</span>
+      <span class="hljs-attr">partitions:</span> <span class="hljs-number">12</span>
+      <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">retention_ms:</span> <span class="hljs-number">2592000000</span>  <span class="hljs-comment"># 30 days</span>
+    
+    <span class="hljs-attr">webhook_events:</span>
+      <span class="hljs-attr">partitions:</span> <span class="hljs-number">36</span>
+      <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">retention_ms:</span> <span class="hljs-number">259200000</span>  <span class="hljs-comment"># 3 days</span></code></pre></div><p><strong>Event Producer:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> kafka <span class="hljs-keyword">import</span> KafkaProducer
+<span class="hljs-keyword">import</span> json
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentEventProducer</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.producer = KafkaProducer(
+            bootstrap_servers=[<span class="hljs-string">&#x27;kafka-1:9092&#x27;</span>, <span class="hljs-string">&#x27;kafka-2:9092&#x27;</span>, <span class="hljs-string">&#x27;kafka-3:9092&#x27;</span>],
+            value_serializer=<span class="hljs-keyword">lambda</span> v: json.dumps(v).encode(<span class="hljs-string">&#x27;utf-8&#x27;</span>),
+            acks=<span class="hljs-string">&#x27;all&#x27;</span>,  <span class="hljs-comment"># Wait for all replicas</span>
+            retries=<span class="hljs-number">3</span>,
+            batch_size=<span class="hljs-number">16384</span>,
+            linger_ms=<span class="hljs-number">10</span>
+        )
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">publish_payment_event</span>(<span class="hljs-params">self, event</span>):
+        <span class="hljs-comment"># Partition by user_id for ordering</span>
+        partition_key = <span class="hljs-built_in">str</span>(event[<span class="hljs-string">&#x27;user_id&#x27;</span>]).encode(<span class="hljs-string">&#x27;utf-8&#x27;</span>)
+        
+        <span class="hljs-variable language_">self</span>.producer.send(
+            <span class="hljs-string">&#x27;payment_events&#x27;</span>,
+            value=event,
+            key=partition_key
+        )</code></pre></div><h2 id="section-12">Global Distribution</h2>
+<h3 id="section-13">1. Multi-Region Architecture</h3>
+<p><strong>Regional Deployment Strategy:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-comment"># Global regions configuration</span>
+<span class="hljs-attr">regions:</span>
+  <span class="hljs-attr">us_east:</span>
+    <span class="hljs-attr">primary:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">services:</span> [<span class="hljs-string">payment_processor</span>, <span class="hljs-string">fraud_detection</span>, <span class="hljs-string">vault</span>]
+    <span class="hljs-attr">database:</span> <span class="hljs-string">primary_master</span>
+    
+  <span class="hljs-attr">us_west:</span>
+    <span class="hljs-attr">primary:</span> <span class="hljs-literal">false</span>
+    <span class="hljs-attr">services:</span> [<span class="hljs-string">payment_processor</span>, <span class="hljs-string">fraud_detection</span>]
+    <span class="hljs-attr">database:</span> <span class="hljs-string">read_replica</span>
+    
+  <span class="hljs-attr">eu_west:</span>
+    <span class="hljs-attr">primary:</span> <span class="hljs-literal">false</span>
+    <span class="hljs-attr">services:</span> [<span class="hljs-string">payment_processor</span>, <span class="hljs-string">fraud_detection</span>, <span class="hljs-string">vault</span>]
+    <span class="hljs-attr">database:</span> <span class="hljs-string">regional_master</span>
+    <span class="hljs-attr">compliance:</span> [<span class="hljs-string">GDPR</span>, <span class="hljs-string">PSD2</span>]
+    
+  <span class="hljs-attr">asia_pacific:</span>
+    <span class="hljs-attr">primary:</span> <span class="hljs-literal">false</span>
+    <span class="hljs-attr">services:</span> [<span class="hljs-string">payment_processor</span>]
+    <span class="hljs-attr">database:</span> <span class="hljs-string">read_replica</span></code></pre></div><h3 id="section-14">2. Cross-Region Data Replication</h3>
+<p><strong>Database Replication Setup:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">CrossRegionReplication</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.regions = {
+            <span class="hljs-string">&#x27;us-east-1&#x27;</span>: {<span class="hljs-string">&#x27;primary&#x27;</span>: <span class="hljs-literal">True</span>, <span class="hljs-string">&#x27;endpoint&#x27;</span>: <span class="hljs-string">&#x27;payment-db-us-east.rds.amazonaws.com&#x27;</span>},
+            <span class="hljs-string">&#x27;eu-west-1&#x27;</span>: {<span class="hljs-string">&#x27;primary&#x27;</span>: <span class="hljs-literal">False</span>, <span class="hljs-string">&#x27;endpoint&#x27;</span>: <span class="hljs-string">&#x27;payment-db-eu-west.rds.amazonaws.com&#x27;</span>},
+            <span class="hljs-string">&#x27;ap-southeast-1&#x27;</span>: {<span class="hljs-string">&#x27;primary&#x27;</span>: <span class="hljs-literal">False</span>, <span class="hljs-string">&#x27;endpoint&#x27;</span>: <span class="hljs-string">&#x27;payment-db-ap-se.rds.amazonaws.com&#x27;</span>}
+        }
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">replicate_transaction</span>(<span class="hljs-params">self, transaction</span>):
+        <span class="hljs-comment"># Write to primary region first</span>
+        primary_result = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.write_to_primary(transaction)
+        
+        <span class="hljs-comment"># Async replication to other regions</span>
+        replication_tasks = []
+        <span class="hljs-keyword">for</span> region, config <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.regions.items():
+            <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> config[<span class="hljs-string">&#x27;primary&#x27;</span>]:
+                task = <span class="hljs-variable language_">self</span>.replicate_to_region(transaction, region)
+                replication_tasks.append(task)
+        
+        <span class="hljs-comment"># Don&#x27;t wait for replication to complete</span>
+        asyncio.create_task(asyncio.gather(*replication_tasks))
+        
+        <span class="hljs-keyword">return</span> primary_result</code></pre></div><h2 id="section-15">Load Balancing Strategies</h2>
+<h3 id="section-16">1. Application Load Balancer Configuration</h3>
+<p><strong>ALB with Health Checks:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">load_balancer:</span>
+  <span class="hljs-attr">type:</span> <span class="hljs-string">application</span>
+  <span class="hljs-attr">scheme:</span> <span class="hljs-string">internet-facing</span>
+  
+  <span class="hljs-attr">listeners:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">port:</span> <span class="hljs-number">443</span>
+      <span class="hljs-attr">protocol:</span> <span class="hljs-string">HTTPS</span>
+      <span class="hljs-attr">ssl_certificate:</span> <span class="hljs-string">payment-service-cert</span>
+      
+      <span class="hljs-attr">rules:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">path:</span> <span class="hljs-string">&quot;/api/v1/payments/*&quot;</span>
+          <span class="hljs-attr">target_group:</span> <span class="hljs-string">payment-processor-tg</span>
+          
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">path:</span> <span class="hljs-string">&quot;/api/v1/webhooks/*&quot;</span>
+          <span class="hljs-attr">target_group:</span> <span class="hljs-string">webhook-handler-tg</span>
+  
+  <span class="hljs-attr">target_groups:</span>
+    <span class="hljs-attr">payment_processor_tg:</span>
+      <span class="hljs-attr">protocol:</span> <span class="hljs-string">HTTP</span>
+      <span class="hljs-attr">port:</span> <span class="hljs-number">8080</span>
+      <span class="hljs-attr">health_check:</span>
+        <span class="hljs-attr">path:</span> <span class="hljs-string">&quot;/health&quot;</span>
+        <span class="hljs-attr">interval:</span> <span class="hljs-number">30</span>
+        <span class="hljs-attr">timeout:</span> <span class="hljs-number">5</span>
+        <span class="hljs-attr">healthy_threshold:</span> <span class="hljs-number">2</span>
+        <span class="hljs-attr">unhealthy_threshold:</span> <span class="hljs-number">3</span></code></pre></div><h3 id="section-17">2. Circuit Breaker Pattern</h3>
+<p><strong>Circuit Breaker Implementation:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> asyncio
+<span class="hljs-keyword">from</span> enum <span class="hljs-keyword">import</span> Enum
+<span class="hljs-keyword">from</span> datetime <span class="hljs-keyword">import</span> datetime, timedelta
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">CircuitState</span>(<span class="hljs-title class_ inherited__">Enum</span>):
+    CLOSED = <span class="hljs-string">&quot;closed&quot;</span>
+    OPEN = <span class="hljs-string">&quot;open&quot;</span>
+    HALF_OPEN = <span class="hljs-string">&quot;half_open&quot;</span>
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">CircuitBreaker</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, failure_threshold=<span class="hljs-number">5</span>, timeout=<span class="hljs-number">60</span></span>):
+        <span class="hljs-variable language_">self</span>.failure_threshold = failure_threshold
+        <span class="hljs-variable language_">self</span>.timeout = timeout
+        <span class="hljs-variable language_">self</span>.failure_count = <span class="hljs-number">0</span>
+        <span class="hljs-variable language_">self</span>.last_failure_time = <span class="hljs-literal">None</span>
+        <span class="hljs-variable language_">self</span>.state = CircuitState.CLOSED
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">call</span>(<span class="hljs-params">self, func, *args, **kwargs</span>):
+        <span class="hljs-keyword">if</span> <span class="hljs-variable language_">self</span>.state == CircuitState.OPEN:
+            <span class="hljs-keyword">if</span> <span class="hljs-variable language_">self</span>._should_attempt_reset():
+                <span class="hljs-variable language_">self</span>.state = CircuitState.HALF_OPEN
+            <span class="hljs-keyword">else</span>:
+                <span class="hljs-keyword">raise</span> CircuitBreakerOpenError(<span class="hljs-string">&quot;Circuit breaker is open&quot;</span>)
+        
+        <span class="hljs-keyword">try</span>:
+            result = <span class="hljs-keyword">await</span> func(*args, **kwargs)
+            <span class="hljs-variable language_">self</span>._on_success()
+            <span class="hljs-keyword">return</span> result
+        <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+            <span class="hljs-variable language_">self</span>._on_failure()
+            <span class="hljs-keyword">raise</span> e
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_should_attempt_reset</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-keyword">return</span> (datetime.now() - <span class="hljs-variable language_">self</span>.last_failure_time) &gt; timedelta(seconds=<span class="hljs-variable language_">self</span>.timeout)
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_on_success</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.failure_count = <span class="hljs-number">0</span>
+        <span class="hljs-variable language_">self</span>.state = CircuitState.CLOSED
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_on_failure</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.failure_count += <span class="hljs-number">1</span>
+        <span class="hljs-variable language_">self</span>.last_failure_time = datetime.now()
+        
+        <span class="hljs-keyword">if</span> <span class="hljs-variable language_">self</span>.failure_count &gt;= <span class="hljs-variable language_">self</span>.failure_threshold:
+            <span class="hljs-variable language_">self</span>.state = CircuitState.OPEN
+
+<span class="hljs-comment"># Usage in payment gateway</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentGateway</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.circuit_breaker = CircuitBreaker(failure_threshold=<span class="hljs-number">3</span>, timeout=<span class="hljs-number">30</span>)
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">process_payment</span>(<span class="hljs-params">self, payment_data</span>):
+        <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.circuit_breaker.call(<span class="hljs-variable language_">self</span>._make_payment_request, payment_data)</code></pre></div><h2 id="section-18">Performance Optimization</h2>
+<h3 id="section-19">1. Connection Pooling</h3>
+<p><strong>Database Connection Pool:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> asyncpg
+<span class="hljs-keyword">import</span> asyncio
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">DatabasePool</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.pool = <span class="hljs-literal">None</span>
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">initialize</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.pool = <span class="hljs-keyword">await</span> asyncpg.create_pool(
+            host=<span class="hljs-string">&#x27;payment-db.internal&#x27;</span>,
+            port=<span class="hljs-number">5432</span>,
+            user=<span class="hljs-string">&#x27;payment_service&#x27;</span>,
+            password=<span class="hljs-string">&#x27;secure_password&#x27;</span>,
+            database=<span class="hljs-string">&#x27;payments&#x27;</span>,
+            min_size=<span class="hljs-number">20</span>,
+            max_size=<span class="hljs-number">100</span>,
+            command_timeout=<span class="hljs-number">30</span>,
+            server_settings={
+                <span class="hljs-string">&#x27;application_name&#x27;</span>: <span class="hljs-string">&#x27;payment_service&#x27;</span>,
+                <span class="hljs-string">&#x27;jit&#x27;</span>: <span class="hljs-string">&#x27;off&#x27;</span>  <span class="hljs-comment"># Disable JIT for consistent performance</span>
+            }
+        )
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">execute_transaction</span>(<span class="hljs-params">self, query, *args</span>):
+        <span class="hljs-keyword">async</span> <span class="hljs-keyword">with</span> <span class="hljs-variable language_">self</span>.pool.acquire() <span class="hljs-keyword">as</span> connection:
+            <span class="hljs-keyword">async</span> <span class="hljs-keyword">with</span> connection.transaction():
+                <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> connection.fetch(query, *args)</code></pre></div><h3 id="section-20">2. Async Processing</h3>
+<p><strong>Async Payment Processing:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">import</span> asyncio
+<span class="hljs-keyword">from</span> concurrent.futures <span class="hljs-keyword">import</span> ThreadPoolExecutor
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">AsyncPaymentProcessor</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.executor = ThreadPoolExecutor(max_workers=<span class="hljs-number">50</span>)
+        <span class="hljs-variable language_">self</span>.semaphore = asyncio.Semaphore(<span class="hljs-number">100</span>)  <span class="hljs-comment"># Limit concurrent operations</span>
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">process_batch_payments</span>(<span class="hljs-params">self, payments</span>):
+        <span class="hljs-keyword">async</span> <span class="hljs-keyword">with</span> <span class="hljs-variable language_">self</span>.semaphore:
+            tasks = []
+            <span class="hljs-keyword">for</span> payment <span class="hljs-keyword">in</span> payments:
+                task = <span class="hljs-variable language_">self</span>.process_single_payment(payment)
+                tasks.append(task)
+            
+            <span class="hljs-comment"># Process up to 10 payments concurrently</span>
+            results = []
+            <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(tasks), <span class="hljs-number">10</span>):
+                batch = tasks[i:i+<span class="hljs-number">10</span>]
+                batch_results = <span class="hljs-keyword">await</span> asyncio.gather(*batch, return_exceptions=<span class="hljs-literal">True</span>)
+                results.extend(batch_results)
+            
+            <span class="hljs-keyword">return</span> results
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">process_single_payment</span>(<span class="hljs-params">self, payment</span>):
+        <span class="hljs-comment"># CPU-intensive fraud detection in thread pool</span>
+        fraud_score = <span class="hljs-keyword">await</span> asyncio.get_event_loop().run_in_executor(
+            <span class="hljs-variable language_">self</span>.executor, <span class="hljs-variable language_">self</span>.calculate_fraud_score, payment
+        )
+        
+        <span class="hljs-keyword">if</span> fraud_score &gt; <span class="hljs-number">0.8</span>:
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;declined&quot;</span>, <span class="hljs-string">&quot;reason&quot;</span>: <span class="hljs-string">&quot;fraud&quot;</span>}
+        
+        <span class="hljs-comment"># I/O bound payment gateway call</span>
+        <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.charge_payment_gateway(payment)</code></pre></div><h2 id="section-21">Monitoring and Alerting</h2>
+<h3 id="section-22">1. Key Metrics to Track</h3>
+<p><strong>Performance Metrics:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> prometheus_client <span class="hljs-keyword">import</span> Counter, Histogram, Gauge
+
+<span class="hljs-comment"># Payment processing metrics</span>
+payment_requests_total = Counter(<span class="hljs-string">&#x27;payment_requests_total&#x27;</span>, <span class="hljs-string">&#x27;Total payment requests&#x27;</span>, [<span class="hljs-string">&#x27;status&#x27;</span>, <span class="hljs-string">&#x27;gateway&#x27;</span>])
+payment_processing_duration = Histogram(<span class="hljs-string">&#x27;payment_processing_seconds&#x27;</span>, <span class="hljs-string">&#x27;Payment processing duration&#x27;</span>)
+active_connections = Gauge(<span class="hljs-string">&#x27;database_connections_active&#x27;</span>, <span class="hljs-string">&#x27;Active database connections&#x27;</span>)
+fraud_detection_duration = Histogram(<span class="hljs-string">&#x27;fraud_detection_seconds&#x27;</span>, <span class="hljs-string">&#x27;Fraud detection duration&#x27;</span>)
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">MetricsCollector</span>:
+<span class="hljs-meta">    @staticmethod</span>
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">record_payment_request</span>(<span class="hljs-params">status, gateway</span>):
+        payment_requests_total.labels(status=status, gateway=gateway).inc()
+    
+<span class="hljs-meta">    @staticmethod</span>
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">record_processing_time</span>(<span class="hljs-params">duration</span>):
+        payment_processing_duration.observe(duration)
+    
+<span class="hljs-meta">    @staticmethod</span>
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">update_active_connections</span>(<span class="hljs-params">count</span>):
+        active_connections.<span class="hljs-built_in">set</span>(count)</code></pre></div><h3 id="section-23">2. Health Check Endpoints</h3>
+<p><strong>Comprehensive Health Checks:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> fastapi <span class="hljs-keyword">import</span> FastAPI, HTTPException
+<span class="hljs-keyword">import</span> asyncio
+
+app = FastAPI()
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">HealthChecker</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.db_pool = DatabasePool()
+        <span class="hljs-variable language_">self</span>.redis_client = RedisClient()
+        <span class="hljs-variable language_">self</span>.kafka_producer = KafkaProducer()
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">check_database</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-keyword">try</span>:
+            <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.db_pool.execute(<span class="hljs-string">&quot;SELECT 1&quot;</span>)
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;healthy&quot;</span>, <span class="hljs-string">&quot;response_time&quot;</span>: <span class="hljs-string">&quot;&lt; 100ms&quot;</span>}
+        <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;unhealthy&quot;</span>, <span class="hljs-string">&quot;error&quot;</span>: <span class="hljs-built_in">str</span>(e)}
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">check_redis</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-keyword">try</span>:
+            <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.redis_client.ping()
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;healthy&quot;</span>}
+        <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;unhealthy&quot;</span>, <span class="hljs-string">&quot;error&quot;</span>: <span class="hljs-built_in">str</span>(e)}
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">check_kafka</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-keyword">try</span>:
+            <span class="hljs-comment"># Check if we can produce a test message</span>
+            <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.kafka_producer.send(<span class="hljs-string">&#x27;health_check&#x27;</span>, {<span class="hljs-string">&#x27;test&#x27;</span>: <span class="hljs-literal">True</span>})
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;healthy&quot;</span>}
+        <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;unhealthy&quot;</span>, <span class="hljs-string">&quot;error&quot;</span>: <span class="hljs-built_in">str</span>(e)}
+
+<span class="hljs-meta">@app.get(<span class="hljs-params"><span class="hljs-string">&quot;/health&quot;</span></span>)</span>
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">health_check</span>():
+    checker = HealthChecker()
+    
+    checks = <span class="hljs-keyword">await</span> asyncio.gather(
+        checker.check_database(),
+        checker.check_redis(),
+        checker.check_kafka(),
+        return_exceptions=<span class="hljs-literal">True</span>
+    )
+    
+    db_health, redis_health, kafka_health = checks
+    
+    overall_status = <span class="hljs-string">&quot;healthy&quot;</span>
+    <span class="hljs-keyword">if</span> <span class="hljs-built_in">any</span>(check.get(<span class="hljs-string">&quot;status&quot;</span>) == <span class="hljs-string">&quot;unhealthy&quot;</span> <span class="hljs-keyword">for</span> check <span class="hljs-keyword">in</span> checks):
+        overall_status = <span class="hljs-string">&quot;unhealthy&quot;</span>
+    
+    <span class="hljs-keyword">return</span> {
+        <span class="hljs-string">&quot;status&quot;</span>: overall_status,
+        <span class="hljs-string">&quot;timestamp&quot;</span>: datetime.utcnow().isoformat(),
+        <span class="hljs-string">&quot;checks&quot;</span>: {
+            <span class="hljs-string">&quot;database&quot;</span>: db_health,
+            <span class="hljs-string">&quot;redis&quot;</span>: redis_health,
+            <span class="hljs-string">&quot;kafka&quot;</span>: kafka_health
+        }
+    }</code></pre></div><h2 id="section-24">Capacity Planning</h2>
+<h3 id="section-25">1. Traffic Estimation</h3>
+<p><strong>Peak Load Calculations:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">CapacityPlanner</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.base_tps = <span class="hljs-number">1000</span>  <span class="hljs-comment"># Transactions per second</span>
+        <span class="hljs-variable language_">self</span>.peak_multiplier = <span class="hljs-number">10</span>  <span class="hljs-comment"># Black Friday multiplier</span>
+        <span class="hljs-variable language_">self</span>.safety_margin = <span class="hljs-number">1.5</span>
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">calculate_required_capacity</span>(<span class="hljs-params">self</span>):
+        peak_tps = <span class="hljs-variable language_">self</span>.base_tps * <span class="hljs-variable language_">self</span>.peak_multiplier
+        required_tps = peak_tps * <span class="hljs-variable language_">self</span>.safety_margin
+        
+        <span class="hljs-comment"># Each instance can handle 100 TPS</span>
+        required_instances = math.ceil(required_tps / <span class="hljs-number">100</span>)
+        
+        <span class="hljs-comment"># Database connections (10 per instance)</span>
+        required_db_connections = required_instances * <span class="hljs-number">10</span>
+        
+        <span class="hljs-comment"># Redis memory (1GB per 1000 TPS)</span>
+        required_redis_memory = math.ceil(required_tps / <span class="hljs-number">1000</span>)
+        
+        <span class="hljs-keyword">return</span> {
+            <span class="hljs-string">&quot;required_instances&quot;</span>: required_instances,
+            <span class="hljs-string">&quot;required_db_connections&quot;</span>: required_db_connections,
+            <span class="hljs-string">&quot;required_redis_memory_gb&quot;</span>: required_redis_memory,
+            <span class="hljs-string">&quot;estimated_cost_per_hour&quot;</span>: required_instances * <span class="hljs-number">0.50</span>  <span class="hljs-comment"># $0.50 per instance</span>
+        }</code></pre></div><h3 id="section-26">2. Auto-scaling Policies</h3>
+<p><strong>Predictive Scaling:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-comment"># CloudWatch scheduled scaling for known traffic patterns</span>
+<span class="hljs-attr">scheduled_scaling:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">&quot;morning_rush&quot;</span>
+    <span class="hljs-attr">schedule:</span> <span class="hljs-string">&quot;0 8 * * MON-FRI&quot;</span>  <span class="hljs-comment"># 8 AM weekdays</span>
+    <span class="hljs-attr">min_capacity:</span> <span class="hljs-number">20</span>
+    <span class="hljs-attr">max_capacity:</span> <span class="hljs-number">50</span>
+    <span class="hljs-attr">target_capacity:</span> <span class="hljs-number">30</span>
+  
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">&quot;evening_peak&quot;</span>
+    <span class="hljs-attr">schedule:</span> <span class="hljs-string">&quot;0 18 * * *&quot;</span>  <span class="hljs-comment"># 6 PM daily</span>
+    <span class="hljs-attr">min_capacity:</span> <span class="hljs-number">25</span>
+    <span class="hljs-attr">max_capacity:</span> <span class="hljs-number">60</span>
+    <span class="hljs-attr">target_capacity:</span> <span class="hljs-number">40</span>
+  
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">&quot;weekend_low&quot;</span>
+    <span class="hljs-attr">schedule:</span> <span class="hljs-string">&quot;0 2 * * SAT,SUN&quot;</span>  <span class="hljs-comment"># 2 AM weekends</span>
+    <span class="hljs-attr">min_capacity:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">max_capacity:</span> <span class="hljs-number">25</span>
+    <span class="hljs-attr">target_capacity:</span> <span class="hljs-number">15</span>
+
+<span class="hljs-comment"># Reactive scaling based on metrics</span>
+<span class="hljs-attr">reactive_scaling:</span>
+  <span class="hljs-attr">scale_up:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">metric:</span> <span class="hljs-string">&quot;CPUUtilization&quot;</span>
+      <span class="hljs-attr">threshold:</span> <span class="hljs-number">70</span>
+      <span class="hljs-attr">duration:</span> <span class="hljs-number">300</span>  <span class="hljs-comment"># 5 minutes</span>
+      <span class="hljs-attr">action:</span> <span class="hljs-string">&quot;increase_capacity_by_20_percent&quot;</span>
+    
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">metric:</span> <span class="hljs-string">&quot;payment_queue_length&quot;</span>
+      <span class="hljs-attr">threshold:</span> <span class="hljs-number">100</span>
+      <span class="hljs-attr">duration:</span> <span class="hljs-number">60</span>  <span class="hljs-comment"># 1 minute</span>
+      <span class="hljs-attr">action:</span> <span class="hljs-string">&quot;increase_capacity_by_50_percent&quot;</span>
+  
+  <span class="hljs-attr">scale_down:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">metric:</span> <span class="hljs-string">&quot;CPUUtilization&quot;</span>
+      <span class="hljs-attr">threshold:</span> <span class="hljs-number">30</span>
+      <span class="hljs-attr">duration:</span> <span class="hljs-number">900</span>  <span class="hljs-comment"># 15 minutes</span>
+      <span class="hljs-attr">action:</span> <span class="hljs-string">&quot;decrease_capacity_by_10_percent&quot;</span></code></pre></div><h2 id="section-27">Cost Optimization</h2>
+<h3 id="section-28">1. Resource Right-sizing</h3>
+<p><strong>Instance Optimization:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">CostOptimizer</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.instance_types = {
+            <span class="hljs-string">&#x27;t3.medium&#x27;</span>: {<span class="hljs-string">&#x27;cpu&#x27;</span>: <span class="hljs-number">2</span>, <span class="hljs-string">&#x27;memory&#x27;</span>: <span class="hljs-number">4</span>, <span class="hljs-string">&#x27;cost_per_hour&#x27;</span>: <span class="hljs-number">0.0416</span>},
+            <span class="hljs-string">&#x27;t3.large&#x27;</span>: {<span class="hljs-string">&#x27;cpu&#x27;</span>: <span class="hljs-number">2</span>, <span class="hljs-string">&#x27;memory&#x27;</span>: <span class="hljs-number">8</span>, <span class="hljs-string">&#x27;cost_per_hour&#x27;</span>: <span class="hljs-number">0.0832</span>},
+            <span class="hljs-string">&#x27;c5.large&#x27;</span>: {<span class="hljs-string">&#x27;cpu&#x27;</span>: <span class="hljs-number">2</span>, <span class="hljs-string">&#x27;memory&#x27;</span>: <span class="hljs-number">4</span>, <span class="hljs-string">&#x27;cost_per_hour&#x27;</span>: <span class="hljs-number">0.085</span>},
+            <span class="hljs-string">&#x27;c5.xlarge&#x27;</span>: {<span class="hljs-string">&#x27;cpu&#x27;</span>: <span class="hljs-number">4</span>, <span class="hljs-string">&#x27;memory&#x27;</span>: <span class="hljs-number">8</span>, <span class="hljs-string">&#x27;cost_per_hour&#x27;</span>: <span class="hljs-number">0.17</span>}
+        }
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">recommend_instance_type</span>(<span class="hljs-params">self, cpu_requirement, memory_requirement, tps_requirement</span>):
+        suitable_instances = []
+        
+        <span class="hljs-keyword">for</span> instance_type, specs <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.instance_types.items():
+            <span class="hljs-keyword">if</span> specs[<span class="hljs-string">&#x27;cpu&#x27;</span>] &gt;= cpu_requirement <span class="hljs-keyword">and</span> specs[<span class="hljs-string">&#x27;memory&#x27;</span>] &gt;= memory_requirement:
+                <span class="hljs-comment"># Estimate TPS capacity (rough calculation)</span>
+                estimated_tps = specs[<span class="hljs-string">&#x27;cpu&#x27;</span>] * <span class="hljs-number">50</span>  <span class="hljs-comment"># 50 TPS per CPU</span>
+                
+                <span class="hljs-keyword">if</span> estimated_tps &gt;= tps_requirement:
+                    cost_per_tps = specs[<span class="hljs-string">&#x27;cost_per_hour&#x27;</span>] / estimated_tps
+                    suitable_instances.append({
+                        <span class="hljs-string">&#x27;type&#x27;</span>: instance_type,
+                        <span class="hljs-string">&#x27;cost_per_hour&#x27;</span>: specs[<span class="hljs-string">&#x27;cost_per_hour&#x27;</span>],
+                        <span class="hljs-string">&#x27;cost_per_tps&#x27;</span>: cost_per_tps,
+                        <span class="hljs-string">&#x27;estimated_tps&#x27;</span>: estimated_tps
+                    })
+        
+        <span class="hljs-comment"># Sort by cost efficiency</span>
+        <span class="hljs-keyword">return</span> <span class="hljs-built_in">sorted</span>(suitable_instances, key=<span class="hljs-keyword">lambda</span> x: x[<span class="hljs-string">&#x27;cost_per_tps&#x27;</span>])</code></pre></div><h3 id="section-29">2. Reserved Capacity Planning</h3>
+<p><strong>Reserved Instance Strategy:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-comment"># Reserved capacity for baseline load</span>
+<span class="hljs-attr">reserved_instances:</span>
+  <span class="hljs-attr">payment_processor:</span>
+    <span class="hljs-attr">instance_type:</span> <span class="hljs-string">&quot;c5.large&quot;</span>
+    <span class="hljs-attr">count:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">term:</span> <span class="hljs-string">&quot;1_year&quot;</span>
+    <span class="hljs-attr">payment_option:</span> <span class="hljs-string">&quot;partial_upfront&quot;</span>
+    <span class="hljs-attr">estimated_savings:</span> <span class="hljs-string">&quot;40%&quot;</span>
+  
+  <span class="hljs-attr">database:</span>
+    <span class="hljs-attr">instance_type:</span> <span class="hljs-string">&quot;r5.xlarge&quot;</span>
+    <span class="hljs-attr">count:</span> <span class="hljs-number">2</span>
+    <span class="hljs-attr">term:</span> <span class="hljs-string">&quot;3_year&quot;</span>
+    <span class="hljs-attr">payment_option:</span> <span class="hljs-string">&quot;all_upfront&quot;</span>
+    <span class="hljs-attr">estimated_savings:</span> <span class="hljs-string">&quot;60%&quot;</span>
+
+<span class="hljs-comment"># Spot instances for batch processing</span>
+<span class="hljs-attr">spot_instances:</span>
+  <span class="hljs-attr">fraud_analysis:</span>
+    <span class="hljs-attr">instance_type:</span> <span class="hljs-string">&quot;m5.large&quot;</span>
+    <span class="hljs-attr">max_price:</span> <span class="hljs-string">&quot;$0.05&quot;</span>
+    <span class="hljs-attr">interruption_handling:</span> <span class="hljs-string">&quot;graceful_shutdown&quot;</span></code></pre></div><p>This scaling considerations document provides comprehensive strategies for handling growth from thousands to millions of transactions per second while maintaining financial accuracy and regulatory compliance. The next file will cover tradeoffs and alternatives in payment system design.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/payment-service/05-api-design.html" class="gen-page-btn gen-page-prev">← API Design</a>
+        <a href="/problems/payment-service/07-tradeoffs-alternatives.html" class="gen-page-btn gen-page-next">Trade-offs & Alternatives →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Database Scaling Strategies</a>
+<a href="#section-2" class="toc-link toc-link--sub">1. Horizontal Partitioning (Sharding)</a>
+<a href="#section-3" class="toc-link toc-link--sub">2. Read Replicas for Query Distribution</a>
+<a href="#section-4" class="toc-link ">Microservices Scaling Architecture</a>
+<a href="#section-5" class="toc-link toc-link--sub">1. Service Decomposition</a>
+<a href="#section-6" class="toc-link toc-link--sub">2. Auto-scaling Configuration</a>
+<a href="#section-7" class="toc-link ">Caching Strategies</a>
+<a href="#section-8" class="toc-link toc-link--sub">1. Multi-Level Caching</a>
+<a href="#section-9" class="toc-link toc-link--sub">2. CDN for Static Content</a>
+<a href="#section-10" class="toc-link ">Message Queue Scaling</a>
+<a href="#section-11" class="toc-link toc-link--sub">1. Apache Kafka for Event Streaming</a>
+<a href="#section-12" class="toc-link ">Global Distribution</a>
+<a href="#section-13" class="toc-link toc-link--sub">1. Multi-Region Architecture</a>
+<a href="#section-14" class="toc-link toc-link--sub">2. Cross-Region Data Replication</a>
+<a href="#section-15" class="toc-link ">Load Balancing Strategies</a>
+<a href="#section-16" class="toc-link toc-link--sub">1. Application Load Balancer Configuration</a>
+<a href="#section-17" class="toc-link toc-link--sub">2. Circuit Breaker Pattern</a>
+<a href="#section-18" class="toc-link ">Performance Optimization</a>
+<a href="#section-19" class="toc-link toc-link--sub">1. Connection Pooling</a>
+<a href="#section-20" class="toc-link toc-link--sub">2. Async Processing</a>
+<a href="#section-21" class="toc-link ">Monitoring and Alerting</a>
+<a href="#section-22" class="toc-link toc-link--sub">1. Key Metrics to Track</a>
+<a href="#section-23" class="toc-link toc-link--sub">2. Health Check Endpoints</a>
+<a href="#section-24" class="toc-link ">Capacity Planning</a>
+<a href="#section-25" class="toc-link toc-link--sub">1. Traffic Estimation</a>
+<a href="#section-26" class="toc-link toc-link--sub">2. Auto-scaling Policies</a>
+<a href="#section-27" class="toc-link ">Cost Optimization</a>
+<a href="#section-28" class="toc-link toc-link--sub">1. Resource Right-sizing</a>
+<a href="#section-29" class="toc-link toc-link--sub">2. Reserved Capacity Planning</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

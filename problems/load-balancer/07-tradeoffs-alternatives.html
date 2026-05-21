@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trade-offs & Alternatives — Load Balancer | Learn System Design</title>
+  <meta name="description" content="Trade-offs & Alternatives for Load Balancer system design. Part 7 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Trade-offs & Alternatives — Load Balancer">
+  <meta property="og:description" content="Trade-offs & Alternatives for Load Balancer system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/load-balancer/07-tradeoffs-alternatives.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/load-balancer/07-tradeoffs-alternatives.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Trade-offs & Alternatives — Load Balancer",
+    "description": "Trade-offs & Alternatives for Load Balancer system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/load-balancer/07-tradeoffs-alternatives.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Load Balancer</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Load Balancer</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/load-balancer/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/load-balancer/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/load-balancer/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/load-balancer/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/load-balancer/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/load-balancer/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scaling Considerations</span></a>
+<a href="/problems/load-balancer/07-tradeoffs-alternatives.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/load-balancer/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/load-balancer/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/load-balancer/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/load-balancer/">Load Balancer</a> › Trade-offs & Alternatives
+        </nav>
+        <h1 class="gen-title">Trade-offs & Alternatives</h1>
+        <div class="gen-meta">
+          <span>📖 16 min read</span>
+          <span>📄 Part 7 of 10</span>
+        </div>
+      </header>
+
+      <div class="gen-animation-embed"><iframe src="/animations/load-balancer.html" title="Interactive: load balancer" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+      <article class="gen-article markdown-content">
+        <h1>Load Balancer - Trade-offs and Alternatives</h1>
+<h2 id="section-0">L4 vs L7 Load Balancing</h2>
+<h3 id="section-1">Layer 4 (Transport Layer) Load Balancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How it works:
+  - Operates on TCP/UDP packets
+  - Routes based on IP addresses and port numbers
+  - No inspection <span class="hljs-keyword">of</span> application payload
+  - Forwards raw TCP streams or UDP datagrams
+
+Decision point: <span class="hljs-number">5</span>-tuple hash (src_ip, src_port, dst_ip, dst_port, protocol)
+
+Packet flow:
+  Client -&gt; [SYN] -&gt; LB -&gt; [SYN to selected backend] -&gt; Backend
+  Client &lt;- [SYN-ACK] &lt;- LB &lt;- [SYN-ACK] &lt;- Backend
+  Client -&gt; [Data] -&gt; LB -&gt; [Data forwarded] -&gt; Backend</code></pre></div><p><strong>Advantages of L4:</strong></p>
+<ul>
+<li><strong>Performance</strong>: 10-100x higher throughput than L7 (no payload parsing)</li>
+<li><strong>Protocol agnostic</strong>: Works with any TCP/UDP protocol (databases, custom protocols, gaming)</li>
+<li><strong>Lower latency</strong>: &lt;0.1ms added latency (vs 1-5ms for L7)</li>
+<li><strong>Simpler</strong>: Less state to maintain, fewer failure modes</li>
+<li><strong>DSR compatible</strong>: Can use Direct Server Return for massive bandwidth savings</li>
+<li><strong>Resource efficient</strong>: Handles 1M+ connections per instance</li>
+</ul>
+<p><strong>Disadvantages of L4:</strong></p>
+<ul>
+<li><strong>No content routing</strong>: Cannot route based on URL, headers, or cookies</li>
+<li><strong>No SSL termination</strong>: Backend must handle TLS (or separate TLS terminator needed)</li>
+<li><strong>No request modification</strong>: Cannot add/remove headers, rewrite URLs</li>
+<li><strong>Limited health checks</strong>: TCP connect only (no HTTP health checks)</li>
+<li><strong>No session persistence</strong>: Only IP-based affinity (problematic with NAT/proxies)</li>
+<li><strong>No request-level metrics</strong>: Only connection-level visibility</li>
+</ul>
+<h3 id="section-2">Layer 7 (Application Layer) Load Balancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How it works:
+  - Terminates client TCP connection <span class="hljs-built_in">at</span> LB
+  - Parses HTTP/gRPC/WebSocket protocol
+  - Makes routing decision based on request content
+  - Opens new connection to selected backend
+
+Decision point: URL <span class="hljs-built_in">path</span>, Host header, cookies, headers, method, query params
+
+Request flow:
+  C<span class="hljs-function"><span class="hljs-title">lient</span> -&gt;</span> [TLS + HTTP R<span class="hljs-function"><span class="hljs-title">equest</span>] -&gt;</span> LB (terminates TLS, parses HTTP)
+  LB -&gt; [N<span class="hljs-function"><span class="hljs-title">ew</span> connection + forwarded request] -&gt;</span> Backend
+  B<span class="hljs-function"><span class="hljs-title">ackend</span> -&gt;</span> [R<span class="hljs-function"><span class="hljs-title">esponse</span>] -&gt;</span> LB -&gt; [R<span class="hljs-function"><span class="hljs-title">esponse</span> to client] -&gt;</span> Client</code></pre></div><p><strong>Advantages of L7:</strong></p>
+<ul>
+<li><strong>Content-based routing</strong>: Route by URL, header, cookie, method</li>
+<li><strong>SSL termination</strong>: Offload TLS from backends, centralized cert management</li>
+<li><strong>Request modification</strong>: Add headers (X-Forwarded-For), rewrite URLs</li>
+<li><strong>Advanced health checks</strong>: HTTP GET with body validation</li>
+<li><strong>Session persistence</strong>: Cookie-based affinity (works through NAT)</li>
+<li><strong>Request-level metrics</strong>: Per-URL latency, error rates, throughput</li>
+<li><strong>WAF integration</strong>: Inspect request body for attacks</li>
+<li><strong>Compression</strong>: Gzip/Brotli responses at LB layer</li>
+<li><strong>Caching</strong>: Cache static responses at LB</li>
+</ul>
+<p><strong>Disadvantages of L7:</strong></p>
+<ul>
+<li><strong>Lower throughput</strong>: 10-100x fewer requests per instance than L4</li>
+<li><strong>Higher latency</strong>: 1-5ms added (TLS termination + HTTP parsing)</li>
+<li><strong>More complex</strong>: More state, more failure modes, more configuration</li>
+<li><strong>Protocol limited</strong>: Only works with supported protocols (HTTP, gRPC, WebSocket)</li>
+<li><strong>Double encryption cost</strong>: If re-encrypting to backend (TLS termination + re-encryption)</li>
+<li><strong>Connection multiplexing complexity</strong>: Must manage backend connection pools</li>
+</ul>
+<h3 id="section-3">When to Use Each</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Use L4 when</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Non-HTTP protocols (databases, Redis, Kafka, gaming)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Maximum performance needed (&gt;1M RPS per instance)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Minimal latency requirement (&lt;0.5ms overhead)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Backend handles TLS (end-to-end encryption required)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Simple round-robin or hash-based distribution sufficient</span>
+
+<span class="hljs-attribute">Use L7 when</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">HTTP/gRPC traffic requiring content-based routing</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">SSL termination needed (centralized cert management)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Multiple services behind single domain (path-based routing)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Advanced features needed (WAF, rate limiting, caching)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Canary deployments or A/B testing</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Detailed request-level observability required</span>
+
+<span class="hljs-attribute">Hybrid approach (common in production)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">L4 LB (front) -&gt; L7 LB (middle) -&gt; Backend servers
+  - L4 handles raw TCP distribution across L7 instances
+  - L7 handles application-level routing and features
+  - Example</span><span class="hljs-punctuation">:</span> <span class="hljs-string">AWS NLB -&gt; ALB, or Maglev -&gt; Envoy</span></code></pre></div><h2 id="section-4">Hardware vs Software Load Balancers</h2>
+<h3 id="section-5">Hardware Load Balancers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Examples</span><span class="hljs-punctuation">:</span> <span class="hljs-string">F5 BIG-IP, Citrix ADC (NetScaler), A10 Networks</span>
+
+<span class="hljs-attribute">Architecture</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Custom ASICs for packet processing</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Dedicated hardware with specialized network cards</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Proprietary operating system</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Appliance form factor (rack-mounted)</span>
+
+<span class="hljs-attribute">Performance characteristics</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Throughput: 100+ Gbps per appliance</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Connections: 10M+ concurrent</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">SSL: Hardware acceleration (dedicated crypto chips)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;100μs added</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Entry level: $50,000-$100,000</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Mid-range: $100,000-$500,000</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">High-end: $500,000-$2,000,000</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Annual support: 15-25% of purchase price</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Typical TCO: $200K-$500K/year per appliance pair</span></code></pre></div><p><strong>Advantages of Hardware:</strong></p>
+<ul>
+<li>Extreme performance (purpose-built silicon)</li>
+<li>Predictable latency (no OS jitter, no garbage collection)</li>
+<li>Hardware SSL acceleration</li>
+<li>Vendor support and SLAs</li>
+<li>Regulatory compliance certifications</li>
+<li>All-in-one solution (LB + WAF + SSL + DDoS)</li>
+</ul>
+<p><strong>Disadvantages of Hardware:</strong></p>
+<ul>
+<li>Very expensive (CapEx + ongoing support)</li>
+<li>Vendor lock-in (proprietary configuration, APIs)</li>
+<li>Limited scalability (buy bigger box or add more boxes)</li>
+<li>Slow to provision (weeks for procurement)</li>
+<li>Fixed capacity (can&#39;t auto-scale)</li>
+<li>End-of-life risk (hardware refresh every 3-5 years)</li>
+<li>Limited programmability</li>
+</ul>
+<h3 id="section-6">Software Load Balancers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Examples: Nginx, HAProxy, Envoy, Traefik, Caddy, Katran
+
+Architecture:
+  - Runs on commodity servers<span class="hljs-built_in"> or </span>VMs
+  - Standard Linux kernel<span class="hljs-built_in"> or </span>kernel bypass (DPDK/XDP)
+  - Open-source<span class="hljs-built_in"> or </span>commercial licensing
+  - Containerized<span class="hljs-built_in"> or </span>bare-metal deployment
+
+Performance characteristics:
+  - Throughput: 1-40 Gbps per<span class="hljs-built_in"> instance </span>(hardware dependent)
+  - Connections: 100K-1M per<span class="hljs-built_in"> instance
+</span>  - SSL: Software crypto (or hardware offload via QAT)
+  - Latency: 0.5-5ms added (depending on features)
+
+Cost:
+  - Open-source: Free (operational cost only)
+  - Commercial (Nginx Plus, HAProxy Enterprise): $5K-$50K/year
+  - Infrastructure: $200-$500/month per<span class="hljs-built_in"> instance
+</span>  - Typical TCO: $50K-$200K/year for equivalent capacity</code></pre></div><p><strong>Advantages of Software:</strong></p>
+<ul>
+<li>Cost-effective (10-50x cheaper than hardware)</li>
+<li>Elastic scaling (auto-scale with demand)</li>
+<li>Fast provisioning (minutes, not weeks)</li>
+<li>Programmable and extensible (Lua, WASM, custom modules)</li>
+<li>Cloud-native (containers, Kubernetes, IaC)</li>
+<li>Community and ecosystem (plugins, integrations)</li>
+<li>No vendor lock-in (standard protocols, portable config)</li>
+<li>Rapid iteration (frequent updates, quick patches)</li>
+</ul>
+<p><strong>Disadvantages of Software:</strong></p>
+<ul>
+<li>Lower per-instance performance than hardware</li>
+<li>More operational complexity (manage fleet of instances)</li>
+<li>Kernel overhead (mitigated with DPDK/XDP)</li>
+<li>Requires capacity planning and auto-scaling</li>
+<li>No single-vendor support (multiple components)</li>
+</ul>
+<h3 id="section-7">Decision Matrix</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">                        <span class="hljs-string">Hardware</span> <span class="hljs-string">LB</span>          <span class="hljs-string">Software</span> <span class="hljs-string">LB</span>
+<span class="hljs-attr">Cost (5-year TCO):</span>      <span class="hljs-string">$1M-$5M</span>             <span class="hljs-string">$250K-$1M</span>
+<span class="hljs-attr">Max throughput:</span>         <span class="hljs-number">100</span><span class="hljs-string">+</span> <span class="hljs-string">Gbps</span>            <span class="hljs-number">10</span><span class="hljs-number">-40</span> <span class="hljs-string">Gbps/instance</span> <span class="hljs-string">(scales</span> <span class="hljs-string">out)</span>
+<span class="hljs-attr">Scaling model:</span>          <span class="hljs-string">Scale-up</span>             <span class="hljs-string">Scale-out</span>
+<span class="hljs-attr">Provisioning time:</span>      <span class="hljs-string">Weeks</span>                <span class="hljs-string">Minutes</span>
+<span class="hljs-attr">Flexibility:</span>            <span class="hljs-string">Low</span>                  <span class="hljs-string">High</span>
+<span class="hljs-attr">Vendor lock-in:</span>         <span class="hljs-string">High</span>                 <span class="hljs-string">Low</span>
+<span class="hljs-attr">Cloud compatibility:</span>    <span class="hljs-string">Poor</span>                 <span class="hljs-string">Excellent</span>
+<span class="hljs-attr">Auto-scaling:</span>           <span class="hljs-literal">No</span>                   <span class="hljs-literal">Yes</span>
+<span class="hljs-attr">Programmability:</span>        <span class="hljs-string">Limited</span>              <span class="hljs-string">Extensive</span>
+
+<span class="hljs-attr">Recommendation:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Enterprise/regulated</span> <span class="hljs-string">(banks,</span> <span class="hljs-attr">healthcare):</span> <span class="hljs-string">Hardware</span> <span class="hljs-string">or</span> <span class="hljs-string">managed</span> <span class="hljs-string">cloud</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Cloud-native/startup:</span> <span class="hljs-string">Software</span> <span class="hljs-string">(Nginx/Envoy/HAProxy)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Hyperscale (FAANG):</span> <span class="hljs-string">Custom</span> <span class="hljs-string">software</span> <span class="hljs-string">(Maglev,</span> <span class="hljs-string">Katran,</span> <span class="hljs-string">GLB)</span></code></pre></div><h2 id="section-8">Centralized vs Distributed (Service Mesh)</h2>
+<h3 id="section-9">Centralized Load Balancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Architecture:</span>
+  Client -&gt; Centralized <span class="hljs-keyword">LB </span>Cluster -&gt; <span class="hljs-keyword">Backend </span>Service A
+                                   -&gt; <span class="hljs-keyword">Backend </span>Service <span class="hljs-keyword">B
+</span>                                   -&gt; <span class="hljs-keyword">Backend </span>Service C
+<span class="hljs-symbol">
+Characteristics:</span>
+  - Dedicated <span class="hljs-keyword">LB </span>infrastructure (separate from application)
+  - All traffic flows through <span class="hljs-keyword">LB </span>tier
+  - Single point of configuration <span class="hljs-keyword">and </span>control
+  - Clear network topology</code></pre></div><p><strong>Advantages:</strong></p>
+<ul>
+<li>Simple mental model (all traffic through one place)</li>
+<li>Centralized observability and control</li>
+<li>Easier to secure (single chokepoint)</li>
+<li>Simpler backend services (no LB logic needed)</li>
+<li>Well-understood operational model</li>
+</ul>
+<p><strong>Disadvantages:</strong></p>
+<ul>
+<li>Single point of failure (mitigated with HA)</li>
+<li>Additional network hop for all traffic</li>
+<li>Scaling bottleneck (LB must handle all traffic)</li>
+<li>East-west traffic still needs LB (service-to-service)</li>
+<li>Configuration complexity grows with services</li>
+</ul>
+<h3 id="section-10">Distributed Load Balancing (Service Mesh)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Architecture:
+  Service A [Sidecar Proxy] &lt;-&gt; Service B [Sidecar Proxy]
+                             &lt;-&gt; Service C [Sidecar Proxy]
+  
+  Control Plane (Istio/Linkerd) manages all sidecar configurations
+
+Examples: Istio (Envoy sidecars), Linkerd, Consul Connect
+
+Characteristics:
+  - LB logic embedded in each service (sidecar proxy)
+  - No centralized LB for east-west traffic
+  - Control plane manages configuration
+  - Each service<span class="hljs-built_in"> instance </span>has its own proxy</code></pre></div><p><strong>Advantages:</strong></p>
+<ul>
+<li>No centralized bottleneck</li>
+<li>Per-service load balancing policies</li>
+<li>End-to-end encryption (mTLS between all services)</li>
+<li>Fine-grained observability (per-service metrics)</li>
+<li>Resilience patterns built-in (retries, circuit breakers, timeouts)</li>
+<li>Language-agnostic (sidecar handles networking)</li>
+</ul>
+<p><strong>Disadvantages:</strong></p>
+<ul>
+<li>Operational complexity (thousands of proxy instances)</li>
+<li>Resource overhead (CPU/memory per sidecar: 50-100MB RAM, 0.5 CPU)</li>
+<li>Latency overhead (2 extra hops per request: source sidecar + dest sidecar)</li>
+<li>Debugging difficulty (distributed tracing required)</li>
+<li>Control plane is critical (failure affects all routing)</li>
+<li>Steep learning curve</li>
+</ul>
+<h3 id="section-11">Hybrid Approach (Most Common in Production)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">North-South traffic (external -&gt; internal)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Centralized L7 LB (Nginx/ALB/Envoy) at edge</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">SSL termination, WAF, rate limiting, routing</span>
+
+<span class="hljs-attribute">East-West traffic (service -&gt; service)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Service mesh (Envoy sidecars) or client-side LB</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">mTLS, retries, circuit breaking, load balancing</span>
+
+<span class="hljs-attribute">Example (Kubernetes)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">External</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Ingress Controller (Nginx/Envoy) -&gt; Service</span>
+  <span class="hljs-attribute">Internal</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Service Mesh (Istio/Linkerd) for service-to-service</span></code></pre></div><h2 id="section-12">Load Balancing Algorithms Comparison</h2>
+<h3 id="section-13">Round Robin</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">How</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Distribute requests sequentially to each backend in order</span>
+<span class="hljs-attribute">Complexity</span><span class="hljs-punctuation">:</span> <span class="hljs-string">O(1)</span>
+<span class="hljs-attribute">State</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Single atomic counter</span>
+
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Simplest to implement and understand</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Perfectly even distribution (over time)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">No per-request computation</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Works well when backends are homogeneous</span>
+
+<span class="hljs-attribute">Cons</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Ignores backend capacity differences</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Ignores current load (may send to overloaded server)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Ignores request cost (expensive requests not distributed)</span>
+
+<span class="hljs-attribute">Best for</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Homogeneous backends, uniform request costs</span></code></pre></div><h3 id="section-14">Weighted Round Robin</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">How</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Each backend gets requests proportional to its weight</span>
+<span class="hljs-attribute">Complexity</span><span class="hljs-punctuation">:</span> <span class="hljs-string">O(1) with pre-computed schedule</span>
+<span class="hljs-attribute">State</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Counter + weight table</span>
+
+<span class="hljs-attribute">Example</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Server A (weight=3), Server B (weight=1)</span>
+  <span class="hljs-attribute">Sequence</span><span class="hljs-punctuation">:</span> <span class="hljs-string">A, A, A, B, A, A, A, B, ...</span>
+
+<span class="hljs-attribute">Smooth Weighted Round Robin (Nginx algorithm)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Avoids bursts</span><span class="hljs-punctuation">:</span> <span class="hljs-string">A, A, B, A, A, A, B, A (interleaved)</span>
+
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Accounts for different backend capacities</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Still simple and predictable</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Good for heterogeneous hardware</span>
+
+<span class="hljs-attribute">Cons</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Weights are static (don&#x27;t adapt to real-time load)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Manual weight tuning required</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Doesn&#x27;t account for request cost variation</span></code></pre></div><h3 id="section-15">Least Connections</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">How:</span> Send <span class="hljs-keyword">to</span> backend <span class="hljs-keyword">with</span> fewest active connections
+<span class="hljs-symbol">Complexity:</span> O(log n) <span class="hljs-keyword">with</span> min-heap, O(n) <span class="hljs-keyword">with</span> linear scan
+<span class="hljs-symbol">State:</span> Per-backend connection counter
+
+<span class="hljs-symbol">Pros:</span>
+  - Adapts <span class="hljs-keyword">to</span> real-time load
+  - <span class="hljs-keyword">Handles</span> slow backends (they accumulate connections)
+  - Good <span class="hljs-keyword">for</span> variable request durations
+  - Self-correcting (overloaded servers <span class="hljs-keyword">get</span> fewer requests)
+
+<span class="hljs-symbol">Cons:</span>
+  - Slightly more overhead than round robin
+  - <span class="hljs-built_in">New</span> backends <span class="hljs-keyword">get</span> flooded (<span class="hljs-number">0</span> connections = always selected)
+  - Doesn<span class="hljs-comment">&#x27;t account for backend capacity differences</span>
+  - Connection count != actual load (idle keep-alive connections)
+
+<span class="hljs-symbol">Mitigation:</span> Weighted Least Connections (connections / weight)
+<span class="hljs-symbol">Mitigation:</span> Slow start (gradually increase traffic <span class="hljs-keyword">to</span> <span class="hljs-built_in">new</span> backends)</code></pre></div><h3 id="section-16">Consistent Hashing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">How:</span> Hash request <span class="hljs-keyword">key</span> <span class="hljs-keyword">to</span> position <span class="hljs-keyword">on</span> virtual ring, find nearest backend
+<span class="hljs-symbol">Complexity:</span> O(log n) <span class="hljs-keyword">binary</span> search <span class="hljs-keyword">on</span> ring
+<span class="hljs-symbol">State:</span> Sorted array <span class="hljs-keyword">of</span> virtual nodes
+
+Hash <span class="hljs-keyword">key</span> options: Client IP, session cookie, request URL, <span class="hljs-keyword">custom</span> header
+
+<span class="hljs-symbol">Pros:</span>
+  - Session affinity without storing session state
+  - Minimal disruption <span class="hljs-keyword">on</span> backend add/remove (only <span class="hljs-number">1</span>/N keys move)
+  - Deterministic (same <span class="hljs-keyword">key</span> always goes <span class="hljs-keyword">to</span> same backend)
+  - Good <span class="hljs-keyword">for</span> caching (same content always <span class="hljs-keyword">on</span> same server)
+
+<span class="hljs-symbol">Cons:</span>
+  - Uneven distribution <span class="hljs-keyword">with</span> few backends (mitigated <span class="hljs-keyword">with</span> virtual nodes)
+  - No load awareness (hot keys overload one backend)
+  - Backend removal causes spike <span class="hljs-keyword">on</span> receiving backend
+  - Doesn<span class="hljs-comment">&#x27;t adapt to real-time load</span>
+
+<span class="hljs-symbol">Improvements:</span>
+  - Bounded-load consistent hashing (Google): Cap max load per backend
+  - Jump consistent hash: O(<span class="hljs-number">1</span>) lookup, but no virtual nodes
+  - Maglev hashing: Better distribution, faster lookup table</code></pre></div><h3 id="section-17">Power of Two Choices (P2C)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">How: Randomly pick <span class="hljs-number">2</span> backends, <span class="hljs-built_in">send</span> <span class="hljs-built_in">to</span> <span class="hljs-keyword">the</span> <span class="hljs-literal">one</span> <span class="hljs-keyword">with</span> fewer connections
+Complexity: O(<span class="hljs-number">1</span>)
+State: Per-backend connection counter
+
+Algorithm:
+  <span class="hljs-number">1.</span> Select <span class="hljs-number">2</span> <span class="hljs-built_in">random</span> backends <span class="hljs-built_in">from</span> pool
+  <span class="hljs-number">2.</span> Compare their current connection counts
+  <span class="hljs-number">3.</span> Send request <span class="hljs-built_in">to</span> <span class="hljs-keyword">the</span> less-loaded <span class="hljs-literal">one</span>
+
+Pros:
+  - Near-optimal <span class="hljs-built_in">load</span> distribution (exponentially better than <span class="hljs-built_in">random</span>)
+  - O(<span class="hljs-number">1</span>) per-request (no heap, no ring lookup)
+  - Adapts <span class="hljs-built_in">to</span> real-<span class="hljs-built_in">time</span> <span class="hljs-built_in">load</span>
+  - Simple <span class="hljs-built_in">to</span> implement
+  - Scales well (no contention <span class="hljs-keyword">on</span> <span class="hljs-title">shared</span> <span class="hljs-title">data</span> <span class="hljs-title">structure</span>)
+
+Cons:
+  - Slightly less optimal than <span class="hljs-literal">true</span> least-connections
+  - Random selection means non-deterministic behavior
+  - No session affinity
+
+Mathematical property:
+  - Random: <span class="hljs-built_in">max</span> <span class="hljs-built_in">load</span> = O(<span class="hljs-built_in">log</span> n / <span class="hljs-built_in">log</span> <span class="hljs-built_in">log</span> n) <span class="hljs-keyword">with</span> high probability
+  - P2C: <span class="hljs-built_in">max</span> <span class="hljs-built_in">load</span> = O(<span class="hljs-built_in">log</span> <span class="hljs-built_in">log</span> n) <span class="hljs-keyword">with</span> high probability
+  - Dramatic improvement <span class="hljs-keyword">with</span> minimal overhead
+
+Used <span class="hljs-keyword">by</span>: Envoy (default), Nginx (optional), many modern LBs</code></pre></div><h3 id="section-18">Least Response Time</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">How:</span> Send <span class="hljs-keyword">to</span> backend <span class="hljs-keyword">with</span> lowest average response time
+<span class="hljs-symbol">Complexity:</span> O(n) scan <span class="hljs-built_in">or</span> O(log n) <span class="hljs-keyword">with</span> sorted <span class="hljs-keyword">structure</span>
+<span class="hljs-symbol">State:</span> Per-backend response time tracking (EMA)
+
+<span class="hljs-symbol">Pros:</span>
+  - Routes away <span class="hljs-keyword">from</span> slow backends automatically
+  - Accounts <span class="hljs-keyword">for</span> actual backend performance
+  - Good <span class="hljs-keyword">for</span> heterogeneous backends
+
+<span class="hljs-symbol">Cons:</span>
+  - Response time measurement adds overhead
+  - Cold start problem (<span class="hljs-built_in">new</span> backends have no data)
+  - Can cause oscillation (all traffic shifts <span class="hljs-keyword">to</span> fastest server)
+  - Doesn<span class="hljs-comment">&#x27;t distinguish between backend slowness and network latency</span>
+
+<span class="hljs-symbol">Mitigation:</span> Exponential moving average <span class="hljs-keyword">with</span> decay
+<span class="hljs-symbol">Mitigation:</span> Combine <span class="hljs-keyword">with</span> P2C (pick <span class="hljs-number">2</span>, choose faster)</code></pre></div><h2 id="section-19">DNS Load Balancing vs IP-Based</h2>
+<h3 id="section-20">DNS Load Balancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">How:</span> DNS resolver returns <span class="hljs-keyword">different </span>IPs for same domain name
+<span class="hljs-symbol">Implementation:</span> <span class="hljs-keyword">Multiple </span>A records, weighted records, <span class="hljs-keyword">or </span>geo-aware DNS
+<span class="hljs-symbol">
+Pros:</span>
+  - No infrastructure needed (<span class="hljs-keyword">just </span>DNS configuration)
+  - Works across regions <span class="hljs-keyword">and </span>providers
+  - Client connects <span class="hljs-keyword">directly </span>to <span class="hljs-keyword">backend </span>(no proxy hop)
+  - <span class="hljs-keyword">Scales </span>infinitely (DNS is <span class="hljs-keyword">distributed)
+</span><span class="hljs-symbol">
+Cons:</span>
+  - DNS caching prevents quick failover (TTL-dependent)
+  - Uneven <span class="hljs-keyword">distribution </span>(resolver caching serves many clients)
+  - No health checking in <span class="hljs-keyword">basic </span>DNS (need health-checked DNS service)
+  - No connection-aware <span class="hljs-keyword">balancing
+</span>  - Client may <span class="hljs-keyword">cache </span>stale IP <span class="hljs-keyword">beyond </span>TTL
+  - No session persistence
+
+<span class="hljs-keyword">Best </span>for: Geographic <span class="hljs-keyword">distribution, </span><span class="hljs-keyword">multi-region </span>failover, CDN routing</code></pre></div><h3 id="section-21">IP-Based (Proxy) Load Balancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">How</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Dedicated LB instance receives all traffic, forwards to backends</span>
+<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Reverse proxy (Nginx, HAProxy, Envoy)</span>
+
+<span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Instant failover (no DNS TTL issues)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Connection-aware balancing (least connections, etc.)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Health checking with immediate removal</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Session persistence (cookies, consistent hashing)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Request modification (headers, URL rewrite)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Centralized metrics and logging</span>
+
+<span class="hljs-attribute">Cons</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Additional network hop (latency)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">LB becomes potential bottleneck</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">LB infrastructure cost</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Single point of failure (mitigated with HA)</span>
+
+<span class="hljs-attribute">Best for</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Application-level routing, SSL termination, fine-grained control</span></code></pre></div><h2 id="section-22">Client-Side vs Server-Side Load Balancing</h2>
+<h3 id="section-23">Client-Side Load Balancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">How</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Client maintains list of backends, selects one per request</span>
+<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">gRPC client LB, Netflix Ribbon, custom client library</span>
+
+<span class="hljs-attribute">Architecture</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Service Registry (Consul/etcd) -&gt; Client Library -&gt; Backend
+  Client discovers backends, makes direct connections
+
+Pros</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">No proxy hop (lower latency)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">No centralized bottleneck</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Client can use sophisticated algorithms</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Reduces infrastructure cost (no LB fleet)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Better for gRPC/long-lived connections</span>
+
+<span class="hljs-attribute">Cons</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Client complexity (LB logic in every service)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Language-specific implementations needed</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Harder to update LB logic (redeploy all clients)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Client must handle service discovery</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Inconsistent behavior across client implementations</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Harder to enforce policies centrally</span>
+
+<span class="hljs-attribute">Best for</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Internal microservices, gRPC, high-performance paths</span></code></pre></div><h3 id="section-24">Server-Side Load Balancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">How:</span> Dedicated <span class="hljs-keyword">LB </span>infrastructure handles all routing decisions
+<span class="hljs-symbol">Implementation:</span> Nginx, HAProxy, AWS ALB, Envoy (as gateway)
+<span class="hljs-symbol">
+Architecture:</span>
+  Client -&gt; <span class="hljs-keyword">LB </span>-&gt; <span class="hljs-keyword">Backend
+</span>  Client only knows <span class="hljs-keyword">LB </span><span class="hljs-keyword">address, </span><span class="hljs-keyword">LB </span>handles <span class="hljs-keyword">discovery </span><span class="hljs-keyword">and </span>routing
+<span class="hljs-symbol">
+Pros:</span>
+  - Simple clients (<span class="hljs-keyword">just </span>connect to <span class="hljs-keyword">LB </span><span class="hljs-keyword">address)
+</span>  - Centralized control <span class="hljs-keyword">and </span>policy enforcement
+  - Language-agnostic (any client works)
+  - Easier to update <span class="hljs-keyword">LB </span>logic (no client changes)
+  - <span class="hljs-keyword">Better </span>observability (single point of measurement)
+<span class="hljs-symbol">
+Cons:</span>
+  - <span class="hljs-keyword">Additional </span>network hop
+  - <span class="hljs-keyword">LB </span>infrastructure cost <span class="hljs-keyword">and </span>management
+  - Potential <span class="hljs-keyword">bottleneck
+</span>  - Single point of failure (mitigated with HA)
+
+<span class="hljs-keyword">Best </span>for: <span class="hljs-keyword">External </span>traffic, heterogeneous clients, centralized control</code></pre></div><h2 id="section-25">Proxy vs Direct Server Return (DSR)</h2>
+<h3 id="section-26">Full Proxy Mode</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Traffic flow</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Client -&gt; LB -&gt; Backend (request)
+  Backend -&gt; LB -&gt; Client (response)
+
+LB handles both directions of traffic.
+
+Pros</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Can modify responses (add headers, compress, cache)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Can terminate SSL and re-encrypt</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Full visibility into request AND response</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Can implement WAF, response filtering</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Connection multiplexing possible</span>
+
+<span class="hljs-attribute">Cons</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">LB bandwidth = inbound + outbound (2x bandwidth requirement)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Higher latency (extra hop on response path)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">LB becomes bandwidth bottleneck for large responses</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">More expensive (need more LB capacity)</span>
+
+<span class="hljs-attribute">Bandwidth impact</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">If responses are 10x larger than requests</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">LB handles 11x the request bandwidth
+  Example</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1 GB/s requests + 10 GB/s responses = 11 GB/s through LB</span></code></pre></div><h3 id="section-27">Direct Server Return (DSR)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Traffic flow</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Client -&gt; LB -&gt; Backend (request only through LB)
+  Backend -&gt; Client (response bypasses LB entirely)
+
+LB only handles inbound traffic.
+
+Pros</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">LB bandwidth = inbound only (massive savings for large responses)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Lower response latency (one fewer hop)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">LB can handle 5-10x more traffic</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Ideal for streaming, media, large file downloads</span>
+
+<span class="hljs-attribute">Cons</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Cannot modify responses</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Cannot terminate SSL at LB (backend must handle TLS)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Limited health checking (can&#x27;t observe response codes)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">More complex network configuration</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Backend must accept traffic for LB&#x27;s VIP address</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">No connection multiplexing</span>
+
+<span class="hljs-attribute">Bandwidth impact</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Same example</span><span class="hljs-punctuation">:</span> <span class="hljs-string">LB only handles 1 GB/s (requests)</span>
+  <span class="hljs-attribute">Responses (10 GB/s) go directly from backend to client
+  10x reduction in LB bandwidth requirement
+
+Implementation requirements</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">L2 DSR: Backend on same subnet, loopback interface with VIP</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">L3 DSR: IP-in-IP or GRE tunnel to backend</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Backend must not ARP for VIP (only LB should)</span></code></pre></div><h3 id="section-28">When to Use Each</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Use Full Proxy when</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">SSL termination needed at LB</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Response modification required (headers, compression)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">WAF/security inspection of responses</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Connection multiplexing desired</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Request/response sizes are similar</span>
+
+<span class="hljs-attribute">Use DSR when</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Large responses (streaming, media, downloads)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Maximum LB throughput needed</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Backend can handle SSL</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Response modification not needed</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Bandwidth cost is a concern</span>
+
+<span class="hljs-attribute">Hybrid approach</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">DSR for media/streaming traffic (large responses)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Full proxy for API traffic (small responses, need L7 features)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Split at L4 LB based on port or protocol</span></code></pre></div><h2 id="section-29">Real-World Architecture Comparisons</h2>
+<h3 id="section-30">Google Maglev (L4, Software)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">- </span>Custom L4 load balancer using kernel bypass
+<span class="hljs-bullet">- </span>Consistent hashing with Maglev hash algorithm
+<span class="hljs-bullet">- </span>Handles all Google frontend traffic
+<span class="hljs-bullet">- </span>ECMP distribution across Maglev instances
+<span class="hljs-bullet">- </span>Connection tracking for session affinity
+<span class="hljs-bullet">- </span>10M+ packets/sec per instance</code></pre></div><h3 id="section-31">Facebook Katran (L4, XDP/eBPF)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">- XDP-based L4 <span class="hljs-built_in">load</span> balancer
+- Runs <span class="hljs-keyword">on</span> commodity hardware
+- Handles <span class="hljs-literal">all</span> Facebook edge traffic
+- Consistent hashing (CH) <span class="hljs-keyword">for</span> backend selection
+- No per-connection <span class="hljs-keyword">state</span> (stateless with CH)
+- Open-sourced, runs <span class="hljs-keyword">on</span> standard Linux</code></pre></div><h3 id="section-32">AWS Application Load Balancer (L7, Managed)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">- </span>Fully managed L7 load balancer
+<span class="hljs-bullet">- </span>Auto-scales transparently
+<span class="hljs-bullet">- </span>Content-based routing (host, path, headers)
+<span class="hljs-bullet">- </span>Native integration with AWS services
+<span class="hljs-bullet">- </span>WebSocket and HTTP/2 support
+<span class="hljs-bullet">- </span>WAF integration
+<span class="hljs-bullet">- </span>No infrastructure management</code></pre></div><h3 id="section-33">Envoy Proxy (L7, Software)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">- </span>Modern L7 proxy designed for service mesh
+<span class="hljs-bullet">- </span>xDS API for dynamic configuration
+<span class="hljs-bullet">- </span>Advanced load balancing (P2C, ring hash, Maglev)
+<span class="hljs-bullet">- </span>Built-in observability (metrics, tracing, logging)
+<span class="hljs-bullet">- </span>Extensible via WASM filters
+<span class="hljs-bullet">- </span>Used as sidecar in Istio service mesh
+<span class="hljs-bullet">- </span>Also used as edge proxy (Envoy Gateway)</code></pre></div><p>This analysis helps choose the right load balancing approach based on specific requirements around performance, features, operational complexity, and cost. Most production systems use a combination of approaches at different layers of the stack.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/load-balancer/06-scaling-considerations.html" class="gen-page-btn gen-page-prev">← Scaling Considerations</a>
+        <a href="/problems/load-balancer/08-variations-followups.html" class="gen-page-btn gen-page-next">Variations & Follow-ups →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">L4 vs L7 Load Balancing</a>
+<a href="#section-1" class="toc-link toc-link--sub">Layer 4 (Transport Layer) Load Balancing</a>
+<a href="#section-2" class="toc-link toc-link--sub">Layer 7 (Application Layer) Load Balancing</a>
+<a href="#section-3" class="toc-link toc-link--sub">When to Use Each</a>
+<a href="#section-4" class="toc-link ">Hardware vs Software Load Balancers</a>
+<a href="#section-5" class="toc-link toc-link--sub">Hardware Load Balancers</a>
+<a href="#section-6" class="toc-link toc-link--sub">Software Load Balancers</a>
+<a href="#section-7" class="toc-link toc-link--sub">Decision Matrix</a>
+<a href="#section-8" class="toc-link ">Centralized vs Distributed (Service Mesh)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Centralized Load Balancing</a>
+<a href="#section-10" class="toc-link toc-link--sub">Distributed Load Balancing (Service Mesh)</a>
+<a href="#section-11" class="toc-link toc-link--sub">Hybrid Approach (Most Common in Production)</a>
+<a href="#section-12" class="toc-link ">Load Balancing Algorithms Comparison</a>
+<a href="#section-13" class="toc-link toc-link--sub">Round Robin</a>
+<a href="#section-14" class="toc-link toc-link--sub">Weighted Round Robin</a>
+<a href="#section-15" class="toc-link toc-link--sub">Least Connections</a>
+<a href="#section-16" class="toc-link toc-link--sub">Consistent Hashing</a>
+<a href="#section-17" class="toc-link toc-link--sub">Power of Two Choices (P2C)</a>
+<a href="#section-18" class="toc-link toc-link--sub">Least Response Time</a>
+<a href="#section-19" class="toc-link ">DNS Load Balancing vs IP-Based</a>
+<a href="#section-20" class="toc-link toc-link--sub">DNS Load Balancing</a>
+<a href="#section-21" class="toc-link toc-link--sub">IP-Based (Proxy) Load Balancing</a>
+<a href="#section-22" class="toc-link ">Client-Side vs Server-Side Load Balancing</a>
+<a href="#section-23" class="toc-link toc-link--sub">Client-Side Load Balancing</a>
+<a href="#section-24" class="toc-link toc-link--sub">Server-Side Load Balancing</a>
+<a href="#section-25" class="toc-link ">Proxy vs Direct Server Return (DSR)</a>
+<a href="#section-26" class="toc-link toc-link--sub">Full Proxy Mode</a>
+<a href="#section-27" class="toc-link toc-link--sub">Direct Server Return (DSR)</a>
+<a href="#section-28" class="toc-link toc-link--sub">When to Use Each</a>
+<a href="#section-29" class="toc-link ">Real-World Architecture Comparisons</a>
+<a href="#section-30" class="toc-link toc-link--sub">Google Maglev (L4, Software)</a>
+<a href="#section-31" class="toc-link toc-link--sub">Facebook Katran (L4, XDP/eBPF)</a>
+<a href="#section-32" class="toc-link toc-link--sub">AWS Application Load Balancer (L7, Managed)</a>
+<a href="#section-33" class="toc-link toc-link--sub">Envoy Proxy (L7, Software)</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

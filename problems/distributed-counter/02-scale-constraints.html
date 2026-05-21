@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Distributed Counter | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Distributed Counter system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Distributed Counter">
+  <meta property="og:description" content="Scale & Constraints for Distributed Counter system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/distributed-counter/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/distributed-counter/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Distributed Counter",
+    "description": "Scale & Constraints for Distributed Counter system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/distributed-counter/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Distributed Counter</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Distributed Counter</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/distributed-counter/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/distributed-counter/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/distributed-counter/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/distributed-counter/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/distributed-counter/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/distributed-counter/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/distributed-counter/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/distributed-counter/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/distributed-counter/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/distributed-counter/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/distributed-counter/">Distributed Counter</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Counter - Scale and Constraints</h1>
+<h2 id="section-0">Traffic Scale Analysis</h2>
+<h3 id="section-1">Operation Volume</h3>
+<ul>
+<li><strong>Peak Increments</strong>: 10 million increments per second globally</li>
+<li><strong>Average Increments</strong>: 3 million increments per second</li>
+<li><strong>Daily Increments</strong>: 250 billion increments per day</li>
+<li><strong>Read Operations</strong>: 1 million reads per second</li>
+<li><strong>Batch Operations</strong>: 10% of increments (batches of 100-1000)</li>
+<li><strong>Counter Updates</strong>: 100K counters updated per second</li>
+</ul>
+<h3 id="section-2">Counter Scale</h3>
+<ul>
+<li><strong>Total Counters</strong>: 100 million active counters</li>
+<li><strong>Hot Counters</strong>: 1 million frequently accessed (top 1%)</li>
+<li><strong>Warm Counters</strong>: 10 million occasionally accessed (10%)</li>
+<li><strong>Cold Counters</strong>: 89 million rarely accessed (89%)</li>
+<li><strong>Counter Lifetime</strong>: Average 30 days, max 1 year</li>
+<li><strong>New Counters</strong>: 1 million created per day</li>
+</ul>
+<h2 id="section-3">Storage Requirements</h2>
+<h3 id="section-4">In-Memory Storage (Redis/Memcached)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot Counters (1M)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Counter ID: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Count value: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Metadata: 16 bytes (timestamp, version)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total per counter: 32 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 1M × 32 bytes = 32 MB</span>
+
+<span class="hljs-attribute">Warm Counters (10M)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Same structure: 32 bytes per counter</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 10M × 32 bytes = 320 MB</span>
+
+<span class="hljs-attribute">Total Hot Storage</span><span class="hljs-punctuation">:</span> <span class="hljs-string">~350 MB per server</span>
+<span class="hljs-attribute">With replication (3x)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">~1 GB per server</span>
+<span class="hljs-attribute">Cluster (100 servers)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">~100 GB total</span></code></pre></div><h3 id="section-5">Persistent Storage (Database)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">All Counters (100M)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Counter ID: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Count value: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Created timestamp: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Updated timestamp: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Metadata: 32 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total per counter: 64 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 100M × 64 bytes = 6.4 GB</span>
+
+<span class="hljs-attribute">Historical Data (Time-series)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Per counter per hour: 24 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100M counters × 24 hours × 30 days = 1.7 TB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compressed (10:1): 170 GB</span>
+
+<span class="hljs-attribute">Total Persistent Storage</span><span class="hljs-punctuation">:</span> <span class="hljs-string">~180 GB</span></code></pre></div><h3 id="section-6">Backup and Archival</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Daily Snapshots</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Full snapshot: 6.4 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Incremental: 1 GB per day</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">30-day retention: 36 GB</span>
+
+<span class="hljs-attribute">Long-term Archive</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monthly aggregates: 10 GB per month</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">1-year retention: 120 GB</span></code></pre></div><h2 id="section-7">Network Bandwidth</h2>
+<h3 id="section-8">Inbound Traffic (Increments)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Increment <span class="hljs-params">Operations:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>M ops<span class="hljs-symbol">/s</span> × <span class="hljs-number">32</span> bytes <span class="hljs-operator">=</span> <span class="hljs-number">320</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Protocol overhead (<span class="hljs-number">20</span>%): <span class="hljs-number">64</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Total <span class="hljs-params">inbound:</span> ~<span class="hljs-number">384</span> MB<span class="hljs-symbol">/s</span> peak
+
+Batch <span class="hljs-params">Operations:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">1</span>M batches<span class="hljs-symbol">/s</span> × <span class="hljs-number">3.2</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">3.2</span> GB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> More efficient than individual ops</code></pre></div><h3 id="section-9">Outbound Traffic (Reads)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Read <span class="hljs-params">Operations:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">1</span>M reads<span class="hljs-symbol">/s</span> × <span class="hljs-number">32</span> bytes <span class="hljs-operator">=</span> <span class="hljs-number">32</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Protocol overhead (<span class="hljs-number">20</span>%): <span class="hljs-number">6.4</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Total <span class="hljs-params">outbound:</span> ~<span class="hljs-number">38</span> MB<span class="hljs-symbol">/s</span> peak
+
+Aggregation <span class="hljs-params">Queries:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K queries<span class="hljs-symbol">/s</span> × <span class="hljs-number">1</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">10</span> MB<span class="hljs-symbol">/s</span>
+<span class="hljs-operator">-</span> Dashboard <span class="hljs-params">updates:</span> <span class="hljs-number">5</span> MB<span class="hljs-operator">/</span>s</code></pre></div><h3 id="section-10">Internal Traffic (Replication)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Cross-Server Sync:
+- 10M ops/s × 32 bytes = 320 MB/s
+- Replication <span class="hljs-built_in">factor</span> 3: 640 MB/s
+- Compression (2:1): 320 MB/s
+- Total internal: ~320 MB/s</code></pre></div><h2 id="section-11">Compute Requirements</h2>
+<h3 id="section-12">CPU Resources</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-params">Server:</span>
+<span class="hljs-operator">-</span> Increment <span class="hljs-params">processing:</span> <span class="hljs-number">10</span>K ops<span class="hljs-symbol">/s</span> × <span class="hljs-number">0.01</span>ms <span class="hljs-operator">=</span> <span class="hljs-number">0.1</span> CPU core
+<span class="hljs-operator">-</span> Hash <span class="hljs-params">computation:</span> <span class="hljs-number">10</span>K ops<span class="hljs-symbol">/s</span> × <span class="hljs-number">0.02</span>ms <span class="hljs-operator">=</span> <span class="hljs-number">0.2</span> CPU cores
+<span class="hljs-operator">-</span> <span class="hljs-params">Serialization:</span> <span class="hljs-number">10</span>K ops<span class="hljs-symbol">/s</span> × <span class="hljs-number">0.01</span>ms <span class="hljs-operator">=</span> <span class="hljs-number">0.1</span> CPU core
+<span class="hljs-operator">-</span> Network I<span class="hljs-operator">/</span><span class="hljs-params">O:</span> <span class="hljs-number">0.5</span> CPU cores
+<span class="hljs-operator">-</span> <span class="hljs-params">Replication:</span> <span class="hljs-number">0.5</span> CPU cores
+<span class="hljs-operator">-</span> Total per <span class="hljs-params">server:</span> ~<span class="hljs-number">1.5</span> CPU cores
+
+Cluster (<span class="hljs-number">100</span> servers):
+<span class="hljs-operator">-</span> <span class="hljs-params">Total:</span> <span class="hljs-number">150</span> CPU cores
+<span class="hljs-operator">-</span> With overhead (<span class="hljs-number">2</span>x): <span class="hljs-number">300</span> CPU cores</code></pre></div><h3 id="section-13">Memory Resources</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Server</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot counters: 350 MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Connection buffers: 100 MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Application memory: 200 MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">OS cache: 500 MB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total per server: ~1.2 GB</span>
+
+<span class="hljs-attribute">Cluster (100 servers)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 120 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">With overhead (1.5x): 180 GB</span></code></pre></div><h2 id="section-14">Latency Constraints</h2>
+<h3 id="section-15">Operation Latency Breakdown</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Local Increment (Same Server)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hash computation: 0.01ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory lookup: 0.05ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Atomic increment: 0.02ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 0.08ms (P50), 0.2ms (P99)</span>
+
+<span class="hljs-attribute">Remote Increment (Different Server)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Network RTT: 0.5ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Remote processing: 0.08ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Response: 0.5ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 1.08ms (P50), 2ms (P99)</span>
+
+<span class="hljs-attribute">Read Operation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hash computation: 0.01ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory lookup: 0.05ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Serialization: 0.02ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 0.08ms (P50), 0.2ms (P99)</span>
+
+<span class="hljs-attribute">Aggregation Query</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fan-out to 10 servers: 1ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Parallel processing: 2ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Aggregation: 0.5ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 3.5ms (P50), 10ms (P99)</span></code></pre></div><h2 id="section-16">Accuracy and Consistency</h2>
+<h3 id="section-17">Accuracy Trade-offs</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Strong Consistency (100% accurate)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Synchronous updates across all replicas</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: 5-10ms per operation</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Throughput: 100K ops/s per server</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use case: Financial counters, votes</span>
+
+<span class="hljs-attribute">Eventual Consistency (99%+ accurate)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Asynchronous updates</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;1ms per operation</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Throughput: 1M ops/s per server</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Convergence: &lt;1 second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use case: Page views, analytics</span>
+
+<span class="hljs-attribute">Approximate Counting (95%+ accurate)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Probabilistic data structures</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;0.5ms per operation</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Throughput: 10M ops/s per server</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Error rate: 1-5%</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use case: Real-time dashboards</span></code></pre></div><h3 id="section-18">Convergence Time</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Single Server</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Immediate (0ms)</span>
+<span class="hljs-attribute">Same Region</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;100ms</span>
+<span class="hljs-attribute">Cross-Region</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;500ms</span>
+<span class="hljs-attribute">Global</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;1 second</span>
+
+<span class="hljs-attribute">Factors Affecting Convergence</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Network latency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Replication lag</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch size</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Update frequency</span></code></pre></div><h2 id="section-19">Failure Scenarios</h2>
+<h3 id="section-20">Server Failures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Single Server Failure</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: 1% of traffic (100 servers)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: &lt;30 seconds (load from replica)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: 0 (replicated)</span>
+
+<span class="hljs-attribute">Multiple Server Failures</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: N% of traffic</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: &lt;5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: 0 (if &lt;50% fail)</span>
+
+<span class="hljs-attribute">Network Partition</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: Temporary inconsistency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: Automatic reconciliation</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: 0 (CRDTs handle merging)</span></code></pre></div><h3 id="section-21">Recovery Time Objectives</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Server Restart</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;30 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Load counters from disk</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Sync with cluster</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Resume operations</span>
+
+<span class="hljs-attribute">Cluster Recovery</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Elect new coordinators</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rebalance counters</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Restore full capacity</span>
+
+<span class="hljs-attribute">Disaster Recovery</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;15 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Restore from backup</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rebuild indexes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Verify consistency</span></code></pre></div><h2 id="section-22">Cost Analysis</h2>
+<h3 id="section-23">Infrastructure Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Compute:
+- 100 servers × <span class="hljs-variable">$100</span>/month = <span class="hljs-variable">$10</span>,000
+- Auto-scaling (avg 70%): <span class="hljs-variable">$7</span>,000
+
+Memory/Cache:
+- 180 GB Redis × <span class="hljs-variable">$0</span>.50/GB = <span class="hljs-variable">$90</span>
+
+Storage:
+- 200 GB SSD × <span class="hljs-variable">$0</span>.10/GB = <span class="hljs-variable">$20</span>
+- 120 GB archive × <span class="hljs-variable">$0</span>.02/GB = <span class="hljs-variable">$2</span>.40
+
+Network:
+- 50 TB egress × <span class="hljs-variable">$0</span>.05/GB = <span class="hljs-variable">$2</span>,500
+
+Total Infrastructure: ~<span class="hljs-variable">$9</span>,600/month</code></pre></div><h3 id="section-24">Operational Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Engineering</span>: $<span class="hljs-number">5</span>,<span class="hljs-number">000</span>
+<span class="hljs-attribute">Monitoring</span>: $<span class="hljs-number">500</span>
+<span class="hljs-attribute">Support</span>: $<span class="hljs-number">1</span>,<span class="hljs-number">000</span>
+<span class="hljs-attribute">Total</span> Operational: $<span class="hljs-number">6</span>,<span class="hljs-number">500</span>
+
+<span class="hljs-attribute">Total</span> Monthly Cost: $<span class="hljs-number">16</span>,<span class="hljs-number">100</span></code></pre></div><h3 id="section-25">Cost Per Operation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Monthly</span> Operations: <span class="hljs-number">250</span>B × <span class="hljs-number">30</span> = <span class="hljs-number">7</span>.<span class="hljs-number">5</span> trillion
+<span class="hljs-attribute">Cost</span> per billion operations: $<span class="hljs-number">2</span>.<span class="hljs-number">15</span>
+<span class="hljs-attribute">Cost</span> per million operations: $<span class="hljs-number">0</span>.<span class="hljs-number">00215</span>
+<span class="hljs-attribute">Cost</span> per operation: $<span class="hljs-number">0</span>.<span class="hljs-number">0000000021</span></code></pre></div><h2 id="section-26">Scaling Strategies</h2>
+<h3 id="section-27">Horizontal Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Add Servers</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Linear scaling up to 1000 servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rebalance counters automatically</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No downtime required</span>
+
+<span class="hljs-attribute">Shard by Counter ID</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">hash(counter_id) % num_servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Even distribution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Consistent hashing for rebalancing</span></code></pre></div><h3 id="section-28">Vertical Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Increase Server Size</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Up to 32 cores, 128 GB RAM</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">10x capacity per server</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce cluster size</span>
+
+<span class="hljs-attribute">Faster Storage</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">NVMe SSDs for persistence</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Larger Redis instances</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better cache hit rates</span></code></pre></div><h3 id="section-29">Optimization Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Batching</span>:
+<span class="hljs-literal">-</span> Batch 1000 increments
+<span class="hljs-literal">-</span> Reduce network overhead by 100x
+<span class="hljs-literal">-</span> Trade latency for throughput
+
+<span class="hljs-attribute">Compression</span>:
+<span class="hljs-literal">-</span> Compress counter IDs (2:1 ratio)
+<span class="hljs-literal">-</span> Compress time-series data (10:1 ratio)
+<span class="hljs-literal">-</span> Reduce storage and bandwidth
+
+<span class="hljs-attribute">Caching</span>:
+<span class="hljs-literal">-</span> Cache hot counters in memory
+<span class="hljs-literal">-</span> 95% cache hit rate
+<span class="hljs-literal">-</span> Reduce database load by 20x</code></pre></div><h2 id="section-30">Bottleneck Analysis</h2>
+<h3 id="section-31">Primary Bottlenecks</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Network Latency (Cross-region)
+<span class="hljs-bullet">   -</span> 100-300ms RTT
+<span class="hljs-bullet">   -</span> Mitigation: Regional deployment
+
+<span class="hljs-bullet">2.</span> Memory Capacity (Hot counters)
+<span class="hljs-bullet">   -</span> 1 GB per server limit
+<span class="hljs-bullet">   -</span> Mitigation: Larger instances, eviction
+
+<span class="hljs-bullet">3.</span> Synchronization Overhead
+<span class="hljs-bullet">   -</span> Coordination between servers
+<span class="hljs-bullet">   -</span> Mitigation: Eventual consistency
+
+<span class="hljs-bullet">4.</span> Database Write Throughput
+<span class="hljs-bullet">   -</span> 10K writes/s per shard
+<span class="hljs-bullet">   -</span> Mitigation: More shards, batching
+
+<span class="hljs-bullet">5.</span> Cache Invalidation
+<span class="hljs-bullet">   -</span> Stale reads possible
+<span class="hljs-bullet">   -</span> Mitigation: TTL-based expiration</code></pre></div><p>This scale analysis provides the foundation for designing a counter system that handles massive operation volumes while maintaining accuracy and low latency.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/distributed-counter/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/distributed-counter/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Traffic Scale Analysis</a>
+<a href="#section-1" class="toc-link toc-link--sub">Operation Volume</a>
+<a href="#section-2" class="toc-link toc-link--sub">Counter Scale</a>
+<a href="#section-3" class="toc-link ">Storage Requirements</a>
+<a href="#section-4" class="toc-link toc-link--sub">In-Memory Storage (Redis/Memcached)</a>
+<a href="#section-5" class="toc-link toc-link--sub">Persistent Storage (Database)</a>
+<a href="#section-6" class="toc-link toc-link--sub">Backup and Archival</a>
+<a href="#section-7" class="toc-link ">Network Bandwidth</a>
+<a href="#section-8" class="toc-link toc-link--sub">Inbound Traffic (Increments)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Outbound Traffic (Reads)</a>
+<a href="#section-10" class="toc-link toc-link--sub">Internal Traffic (Replication)</a>
+<a href="#section-11" class="toc-link ">Compute Requirements</a>
+<a href="#section-12" class="toc-link toc-link--sub">CPU Resources</a>
+<a href="#section-13" class="toc-link toc-link--sub">Memory Resources</a>
+<a href="#section-14" class="toc-link ">Latency Constraints</a>
+<a href="#section-15" class="toc-link toc-link--sub">Operation Latency Breakdown</a>
+<a href="#section-16" class="toc-link ">Accuracy and Consistency</a>
+<a href="#section-17" class="toc-link toc-link--sub">Accuracy Trade-offs</a>
+<a href="#section-18" class="toc-link toc-link--sub">Convergence Time</a>
+<a href="#section-19" class="toc-link ">Failure Scenarios</a>
+<a href="#section-20" class="toc-link toc-link--sub">Server Failures</a>
+<a href="#section-21" class="toc-link toc-link--sub">Recovery Time Objectives</a>
+<a href="#section-22" class="toc-link ">Cost Analysis</a>
+<a href="#section-23" class="toc-link toc-link--sub">Infrastructure Costs (Monthly)</a>
+<a href="#section-24" class="toc-link toc-link--sub">Operational Costs (Monthly)</a>
+<a href="#section-25" class="toc-link toc-link--sub">Cost Per Operation</a>
+<a href="#section-26" class="toc-link ">Scaling Strategies</a>
+<a href="#section-27" class="toc-link toc-link--sub">Horizontal Scaling</a>
+<a href="#section-28" class="toc-link toc-link--sub">Vertical Scaling</a>
+<a href="#section-29" class="toc-link toc-link--sub">Optimization Strategies</a>
+<a href="#section-30" class="toc-link ">Bottleneck Analysis</a>
+<a href="#section-31" class="toc-link toc-link--sub">Primary Bottlenecks</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

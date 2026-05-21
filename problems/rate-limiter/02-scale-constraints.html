@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Rate Limiter | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Rate Limiter system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Rate Limiter">
+  <meta property="og:description" content="Scale & Constraints for Rate Limiter system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/rate-limiter/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/rate-limiter/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Rate Limiter",
+    "description": "Scale & Constraints for Rate Limiter system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/rate-limiter/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Rate Limiter</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Rate Limiter</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/rate-limiter/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/rate-limiter/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/rate-limiter/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/rate-limiter/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/rate-limiter/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/rate-limiter/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/rate-limiter/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/rate-limiter/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/rate-limiter/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/rate-limiter/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/rate-limiter/">Rate Limiter</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>API Rate Limiter - Scale and Constraints</h1>
+<h2 id="section-0">Traffic Scale Analysis</h2>
+<h3 id="section-1">Request Volume</h3>
+<ul>
+<li><strong>Peak Requests</strong>: 10 million requests per second globally</li>
+<li><strong>Average Requests</strong>: 3 million requests per second</li>
+<li><strong>Daily Requests</strong>: 250 billion requests per day</li>
+<li><strong>Burst Multiplier</strong>: 5x normal traffic during spikes</li>
+<li><strong>Geographic Distribution</strong>: 40% US, 30% Europe, 20% Asia, 10% Other</li>
+<li><strong>Time Zone Patterns</strong>: 3x variation between peak and off-peak hours</li>
+</ul>
+<h3 id="section-2">User and Client Scale</h3>
+<ul>
+<li><strong>Total Users</strong>: 500 million registered users</li>
+<li><strong>Active Users</strong>: 100 million daily active users</li>
+<li><strong>Concurrent Users</strong>: 10 million concurrent active sessions</li>
+<li><strong>API Keys</strong>: 10 million unique API keys across all tiers</li>
+<li><strong>IP Addresses</strong>: 50 million unique IP addresses per day</li>
+<li><strong>Endpoints</strong>: 5,000 unique API endpoints to rate limit</li>
+</ul>
+<h3 id="section-3">Rate Limiting Rules</h3>
+<ul>
+<li><strong>Total Rules</strong>: 100,000 active rate limiting rules</li>
+<li><strong>Per-User Rules</strong>: 50 million individual user quotas</li>
+<li><strong>Per-API-Key Rules</strong>: 10 million API key configurations</li>
+<li><strong>Per-Endpoint Rules</strong>: 5,000 endpoint-specific limits</li>
+<li><strong>Global Rules</strong>: 100 system-wide rate limiting policies</li>
+<li><strong>Dynamic Rules</strong>: 1,000 rules updated per hour</li>
+</ul>
+<h2 id="section-4">Storage Requirements</h2>
+<h3 id="section-5">In-Memory Storage (Redis/Memcached)</h3>
+<ul>
+<li><strong>Counter Storage</strong>: 10 million active counters × 100 bytes = 1 GB</li>
+<li><strong>User Metadata</strong>: 100 million users × 200 bytes = 20 GB</li>
+<li><strong>API Key Cache</strong>: 10 million keys × 500 bytes = 5 GB</li>
+<li><strong>Rule Cache</strong>: 100,000 rules × 2 KB = 200 MB</li>
+<li><strong>Sliding Window Logs</strong>: 10 million users × 10 KB = 100 GB (if using log-based)</li>
+<li><strong>Total Hot Storage</strong>: ~130 GB per region (with overhead)</li>
+</ul>
+<h3 id="section-6">Persistent Storage (Database)</h3>
+<ul>
+<li><strong>Configuration Data</strong>: 100,000 rules × 5 KB = 500 MB</li>
+<li><strong>Historical Metrics</strong>: 1 TB per month (aggregated data)</li>
+<li><strong>Audit Logs</strong>: 10 TB per month (detailed logs)</li>
+<li><strong>User Quotas</strong>: 100 million users × 1 KB = 100 GB</li>
+<li><strong>API Key Metadata</strong>: 10 million keys × 2 KB = 20 GB</li>
+<li><strong>Total Persistent Storage</strong>: ~12 TB per year</li>
+</ul>
+<h3 id="section-7">Backup and Archival</h3>
+<ul>
+<li><strong>Configuration Backups</strong>: 1 GB (daily snapshots)</li>
+<li><strong>Metrics Archive</strong>: 100 GB per year (compressed)</li>
+<li><strong>Audit Archive</strong>: 1 TB per year (compressed)</li>
+<li><strong>Disaster Recovery</strong>: 3x replication across regions</li>
+<li><strong>Total Archive Storage</strong>: ~3 TB per year</li>
+</ul>
+<h2 id="section-8">Network Bandwidth</h2>
+<h3 id="section-9">Inbound Traffic</h3>
+<ul>
+<li><strong>Request Headers</strong>: 10M req/s × 2 KB = 20 GB/s</li>
+<li><strong>Rate Limit Queries</strong>: 10M req/s × 100 bytes = 1 GB/s</li>
+<li><strong>Configuration Updates</strong>: 1,000 updates/hour × 10 KB = ~3 KB/s</li>
+<li><strong>Total Inbound</strong>: ~21 GB/s peak</li>
+</ul>
+<h3 id="section-10">Outbound Traffic</h3>
+<ul>
+<li><strong>Rate Limit Responses</strong>: 10M req/s × 200 bytes = 2 GB/s</li>
+<li><strong>Metrics Export</strong>: 100 MB/s continuous</li>
+<li><strong>Log Streaming</strong>: 500 MB/s continuous</li>
+<li><strong>Replication Traffic</strong>: 5 GB/s cross-region</li>
+<li><strong>Total Outbound</strong>: ~8 GB/s peak</li>
+</ul>
+<h3 id="section-11">Cross-Region Replication</h3>
+<ul>
+<li><strong>Configuration Sync</strong>: 10 MB/s continuous</li>
+<li><strong>Counter Synchronization</strong>: 1 GB/s (if using global counters)</li>
+<li><strong>Metrics Aggregation</strong>: 100 MB/s continuous</li>
+<li><strong>Total Replication</strong>: ~1.1 GB/s per region pair</li>
+</ul>
+<h2 id="section-12">Compute Requirements</h2>
+<h3 id="section-13">CPU Resources</h3>
+<ul>
+<li><strong>Rate Limit Decisions</strong>: 10M req/s × 0.1ms = 1,000 CPU cores</li>
+<li><strong>Counter Updates</strong>: 10M req/s × 0.05ms = 500 CPU cores</li>
+<li><strong>Cache Operations</strong>: 10M req/s × 0.02ms = 200 CPU cores</li>
+<li><strong>Metrics Processing</strong>: 100 CPU cores continuous</li>
+<li><strong>Total CPU</strong>: ~2,000 cores per region at peak</li>
+</ul>
+<h3 id="section-14">Memory Resources</h3>
+<ul>
+<li><strong>Application Memory</strong>: 50 GB per server (100 servers) = 5 TB</li>
+<li><strong>Cache Memory</strong>: 130 GB per region × 5 regions = 650 GB</li>
+<li><strong>OS and Overhead</strong>: 20% additional = 1.1 TB</li>
+<li><strong>Total Memory</strong>: ~6.8 TB globally</li>
+</ul>
+<h3 id="section-15">Server Infrastructure</h3>
+<ul>
+<li><strong>Rate Limiter Servers</strong>: 100 servers per region × 5 regions = 500 servers</li>
+<li><strong>Cache Servers</strong>: 20 Redis servers per region × 5 regions = 100 servers</li>
+<li><strong>Database Servers</strong>: 10 servers per region × 5 regions = 50 servers</li>
+<li><strong>Load Balancers</strong>: 5 per region × 5 regions = 25 load balancers</li>
+<li><strong>Total Servers</strong>: ~675 servers globally</li>
+</ul>
+<h2 id="section-16">Latency Constraints</h2>
+<h3 id="section-17">Response Time Requirements</h3>
+<ul>
+<li><strong>Rate Limit Decision</strong>: &lt;5ms P99 latency</li>
+<li><strong>Cache Lookup</strong>: &lt;1ms P99 latency</li>
+<li><strong>Counter Increment</strong>: &lt;2ms P99 latency</li>
+<li><strong>Configuration Fetch</strong>: &lt;10ms P99 latency</li>
+<li><strong>Cross-Region Sync</strong>: &lt;100ms P99 latency</li>
+<li><strong>End-to-End Overhead</strong>: &lt;10ms P99 added to request</li>
+</ul>
+<h3 id="section-18">Geographic Latency</h3>
+<ul>
+<li><strong>Same Region</strong>: &lt;5ms between client and rate limiter</li>
+<li><strong>Cross-Region</strong>: &lt;100ms for configuration sync</li>
+<li><strong>Global Consistency</strong>: &lt;1 second for counter convergence</li>
+<li><strong>CDN Edge</strong>: &lt;2ms for edge-based rate limiting</li>
+<li><strong>Database Queries</strong>: &lt;20ms for persistent storage access</li>
+</ul>
+<h2 id="section-19">Consistency and Accuracy</h2>
+<h3 id="section-20">Distributed Counter Accuracy</h3>
+<ul>
+<li><strong>Single Server</strong>: 100% accuracy</li>
+<li><strong>Same Region</strong>: 99.9% accuracy (eventual consistency)</li>
+<li><strong>Cross-Region</strong>: 99% accuracy (higher latency sync)</li>
+<li><strong>Convergence Time</strong>: &lt;1 second for 99% accuracy</li>
+<li><strong>Race Condition Impact</strong>: &lt;0.1% over-limit requests</li>
+<li><strong>Clock Skew Tolerance</strong>: ±5 seconds across servers</li>
+</ul>
+<h3 id="section-21">Data Consistency Models</h3>
+<ul>
+<li><strong>Strong Consistency</strong>: Configuration changes (CP system)</li>
+<li><strong>Eventual Consistency</strong>: Rate limit counters (AP system)</li>
+<li><strong>Causal Consistency</strong>: User quota updates</li>
+<li><strong>Session Consistency</strong>: Same user, same server affinity</li>
+<li><strong>Monotonic Reads</strong>: Counter values never decrease</li>
+<li><strong>Read-Your-Writes</strong>: User sees their own quota updates immediately</li>
+</ul>
+<h2 id="section-22">Failure Scenarios and Tolerances</h2>
+<h3 id="section-23">Server Failures</h3>
+<ul>
+<li><strong>Single Server Failure</strong>: &lt;0.1% traffic impact (load balancer failover)</li>
+<li><strong>Region Failure</strong>: 20% traffic impact (redirect to other regions)</li>
+<li><strong>Cache Failure</strong>: Degrade to database (10x latency increase)</li>
+<li><strong>Database Failure</strong>: Use cached data (stale up to 5 minutes)</li>
+<li><strong>Network Partition</strong>: Fail open or closed based on configuration</li>
+</ul>
+<h3 id="section-24">Recovery Time Objectives</h3>
+<ul>
+<li><strong>Server Recovery</strong>: &lt;30 seconds (automatic restart)</li>
+<li><strong>Cache Rebuild</strong>: &lt;5 minutes (warm cache from database)</li>
+<li><strong>Region Failover</strong>: &lt;2 minutes (DNS + load balancer)</li>
+<li><strong>Database Recovery</strong>: &lt;15 minutes (replica promotion)</li>
+<li><strong>Full System Recovery</strong>: &lt;1 hour (disaster recovery)</li>
+</ul>
+<h2 id="section-25">Cost Analysis</h2>
+<h3 id="section-26">Infrastructure Costs (Monthly)</h3>
+<ul>
+<li><strong>Compute</strong>: 675 servers × $200/month = $135,000</li>
+<li><strong>Memory/Cache</strong>: 650 GB Redis × $0.50/GB/month = $325</li>
+<li><strong>Storage</strong>: 12 TB × $0.10/GB/month = $1,200</li>
+<li><strong>Network</strong>: 100 TB egress × $0.05/GB = $5,000</li>
+<li><strong>Load Balancers</strong>: 25 × $20/month = $500</li>
+<li><strong>Total Infrastructure</strong>: ~$142,000/month</li>
+</ul>
+<h3 id="section-27">Operational Costs (Monthly)</h3>
+<ul>
+<li><strong>Monitoring</strong>: $5,000/month (metrics, logs, traces)</li>
+<li><strong>Support</strong>: $10,000/month (on-call, incident response)</li>
+<li><strong>Development</strong>: $50,000/month (feature development, maintenance)</li>
+<li><strong>Total Operational</strong>: ~$65,000/month</li>
+</ul>
+<h3 id="section-28">Cost Per Request</h3>
+<ul>
+<li><strong>Total Monthly Cost</strong>: $207,000</li>
+<li><strong>Monthly Requests</strong>: 250B requests × 30 days = 7.5 trillion requests</li>
+<li><strong>Cost Per Million Requests</strong>: $0.028</li>
+<li><strong>Cost Per Request</strong>: $0.000000028 (~$0.03 per million)</li>
+</ul>
+<h2 id="section-29">Scaling Strategies</h2>
+<h3 id="section-30">Horizontal Scaling</h3>
+<ul>
+<li><strong>Add Servers</strong>: Linear scaling up to 1,000 servers per region</li>
+<li><strong>Shard by User ID</strong>: Distribute users across servers</li>
+<li><strong>Shard by API Key</strong>: Distribute API keys across servers</li>
+<li><strong>Geographic Sharding</strong>: Deploy in additional regions</li>
+<li><strong>Auto-Scaling</strong>: Scale based on request volume (2-10x capacity)</li>
+</ul>
+<h3 id="section-31">Vertical Scaling</h3>
+<ul>
+<li><strong>Increase Server Size</strong>: Up to 64 cores, 256 GB RAM per server</li>
+<li><strong>Faster Storage</strong>: NVMe SSDs for cache and database</li>
+<li><strong>Network Upgrades</strong>: 10 Gbps to 100 Gbps network interfaces</li>
+<li><strong>Memory Optimization</strong>: Larger Redis instances (up to 1 TB)</li>
+</ul>
+<h3 id="section-32">Caching Strategies</h3>
+<ul>
+<li><strong>Multi-Level Cache</strong>: L1 (in-memory), L2 (Redis), L3 (database)</li>
+<li><strong>Cache Warming</strong>: Pre-populate cache with hot data</li>
+<li><strong>Cache Partitioning</strong>: Separate caches for different data types</li>
+<li><strong>TTL Optimization</strong>: Shorter TTL for hot data, longer for cold data</li>
+<li><strong>Cache Aside Pattern</strong>: Application manages cache population</li>
+</ul>
+<h2 id="section-33">Bottleneck Analysis</h2>
+<h3 id="section-34">Primary Bottlenecks</h3>
+<ol>
+<li><strong>Redis Throughput</strong>: 100K ops/sec per instance limit</li>
+<li><strong>Network Bandwidth</strong>: 10 Gbps per server limit</li>
+<li><strong>Database Write Throughput</strong>: 10K writes/sec per shard</li>
+<li><strong>Cross-Region Latency</strong>: 100ms+ for global consistency</li>
+<li><strong>Memory Capacity</strong>: 130 GB cache per region</li>
+</ol>
+<h3 id="section-35">Mitigation Strategies</h3>
+<ol>
+<li><strong>Redis Clustering</strong>: Shard across 20+ Redis instances</li>
+<li><strong>Network Optimization</strong>: Use 100 Gbps interfaces, compression</li>
+<li><strong>Batch Writes</strong>: Aggregate database writes every 10 seconds</li>
+<li><strong>Local Enforcement</strong>: Rate limit locally, sync asynchronously</li>
+<li><strong>Cache Optimization</strong>: Compress data, use efficient data structures</li>
+</ol>
+<p>This scale analysis provides the foundation for designing a rate limiting system that can handle massive traffic volumes while maintaining low latency and high accuracy.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/rate-limiter/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/rate-limiter/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Traffic Scale Analysis</a>
+<a href="#section-1" class="toc-link toc-link--sub">Request Volume</a>
+<a href="#section-2" class="toc-link toc-link--sub">User and Client Scale</a>
+<a href="#section-3" class="toc-link toc-link--sub">Rate Limiting Rules</a>
+<a href="#section-4" class="toc-link ">Storage Requirements</a>
+<a href="#section-5" class="toc-link toc-link--sub">In-Memory Storage (Redis/Memcached)</a>
+<a href="#section-6" class="toc-link toc-link--sub">Persistent Storage (Database)</a>
+<a href="#section-7" class="toc-link toc-link--sub">Backup and Archival</a>
+<a href="#section-8" class="toc-link ">Network Bandwidth</a>
+<a href="#section-9" class="toc-link toc-link--sub">Inbound Traffic</a>
+<a href="#section-10" class="toc-link toc-link--sub">Outbound Traffic</a>
+<a href="#section-11" class="toc-link toc-link--sub">Cross-Region Replication</a>
+<a href="#section-12" class="toc-link ">Compute Requirements</a>
+<a href="#section-13" class="toc-link toc-link--sub">CPU Resources</a>
+<a href="#section-14" class="toc-link toc-link--sub">Memory Resources</a>
+<a href="#section-15" class="toc-link toc-link--sub">Server Infrastructure</a>
+<a href="#section-16" class="toc-link ">Latency Constraints</a>
+<a href="#section-17" class="toc-link toc-link--sub">Response Time Requirements</a>
+<a href="#section-18" class="toc-link toc-link--sub">Geographic Latency</a>
+<a href="#section-19" class="toc-link ">Consistency and Accuracy</a>
+<a href="#section-20" class="toc-link toc-link--sub">Distributed Counter Accuracy</a>
+<a href="#section-21" class="toc-link toc-link--sub">Data Consistency Models</a>
+<a href="#section-22" class="toc-link ">Failure Scenarios and Tolerances</a>
+<a href="#section-23" class="toc-link toc-link--sub">Server Failures</a>
+<a href="#section-24" class="toc-link toc-link--sub">Recovery Time Objectives</a>
+<a href="#section-25" class="toc-link ">Cost Analysis</a>
+<a href="#section-26" class="toc-link toc-link--sub">Infrastructure Costs (Monthly)</a>
+<a href="#section-27" class="toc-link toc-link--sub">Operational Costs (Monthly)</a>
+<a href="#section-28" class="toc-link toc-link--sub">Cost Per Request</a>
+<a href="#section-29" class="toc-link ">Scaling Strategies</a>
+<a href="#section-30" class="toc-link toc-link--sub">Horizontal Scaling</a>
+<a href="#section-31" class="toc-link toc-link--sub">Vertical Scaling</a>
+<a href="#section-32" class="toc-link toc-link--sub">Caching Strategies</a>
+<a href="#section-33" class="toc-link ">Bottleneck Analysis</a>
+<a href="#section-34" class="toc-link toc-link--sub">Primary Bottlenecks</a>
+<a href="#section-35" class="toc-link toc-link--sub">Mitigation Strategies</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

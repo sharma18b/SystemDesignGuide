@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Load Balancer | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Load Balancer system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Load Balancer">
+  <meta property="og:description" content="Scale & Constraints for Load Balancer system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/load-balancer/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/load-balancer/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Load Balancer",
+    "description": "Scale & Constraints for Load Balancer system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/load-balancer/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Load Balancer</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Load Balancer</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/load-balancer/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/load-balancer/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/load-balancer/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/load-balancer/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/load-balancer/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/load-balancer/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/load-balancer/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/load-balancer/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/load-balancer/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/load-balancer/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/load-balancer/">Load Balancer</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Load Balancer - Scale and Constraints</h1>
+<h2 id="section-0">Traffic Scale Analysis</h2>
+<h3 id="section-1">Request Volume</h3>
+<ul>
+<li><strong>Total Requests per Day</strong>: 100 billion</li>
+<li><strong>Average Requests per Second</strong>: 1.16 million RPS</li>
+<li><strong>Peak Requests per Second</strong>: 3.5 million RPS (3x average during traffic spikes)</li>
+<li><strong>Off-Peak Requests per Second</strong>: 500,000 RPS</li>
+<li><strong>Request Growth Rate</strong>: 25% year-over-year</li>
+</ul>
+<h3 id="section-2">Connection Metrics</h3>
+<ul>
+<li><strong>Concurrent Connections</strong>: 10 million active connections</li>
+<li><strong>New Connections per Second</strong>: 100,000 (TCP handshakes)</li>
+<li><strong>Average Connection Duration</strong>: 30 seconds (HTTP/1.1 keep-alive)</li>
+<li><strong>Long-lived Connections</strong>: 500,000 (WebSocket, gRPC streams)</li>
+<li><strong>Connection Reuse Rate</strong>: 85% (keep-alive efficiency)</li>
+<li><strong>Peak Concurrent Connections</strong>: 25 million (during traffic spikes)</li>
+</ul>
+<h3 id="section-3">Backend Server Pool</h3>
+<ul>
+<li><strong>Total Backend Servers</strong>: 10,000 servers across all pools</li>
+<li><strong>Server Pools</strong>: 50 distinct service pools</li>
+<li><strong>Average Pool Size</strong>: 200 servers per pool</li>
+<li><strong>Largest Pool</strong>: 2,000 servers (main API service)</li>
+<li><strong>Smallest Pool</strong>: 10 servers (admin service)</li>
+</ul>
+<h3 id="section-4">Request Size Distribution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Small Requests (API calls, JSON)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Average request size</span><span class="hljs-punctuation">:</span> <span class="hljs-string">2KB</span>
+  <span class="hljs-attribute">Average response size</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5KB</span>
+  <span class="hljs-attribute">Percentage of traffic</span><span class="hljs-punctuation">:</span> <span class="hljs-string">70%</span>
+
+<span class="hljs-attribute">Medium Requests (page loads, data fetches)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Average request size</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10KB</span>
+  <span class="hljs-attribute">Average response size</span><span class="hljs-punctuation">:</span> <span class="hljs-string">50KB</span>
+  <span class="hljs-attribute">Percentage of traffic</span><span class="hljs-punctuation">:</span> <span class="hljs-string">25%</span>
+
+<span class="hljs-attribute">Large Requests (file uploads, media)</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Average request size</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1MB</span>
+  <span class="hljs-attribute">Average response size</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5MB</span>
+  <span class="hljs-attribute">Percentage of traffic</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5%</span></code></pre></div><h3 id="section-5">Traffic Patterns</h3>
+<ul>
+<li><strong>Diurnal Pattern</strong>: 3x variation between peak and trough</li>
+<li><strong>Weekly Pattern</strong>: 20% higher on weekdays vs weekends</li>
+<li><strong>Seasonal Spikes</strong>: 5x during major events (Black Friday, product launches)</li>
+<li><strong>Geographic Distribution</strong>:<ul>
+<li>North America: 35% of traffic</li>
+<li>Europe: 30% of traffic</li>
+<li>Asia-Pacific: 25% of traffic</li>
+<li>Rest of World: 10% of traffic</li>
+</ul>
+</li>
+</ul>
+<h2 id="section-6">Network Bandwidth Calculations</h2>
+<h3 id="section-7">Inbound Bandwidth (Client → Load Balancer)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Small</span> requests (<span class="hljs-number">70</span>% of <span class="hljs-number">1</span>.<span class="hljs-number">16</span>M RPS):
+  <span class="hljs-attribute">812</span>,<span class="hljs-number">000</span> RPS × <span class="hljs-number">2</span>KB = <span class="hljs-number">1</span>.<span class="hljs-number">6</span> GB/s
+
+<span class="hljs-attribute">Medium</span> requests (<span class="hljs-number">25</span>% of <span class="hljs-number">1</span>.<span class="hljs-number">16</span>M RPS):
+  <span class="hljs-attribute">290</span>,<span class="hljs-number">000</span> RPS × <span class="hljs-number">10</span>KB = <span class="hljs-number">2</span>.<span class="hljs-number">9</span> GB/s
+
+<span class="hljs-attribute">Large</span> requests (<span class="hljs-number">5</span>% of <span class="hljs-number">1</span>.<span class="hljs-number">16</span>M RPS):
+  <span class="hljs-attribute">58</span>,<span class="hljs-number">000</span> RPS × <span class="hljs-number">1</span>MB = <span class="hljs-number">58</span> GB/s
+
+<span class="hljs-attribute">Total</span> Inbound: ~<span class="hljs-number">62</span>.<span class="hljs-number">5</span> GB/s average
+<span class="hljs-attribute">Peak</span> Inbound: ~<span class="hljs-number">187</span>.<span class="hljs-number">5</span> GB/s (<span class="hljs-number">3</span>x average)</code></pre></div><h3 id="section-8">Outbound Bandwidth (Load Balancer → Client)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Small</span> responses (<span class="hljs-number">70</span>% of <span class="hljs-number">1</span>.<span class="hljs-number">16</span>M RPS):
+  <span class="hljs-attribute">812</span>,<span class="hljs-number">000</span> RPS × <span class="hljs-number">5</span>KB = <span class="hljs-number">4</span>.<span class="hljs-number">06</span> GB/s
+
+<span class="hljs-attribute">Medium</span> responses (<span class="hljs-number">25</span>% of <span class="hljs-number">1</span>.<span class="hljs-number">16</span>M RPS):
+  <span class="hljs-attribute">290</span>,<span class="hljs-number">000</span> RPS × <span class="hljs-number">50</span>KB = <span class="hljs-number">14</span>.<span class="hljs-number">5</span> GB/s
+
+<span class="hljs-attribute">Large</span> responses (<span class="hljs-number">5</span>% of <span class="hljs-number">1</span>.<span class="hljs-number">16</span>M RPS):
+  <span class="hljs-attribute">58</span>,<span class="hljs-number">000</span> RPS × <span class="hljs-number">5</span>MB = <span class="hljs-number">290</span> GB/s
+
+<span class="hljs-attribute">Total</span> Outbound: ~<span class="hljs-number">308</span>.<span class="hljs-number">5</span> GB/s average
+<span class="hljs-attribute">Peak</span> Outbound: ~<span class="hljs-number">925</span> GB/s (<span class="hljs-number">3</span>x average)</code></pre></div><h3 id="section-9">Inter-LB Communication Bandwidth</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Health</span> check traffic:
+  <span class="hljs-attribute">10</span>,<span class="hljs-number">000</span> backends × <span class="hljs-number">1</span>KB probe × every <span class="hljs-number">5</span> seconds = <span class="hljs-number">2</span> MB/s
+
+<span class="hljs-attribute">Configuration</span> sync between LB instances:
+  <span class="hljs-attribute">100</span> LB instances × <span class="hljs-number">10</span>KB config × every <span class="hljs-number">10</span> seconds = <span class="hljs-number">100</span> KB/s
+
+<span class="hljs-attribute">Metrics</span> aggregation:
+  <span class="hljs-attribute">100</span> LB instances × <span class="hljs-number">5</span>KB metrics × every second = <span class="hljs-number">500</span> KB/s
+
+<span class="hljs-attribute">State</span> synchronization (session tables):
+  <span class="hljs-attribute">100</span>,<span class="hljs-number">000</span> session updates/sec × <span class="hljs-number">200</span> bytes = <span class="hljs-number">20</span> MB/s
+
+<span class="hljs-attribute">Total</span> Inter-LB: ~<span class="hljs-number">22</span>.<span class="hljs-number">6</span> MB/s</code></pre></div><h3 id="section-10">Backend Bandwidth (Load Balancer → Backend Servers)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Same</span> as inbound + protocol overhead:
+  <span class="hljs-attribute">62</span>.<span class="hljs-number">5</span> GB/s × <span class="hljs-number">1</span>.<span class="hljs-number">05</span> (headers, framing) = <span class="hljs-number">65</span>.<span class="hljs-number">6</span> GB/s
+
+<span class="hljs-attribute">Health</span> check probes:
+  <span class="hljs-attribute">10</span>,<span class="hljs-number">000</span> servers × <span class="hljs-number">1</span>KB × every <span class="hljs-number">5</span> seconds = <span class="hljs-number">2</span> MB/s
+
+<span class="hljs-attribute">Total</span> Backend Bandwidth: ~<span class="hljs-number">65</span>.<span class="hljs-number">6</span> GB/s</code></pre></div><h2 id="section-11">Compute Requirements</h2>
+<h3 id="section-12">CPU Requirements per Load Balancer Instance</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Packet <span class="hljs-params">Processing:</span>
+  <span class="hljs-operator">-</span> TCP<span class="hljs-symbol">/IP</span> stack <span class="hljs-params">processing:</span> <span class="hljs-number">1</span> CPU core per <span class="hljs-number">100</span>K packets<span class="hljs-symbol">/sec</span>
+  <span class="hljs-operator">-</span> At <span class="hljs-number">15</span>,<span class="hljs-number">000</span> RPS per <span class="hljs-params">LB:</span> ~<span class="hljs-number">2</span> cores for packet processing
+
+SSL<span class="hljs-symbol">/TLS</span> <span class="hljs-params">Termination:</span>
+  <span class="hljs-operator">-</span> RSA <span class="hljs-number">204</span>8-bit <span class="hljs-params">handshake:</span> <span class="hljs-number">1</span>,<span class="hljs-number">000</span> handshakes<span class="hljs-symbol">/sec</span> per core
+  <span class="hljs-operator">-</span> ECDHE key <span class="hljs-params">exchange:</span> <span class="hljs-number">5</span>,<span class="hljs-number">000</span> handshakes<span class="hljs-symbol">/sec</span> per core
+  <span class="hljs-operator">-</span> At <span class="hljs-number">1</span>,<span class="hljs-number">000</span> new TLS connections<span class="hljs-symbol">/sec</span> per <span class="hljs-params">LB:</span> ~<span class="hljs-number">1</span> core
+
+HTTP Parsing (L7):
+  <span class="hljs-operator">-</span> Header <span class="hljs-params">parsing:</span> <span class="hljs-number">50</span>,<span class="hljs-number">000</span> requests<span class="hljs-symbol">/sec</span> per core
+  <span class="hljs-operator">-</span> URL routing<span class="hljs-operator">/</span><span class="hljs-params">matching:</span> <span class="hljs-number">30</span>,<span class="hljs-number">000</span> requests<span class="hljs-symbol">/sec</span> per core
+  <span class="hljs-operator">-</span> At <span class="hljs-number">15</span>,<span class="hljs-number">000</span> RPS per <span class="hljs-params">LB:</span> ~<span class="hljs-number">1</span> core
+
+Health <span class="hljs-params">Checking:</span>
+  <span class="hljs-operator">-</span> <span class="hljs-number">100</span> backends per LB <span class="hljs-params">instance:</span> negligible CPU
+
+Connection <span class="hljs-params">Management:</span>
+  <span class="hljs-operator">-</span> Connection tracking, <span class="hljs-params">timeouts:</span> ~<span class="hljs-number">0.5</span> cores
+
+Logging and <span class="hljs-params">Metrics:</span>
+  <span class="hljs-operator">-</span> Access log <span class="hljs-params">generation:</span> ~<span class="hljs-number">0.5</span> cores
+  <span class="hljs-operator">-</span> Metrics <span class="hljs-params">computation:</span> ~<span class="hljs-number">0.5</span> cores
+
+Total per LB <span class="hljs-params">Instance:</span> <span class="hljs-number">8</span> cores recommended (<span class="hljs-keyword">with</span> headroom)
+Production <span class="hljs-params">Spec:</span> <span class="hljs-number">16</span> vCPU (<span class="hljs-number">2</span>x headroom for spikes)</code></pre></div><h3 id="section-13">Memory Requirements per Load Balancer Instance</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Connection</span> Tracking Table:
+  <span class="hljs-attribute">100</span>,<span class="hljs-number">000</span> concurrent connections × <span class="hljs-number">512</span> bytes per entry = <span class="hljs-number">50</span> MB
+
+<span class="hljs-attribute">SSL</span> Session Cache:
+  <span class="hljs-attribute">50</span>,<span class="hljs-number">000</span> sessions × <span class="hljs-number">4</span>KB per session = <span class="hljs-number">200</span> MB
+
+<span class="hljs-attribute">Routing</span> Table:
+  <span class="hljs-attribute">10</span>,<span class="hljs-number">000</span> rules × <span class="hljs-number">1</span>KB per rule = <span class="hljs-number">10</span> MB
+
+<span class="hljs-attribute">Backend</span> Server State:
+  <span class="hljs-attribute">200</span> backends × <span class="hljs-number">2</span>KB per backend = <span class="hljs-number">400</span> KB
+
+<span class="hljs-attribute">Request</span> Buffers:
+  <span class="hljs-attribute">100</span>,<span class="hljs-number">000</span> connections × <span class="hljs-number">16</span>KB buffer = <span class="hljs-number">1</span>.<span class="hljs-number">6</span> GB
+
+<span class="hljs-attribute">Response</span> Buffers:
+  <span class="hljs-attribute">100</span>,<span class="hljs-number">000</span> connections × <span class="hljs-number">64</span>KB buffer = <span class="hljs-number">6</span>.<span class="hljs-number">4</span> GB
+
+<span class="hljs-attribute">HTTP</span> Header Cache:
+  <span class="hljs-attribute">10</span>,<span class="hljs-number">000</span> entries × <span class="hljs-number">2</span>KB = <span class="hljs-number">20</span> MB
+
+<span class="hljs-attribute">Rate</span> Limiting State:
+  <span class="hljs-attribute">1</span>,<span class="hljs-number">000</span>,<span class="hljs-number">000</span> IP entries × <span class="hljs-number">64</span> bytes = <span class="hljs-number">64</span> MB
+
+<span class="hljs-attribute">Kernel</span> Network Buffers:
+  <span class="hljs-attribute">TCP</span> socket buffers: <span class="hljs-number">2</span> GB
+
+<span class="hljs-attribute">Application</span> Code and Libraries: <span class="hljs-number">500</span> MB
+
+<span class="hljs-attribute">Total</span> per LB Instance: ~<span class="hljs-number">11</span> GB
+<span class="hljs-attribute">Production</span> Spec: <span class="hljs-number">32</span> GB RAM (with headroom for spikes)</code></pre></div><h3 id="section-14">Load Balancer Fleet Sizing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Total</span> cluster capacity needed: <span class="hljs-number">1</span>.<span class="hljs-number">16</span>M RPS average, <span class="hljs-number">3</span>.<span class="hljs-number">5</span>M RPS peak
+<span class="hljs-attribute">Per</span>-LB capacity: <span class="hljs-number">15</span>,<span class="hljs-number">000</span> RPS (comfortable operating point)
+<span class="hljs-attribute">LB</span> instances needed for average: <span class="hljs-number">1</span>,<span class="hljs-number">160</span>,<span class="hljs-number">000</span> / <span class="hljs-number">15</span>,<span class="hljs-number">000</span> = <span class="hljs-number">78</span> instances
+<span class="hljs-attribute">LB</span> instances needed for peak: <span class="hljs-number">3</span>,<span class="hljs-number">500</span>,<span class="hljs-number">000</span> / <span class="hljs-number">15</span>,<span class="hljs-number">000</span> = <span class="hljs-number">234</span> instances
+
+<span class="hljs-attribute">With</span> N+<span class="hljs-number">2</span> redundancy and <span class="hljs-number">60</span>% target utilization:
+  <span class="hljs-attribute">Production</span> fleet: <span class="hljs-number">234</span> / <span class="hljs-number">0</span>.<span class="hljs-number">6</span> = <span class="hljs-number">390</span> instances (peak capacity)
+  <span class="hljs-attribute">Minimum</span> fleet: <span class="hljs-number">78</span> / <span class="hljs-number">0</span>.<span class="hljs-number">6</span> = <span class="hljs-number">130</span> instances (average load)
+
+<span class="hljs-attribute">Auto</span>-scaling range: <span class="hljs-number">130</span> - <span class="hljs-number">400</span> instances</code></pre></div><h2 id="section-15">Storage Requirements</h2>
+<h3 id="section-16">Connection State Storage (In-Memory)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Active</span> connection table:
+  <span class="hljs-attribute">10M</span> connections × <span class="hljs-number">512</span> bytes = <span class="hljs-number">5</span> GB (distributed across fleet)
+
+<span class="hljs-attribute">Session</span> persistence table:
+  <span class="hljs-attribute">2M</span> sticky sessions × <span class="hljs-number">256</span> bytes = <span class="hljs-number">512</span> MB (distributed)
+
+<span class="hljs-attribute">Rate</span> limiting counters:
+  <span class="hljs-attribute">10M</span> unique IPs × <span class="hljs-number">64</span> bytes = <span class="hljs-number">640</span> MB (per instance, approximate)</code></pre></div><h3 id="section-17">Configuration Storage (Persistent)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Backend</span> server configurations:
+  <span class="hljs-attribute">10</span>,<span class="hljs-number">000</span> servers × <span class="hljs-number">2</span>KB = <span class="hljs-number">20</span> MB
+
+<span class="hljs-attribute">Routing</span> rules:
+  <span class="hljs-attribute">50</span>,<span class="hljs-number">000</span> rules × <span class="hljs-number">1</span>KB = <span class="hljs-number">50</span> MB
+
+<span class="hljs-attribute">SSL</span> certificates:
+  <span class="hljs-attribute">5</span>,<span class="hljs-number">000</span> certificates × <span class="hljs-number">10</span>KB = <span class="hljs-number">50</span> MB
+
+<span class="hljs-attribute">ACL</span> rules:
+  <span class="hljs-attribute">100</span>,<span class="hljs-number">000</span> rules × <span class="hljs-number">256</span> bytes = <span class="hljs-number">25</span> MB
+
+<span class="hljs-attribute">Total</span> Configuration: ~<span class="hljs-number">145</span> MB
+<span class="hljs-attribute">Stored</span> in: etcd/Consul with replication factor <span class="hljs-number">3</span> = <span class="hljs-number">435</span> MB</code></pre></div><h3 id="section-18">Health Check Data Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Health<span class="hljs-built_in"> check </span>results (last 24 hours):
+  10,000 servers × 1<span class="hljs-built_in"> check/5 </span>sec × 86,400 sec × 100 bytes = 17 GB/day
+
+Health<span class="hljs-built_in"> check </span>history (30 days):
+  17 GB × 30 = 510 GB
+
+Stored in: Time-series database (Prometheus/InfluxDB)
+With downsampling after 7 days: ~100 GB effective</code></pre></div><h3 id="section-19">Metrics and Logging Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Access</span> logs:
+  <span class="hljs-attribute">1</span>.<span class="hljs-number">16</span>M RPS × <span class="hljs-number">500</span> bytes per log × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> seconds = <span class="hljs-number">50</span> TB/day
+
+<span class="hljs-attribute">Metrics</span> (aggregated):
+  <span class="hljs-attribute">100</span> LB instances × <span class="hljs-number">200</span> metrics × <span class="hljs-number">1</span> data point/sec × <span class="hljs-number">16</span> bytes = <span class="hljs-number">27</span> GB/day
+
+<span class="hljs-attribute">Error</span> logs:
+  <span class="hljs-attribute">0</span>.<span class="hljs-number">1</span>% error rate × <span class="hljs-number">1</span>.<span class="hljs-number">16</span>M RPS × <span class="hljs-number">1</span>KB = <span class="hljs-number">100</span> GB/day
+
+<span class="hljs-attribute">Total</span> Logging: ~<span class="hljs-number">50</span> TB/day
+<span class="hljs-attribute">With</span> <span class="hljs-number">30</span>-day retention: <span class="hljs-number">1</span>.<span class="hljs-number">5</span> PB
+<span class="hljs-attribute">With</span> compression (<span class="hljs-number">10</span>:<span class="hljs-number">1</span>): <span class="hljs-number">150</span> TB</code></pre></div><h2 id="section-20">Performance Targets</h2>
+<h3 id="section-21">Latency Requirements</h3>
+<ul>
+<li><strong>Added Latency (L4 forwarding)</strong>: &lt;0.5ms p50, &lt;1ms p99</li>
+<li><strong>Added Latency (L7 with SSL)</strong>: &lt;2ms p50, &lt;5ms p99</li>
+<li><strong>SSL Handshake Time</strong>: &lt;10ms p50, &lt;30ms p99</li>
+<li><strong>Health Check Round-trip</strong>: &lt;100ms</li>
+<li><strong>Configuration Propagation</strong>: &lt;5 seconds across fleet</li>
+<li><strong>Failover Detection</strong>: &lt;10 seconds</li>
+<li><strong>Failover Completion</strong>: &lt;30 seconds</li>
+</ul>
+<h3 id="section-22">Throughput Targets</h3>
+<ul>
+<li><strong>Cluster Throughput</strong>: 3.5M RPS peak capacity</li>
+<li><strong>Per-Instance Throughput</strong>: 15,000 RPS at L7, 100,000 RPS at L4</li>
+<li><strong>Per-Instance Bandwidth</strong>: 10 Gbps</li>
+<li><strong>New Connections per Instance</strong>: 10,000/sec</li>
+<li><strong>SSL Handshakes per Instance</strong>: 5,000/sec</li>
+</ul>
+<h3 id="section-23">Availability Targets</h3>
+<ul>
+<li><strong>System Availability</strong>: 99.999% (5.26 minutes downtime/year)</li>
+<li><strong>Zero-downtime Deployments</strong>: Rolling updates with no dropped connections</li>
+<li><strong>Failover Time</strong>: &lt;5 seconds for instance failure</li>
+<li><strong>Data Plane Availability</strong>: 99.9999% (31.5 seconds downtime/year)</li>
+<li><strong>Control Plane Availability</strong>: 99.99% (52.6 minutes downtime/year)</li>
+</ul>
+<h3 id="section-24">Reliability Targets</h3>
+<ul>
+<li><strong>Packet Loss</strong>: &lt;0.001%</li>
+<li><strong>Connection Reset Rate</strong>: &lt;0.01%</li>
+<li><strong>Health Check False Positive Rate</strong>: &lt;0.1%</li>
+<li><strong>Configuration Error Rate</strong>: 0% (validated before deployment)</li>
+</ul>
+<h2 id="section-25">Cost Estimation</h2>
+<h3 id="section-26">Compute Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Load</span> Balancer Instances (average fleet of <span class="hljs-number">200</span>):
+  <span class="hljs-attribute">200</span> instances × <span class="hljs-number">16</span> vCPU, <span class="hljs-number">32</span>GB RAM
+  <span class="hljs-attribute">On</span>-demand: <span class="hljs-number">200</span> × $<span class="hljs-number">400</span>/month = $<span class="hljs-number">80</span>,<span class="hljs-number">000</span>/month
+  <span class="hljs-attribute">Reserved</span> (<span class="hljs-number">1</span>-year): <span class="hljs-number">200</span> × $<span class="hljs-number">250</span>/month = $<span class="hljs-number">50</span>,<span class="hljs-number">000</span>/month
+
+<span class="hljs-attribute">Auto</span>-scaling buffer (peak adds <span class="hljs-number">200</span> more):
+  <span class="hljs-attribute">200</span> instances × $<span class="hljs-number">400</span>/month × <span class="hljs-number">20</span>% utilization = $<span class="hljs-number">16</span>,<span class="hljs-number">000</span>/month
+
+<span class="hljs-attribute">Total</span> Compute: $<span class="hljs-number">66</span>,<span class="hljs-number">000</span>/month (with reserved pricing)</code></pre></div><h3 id="section-27">Network Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Outbound</span> bandwidth (client-facing):
+  <span class="hljs-attribute">308</span>.<span class="hljs-number">5</span> GB/s average × <span class="hljs-number">2</span>,<span class="hljs-number">592</span>,<span class="hljs-number">000</span> seconds/month = <span class="hljs-number">800</span> PB/month
+  <span class="hljs-attribute">At</span> $<span class="hljs-number">0</span>.<span class="hljs-number">02</span>/GB (bulk pricing): $<span class="hljs-number">16</span>M/month
+  <span class="hljs-attribute">With</span> CDN offload (<span class="hljs-number">90</span>%): $<span class="hljs-number">1</span>.<span class="hljs-number">6</span>M/month
+
+<span class="hljs-attribute">Inter</span>-AZ traffic:
+  <span class="hljs-attribute">22</span>.<span class="hljs-number">6</span> MB/s × <span class="hljs-number">2</span>,<span class="hljs-number">592</span>,<span class="hljs-number">000</span> seconds = <span class="hljs-number">58</span>.<span class="hljs-number">6</span> TB/month
+  <span class="hljs-attribute">At</span> $<span class="hljs-number">0</span>.<span class="hljs-number">01</span>/GB: $<span class="hljs-number">586</span>/month
+
+<span class="hljs-attribute">Total</span> Network: ~$<span class="hljs-number">1</span>.<span class="hljs-number">6</span>M/month (with CDN offload)</code></pre></div><h3 id="section-28">Storage Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Configuration</span> <span class="hljs-keyword">storage</span> (etcd <span class="hljs-keyword">cluster</span>):
+  <span class="hljs-number">3</span> nodes × <span class="hljs-meta">$200</span>/month = <span class="hljs-meta">$600</span>/month
+
+Metrics <span class="hljs-keyword">storage</span> (Prometheus/InfluxDB):
+  <span class="hljs-number">100</span> GB × <span class="hljs-meta">$0</span><span class="hljs-number">.10</span>/GB = <span class="hljs-meta">$10</span>/month
+
+<span class="hljs-keyword">Log</span> <span class="hljs-keyword">storage</span> (S3 + Elasticsearch):
+  <span class="hljs-number">150</span> TB compressed × <span class="hljs-meta">$0</span><span class="hljs-number">.023</span>/GB = <span class="hljs-meta">$3</span>,<span class="hljs-number">450</span>/month
+  Elasticsearch (hot): <span class="hljs-number">5</span> TB × <span class="hljs-meta">$0</span><span class="hljs-number">.10</span>/GB = <span class="hljs-meta">$500</span>/month
+
+Total <span class="hljs-keyword">Storage</span>: ~<span class="hljs-meta">$4</span>,<span class="hljs-number">560</span>/month</code></pre></div><h3 id="section-29">SSL Certificate Costs</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Wildcard</span> certificates: <span class="hljs-number">10</span> × $<span class="hljs-number">500</span>/year = $<span class="hljs-number">5</span>,<span class="hljs-number">000</span>/year = $<span class="hljs-number">417</span>/month
+<span class="hljs-attribute">DV</span> certificates (Let&#x27;s Encrypt): Free
+<span class="hljs-attribute">EV</span> certificates: <span class="hljs-number">5</span> × $<span class="hljs-number">1</span>,<span class="hljs-number">000</span>/year = $<span class="hljs-number">5</span>,<span class="hljs-number">000</span>/year = $<span class="hljs-number">417</span>/month
+
+<span class="hljs-attribute">Total</span> Certificates: ~$<span class="hljs-number">834</span>/month</code></pre></div><h3 id="section-30">Total Cost Summary</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Compute</span>:           $<span class="hljs-number">66</span>,<span class="hljs-number">000</span>/month
+<span class="hljs-attribute">Network</span>:        $<span class="hljs-number">1</span>,<span class="hljs-number">600</span>,<span class="hljs-number">000</span>/month
+<span class="hljs-attribute">Storage</span>:            $<span class="hljs-number">4</span>,<span class="hljs-number">560</span>/month
+<span class="hljs-attribute">Certificates</span>:         $<span class="hljs-number">834</span>/month
+<span class="hljs-attribute">Monitoring</span>/Tools:   $<span class="hljs-number">5</span>,<span class="hljs-number">000</span>/month
+<span class="hljs-attribute">Operations</span> (team):$<span class="hljs-number">100</span>,<span class="hljs-number">000</span>/month
+
+<span class="hljs-attribute">Total</span>:          ~$<span class="hljs-number">1</span>,<span class="hljs-number">776</span>,<span class="hljs-number">394</span>/month
+<span class="hljs-attribute">Cost</span> per request: $<span class="hljs-number">1</span>,<span class="hljs-number">776</span>,<span class="hljs-number">394</span> / (<span class="hljs-number">100</span>B requests) = $<span class="hljs-number">0</span>.<span class="hljs-number">000018</span> per request
+<span class="hljs-attribute">Cost</span> per GB transferred: $<span class="hljs-number">1</span>,<span class="hljs-number">776</span>,<span class="hljs-number">394</span> / (<span class="hljs-number">800</span> PB) = $<span class="hljs-number">0</span>.<span class="hljs-number">0022</span> per GB</code></pre></div><h2 id="section-31">Growth Projections</h2>
+<h3 id="section-32">Year 1 → Year 3 Projections</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">                    <span class="hljs-attribute">Year</span> <span class="hljs-number">1</span>          Year <span class="hljs-number">2</span>          Year <span class="hljs-number">3</span>
+<span class="hljs-attribute">Requests</span>/day:       <span class="hljs-number">100</span>B            <span class="hljs-number">125</span>B            <span class="hljs-number">156</span>B
+<span class="hljs-attribute">Peak</span> RPS:           <span class="hljs-number">3</span>.<span class="hljs-number">5</span>M            <span class="hljs-number">4</span>.<span class="hljs-number">4</span>M            <span class="hljs-number">5</span>.<span class="hljs-number">5</span>M
+<span class="hljs-attribute">Connections</span>:        <span class="hljs-number">10</span>M             <span class="hljs-number">12</span>.<span class="hljs-number">5</span>M           <span class="hljs-number">15</span>.<span class="hljs-number">6</span>M
+<span class="hljs-attribute">Backend</span> servers:    <span class="hljs-number">10</span>,<span class="hljs-number">000</span>          <span class="hljs-number">12</span>,<span class="hljs-number">500</span>          <span class="hljs-number">15</span>,<span class="hljs-number">600</span>
+<span class="hljs-attribute">LB</span> instances:       <span class="hljs-number">200</span>             <span class="hljs-number">250</span>             <span class="hljs-number">312</span>
+<span class="hljs-attribute">Monthly</span> cost:       $<span class="hljs-number">1</span>.<span class="hljs-number">8</span>M           $<span class="hljs-number">2</span>.<span class="hljs-number">2</span>M           $<span class="hljs-number">2</span>.<span class="hljs-number">8</span>M</code></pre></div><h3 id="section-33">Capacity Planning Triggers</h3>
+<ul>
+<li><strong>Scale-up trigger</strong>: Average CPU &gt; 60% for 5 minutes</li>
+<li><strong>Scale-up trigger</strong>: Connection count &gt; 80% of capacity</li>
+<li><strong>Scale-up trigger</strong>: Request queue depth &gt; 1000</li>
+<li><strong>Scale-down trigger</strong>: Average CPU &lt; 30% for 15 minutes</li>
+<li><strong>Capacity review</strong>: Quarterly planning with 6-month lead time</li>
+<li><strong>Hardware refresh</strong>: Every 3 years for physical LB appliances</li>
+</ul>
+<h3 id="section-34">Technology Evolution Considerations</h3>
+<ul>
+<li><strong>HTTP/3 (QUIC)</strong>: Reduces connection overhead, changes connection tracking model</li>
+<li><strong>eBPF/XDP</strong>: Enables kernel-bypass packet processing, 10x throughput improvement</li>
+<li><strong>ARM processors</strong>: Better performance-per-watt for packet processing</li>
+<li><strong>SmartNICs</strong>: Offload SSL and packet processing to network cards</li>
+<li><strong>5G growth</strong>: More mobile connections, smaller request sizes, higher connection churn</li>
+</ul>
+<h2 id="section-35">Scaling Bottlenecks</h2>
+<h3 id="section-36">Connection Table Limits</h3>
+<ul>
+<li><strong>Problem</strong>: 10M connections × 512 bytes = 5 GB distributed state</li>
+<li><strong>Bottleneck</strong>: Single-instance memory limits connection count</li>
+<li><strong>Solution</strong>: Stateless design with external session store, or connection-level sharding</li>
+</ul>
+<h3 id="section-37">SSL Handshake CPU</h3>
+<ul>
+<li><strong>Problem</strong>: RSA-2048 limits to 1,000 handshakes/sec/core</li>
+<li><strong>Bottleneck</strong>: New connection storms during failover</li>
+<li><strong>Solution</strong>: ECDHE (5x faster), session resumption, 0-RTT with TLS 1.3</li>
+</ul>
+<h3 id="section-38">Bandwidth Saturation</h3>
+<ul>
+<li><strong>Problem</strong>: Large responses (media) saturate NIC bandwidth</li>
+<li><strong>Bottleneck</strong>: 10 Gbps NIC limits per-instance throughput</li>
+<li><strong>Solution</strong>: 25/100 Gbps NICs, DSR for large responses, CDN offload</li>
+</ul>
+<h3 id="section-39">Health Check Thundering Herd</h3>
+<ul>
+<li><strong>Problem</strong>: All LB instances checking all backends simultaneously</li>
+<li><strong>Bottleneck</strong>: Backend servers overwhelmed by health checks</li>
+<li><strong>Solution</strong>: Staggered checks, shared health state, hierarchical health checking</li>
+</ul>
+<p>This comprehensive scale analysis provides the foundation for designing a load balancer system that handles massive traffic while maintaining sub-millisecond latency overhead and five-nines availability.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/load-balancer/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/load-balancer/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Traffic Scale Analysis</a>
+<a href="#section-1" class="toc-link toc-link--sub">Request Volume</a>
+<a href="#section-2" class="toc-link toc-link--sub">Connection Metrics</a>
+<a href="#section-3" class="toc-link toc-link--sub">Backend Server Pool</a>
+<a href="#section-4" class="toc-link toc-link--sub">Request Size Distribution</a>
+<a href="#section-5" class="toc-link toc-link--sub">Traffic Patterns</a>
+<a href="#section-6" class="toc-link ">Network Bandwidth Calculations</a>
+<a href="#section-7" class="toc-link toc-link--sub">Inbound Bandwidth (Client → Load Balancer)</a>
+<a href="#section-8" class="toc-link toc-link--sub">Outbound Bandwidth (Load Balancer → Client)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Inter-LB Communication Bandwidth</a>
+<a href="#section-10" class="toc-link toc-link--sub">Backend Bandwidth (Load Balancer → Backend Servers)</a>
+<a href="#section-11" class="toc-link ">Compute Requirements</a>
+<a href="#section-12" class="toc-link toc-link--sub">CPU Requirements per Load Balancer Instance</a>
+<a href="#section-13" class="toc-link toc-link--sub">Memory Requirements per Load Balancer Instance</a>
+<a href="#section-14" class="toc-link toc-link--sub">Load Balancer Fleet Sizing</a>
+<a href="#section-15" class="toc-link ">Storage Requirements</a>
+<a href="#section-16" class="toc-link toc-link--sub">Connection State Storage (In-Memory)</a>
+<a href="#section-17" class="toc-link toc-link--sub">Configuration Storage (Persistent)</a>
+<a href="#section-18" class="toc-link toc-link--sub">Health Check Data Storage</a>
+<a href="#section-19" class="toc-link toc-link--sub">Metrics and Logging Storage</a>
+<a href="#section-20" class="toc-link ">Performance Targets</a>
+<a href="#section-21" class="toc-link toc-link--sub">Latency Requirements</a>
+<a href="#section-22" class="toc-link toc-link--sub">Throughput Targets</a>
+<a href="#section-23" class="toc-link toc-link--sub">Availability Targets</a>
+<a href="#section-24" class="toc-link toc-link--sub">Reliability Targets</a>
+<a href="#section-25" class="toc-link ">Cost Estimation</a>
+<a href="#section-26" class="toc-link toc-link--sub">Compute Costs (Monthly)</a>
+<a href="#section-27" class="toc-link toc-link--sub">Network Costs (Monthly)</a>
+<a href="#section-28" class="toc-link toc-link--sub">Storage Costs (Monthly)</a>
+<a href="#section-29" class="toc-link toc-link--sub">SSL Certificate Costs</a>
+<a href="#section-30" class="toc-link toc-link--sub">Total Cost Summary</a>
+<a href="#section-31" class="toc-link ">Growth Projections</a>
+<a href="#section-32" class="toc-link toc-link--sub">Year 1 → Year 3 Projections</a>
+<a href="#section-33" class="toc-link toc-link--sub">Capacity Planning Triggers</a>
+<a href="#section-34" class="toc-link toc-link--sub">Technology Evolution Considerations</a>
+<a href="#section-35" class="toc-link ">Scaling Bottlenecks</a>
+<a href="#section-36" class="toc-link toc-link--sub">Connection Table Limits</a>
+<a href="#section-37" class="toc-link toc-link--sub">SSL Handshake CPU</a>
+<a href="#section-38" class="toc-link toc-link--sub">Bandwidth Saturation</a>
+<a href="#section-39" class="toc-link toc-link--sub">Health Check Thundering Herd</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

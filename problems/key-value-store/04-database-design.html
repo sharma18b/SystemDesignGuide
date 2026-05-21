@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Key Value Store | Learn System Design</title>
+  <meta name="description" content="Database Design for Key Value Store system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Key Value Store">
+  <meta property="og:description" content="Database Design for Key Value Store system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/key-value-store/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/key-value-store/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Key Value Store",
+    "description": "Database Design for Key Value Store system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/key-value-store/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Key Value Store</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Key Value Store</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/key-value-store/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/key-value-store/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/key-value-store/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/key-value-store/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/key-value-store/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/key-value-store/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/key-value-store/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/key-value-store/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/key-value-store/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/key-value-store/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/key-value-store/">Key Value Store</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Key-Value Store - Database Design</h1>
+<h2 id="section-0">Data Model</h2>
+<h3 id="section-1">Core Data Structure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Key-Value Pair:
+<span class="hljs-punctuation">{</span>
+<span class="hljs-symbol">  key:</span> string,              <span class="hljs-comment">// Primary identifier (max 1KB)</span>
+<span class="hljs-symbol">  value:</span> bytes,             <span class="hljs-comment">// Arbitrary data (max 1MB)</span>
+<span class="hljs-symbol">  timestamp:</span> int64,         <span class="hljs-comment">// Microsecond precision</span>
+<span class="hljs-symbol">  ttl:</span> int32,              <span class="hljs-comment">// Time-to-live in seconds (optional)</span>
+<span class="hljs-symbol">  version:</span> int64,          <span class="hljs-comment">// Version number for optimistic locking</span>
+<span class="hljs-symbol">  metadata:</span> <span class="hljs-punctuation">{</span>
+<span class="hljs-symbol">    created_at:</span> timestamp,
+<span class="hljs-symbol">    updated_at:</span> timestamp,
+<span class="hljs-symbol">    size:</span> int32,
+<span class="hljs-symbol">    checksum:</span> string
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-2">Key Design Patterns</h3>
+<ul>
+<li><strong>Simple Keys</strong>: <code>user:12345</code>, <code>session:abc-def-ghi</code></li>
+<li><strong>Hierarchical Keys</strong>: <code>app:prod:cache:user:12345</code></li>
+<li><strong>Composite Keys</strong>: <code>tenant_id:user_id:resource_type:resource_id</code></li>
+<li><strong>Time-Based Keys</strong>: <code>metrics:2024-01-08:server1:cpu</code></li>
+<li><strong>Hash-Based Keys</strong>: <code>shard_0:user:12345</code> (for manual sharding)</li>
+</ul>
+<h3 id="section-3">Value Types and Encoding</h3>
+<ul>
+<li><strong>String</strong>: UTF-8 encoded text</li>
+<li><strong>Binary</strong>: Raw bytes (images, serialized objects)</li>
+<li><strong>JSON</strong>: Structured data with schema flexibility</li>
+<li><strong>Protocol Buffers</strong>: Efficient binary serialization</li>
+<li><strong>MessagePack</strong>: Compact binary JSON-like format</li>
+<li><strong>Compressed</strong>: Snappy/LZ4 compression for large values</li>
+</ul>
+<h2 id="section-4">Storage Schema</h2>
+<h3 id="section-5">SSTable File Format</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
+│                        <span class="hljs-variable">SSTable</span> <span class="hljs-built_in">File</span>                             │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-built_in">File</span> <span class="hljs-variable">Header</span> <span class="hljs-punctuation">(</span><span class="hljs-number">64</span> <span class="hljs-variable">bytes</span><span class="hljs-punctuation">)</span>                                         │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Magic</span> <span class="hljs-built_in">Number</span><span class="hljs-operator">:</span> <span class="hljs-number">0</span><span class="hljs-variable">x5354414C</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">STAL</span><span class="hljs-punctuation">)</span>                              │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Version</span><span class="hljs-operator">:</span> <span class="hljs-number">1</span>                                                   │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Compression</span><span class="hljs-operator">:</span> <span class="hljs-variable">Snappy</span><span class="hljs-operator">/</span><span class="hljs-variable">LZ4</span><span class="hljs-operator">/</span><span class="hljs-built_in">None</span>                                 │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Block</span> <span class="hljs-variable">Size</span><span class="hljs-operator">:</span> <span class="hljs-number">4</span><span class="hljs-variable">KB</span><span class="hljs-operator">-</span><span class="hljs-number">64</span><span class="hljs-variable">KB</span>                                         │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Key</span> <span class="hljs-built_in">Count</span><span class="hljs-operator">:</span> <span class="hljs-variable">int64</span>                                             │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Min</span> <span class="hljs-built_in">Key</span><span class="hljs-operator">:</span> <span class="hljs-variable">string</span>                                              │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Max</span> <span class="hljs-built_in">Key</span><span class="hljs-operator">:</span> <span class="hljs-variable">string</span>                                              │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Created</span> <span class="hljs-variable">At</span><span class="hljs-operator">:</span> <span class="hljs-variable">timestamp</span>                                        │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-variable">Data</span> <span class="hljs-variable">Blocks</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">variable</span> <span class="hljs-variable">size</span><span class="hljs-punctuation">)</span>                                    │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ <span class="hljs-built_in">Block</span> <span class="hljs-number">1</span><span class="hljs-operator">:</span> <span class="hljs-punctuation">[</span><span class="hljs-variable">key1</span><span class="hljs-operator">:</span><span class="hljs-variable">value1</span><span class="hljs-operator">,</span> <span class="hljs-variable">key2</span><span class="hljs-operator">:</span><span class="hljs-variable">value2</span><span class="hljs-operator">,</span> <span class="hljs-operator">...,</span> <span class="hljs-variable">keyN</span><span class="hljs-operator">:</span><span class="hljs-variable">valueN</span><span class="hljs-punctuation">]</span>  │   │
+│  │ <span class="hljs-built_in">Block</span> <span class="hljs-number">2</span><span class="hljs-operator">:</span> <span class="hljs-punctuation">[</span><span class="hljs-operator">...</span><span class="hljs-punctuation">]</span>                                          │   │
+│  │ <span class="hljs-operator">...</span>                                                     │   │
+│  │ <span class="hljs-built_in">Block</span> <span class="hljs-variable">M</span><span class="hljs-operator">:</span> <span class="hljs-punctuation">[</span><span class="hljs-operator">...</span><span class="hljs-punctuation">]</span>                                          │   │
+│  └─────────────────────────────────────────────────────────┘   │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-variable">Index</span> <span class="hljs-built_in">Block</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">sparse</span> <span class="hljs-variable">index</span><span class="hljs-punctuation">)</span>                                     │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Block</span> <span class="hljs-number">1</span> <span class="hljs-built_in">Offset</span><span class="hljs-operator">:</span> <span class="hljs-number">1024</span><span class="hljs-operator">,</span> <span class="hljs-built_in">First</span> <span class="hljs-built_in">Key</span><span class="hljs-operator">:</span> <span class="hljs-string">&quot;aaa&quot;</span>                      │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Block</span> <span class="hljs-number">2</span> <span class="hljs-built_in">Offset</span><span class="hljs-operator">:</span> <span class="hljs-number">5120</span><span class="hljs-operator">,</span> <span class="hljs-built_in">First</span> <span class="hljs-built_in">Key</span><span class="hljs-operator">:</span> <span class="hljs-string">&quot;mmm&quot;</span>                      │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Block</span> <span class="hljs-variable">M</span> <span class="hljs-built_in">Offset</span><span class="hljs-operator">:</span> <span class="hljs-number">98304</span><span class="hljs-operator">,</span> <span class="hljs-built_in">First</span> <span class="hljs-built_in">Key</span><span class="hljs-operator">:</span> <span class="hljs-string">&quot;zzz&quot;</span>                     │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-variable">Bloom</span> <span class="hljs-variable">Filter</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">probabilistic</span> <span class="hljs-variable">filter</span><span class="hljs-punctuation">)</span>                            │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Bit</span> <span class="hljs-built_in">Array</span><span class="hljs-operator">:</span> <span class="hljs-number">10</span><span class="hljs-variable">KB</span><span class="hljs-operator">-</span><span class="hljs-number">1</span><span class="hljs-variable">MB</span>                                          │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Hash</span> <span class="hljs-variable">Functions</span><span class="hljs-operator">:</span> <span class="hljs-number">3</span><span class="hljs-operator">-</span><span class="hljs-number">5</span> <span class="hljs-variable">hash</span> <span class="hljs-variable">functions</span>                           │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">False</span> <span class="hljs-built_in">Positive</span> <span class="hljs-variable">Rate</span><span class="hljs-operator">:</span> <span class="hljs-number">1</span><span class="hljs-operator">%</span>                                      │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-variable">Metadata</span> <span class="hljs-built_in">Block</span>                                                 │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Statistics</span><span class="hljs-operator">:</span> <span class="hljs-variable">min</span><span class="hljs-operator">/</span><span class="hljs-variable">max</span><span class="hljs-operator">/</span><span class="hljs-variable">avg</span> <span class="hljs-variable">key</span> <span class="hljs-variable">size</span><span class="hljs-operator">,</span> <span class="hljs-variable">value</span> <span class="hljs-variable">size</span>                 │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Compression</span> <span class="hljs-variable">Ratio</span><span class="hljs-operator">:</span> <span class="hljs-number">3.2</span><span class="hljs-variable">x</span>                                      │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Checksum</span><span class="hljs-operator">:</span> <span class="hljs-variable">CRC32</span> <span class="hljs-variable">for</span> <span class="hljs-variable">data</span> <span class="hljs-variable">integrity</span>                           │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Footer</span> <span class="hljs-built_in">Offset</span><span class="hljs-operator">:</span> <span class="hljs-variable">pointer</span> <span class="hljs-variable">to</span> <span class="hljs-variable">footer</span>                             │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-variable">Footer</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">fixed</span> <span class="hljs-variable">size</span><span class="hljs-punctuation">)</span>                                            │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Index</span> <span class="hljs-built_in">Block</span> <span class="hljs-built_in">Offset</span><span class="hljs-operator">:</span> <span class="hljs-variable">int64</span>                                    │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Bloom</span> <span class="hljs-variable">Filter</span> <span class="hljs-built_in">Offset</span><span class="hljs-operator">:</span> <span class="hljs-variable">int64</span>                                   │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Metadata</span> <span class="hljs-built_in">Block</span> <span class="hljs-built_in">Offset</span><span class="hljs-operator">:</span> <span class="hljs-variable">int64</span>                                 │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Magic</span> <span class="hljs-built_in">Number</span><span class="hljs-operator">:</span> <span class="hljs-number">0</span><span class="hljs-variable">x464F4F54</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">FOOT</span><span class="hljs-punctuation">)</span>                              │
+└─────────────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-6">Write-Ahead Log (WAL) Format</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
+│                        <span class="hljs-variable">WAL</span> <span class="hljs-built_in">File</span>                                 │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-built_in">File</span> <span class="hljs-variable">Header</span>                                                    │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Magic</span> <span class="hljs-built_in">Number</span><span class="hljs-operator">:</span> <span class="hljs-number">0</span><span class="hljs-variable">x57414C00</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">WAL</span><span class="hljs-punctuation">)</span>                               │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Version</span><span class="hljs-operator">:</span> <span class="hljs-number">1</span>                                                   │
+│  <span class="hljs-operator">-</span> <span class="hljs-variable">Created</span> <span class="hljs-variable">At</span><span class="hljs-operator">:</span> <span class="hljs-variable">timestamp</span>                                        │
+│  <span class="hljs-operator">-</span> <span class="hljs-built_in">Sequence</span> <span class="hljs-built_in">Number</span><span class="hljs-operator">:</span> <span class="hljs-variable">int64</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">starting</span> <span class="hljs-variable">sequence</span><span class="hljs-punctuation">)</span>                   │
+├─────────────────────────────────────────────────────────────────┤
+│  <span class="hljs-built_in">Log</span> <span class="hljs-variable">Records</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">append</span><span class="hljs-operator">-</span><span class="hljs-variable">only</span><span class="hljs-punctuation">)</span>                                      │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ <span class="hljs-built_in">Record</span> <span class="hljs-number">1</span><span class="hljs-operator">:</span>                                               │   │
+│  │   <span class="hljs-operator">-</span> <span class="hljs-built_in">Sequence</span><span class="hljs-operator">:</span> <span class="hljs-variable">int64</span>                                     │   │
+│  │   <span class="hljs-operator">-</span> <span class="hljs-variable">Timestamp</span><span class="hljs-operator">:</span> <span class="hljs-variable">int64</span>                                    │   │
+│  │   <span class="hljs-operator">-</span> <span class="hljs-variable">Operation</span><span class="hljs-operator">:</span> <span class="hljs-variable">PUT</span><span class="hljs-operator">/</span><span class="hljs-variable">DELETE</span><span class="hljs-operator">/</span><span class="hljs-variable">UPDATE</span>                        │   │
+│  │   <span class="hljs-operator">-</span> <span class="hljs-built_in">Key</span> <span class="hljs-built_in">Length</span><span class="hljs-operator">:</span> <span class="hljs-variable">int32</span>                                   │   │
+│  │   <span class="hljs-operator">-</span> <span class="hljs-variable">Value</span> <span class="hljs-built_in">Length</span><span class="hljs-operator">:</span> <span class="hljs-variable">int32</span>                                 │   │
+│  │   <span class="hljs-operator">-</span> <span class="hljs-built_in">Key</span><span class="hljs-operator">:</span> <span class="hljs-variable">bytes</span>                                          │   │
+│  │   <span class="hljs-operator">-</span> <span class="hljs-variable">Value</span><span class="hljs-operator">:</span> <span class="hljs-variable">bytes</span>                                        │   │
+│  │   <span class="hljs-operator">-</span> <span class="hljs-variable">Checksum</span><span class="hljs-operator">:</span> <span class="hljs-variable">CRC32</span>                                     │   │
+│  ├─────────────────────────────────────────────────────────┤   │
+│  │ <span class="hljs-built_in">Record</span> <span class="hljs-number">2</span><span class="hljs-operator">:</span> <span class="hljs-punctuation">[</span><span class="hljs-operator">...</span><span class="hljs-punctuation">]</span>                                         │   │
+│  │ <span class="hljs-operator">...</span>                                                     │   │
+│  │ <span class="hljs-built_in">Record</span> <span class="hljs-built_in">N</span><span class="hljs-operator">:</span> <span class="hljs-punctuation">[</span><span class="hljs-operator">...</span><span class="hljs-punctuation">]</span>                                         │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-7">Metadata Management</h2>
+<h3 id="section-8">Node Metadata</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Stored in distributed configuration service (ZooKeeper/etcd)</span>
+
+Node:
+  node_id: UUID
+  hostname: string
+  ip_address: string
+  port: <span class="hljs-type">int</span>
+  datacenter: string
+  rack: string
+  status: JOINING<span class="hljs-operator">|</span>NORMAL<span class="hljs-operator">|</span>LEAVING<span class="hljs-operator">|</span>DOWN
+  tokens: [int64]  <span class="hljs-comment">-- Virtual node tokens</span>
+  load: <span class="hljs-type">float</span>      <span class="hljs-comment">-- Data size in GB</span>
+  cpu_usage: <span class="hljs-type">float</span>
+  memory_usage: <span class="hljs-type">float</span>
+  last_heartbeat: <span class="hljs-type">timestamp</span></code></pre></div><h3 id="section-9">Partition Metadata</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">Partition</span>:
+  partition_id: int64
+  token_range: (start_token, end_token)
+  replicas: [node_id]  <span class="hljs-comment">-- Ordered preference list</span>
+  primary_node: node_id
+  size_bytes: int64
+  key_count: int64
+  last_compaction: <span class="hljs-type">timestamp</span>
+  status: HEALTHY<span class="hljs-operator">|</span>DEGRADED<span class="hljs-operator">|</span>UNAVAILABLE</code></pre></div><h3 id="section-10">SSTable Metadata</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql">SSTable:
+  sstable_id: UUID
+  node_id: UUID
+  level: <span class="hljs-type">int</span>  <span class="hljs-comment">-- LSM tree level (0-6)</span>
+  file_path: string
+  size_bytes: int64
+  key_count: int64
+  min_key: string
+  max_key: string
+  min_timestamp: int64
+  max_timestamp: int64
+  bloom_filter_size: int64
+  compression_ratio: <span class="hljs-type">float</span>
+  created_at: <span class="hljs-type">timestamp</span>
+  last_accessed: <span class="hljs-type">timestamp</span></code></pre></div><h2 id="section-11">Indexing Strategy</h2>
+<h3 id="section-12">Primary Index (Key-Based)</h3>
+<ul>
+<li><strong>Structure</strong>: Hash index for MemTable, sorted index for SSTables</li>
+<li><strong>Lookup</strong>: O(1) for MemTable, O(log N) for SSTables</li>
+<li><strong>Storage</strong>: In-memory for MemTable, on-disk for SSTables</li>
+<li><strong>Updates</strong>: Append-only, no in-place updates</li>
+<li><strong>Compaction</strong>: Merge and rebuild indexes during compaction</li>
+</ul>
+<h3 id="section-13">Bloom Filters</h3>
+<ul>
+<li><strong>Purpose</strong>: Avoid unnecessary SSTable reads</li>
+<li><strong>Size</strong>: 10 bits per key (1% false positive rate)</li>
+<li><strong>Hash Functions</strong>: 3-5 independent hash functions</li>
+<li><strong>Memory</strong>: 1.25 bytes per key (for 1% FPR)</li>
+<li><strong>Effectiveness</strong>: Reduce disk reads by 90%+</li>
+</ul>
+<h3 id="section-14">Secondary Indexes (Optional)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Secondary Index <span class="hljs-params">Structure:</span>
+  <span class="hljs-params">index_name:</span> string
+  <span class="hljs-params">indexed_field:</span> string
+  <span class="hljs-params">index_type:</span> HASH|BTREE|BITMAP
+  
+Index <span class="hljs-params">Entry:</span>
+  <span class="hljs-params">indexed_value:</span> any
+  <span class="hljs-params">primary_keys:</span> [string]  <span class="hljs-operator">-</span>- List of keys <span class="hljs-keyword">with</span> this value
+  
+<span class="hljs-params">Example:</span>
+  <span class="hljs-params">Index:</span> user_email
+  <span class="hljs-params">Entry:</span> <span class="hljs-string">&quot;john@example.com&quot;</span> → [<span class="hljs-string">&quot;user:123&quot;</span>, <span class="hljs-string">&quot;session:abc&quot;</span>]</code></pre></div><h2 id="section-15">Data Partitioning</h2>
+<h3 id="section-16">Partition Key Selection</h3>
+<ul>
+<li><strong>Hash Partitioning</strong>: MD5(key) % partition_count</li>
+<li><strong>Range Partitioning</strong>: Lexicographic key ranges</li>
+<li><strong>Composite Partitioning</strong>: Hash(tenant_id) + Range(timestamp)</li>
+<li><strong>Custom Partitioning</strong>: Application-defined partition function</li>
+</ul>
+<h3 id="section-17">Partition Distribution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Consistent Hash Ring:
+  Total Tokens: <span class="hljs-number">2</span>^<span class="hljs-number">64</span>
+  Nodes: <span class="hljs-number">100</span>
+  VNodes per <span class="hljs-keyword">Node</span><span class="hljs-title">: 256</span>
+  Total VNodes: <span class="hljs-number">25</span>,<span class="hljs-number">600</span>
+  
+Token Assignment:
+  <span class="hljs-keyword">Node</span> 1:<span class="hljs-title"> [0</span>, <span class="hljs-number">256</span>, <span class="hljs-number">512</span>, ..., <span class="hljs-number">25344</span>]
+  <span class="hljs-keyword">Node</span> 2:<span class="hljs-title"> [1</span>, <span class="hljs-number">257</span>, <span class="hljs-number">513</span>, ..., <span class="hljs-number">25345</span>]
+  ...
+  <span class="hljs-keyword">Node</span> 100:<span class="hljs-title"> [99</span>, <span class="hljs-number">355</span>, <span class="hljs-number">611</span>, ..., <span class="hljs-number">25443</span>]
+  
+Key Placement:
+  hash(<span class="hljs-string">&quot;user:123&quot;</span>) = <span class="hljs-number">42</span> → Token <span class="hljs-number">42</span> → <span class="hljs-keyword">Node</span> <span class="hljs-title">1</span>
+  Replicas: <span class="hljs-keyword">Node</span> <span class="hljs-title">1</span> (primary), <span class="hljs-keyword">Node</span> <span class="hljs-title">2</span>, <span class="hljs-keyword">Node</span> <span class="hljs-title">3</span></code></pre></div><h2 id="section-18">Replication Schema</h2>
+<h3 id="section-19">Replication Metadata</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql">Replication_Config:
+  keyspace: string
+  replication_factor: <span class="hljs-type">int</span>  <span class="hljs-comment">-- N (typically 3)</span>
+  replication_strategy: SIMPLE<span class="hljs-operator">|</span>NETWORK_TOPOLOGY
+  datacenters: {
+    dc1: replication_factor: <span class="hljs-number">3</span>
+    dc2: replication_factor: <span class="hljs-number">2</span>
+  }
+  
+Replica_State:
+  key: string
+  replicas: [
+    {
+      node_id: UUID,
+      version: int64,
+      <span class="hljs-type">timestamp</span>: int64,
+      status: SYNCED<span class="hljs-operator">|</span>LAGGING<span class="hljs-operator">|</span>DIVERGED
+    }
+  ]</code></pre></div><h3 id="section-20">Version Vectors</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Version Vector (for conflict resolution):
+  <span class="hljs-params">key:</span> <span class="hljs-string">&quot;user:123&quot;</span>
+  <span class="hljs-params">versions:</span> {
+    <span class="hljs-params">node_1:</span> <span class="hljs-number">5</span>,  <span class="hljs-operator">-</span>- Node <span class="hljs-number">1</span> has seen <span class="hljs-number">5</span> updates
+    <span class="hljs-params">node_2:</span> <span class="hljs-number">4</span>,  <span class="hljs-operator">-</span>- Node <span class="hljs-number">2</span> has seen <span class="hljs-number">4</span> updates
+    <span class="hljs-params">node_3:</span> <span class="hljs-number">5</span>   <span class="hljs-operator">-</span>- Node <span class="hljs-number">3</span> has seen <span class="hljs-number">5</span> updates
+  }
+  
+Conflict <span class="hljs-params">Detection:</span>
+  <span class="hljs-attr">V1</span> <span class="hljs-operator">=</span> {<span class="hljs-params">node_1:</span> <span class="hljs-number">5</span>, <span class="hljs-params">node_2:</span> <span class="hljs-number">4</span>, <span class="hljs-params">node_3:</span> <span class="hljs-number">5</span>}
+  <span class="hljs-attr">V2</span> <span class="hljs-operator">=</span> {<span class="hljs-params">node_1:</span> <span class="hljs-number">4</span>, <span class="hljs-params">node_2:</span> <span class="hljs-number">5</span>, <span class="hljs-params">node_3:</span> <span class="hljs-number">5</span>}
+  → Concurrent writes detected (neither dominates)
+  → Application must resolve conflict</code></pre></div><h2 id="section-21">Data Lifecycle Management</h2>
+<h3 id="section-22">TTL (Time-To-Live)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">TTL</span> <span class="hljs-type">Implementation</span>:
+  - <span class="hljs-type">Store</span> expiration timestamp <span class="hljs-keyword">with</span> each key
+  - <span class="hljs-type">Lazy</span> deletion: <span class="hljs-type">Check</span> <span class="hljs-type">TTL</span> on read
+  - <span class="hljs-type">Active</span> deletion: <span class="hljs-type">Background</span> process scans <span class="hljs-keyword">and</span> deletes
+  - <span class="hljs-type">Tombstone</span>: <span class="hljs-type">Mark</span> <span class="hljs-keyword">as</span> deleted, remove during compaction
+  
+<span class="hljs-type">TTL</span> <span class="hljs-type">Storage</span>:
+  key: <span class="hljs-string">&quot;session:abc&quot;</span>
+  value: <span class="hljs-meta">{...}</span>
+  ttl: <span class="hljs-number">3600</span>  -- seconds
+  expires_at: current_time + <span class="hljs-number">3600</span></code></pre></div><h3 id="section-23">Compaction and Garbage Collection</h3>
+<ul>
+<li><strong>Tombstone Removal</strong>: Delete tombstones older than gc_grace_seconds</li>
+<li><strong>Version Pruning</strong>: Keep only latest version of each key</li>
+<li><strong>Expired Key Removal</strong>: Delete keys past TTL</li>
+<li><strong>Orphan Cleanup</strong>: Remove data for deleted partitions</li>
+<li><strong>Space Reclamation</strong>: Reclaim disk space from deleted data</li>
+</ul>
+<h3 id="section-24">Data Archival</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Archival Strategy:
+  - Hot Data: &lt;<span class="hljs-number">30</span> days, <span class="hljs-keyword">on</span> NVMe SSD
+  - Warm Data: <span class="hljs-number">30</span>-<span class="hljs-number">365</span> days, <span class="hljs-keyword">on</span> SATA SSD
+  - Cold Data: &gt;<span class="hljs-number">365</span> days, <span class="hljs-keyword">on</span> <span class="hljs-keyword">object</span> storage (S3)
+  
+Archival Process:
+  <span class="hljs-number">1</span>. Identify old SSTables (last_accessed &gt; <span class="hljs-number">30</span> days)
+  <span class="hljs-number">2</span>. Upload <span class="hljs-keyword">to</span> <span class="hljs-keyword">object</span> storage
+  <span class="hljs-number">3</span>. Create stub <span class="hljs-keyword">with</span> pointer <span class="hljs-keyword">to</span> archived location
+  <span class="hljs-number">4</span>. Delete <span class="hljs-keyword">local</span> SSTable
+  <span class="hljs-number">5</span>. <span class="hljs-keyword">On</span> <span class="hljs-keyword">read</span>: Fetch from <span class="hljs-keyword">object</span> storage <span class="hljs-keyword">if</span> needed</code></pre></div><h2 id="section-25">Consistency and Conflict Resolution</h2>
+<h3 id="section-26">Conflict Resolution Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Last-Write-Wins (LWW):
+  - Use timestamp <span class="hljs-keyword">to</span> determine winner
+  -<span class="hljs-built_in"> Simple </span>but may lose concurrent updates
+  
+  Example:
+    Write 1: <span class="hljs-attribute">key</span>=<span class="hljs-string">&quot;user:123&quot;</span>, <span class="hljs-attribute">value</span>=<span class="hljs-string">&quot;Alice&quot;</span>, <span class="hljs-attribute">ts</span>=100
+    Write 2: <span class="hljs-attribute">key</span>=<span class="hljs-string">&quot;user:123&quot;</span>, <span class="hljs-attribute">value</span>=<span class="hljs-string">&quot;Bob&quot;</span>, <span class="hljs-attribute">ts</span>=105
+    Result: <span class="hljs-attribute">value</span>=<span class="hljs-string">&quot;Bob&quot;</span> (higher timestamp wins)
+
+Vector Clocks:
+  - Track causality <span class="hljs-keyword">for</span> each replica
+  - Detect concurrent writes
+  - Preserve all conflicting versions
+  
+  Example:
+    Node A: [A:1] → <span class="hljs-string">&quot;Alice&quot;</span>
+    Node B: [B:1] → <span class="hljs-string">&quot;Bob&quot;</span>
+    Conflict: Both versions preserved
+    Application resolves: merge <span class="hljs-keyword">or</span> choose one</code></pre></div><h3 id="section-27">Read Repair</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Read Repair Process:
+  1.<span class="hljs-built_in"> Client </span>reads with <span class="hljs-attribute">R</span>=2 <span class="hljs-keyword">from</span> 3 replicas
+  2. Coordinator receives:
+     - Node A: <span class="hljs-attribute">value</span>=<span class="hljs-string">&quot;Alice&quot;</span>, <span class="hljs-attribute">version</span>=5
+     - Node B: <span class="hljs-attribute">value</span>=<span class="hljs-string">&quot;Bob&quot;</span>, <span class="hljs-attribute">version</span>=6
+  3. Coordinator detects inconsistency
+  4. Return latest value (<span class="hljs-string">&quot;Bob&quot;</span>) <span class="hljs-keyword">to</span><span class="hljs-built_in"> client
+</span>  5. Background: Update Node A <span class="hljs-keyword">to</span> <span class="hljs-attribute">version</span>=6</code></pre></div><h2 id="section-28">Backup and Recovery</h2>
+<h3 id="section-29">Backup Schema</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Backup Metadata</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">backup_id</span><span class="hljs-punctuation">:</span> <span class="hljs-string">UUID</span>
+  <span class="hljs-attribute">backup_type</span><span class="hljs-punctuation">:</span> <span class="hljs-string">FULL|INCREMENTAL</span>
+  <span class="hljs-attribute">started_at</span><span class="hljs-punctuation">:</span> <span class="hljs-string">timestamp</span>
+  <span class="hljs-attribute">completed_at</span><span class="hljs-punctuation">:</span> <span class="hljs-string">timestamp</span>
+  <span class="hljs-attribute">size_bytes</span><span class="hljs-punctuation">:</span> <span class="hljs-string">int64</span>
+  <span class="hljs-attribute">node_count</span><span class="hljs-punctuation">:</span> <span class="hljs-string">int</span>
+  <span class="hljs-attribute">sstable_count</span><span class="hljs-punctuation">:</span> <span class="hljs-string">int</span>
+  <span class="hljs-attribute">status</span><span class="hljs-punctuation">:</span> <span class="hljs-string">IN_PROGRESS|COMPLETED|FAILED</span>
+  
+<span class="hljs-attribute">Backup Contents</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">SSTables: All SSTable files</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Metadata: Node and partition metadata</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">WAL: Recent write-ahead logs</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Configuration: Cluster configuration</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Schemas: Keyspace and table schemas</span></code></pre></div><h3 id="section-30">Recovery Process</h3>
+<ol>
+<li><strong>Restore Metadata</strong>: Recreate cluster topology</li>
+<li><strong>Restore SSTables</strong>: Copy SSTable files to nodes</li>
+<li><strong>Rebuild Indexes</strong>: Recreate bloom filters and indexes</li>
+<li><strong>Replay WAL</strong>: Apply recent writes from WAL</li>
+<li><strong>Verify Consistency</strong>: Run repair to ensure consistency</li>
+<li><strong>Resume Operations</strong>: Bring cluster online</li>
+</ol>
+<p>This database design provides a solid foundation for implementing a production-grade distributed key-value store with strong durability, consistency, and performance characteristics.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/key-value-store/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/key-value-store/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Data Model</a>
+<a href="#section-1" class="toc-link toc-link--sub">Core Data Structure</a>
+<a href="#section-2" class="toc-link toc-link--sub">Key Design Patterns</a>
+<a href="#section-3" class="toc-link toc-link--sub">Value Types and Encoding</a>
+<a href="#section-4" class="toc-link ">Storage Schema</a>
+<a href="#section-5" class="toc-link toc-link--sub">SSTable File Format</a>
+<a href="#section-6" class="toc-link toc-link--sub">Write-Ahead Log (WAL) Format</a>
+<a href="#section-7" class="toc-link ">Metadata Management</a>
+<a href="#section-8" class="toc-link toc-link--sub">Node Metadata</a>
+<a href="#section-9" class="toc-link toc-link--sub">Partition Metadata</a>
+<a href="#section-10" class="toc-link toc-link--sub">SSTable Metadata</a>
+<a href="#section-11" class="toc-link ">Indexing Strategy</a>
+<a href="#section-12" class="toc-link toc-link--sub">Primary Index (Key-Based)</a>
+<a href="#section-13" class="toc-link toc-link--sub">Bloom Filters</a>
+<a href="#section-14" class="toc-link toc-link--sub">Secondary Indexes (Optional)</a>
+<a href="#section-15" class="toc-link ">Data Partitioning</a>
+<a href="#section-16" class="toc-link toc-link--sub">Partition Key Selection</a>
+<a href="#section-17" class="toc-link toc-link--sub">Partition Distribution</a>
+<a href="#section-18" class="toc-link ">Replication Schema</a>
+<a href="#section-19" class="toc-link toc-link--sub">Replication Metadata</a>
+<a href="#section-20" class="toc-link toc-link--sub">Version Vectors</a>
+<a href="#section-21" class="toc-link ">Data Lifecycle Management</a>
+<a href="#section-22" class="toc-link toc-link--sub">TTL (Time-To-Live)</a>
+<a href="#section-23" class="toc-link toc-link--sub">Compaction and Garbage Collection</a>
+<a href="#section-24" class="toc-link toc-link--sub">Data Archival</a>
+<a href="#section-25" class="toc-link ">Consistency and Conflict Resolution</a>
+<a href="#section-26" class="toc-link toc-link--sub">Conflict Resolution Strategies</a>
+<a href="#section-27" class="toc-link toc-link--sub">Read Repair</a>
+<a href="#section-28" class="toc-link ">Backup and Recovery</a>
+<a href="#section-29" class="toc-link toc-link--sub">Backup Schema</a>
+<a href="#section-30" class="toc-link toc-link--sub">Recovery Process</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

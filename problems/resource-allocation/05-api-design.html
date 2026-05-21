@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Design — Resource Allocation | Learn System Design</title>
+  <meta name="description" content="API Design for Resource Allocation system design. Part 5 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="API Design — Resource Allocation">
+  <meta property="og:description" content="API Design for Resource Allocation system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/resource-allocation/05-api-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/resource-allocation/05-api-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "API Design — Resource Allocation",
+    "description": "API Design for Resource Allocation system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/resource-allocation/05-api-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Resource Allocation</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Resource Allocation</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/resource-allocation/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/resource-allocation/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/resource-allocation/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/resource-allocation/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/resource-allocation/05-api-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>API Design</span></a>
+<a href="/problems/resource-allocation/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/resource-allocation/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/resource-allocation/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/resource-allocation/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/resource-allocation/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/resource-allocation/">Resource Allocation</a> › API Design
+        </nav>
+        <h1 class="gen-title">API Design</h1>
+        <div class="gen-meta">
+          <span>📖 10 min read</span>
+          <span>📄 Part 5 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Resource Allocation Service - API Design</h1>
+<h2 id="section-0">Overview</h2>
+<p>The API layer provides the interface between tenants, administrators, and the resource allocation engine. It follows REST conventions for CRUD operations and uses gRPC for high-performance internal communication (scheduler-to-node). The design is inspired by the Kubernetes API server pattern: declarative desired state, watch-based notifications, and optimistic concurrency via resource versions.</p>
+<hr>
+<h2 id="section-1">Resource Request API</h2>
+<h3 id="section-2">Submit Allocation Request</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/namespaces/{namespace}/allocations
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;metadata&quot;: {
+    &quot;name&quot;: &quot;ml-training-job-42&quot;,
+    &quot;namespace&quot;: &quot;ml-team&quot;,
+    &quot;labels&quot;: {
+      &quot;app&quot;: &quot;model-training&quot;,
+      &quot;team&quot;: &quot;ml-platform&quot;,
+      &quot;cost-center&quot;: &quot;CC-1234&quot;
+    },
+    &quot;annotations&quot;: {
+      &quot;scheduler.example.com/gang-size&quot;: &quot;4&quot;,
+      &quot;scheduler.example.com/max-wait&quot;: &quot;300s&quot;
+    }
+  },
+  &quot;spec&quot;: {
+    &quot;resources&quot;: {
+      &quot;requests&quot;: {
+        &quot;cpu&quot;: &quot;8000m&quot;,
+        &quot;memory&quot;: &quot;32Gi&quot;,
+        &quot;nvidia.com/gpu&quot;: &quot;4&quot;
+      },
+      &quot;limits&quot;: {
+        &quot;cpu&quot;: &quot;16000m&quot;,
+        &quot;memory&quot;: &quot;64Gi&quot;,
+        &quot;nvidia.com/gpu&quot;: &quot;4&quot;
+      }
+    },
+    &quot;priority&quot;: 100,
+    &quot;priorityClass&quot;: &quot;high-priority&quot;,
+    &quot;preemptionPolicy&quot;: &quot;PreemptLowerPriority&quot;,
+    &quot;scheduling&quot;: {
+      &quot;nodeSelector&quot;: {
+        &quot;gpu-type&quot;: &quot;nvidia-a100&quot;,
+        &quot;zone&quot;: &quot;us-east-1a&quot;
+      },
+      &quot;affinity&quot;: {
+        &quot;nodeAffinity&quot;: {
+          &quot;requiredDuringScheduling&quot;: {
+            &quot;nodeSelectorTerms&quot;: [
+              {
+                &quot;matchExpressions&quot;: [
+                  {&quot;key&quot;: &quot;gpu-memory&quot;, &quot;operator&quot;: &quot;Gte&quot;, &quot;values&quot;: [&quot;80&quot;]}
+                ]
+              }
+            ]
+          },
+          &quot;preferredDuringScheduling&quot;: [
+            {
+              &quot;weight&quot;: 50,
+              &quot;preference&quot;: {
+                &quot;matchExpressions&quot;: [
+                  {&quot;key&quot;: &quot;network&quot;, &quot;operator&quot;: &quot;In&quot;, &quot;values&quot;: [&quot;rdma&quot;]}
+                ]
+              }
+            }
+          ]
+        },
+        &quot;podAntiAffinity&quot;: {
+          &quot;requiredDuringScheduling&quot;: [
+            {
+              &quot;topologyKey&quot;: &quot;kubernetes.io/hostname&quot;,
+              &quot;labelSelector&quot;: {&quot;matchLabels&quot;: {&quot;app&quot;: &quot;model-training&quot;}}
+            }
+          ]
+        }
+      },
+      &quot;tolerations&quot;: [
+        {&quot;key&quot;: &quot;gpu-only&quot;, &quot;operator&quot;: &quot;Exists&quot;, &quot;effect&quot;: &quot;NoSchedule&quot;}
+      ],
+      &quot;topologySpreadConstraints&quot;: [
+        {
+          &quot;maxSkew&quot;: 1,
+          &quot;topologyKey&quot;: &quot;topology.kubernetes.io/zone&quot;,
+          &quot;whenUnsatisfiable&quot;: &quot;DoNotSchedule&quot;
+        }
+      ]
+    },
+    &quot;ttl&quot;: &quot;7200s&quot;,
+    &quot;gangScheduling&quot;: {
+      &quot;groupId&quot;: &quot;training-gang-001&quot;,
+      &quot;minMembers&quot;: 4,
+      &quot;timeout&quot;: &quot;300s&quot;
+    }
+  }
+}
+
+Response 201 Created:
+{
+  &quot;metadata&quot;: {
+    &quot;name&quot;: &quot;ml-training-job-42&quot;,
+    &quot;namespace&quot;: &quot;ml-team&quot;,
+    &quot;uid&quot;: &quot;alloc-7f3a2b1c-4d5e-6f7a-8b9c-0d1e2f3a4b5c&quot;,
+    &quot;resourceVersion&quot;: &quot;1&quot;,
+    &quot;creationTimestamp&quot;: &quot;2024-01-15T10:30:00Z&quot;
+  },
+  &quot;spec&quot;: { ... },
+  &quot;status&quot;: {
+    &quot;phase&quot;: &quot;Pending&quot;,
+    &quot;conditions&quot;: [
+      {
+        &quot;type&quot;: &quot;Scheduled&quot;,
+        &quot;status&quot;: &quot;False&quot;,
+        &quot;reason&quot;: &quot;Unscheduled&quot;,
+        &quot;message&quot;: &quot;Waiting for scheduler&quot;
+      }
+    ],
+    &quot;queuePosition&quot;: 12
+  }
+}
+
+Response 403 Forbidden (quota exceeded):
+{
+  &quot;kind&quot;: &quot;Status&quot;,
+  &quot;code&quot;: 403,
+  &quot;reason&quot;: &quot;Forbidden&quot;,
+  &quot;message&quot;: &quot;exceeded quota: gpu limit 100, requested 4, used 98&quot;
+}</code></pre></div><h3 id="section-3">Get Allocation Status</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/namespaces/{namespace}/allocations/{name}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+
+Response 200:
+{
+  &quot;metadata&quot;: {
+    &quot;name&quot;: &quot;ml-training-job-42&quot;,
+    &quot;namespace&quot;: &quot;ml-team&quot;,
+    &quot;uid&quot;: &quot;alloc-7f3a2b1c-4d5e-6f7a-8b9c-0d1e2f3a4b5c&quot;,
+    &quot;resourceVersion&quot;: &quot;5&quot;
+  },
+  &quot;spec&quot;: { ... },
+  &quot;status&quot;: {
+    &quot;phase&quot;: &quot;Running&quot;,
+    &quot;nodeId&quot;: &quot;node-xyz789&quot;,
+    &quot;nodeName&quot;: &quot;gpu-worker-042.us-east-1a&quot;,
+    &quot;startTime&quot;: &quot;2024-01-15T10:30:05Z&quot;,
+    &quot;conditions&quot;: [
+      {&quot;type&quot;: &quot;Scheduled&quot;, &quot;status&quot;: &quot;True&quot;, &quot;lastTransitionTime&quot;: &quot;2024-01-15T10:30:02Z&quot;},
+      {&quot;type&quot;: &quot;Ready&quot;, &quot;status&quot;: &quot;True&quot;, &quot;lastTransitionTime&quot;: &quot;2024-01-15T10:30:05Z&quot;}
+    ],
+    &quot;allocatedResources&quot;: {
+      &quot;cpu&quot;: &quot;8000m&quot;,
+      &quot;memory&quot;: &quot;32Gi&quot;,
+      &quot;nvidia.com/gpu&quot;: &quot;4&quot;
+    }
+  }
+}</code></pre></div><h3 id="section-4">List Allocations with Filtering</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/namespaces/{namespace}/allocations?labelSelector=app%3Dmodel-training&amp;fieldSelector=status.phase%3DRunning&amp;limit=100&amp;continue={token}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+
+Response 200:
+{
+  &quot;kind&quot;: &quot;AllocationList&quot;,
+  &quot;metadata&quot;: {
+    &quot;resourceVersion&quot;: &quot;48291&quot;,
+    &quot;continue&quot;: &quot;eyJvZmZzZXQiOjEwMH0=&quot;
+  },
+  &quot;items&quot;: [ ... ]
+}</code></pre></div><h3 id="section-5">Watch Allocation Changes (Server-Sent Events)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/namespaces/{namespace}/allocations?watch=true&amp;resourceVersion=48291
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Accept</span><span class="hljs-punctuation">: </span>text/event-stream
+
+Response 200 (streaming):
+<span class="hljs-attribute">data</span><span class="hljs-punctuation">: </span>{&quot;type&quot;:&quot;MODIFIED&quot;,&quot;object&quot;:{&quot;metadata&quot;:{&quot;name&quot;:&quot;job-1&quot;,&quot;resourceVersion&quot;:&quot;48292&quot;},&quot;status&quot;:{&quot;phase&quot;:&quot;Running&quot;}}}
+
+<span class="hljs-attribute">data</span><span class="hljs-punctuation">: </span>{&quot;type&quot;:&quot;ADDED&quot;,&quot;object&quot;:{&quot;metadata&quot;:{&quot;name&quot;:&quot;job-2&quot;,&quot;resourceVersion&quot;:&quot;48293&quot;},&quot;status&quot;:{&quot;phase&quot;:&quot;Pending&quot;}}}
+
+<span class="hljs-attribute">data</span><span class="hljs-punctuation">: </span>{&quot;type&quot;:&quot;DELETED&quot;,&quot;object&quot;:{&quot;metadata&quot;:{&quot;name&quot;:&quot;job-3&quot;,&quot;resourceVersion&quot;:&quot;48294&quot;}}}</code></pre></div><hr>
+<h2 id="section-6">Release API</h2>
+<h3 id="section-7">Release Resources (Graceful)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">DELETE /api/v1/namespaces/{namespace}/allocations/{name}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;gracePeriodSeconds&quot;: 30,
+  &quot;propagationPolicy&quot;: &quot;Foreground&quot;
+}
+
+Response 200:
+{
+  &quot;metadata&quot;: {
+    &quot;name&quot;: &quot;ml-training-job-42&quot;,
+    &quot;deletionTimestamp&quot;: &quot;2024-01-15T12:30:00Z&quot;,
+    &quot;deletionGracePeriodSeconds&quot;: 30
+  },
+  &quot;status&quot;: {
+    &quot;phase&quot;: &quot;Terminating&quot;,
+    &quot;conditions&quot;: [
+      {
+        &quot;type&quot;: &quot;Terminating&quot;,
+        &quot;status&quot;: &quot;True&quot;,
+        &quot;reason&quot;: &quot;UserRequested&quot;,
+        &quot;message&quot;: &quot;Graceful termination in progress&quot;
+      }
+    ]
+  }
+}</code></pre></div><h3 id="section-8">Bulk Release</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/namespaces/{namespace}/allocations/bulk-release
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;labelSelector&quot;: &quot;batch-id=job-20240115&quot;,
+  &quot;gracePeriodSeconds&quot;: 60,
+  &quot;dryRun&quot;: false
+}
+
+Response 200:
+{
+  &quot;released&quot;: 24,
+  &quot;failed&quot;: 0,
+  &quot;totalResourcesFreed&quot;: {
+    &quot;cpu&quot;: &quot;192000m&quot;,
+    &quot;memory&quot;: &quot;768Gi&quot;,
+    &quot;nvidia.com/gpu&quot;: &quot;96&quot;
+  }
+}</code></pre></div><hr>
+<h2 id="section-9">Quota Management API</h2>
+<h3 id="section-10">Set Resource Quota</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/namespaces/{namespace}/resourcequotas
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;metadata&quot;: {
+    &quot;name&quot;: &quot;ml-team-quota&quot;,
+    &quot;namespace&quot;: &quot;ml-team&quot;
+  },
+  &quot;spec&quot;: {
+    &quot;hard&quot;: {
+      &quot;cpu&quot;: &quot;10000&quot;,
+      &quot;memory&quot;: &quot;40Ti&quot;,
+      &quot;nvidia.com/gpu&quot;: &quot;100&quot;,
+      &quot;pods&quot;: &quot;5000&quot;,
+      &quot;persistentvolumeclaims&quot;: &quot;200&quot;,
+      &quot;services&quot;: &quot;100&quot;
+    },
+    &quot;soft&quot;: {
+      &quot;cpu&quot;: &quot;8000&quot;,
+      &quot;memory&quot;: &quot;32Ti&quot;,
+      &quot;nvidia.com/gpu&quot;: &quot;80&quot;
+    },
+    &quot;scopes&quot;: [&quot;NotTerminating&quot;],
+    &quot;scopeSelector&quot;: {
+      &quot;matchExpressions&quot;: [
+        {&quot;scopeName&quot;: &quot;PriorityClass&quot;, &quot;operator&quot;: &quot;In&quot;, &quot;values&quot;: [&quot;high-priority&quot;, &quot;normal&quot;]}
+      ]
+    }
+  }
+}
+
+Response 201 Created:
+{
+  &quot;metadata&quot;: { ... },
+  &quot;spec&quot;: { ... },
+  &quot;status&quot;: {
+    &quot;hard&quot;: {
+      &quot;cpu&quot;: &quot;10000&quot;,
+      &quot;memory&quot;: &quot;40Ti&quot;,
+      &quot;nvidia.com/gpu&quot;: &quot;100&quot;
+    },
+    &quot;used&quot;: {
+      &quot;cpu&quot;: &quot;6500&quot;,
+      &quot;memory&quot;: &quot;26Ti&quot;,
+      &quot;nvidia.com/gpu&quot;: &quot;72&quot;
+    }
+  }
+}</code></pre></div><h3 id="section-11">Get Quota Usage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/namespaces/{namespace}/resourcequotas/{name}/status
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+
+Response 200:
+{
+  &quot;metadata&quot;: {&quot;name&quot;: &quot;ml-team-quota&quot;},
+  &quot;status&quot;: {
+    &quot;hard&quot;: {&quot;cpu&quot;: &quot;10000&quot;, &quot;memory&quot;: &quot;40Ti&quot;, &quot;nvidia.com/gpu&quot;: &quot;100&quot;},
+    &quot;used&quot;: {&quot;cpu&quot;: &quot;6500&quot;, &quot;memory&quot;: &quot;26Ti&quot;, &quot;nvidia.com/gpu&quot;: &quot;72&quot;},
+    &quot;utilization&quot;: {&quot;cpu&quot;: &quot;65%&quot;, &quot;memory&quot;: &quot;65%&quot;, &quot;nvidia.com/gpu&quot;: &quot;72%&quot;},
+    &quot;trend&quot;: {
+      &quot;cpu&quot;: &quot;+5% over 24h&quot;,
+      &quot;nvidia.com/gpu&quot;: &quot;+12% over 24h&quot;
+    }
+  }
+}</code></pre></div><h3 id="section-12">Update Quota Limits</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PATCH /api/v1/namespaces/{namespace}/resourcequotas/{name}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/merge-patch+json
+
+{
+  &quot;spec&quot;: {
+    &quot;hard&quot;: {
+      &quot;nvidia.com/gpu&quot;: &quot;150&quot;
+    }
+  }
+}
+
+Response 200:
+{
+  &quot;metadata&quot;: {&quot;name&quot;: &quot;ml-team-quota&quot;, &quot;resourceVersion&quot;: &quot;12&quot;},
+  &quot;spec&quot;: {
+    &quot;hard&quot;: {&quot;nvidia.com/gpu&quot;: &quot;150&quot;}
+  }
+}</code></pre></div><hr>
+<h2 id="section-13">Scheduling API</h2>
+<h3 id="section-14">Submit Batch Job</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/namespaces/{namespace}/jobs
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;metadata&quot;: {
+    &quot;name&quot;: &quot;distributed-training-v2&quot;,
+    &quot;namespace&quot;: &quot;ml-team&quot;
+  },
+  &quot;spec&quot;: {
+    &quot;parallelism&quot;: 8,
+    &quot;completions&quot;: 8,
+    &quot;backoffLimit&quot;: 3,
+    &quot;activeDeadlineSeconds&quot;: 86400,
+    &quot;template&quot;: {
+      &quot;spec&quot;: {
+        &quot;resources&quot;: {
+          &quot;requests&quot;: {&quot;cpu&quot;: &quot;16000m&quot;, &quot;memory&quot;: &quot;64Gi&quot;, &quot;nvidia.com/gpu&quot;: &quot;8&quot;},
+          &quot;limits&quot;: {&quot;cpu&quot;: &quot;32000m&quot;, &quot;memory&quot;: &quot;128Gi&quot;, &quot;nvidia.com/gpu&quot;: &quot;8&quot;}
+        },
+        &quot;scheduling&quot;: {
+          &quot;gangScheduling&quot;: {&quot;minMembers&quot;: 8, &quot;timeout&quot;: &quot;600s&quot;},
+          &quot;nodeSelector&quot;: {&quot;gpu-type&quot;: &quot;nvidia-a100&quot;},
+          &quot;topologySpreadConstraints&quot;: [
+            {&quot;maxSkew&quot;: 1, &quot;topologyKey&quot;: &quot;rack&quot;, &quot;whenUnsatisfiable&quot;: &quot;DoNotSchedule&quot;}
+          ]
+        }
+      }
+    },
+    &quot;priority&quot;: 200,
+    &quot;priorityClass&quot;: &quot;batch-high&quot;,
+    &quot;queue&quot;: &quot;gpu-training&quot;
+  }
+}
+
+Response 201 Created:
+{
+  &quot;metadata&quot;: {&quot;name&quot;: &quot;distributed-training-v2&quot;, &quot;uid&quot;: &quot;job-abc123&quot;},
+  &quot;status&quot;: {
+    &quot;phase&quot;: &quot;Queued&quot;,
+    &quot;queuePosition&quot;: 3,
+    &quot;estimatedStartTime&quot;: &quot;2024-01-15T11:00:00Z&quot;,
+    &quot;conditions&quot;: [
+      {&quot;type&quot;: &quot;Queued&quot;, &quot;status&quot;: &quot;True&quot;, &quot;reason&quot;: &quot;WaitingForResources&quot;}
+    ]
+  }
+}</code></pre></div><h3 id="section-15">Get Job Status</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/namespaces/{namespace}/jobs/{name}/status
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+
+Response 200:
+{
+  &quot;status&quot;: {
+    &quot;phase&quot;: &quot;Running&quot;,
+    &quot;active&quot;: 8,
+    &quot;succeeded&quot;: 0,
+    &quot;failed&quot;: 0,
+    &quot;startTime&quot;: &quot;2024-01-15T11:02:00Z&quot;,
+    &quot;allocations&quot;: [
+      {&quot;name&quot;: &quot;training-0&quot;, &quot;node&quot;: &quot;gpu-001&quot;, &quot;phase&quot;: &quot;Running&quot;},
+      {&quot;name&quot;: &quot;training-1&quot;, &quot;node&quot;: &quot;gpu-002&quot;, &quot;phase&quot;: &quot;Running&quot;},
+      ...
+    ]
+  }
+}</code></pre></div><h3 id="section-16">Cancel Job</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/namespaces/{namespace}/jobs/{name}/cancel
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;reason&quot;: &quot;Superseded by newer model version&quot;,
+  &quot;gracePeriodSeconds&quot;: 60
+}
+
+Response 200:
+{
+  &quot;status&quot;: {
+    &quot;phase&quot;: &quot;Cancelling&quot;,
+    &quot;message&quot;: &quot;Graceful cancellation initiated, 60s grace period&quot;
+  }
+}</code></pre></div><h3 id="section-17">Priority Boost</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/namespaces/{namespace}/jobs/{name}/boost
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;newPriority&quot;: 500,
+  &quot;reason&quot;: &quot;Production incident requires immediate training&quot;,
+  &quot;duration&quot;: &quot;3600s&quot;,
+  &quot;approvedBy&quot;: &quot;admin@example.com&quot;
+}
+
+Response 200:
+{
+  &quot;previousPriority&quot;: 200,
+  &quot;newPriority&quot;: 500,
+  &quot;boostExpires&quot;: &quot;2024-01-15T12:02:00Z&quot;,
+  &quot;newQueuePosition&quot;: 1
+}</code></pre></div><hr>
+<h2 id="section-18">Node Management API</h2>
+<h3 id="section-19">Register Node</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/nodes
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {node-bootstrap-token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;metadata&quot;: {
+    &quot;name&quot;: &quot;gpu-worker-043&quot;,
+    &quot;labels&quot;: {
+      &quot;zone&quot;: &quot;us-east-1a&quot;,
+      &quot;rack&quot;: &quot;rack-12&quot;,
+      &quot;gpu-type&quot;: &quot;nvidia-a100&quot;,
+      &quot;instance-type&quot;: &quot;p4d.24xlarge&quot;
+    }
+  },
+  &quot;spec&quot;: {
+    &quot;capacity&quot;: {
+      &quot;cpu&quot;: &quot;96000m&quot;,
+      &quot;memory&quot;: &quot;1152Gi&quot;,
+      &quot;nvidia.com/gpu&quot;: &quot;8&quot;,
+      &quot;ephemeral-storage&quot;: &quot;3800Gi&quot;,
+      &quot;pods&quot;: &quot;110&quot;
+    },
+    &quot;allocatable&quot;: {
+      &quot;cpu&quot;: &quot;94000m&quot;,
+      &quot;memory&quot;: &quot;1100Gi&quot;,
+      &quot;nvidia.com/gpu&quot;: &quot;8&quot;,
+      &quot;ephemeral-storage&quot;: &quot;3500Gi&quot;,
+      &quot;pods&quot;: &quot;110&quot;
+    },
+    &quot;taints&quot;: [
+      {&quot;key&quot;: &quot;nvidia.com/gpu&quot;, &quot;effect&quot;: &quot;NoSchedule&quot;}
+    ]
+  }
+}
+
+Response 201 Created:
+{
+  &quot;metadata&quot;: {&quot;name&quot;: &quot;gpu-worker-043&quot;, &quot;uid&quot;: &quot;node-def456&quot;},
+  &quot;spec&quot;: { ... },
+  &quot;status&quot;: {&quot;phase&quot;: &quot;Ready&quot;, &quot;leaseId&quot;: &quot;lease-xyz&quot;}
+}</code></pre></div><h3 id="section-20">Update Node Capacity (e.g., after hardware change)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PATCH /api/v1/nodes/{name}/status
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {node-token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/strategic-merge-patch+json
+
+{
+  &quot;status&quot;: {
+    &quot;capacity&quot;: {&quot;nvidia.com/gpu&quot;: &quot;6&quot;},
+    &quot;allocatable&quot;: {&quot;nvidia.com/gpu&quot;: &quot;6&quot;},
+    &quot;conditions&quot;: [
+      {&quot;type&quot;: &quot;Ready&quot;, &quot;status&quot;: &quot;True&quot;, &quot;lastHeartbeatTime&quot;: &quot;2024-01-15T10:35:00Z&quot;}
+    ]
+  }
+}</code></pre></div><h3 id="section-21">Drain Node (Graceful Evacuation)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/nodes/{name}/drain
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {admin-token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;gracePeriodSeconds&quot;: 300,
+  &quot;deleteEmptyDirData&quot;: true,
+  &quot;ignoreDaemonSets&quot;: true,
+  &quot;force&quot;: false,
+  &quot;reason&quot;: &quot;Scheduled maintenance window&quot;
+}
+
+Response 200:
+{
+  &quot;status&quot;: &quot;Draining&quot;,
+  &quot;allocationsToEvict&quot;: 23,
+  &quot;estimatedCompletionTime&quot;: &quot;2024-01-15T10:40:00Z&quot;,
+  &quot;progress&quot;: {
+    &quot;evicted&quot;: 0,
+    &quot;pending&quot;: 23,
+    &quot;failed&quot;: 0
+  }
+}</code></pre></div><h3 id="section-22">Cordon Node (Prevent New Scheduling)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PATCH /api/v1/nodes/{name}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {admin-token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/merge-patch+json
+
+{
+  &quot;spec&quot;: {
+    &quot;unschedulable&quot;: true
+  }
+}</code></pre></div><hr>
+<h2 id="section-23">Monitoring API</h2>
+<h3 id="section-24">Cluster Utilization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/metrics/cluster/utilization
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+
+Response 200:
+{
+  &quot;timestamp&quot;: &quot;2024-01-15T10:35:00Z&quot;,
+  &quot;cluster&quot;: {
+    &quot;nodes&quot;: {&quot;total&quot;: 5000, &quot;ready&quot;: 4987, &quot;notReady&quot;: 8, &quot;cordoned&quot;: 5},
+    &quot;cpu&quot;: {
+      &quot;capacity&quot;: &quot;320000000m&quot;,
+      &quot;allocatable&quot;: &quot;310000000m&quot;,
+      &quot;requested&quot;: &quot;248000000m&quot;,
+      &quot;used&quot;: &quot;186000000m&quot;,
+      &quot;utilization&quot;: 0.60
+    },
+    &quot;memory&quot;: {
+      &quot;capacity&quot;: &quot;1280Ti&quot;,
+      &quot;allocatable&quot;: &quot;1240Ti&quot;,
+      &quot;requested&quot;: &quot;992Ti&quot;,
+      &quot;used&quot;: &quot;868Ti&quot;,
+      &quot;utilization&quot;: 0.70
+    },
+    &quot;gpu&quot;: {
+      &quot;capacity&quot;: 2000,
+      &quot;allocatable&quot;: 2000,
+      &quot;requested&quot;: 1680,
+      &quot;used&quot;: 1520,
+      &quot;utilization&quot;: 0.76
+    }
+  },
+  &quot;scheduling&quot;: {
+    &quot;pendingAllocations&quot;: 142,
+    &quot;schedulingRate&quot;: &quot;487/sec&quot;,
+    &quot;avgSchedulingLatencyMs&quot;: 12,
+    &quot;p99SchedulingLatencyMs&quot;: 85,
+    &quot;preemptionsLast1h&quot;: 23
+  }
+}</code></pre></div><h3 id="section-25">Per-Tenant Usage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/metrics/tenants/{tenant_id}/usage?period=24h
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+
+Response 200:
+{
+  &quot;tenant&quot;: &quot;ml-team&quot;,
+  &quot;period&quot;: &quot;24h&quot;,
+  &quot;resources&quot;: {
+    &quot;cpu&quot;: {
+      &quot;quota&quot;: &quot;10000&quot;,
+      &quot;currentUsage&quot;: &quot;6500&quot;,
+      &quot;peakUsage&quot;: &quot;8200&quot;,
+      &quot;avgUsage&quot;: &quot;5800&quot;,
+      &quot;utilizationOfQuota&quot;: 0.65
+    },
+    &quot;nvidia.com/gpu&quot;: {
+      &quot;quota&quot;: &quot;100&quot;,
+      &quot;currentUsage&quot;: &quot;72&quot;,
+      &quot;peakUsage&quot;: &quot;95&quot;,
+      &quot;avgUsage&quot;: &quot;68&quot;,
+      &quot;utilizationOfQuota&quot;: 0.72
+    }
+  },
+  &quot;cost&quot;: {
+    &quot;period&quot;: &quot;24h&quot;,
+    &quot;total&quot;: &quot;$12,450.00&quot;,
+    &quot;breakdown&quot;: {
+      &quot;cpu&quot;: &quot;$3,200.00&quot;,
+      &quot;memory&quot;: &quot;$2,100.00&quot;,
+      &quot;gpu&quot;: &quot;$6,800.00&quot;,
+      &quot;storage&quot;: &quot;$350.00&quot;
+    }
+  }
+}</code></pre></div><h3 id="section-26">Queue Depth and Wait Times</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/metrics/queues
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
+
+Response 200:
+{
+  &quot;queues&quot;: [
+    {
+      &quot;name&quot;: &quot;default&quot;,
+      &quot;depth&quot;: 45,
+      &quot;oldestItem&quot;: &quot;2024-01-15T10:28:00Z&quot;,
+      &quot;avgWaitTime&quot;: &quot;12s&quot;,
+      &quot;p99WaitTime&quot;: &quot;120s&quot;
+    },
+    {
+      &quot;name&quot;: &quot;gpu-training&quot;,
+      &quot;depth&quot;: 23,
+      &quot;oldestItem&quot;: &quot;2024-01-15T09:45:00Z&quot;,
+      &quot;avgWaitTime&quot;: &quot;300s&quot;,
+      &quot;p99WaitTime&quot;: &quot;1800s&quot;
+    }
+  ]
+}</code></pre></div><hr>
+<h2 id="section-27">Preemption API</h2>
+<h3 id="section-28">Trigger Preemption (Admin)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/namespaces/{namespace}/preemptions
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {admin-token}
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;targetAllocation&quot;: &quot;low-priority-batch-job&quot;,
+  &quot;reason&quot;: &quot;Emergency capacity needed for production incident&quot;,
+  &quot;gracePeriodSeconds&quot;: 30,
+  &quot;initiatedBy&quot;: &quot;oncall-engineer@example.com&quot;
+}
+
+Response 201:
+{
+  &quot;preemptionId&quot;: &quot;preempt-abc123&quot;,
+  &quot;targetAllocation&quot;: &quot;low-priority-batch-job&quot;,
+  &quot;status&quot;: &quot;Initiated&quot;,
+  &quot;gracePeriodEnds&quot;: &quot;2024-01-15T10:35:30Z&quot;,
+  &quot;resourcesFreed&quot;: {
+    &quot;cpu&quot;: &quot;16000m&quot;,
+    &quot;memory&quot;: &quot;64Gi&quot;,
+    &quot;nvidia.com/gpu&quot;: &quot;4&quot;
+  }
+}</code></pre></div><h3 id="section-29">Get Eviction Notice (Node Agent Polls)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/nodes/{node_name}/evictions?watch=true
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {node-token}
+
+Response 200 (streaming):
+{
+  &quot;type&quot;: &quot;EVICTION&quot;,
+  &quot;allocation&quot;: &quot;low-priority-batch-job&quot;,
+  &quot;reason&quot;: &quot;Preempted by higher priority job&quot;,
+  &quot;gracePeriodSeconds&quot;: 30,
+  &quot;deadline&quot;: &quot;2024-01-15T10:35:30Z&quot;
+}</code></pre></div><hr>
+<h2 id="section-30">gRPC Internal API (Scheduler to Node)</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-protobuf">syntax = <span class="hljs-string">&quot;proto3&quot;</span>;
+<span class="hljs-keyword">package</span> scheduler.v1;
+
+<span class="hljs-keyword">service </span><span class="hljs-title class_">NodeAgent</span> {
+  <span class="hljs-comment">// Heartbeat stream (bidirectional)</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> Heartbeat(stream HeartbeatRequest) <span class="hljs-keyword">returns</span> (stream HeartbeatResponse)</span>;
+
+  <span class="hljs-comment">// Bind allocation to node</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> BindAllocation(BindRequest) <span class="hljs-keyword">returns</span> (BindResponse)</span>;
+
+  <span class="hljs-comment">// Evict allocation from node</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> EvictAllocation(EvictRequest) <span class="hljs-keyword">returns</span> (EvictResponse)</span>;
+
+  <span class="hljs-comment">// Get node resource snapshot</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> GetResourceSnapshot(SnapshotRequest) <span class="hljs-keyword">returns</span> (ResourceSnapshot)</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">HeartbeatRequest</span> {
+  <span class="hljs-type">string</span> node_id = <span class="hljs-number">1</span>;
+  <span class="hljs-type">int64</span> timestamp = <span class="hljs-number">2</span>;
+  ResourceUsage current_usage = <span class="hljs-number">3</span>;
+  <span class="hljs-keyword">repeated</span> PodStatus pod_statuses = <span class="hljs-number">4</span>;
+  <span class="hljs-keyword">repeated</span> NodeCondition conditions = <span class="hljs-number">5</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">HeartbeatResponse</span> {
+  <span class="hljs-keyword">repeated</span> SchedulingDirective directives = <span class="hljs-number">1</span>;
+  <span class="hljs-type">int64</span> lease_duration_seconds = <span class="hljs-number">2</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">BindRequest</span> {
+  <span class="hljs-type">string</span> allocation_id = <span class="hljs-number">1</span>;
+  <span class="hljs-type">string</span> node_id = <span class="hljs-number">2</span>;
+  ResourceRequirements resources = <span class="hljs-number">3</span>;
+  map&lt;<span class="hljs-type">string</span>, <span class="hljs-type">string</span>&gt; annotations = <span class="hljs-number">4</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">BindResponse</span> {
+  <span class="hljs-type">bool</span> success = <span class="hljs-number">1</span>;
+  <span class="hljs-type">string</span> error_message = <span class="hljs-number">2</span>;
+  <span class="hljs-type">string</span> failure_reason = <span class="hljs-number">3</span>;
+}</code></pre></div><hr>
+<h2 id="section-31">Error Handling and Status Codes</h2>
+<table>
+<thead>
+<tr>
+<th>Status Code</th>
+<th>Meaning</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>200</td>
+<td>Success</td>
+<td>Resource retrieved/updated</td>
+</tr>
+<tr>
+<td>201</td>
+<td>Created</td>
+<td>Allocation submitted</td>
+</tr>
+<tr>
+<td>202</td>
+<td>Accepted</td>
+<td>Async operation started</td>
+</tr>
+<tr>
+<td>400</td>
+<td>Bad Request</td>
+<td>Invalid resource specification</td>
+</tr>
+<tr>
+<td>401</td>
+<td>Unauthorized</td>
+<td>Invalid/expired token</td>
+</tr>
+<tr>
+<td>403</td>
+<td>Forbidden</td>
+<td>Quota exceeded, insufficient permissions</td>
+</tr>
+<tr>
+<td>404</td>
+<td>Not Found</td>
+<td>Allocation/node doesn&#39;t exist</td>
+</tr>
+<tr>
+<td>409</td>
+<td>Conflict</td>
+<td>Resource version conflict (OCC)</td>
+</tr>
+<tr>
+<td>422</td>
+<td>Unprocessable</td>
+<td>Valid JSON but unsatisfiable constraints</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Too Many Requests</td>
+<td>Rate limit exceeded</td>
+</tr>
+<tr>
+<td>503</td>
+<td>Service Unavailable</td>
+<td>Scheduler overloaded</td>
+</tr>
+</tbody></table>
+<h3 id="section-32">Rate Limiting Headers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">429</span> Too Many Requests
+<span class="hljs-attribute">X-RateLimit-Limit</span><span class="hljs-punctuation">: </span>1000
+<span class="hljs-attribute">X-RateLimit-Remaining</span><span class="hljs-punctuation">: </span>0
+<span class="hljs-attribute">X-RateLimit-Reset</span><span class="hljs-punctuation">: </span>1705312500
+<span class="hljs-attribute">Retry-After</span><span class="hljs-punctuation">: </span>30
+
+<span class="language-smalltalk">{
+  <span class="hljs-comment">&quot;kind&quot;</span>: <span class="hljs-comment">&quot;Status&quot;</span>,
+  <span class="hljs-comment">&quot;code&quot;</span>: <span class="hljs-number">429</span>,
+  <span class="hljs-comment">&quot;reason&quot;</span>: <span class="hljs-comment">&quot;TooManyRequests&quot;</span>,
+  <span class="hljs-comment">&quot;message&quot;</span>: <span class="hljs-comment">&quot;Rate limit exceeded. Tenant &#x27;ml-team&#x27; limited to 1000 req/min.&quot;</span>
+}</span></code></pre></div><hr>
+<h2 id="section-33">Client SDK Example (Go)</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-go"><span class="hljs-keyword">package</span> main
+
+<span class="hljs-keyword">import</span> (
+    <span class="hljs-string">&quot;context&quot;</span>
+    <span class="hljs-string">&quot;fmt&quot;</span>
+    <span class="hljs-string">&quot;time&quot;</span>
+
+    allocator <span class="hljs-string">&quot;github.com/example/resource-allocator/sdk/go&quot;</span>
+)
+
+<span class="hljs-function"><span class="hljs-keyword">func</span> <span class="hljs-title">main</span><span class="hljs-params">()</span></span> {
+    client, _ := allocator.NewClient(allocator.Config{
+        Endpoint: <span class="hljs-string">&quot;https://scheduler.internal:6443&quot;</span>,
+        Token:    os.Getenv(<span class="hljs-string">&quot;SCHEDULER_TOKEN&quot;</span>),
+    })
+
+    <span class="hljs-comment">// Submit allocation with constraints</span>
+    alloc, err := client.Allocations(<span class="hljs-string">&quot;ml-team&quot;</span>).Create(context.Background(), &amp;allocator.Allocation{
+        Name: <span class="hljs-string">&quot;training-job-1&quot;</span>,
+        Spec: allocator.AllocationSpec{
+            Resources: allocator.ResourceRequirements{
+                Requests: allocator.ResourceList{<span class="hljs-string">&quot;cpu&quot;</span>: <span class="hljs-string">&quot;8&quot;</span>, <span class="hljs-string">&quot;memory&quot;</span>: <span class="hljs-string">&quot;32Gi&quot;</span>, <span class="hljs-string">&quot;nvidia.com/gpu&quot;</span>: <span class="hljs-string">&quot;4&quot;</span>},
+                Limits:   allocator.ResourceList{<span class="hljs-string">&quot;cpu&quot;</span>: <span class="hljs-string">&quot;16&quot;</span>, <span class="hljs-string">&quot;memory&quot;</span>: <span class="hljs-string">&quot;64Gi&quot;</span>, <span class="hljs-string">&quot;nvidia.com/gpu&quot;</span>: <span class="hljs-string">&quot;4&quot;</span>},
+            },
+            Priority:      <span class="hljs-number">100</span>,
+            PriorityClass: <span class="hljs-string">&quot;high-priority&quot;</span>,
+            NodeSelector:  <span class="hljs-keyword">map</span>[<span class="hljs-type">string</span>]<span class="hljs-type">string</span>{<span class="hljs-string">&quot;gpu-type&quot;</span>: <span class="hljs-string">&quot;nvidia-a100&quot;</span>},
+        },
+    })
+
+    <span class="hljs-comment">// Watch for status changes</span>
+    watcher, _ := client.Allocations(<span class="hljs-string">&quot;ml-team&quot;</span>).Watch(context.Background(),
+        allocator.WatchOptions{FieldSelector: <span class="hljs-string">&quot;metadata.name=training-job-1&quot;</span>})
+
+    <span class="hljs-keyword">for</span> event := <span class="hljs-keyword">range</span> watcher.ResultChan() {
+        alloc := event.Object.(*allocator.Allocation)
+        <span class="hljs-keyword">if</span> alloc.Status.Phase == <span class="hljs-string">&quot;Running&quot;</span> {
+            fmt.Printf(<span class="hljs-string">&quot;Allocated on node: %s\n&quot;</span>, alloc.Status.NodeName)
+            <span class="hljs-keyword">break</span>
+        }
+    }
+
+    <span class="hljs-comment">// Release when done</span>
+    client.Allocations(<span class="hljs-string">&quot;ml-team&quot;</span>).Delete(context.Background(), <span class="hljs-string">&quot;training-job-1&quot;</span>,
+        allocator.DeleteOptions{GracePeriodSeconds: <span class="hljs-number">30</span>})
+}</code></pre></div><p>This API design provides a complete interface for resource allocation, from simple single-resource requests to complex gang-scheduled distributed training jobs with topology constraints.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/resource-allocation/04-database-design.html" class="gen-page-btn gen-page-prev">← Database Design</a>
+        <a href="/problems/resource-allocation/06-scaling-considerations.html" class="gen-page-btn gen-page-next">Scaling Considerations →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Resource Request API</a>
+<a href="#section-2" class="toc-link toc-link--sub">Submit Allocation Request</a>
+<a href="#section-3" class="toc-link toc-link--sub">Get Allocation Status</a>
+<a href="#section-4" class="toc-link toc-link--sub">List Allocations with Filtering</a>
+<a href="#section-5" class="toc-link toc-link--sub">Watch Allocation Changes (Server-Sent Events)</a>
+<a href="#section-6" class="toc-link ">Release API</a>
+<a href="#section-7" class="toc-link toc-link--sub">Release Resources (Graceful)</a>
+<a href="#section-8" class="toc-link toc-link--sub">Bulk Release</a>
+<a href="#section-9" class="toc-link ">Quota Management API</a>
+<a href="#section-10" class="toc-link toc-link--sub">Set Resource Quota</a>
+<a href="#section-11" class="toc-link toc-link--sub">Get Quota Usage</a>
+<a href="#section-12" class="toc-link toc-link--sub">Update Quota Limits</a>
+<a href="#section-13" class="toc-link ">Scheduling API</a>
+<a href="#section-14" class="toc-link toc-link--sub">Submit Batch Job</a>
+<a href="#section-15" class="toc-link toc-link--sub">Get Job Status</a>
+<a href="#section-16" class="toc-link toc-link--sub">Cancel Job</a>
+<a href="#section-17" class="toc-link toc-link--sub">Priority Boost</a>
+<a href="#section-18" class="toc-link ">Node Management API</a>
+<a href="#section-19" class="toc-link toc-link--sub">Register Node</a>
+<a href="#section-20" class="toc-link toc-link--sub">Update Node Capacity (e.g., after hardware change)</a>
+<a href="#section-21" class="toc-link toc-link--sub">Drain Node (Graceful Evacuation)</a>
+<a href="#section-22" class="toc-link toc-link--sub">Cordon Node (Prevent New Scheduling)</a>
+<a href="#section-23" class="toc-link ">Monitoring API</a>
+<a href="#section-24" class="toc-link toc-link--sub">Cluster Utilization</a>
+<a href="#section-25" class="toc-link toc-link--sub">Per-Tenant Usage</a>
+<a href="#section-26" class="toc-link toc-link--sub">Queue Depth and Wait Times</a>
+<a href="#section-27" class="toc-link ">Preemption API</a>
+<a href="#section-28" class="toc-link toc-link--sub">Trigger Preemption (Admin)</a>
+<a href="#section-29" class="toc-link toc-link--sub">Get Eviction Notice (Node Agent Polls)</a>
+<a href="#section-30" class="toc-link ">gRPC Internal API (Scheduler to Node)</a>
+<a href="#section-31" class="toc-link ">Error Handling and Status Codes</a>
+<a href="#section-32" class="toc-link toc-link--sub">Rate Limiting Headers</a>
+<a href="#section-33" class="toc-link ">Client SDK Example (Go)</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

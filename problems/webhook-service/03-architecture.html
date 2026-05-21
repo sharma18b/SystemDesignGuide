@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Webhook Service | Learn System Design</title>
+  <meta name="description" content="Architecture for Webhook Service system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Webhook Service">
+  <meta property="og:description" content="Architecture for Webhook Service system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/webhook-service/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/webhook-service/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Webhook Service",
+    "description": "Architecture for Webhook Service system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/webhook-service/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Webhook Service</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Webhook Service</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/webhook-service/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/webhook-service/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/webhook-service/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/webhook-service/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/webhook-service/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/webhook-service/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/webhook-service/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/webhook-service/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/webhook-service/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/webhook-service/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/webhook-service/">Webhook Service</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 6 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Webhook Notification Service - System Architecture</h1>
+<h2 id="section-0">High-Level Architecture</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│              Application Services                       │
+│  (Generate events: payments, <span class="hljs-keyword">orders, </span>users)             │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│              Event Publisher                            │
+│  (Publish events to message queue)                      │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│              Event Queue (Kafka)                        │
+│  (Durable event storage <span class="hljs-keyword">and </span><span class="hljs-keyword">distribution) </span>              │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│           Webhook <span class="hljs-keyword">Dispatcher </span>Service                    │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
+│  │<span class="hljs-keyword">Dispatch </span><span class="hljs-number">1</span>│  │<span class="hljs-keyword">Dispatch </span><span class="hljs-number">2</span>│  │<span class="hljs-keyword">Dispatch </span><span class="hljs-number">3</span>│  ...         │
+│  └──────────┘  └──────────┘  └──────────┘              │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│           Delivery Queue (Redis)                        │
+│  (Pending webhook deliveries)                           │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│              Delivery Workers                           │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
+│  │ Worker <span class="hljs-number">1</span> │  │ Worker <span class="hljs-number">2</span> │  │ Worker <span class="hljs-number">3</span> │  ...         │
+│  └────┬─────┘  └────┬─────┘  └────┬─────┘              │
+└───────┼────────────┼────────────┼────────────────────────┘
+        │            │            │
+        ▼            ▼            ▼
+┌─────────────────────────────────────────────────────────┐
+│           <span class="hljs-keyword">External </span>Webhook Endpoints                    │
+│  (Customer servers receiving webhooks)                  │
+└─────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-1">Event Flow</h2>
+<h3 id="section-2">Event to Webhook Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. <span class="hljs-keyword">Event</span> Generated
+   ├── <span class="hljs-keyword">Event</span> <span class="hljs-keyword">type</span>: payment.success
+   ├── <span class="hljs-keyword">Event</span> data: <span class="hljs-comment">{amount: 100, user_id: 123}</span>
+   └── <span class="hljs-keyword">Event</span> ID: uuid
+
+<span class="hljs-number">2</span>. <span class="hljs-keyword">Event</span> <span class="hljs-keyword">Published</span>
+   ├── Publish <span class="hljs-keyword">to</span> Kafka topic
+   ├── Partition <span class="hljs-keyword">by</span> <span class="hljs-keyword">event</span> <span class="hljs-keyword">type</span>
+   └── Replicate <span class="hljs-keyword">for</span> durability
+
+<span class="hljs-number">3</span>. Dispatcher Consumes <span class="hljs-keyword">Event</span>
+   ├── <span class="hljs-keyword">Read</span> <span class="hljs-keyword">from</span> Kafka
+   ├── Find <span class="hljs-keyword">matching</span> webhooks
+   ├── Fan-<span class="hljs-keyword">out</span> <span class="hljs-keyword">to</span> all subscribers
+   └── Queue <span class="hljs-keyword">for</span> delivery
+
+<span class="hljs-number">4</span>. Worker Delivers Webhook
+   ├── Pick <span class="hljs-keyword">from</span> delivery queue
+   ├── Build HTTP request
+   ├── <span class="hljs-keyword">Add</span> signature
+   ├── Send <span class="hljs-keyword">to</span> endpoint
+   └── Handle response
+
+<span class="hljs-number">5</span>. <span class="hljs-keyword">Record</span> <span class="hljs-keyword">Result</span>
+   ├── Update delivery status
+   ├── Schedule retry <span class="hljs-keyword">if</span> failed
+   ├── Update metrics
+   └── Trigger alerts <span class="hljs-keyword">if</span> needed</code></pre></div><h2 id="section-3">Webhook Dispatcher Architecture</h2>
+<h3 id="section-4">Dispatcher Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│              Webhook Dispatcher                         │
+├─────────────────────────────────────────────────────────┤
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ Event        │  │ Webhook      │  │ Fan-<span class="hljs-keyword">out</span>      │  │
+│  │ Consumer     │  │ Matcher      │  │ Engine       │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+│         │                  │                  │         │
+│         ▼                  ▼                  ▼         │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ Event        │  │ <span class="hljs-keyword">Subscription</span> │  │ Delivery     │  │
+│  │ <span class="hljs-keyword">Validator</span>    │  │ <span class="hljs-keyword">Cache</span>        │  │ Queue        │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+└─────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-5">Webhook Matching</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Event</span>: payment.success
+
+<span class="hljs-keyword">Matching</span> Process:
+<span class="hljs-number">1</span>. Query subscriptions <span class="hljs-keyword">for</span> <span class="hljs-keyword">event</span> <span class="hljs-keyword">type</span>
+   <span class="hljs-keyword">SELECT</span> webhook_id <span class="hljs-keyword">FROM</span> subscriptions 
+   <span class="hljs-keyword">WHERE</span> event_type = <span class="hljs-string">&#x27;payment.success&#x27;</span> 
+   <span class="hljs-keyword">AND</span> enabled = <span class="hljs-keyword">TRUE</span>
+
+<span class="hljs-number">2</span>. Apply filters (<span class="hljs-keyword">if</span> configured)
+   - Amount &gt; $<span class="hljs-number">100</span>
+   - User tier = <span class="hljs-string">&#x27;premium&#x27;</span>
+   - Region = <span class="hljs-string">&#x27;US&#x27;</span>
+
+<span class="hljs-number">3</span>. Fan-<span class="hljs-keyword">out</span> <span class="hljs-keyword">to</span> matched webhooks
+   - <span class="hljs-keyword">Create</span> delivery <span class="hljs-keyword">record</span> <span class="hljs-keyword">for</span> <span class="hljs-keyword">each</span>
+   - <span class="hljs-keyword">Add</span> <span class="hljs-keyword">to</span> delivery queue
+   - Track fan-<span class="hljs-keyword">out</span> count
+
+Optimization:
+- Cache subscriptions <span class="hljs-keyword">in</span> Redis
+- <span class="hljs-keyword">Index</span> <span class="hljs-keyword">by</span> <span class="hljs-keyword">event</span> <span class="hljs-keyword">type</span>
+- Batch database queries
+- <span class="hljs-keyword">Parallel</span> fan-<span class="hljs-keyword">out</span></code></pre></div><h2 id="section-6">Delivery Worker Architecture</h2>
+<h3 id="section-7">Worker Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│              Delivery Worker                            │
+├─────────────────────────────────────────────────────────┤
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │<span class="hljs-built_in"> Queue </span>       │  │ HTTP<span class="hljs-built_in"> Client </span> │  │ Retry        │  │
+│  │ Consumer     │  │              │  │ Manager      │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+│         │                  │                  │         │
+│         ▼                  ▼                  ▼         │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ Signature    │  │ Circuit      │  │ Result       │  │
+│  │ Generator    │  │ Breaker      │  │ Recorder     │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+└─────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-8">HTTP Request Building</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Webhook <span class="hljs-params">Request:</span>
+POST https:<span class="hljs-symbol">//customer.example.com/webhooks</span>
+<span class="hljs-params">Content-Type:</span> application<span class="hljs-symbol">/json</span>
+<span class="hljs-params">X-Webhook-ID:</span> webhook_abc123
+<span class="hljs-params">X-Event-ID:</span> event_xyz789
+<span class="hljs-params">X-Event-Type:</span> payment.success
+<span class="hljs-params">X-Signature:</span> sha256<span class="hljs-operator">=</span>abc123def456...
+<span class="hljs-params">X-Delivery-Attempt:</span> <span class="hljs-number">1</span>
+<span class="hljs-params">User-Agent:</span> WebhookService<span class="hljs-symbol">/1.0</span>
+
+{
+  <span class="hljs-string">&quot;event_id&quot;</span>: <span class="hljs-string">&quot;event_xyz789&quot;</span>,
+  <span class="hljs-string">&quot;event_type&quot;</span>: <span class="hljs-string">&quot;payment.success&quot;</span>,
+  <span class="hljs-string">&quot;timestamp&quot;</span>: <span class="hljs-string">&quot;2024-01-08T10:00:00Z&quot;</span>,
+  <span class="hljs-string">&quot;data&quot;</span>: {
+    <span class="hljs-string">&quot;payment_id&quot;</span>: <span class="hljs-string">&quot;pay_123&quot;</span>,
+    <span class="hljs-string">&quot;amount&quot;</span>: <span class="hljs-number">100.00</span>,
+    <span class="hljs-string">&quot;currency&quot;</span>: <span class="hljs-string">&quot;USD&quot;</span>,
+    <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;success&quot;</span>
+  }
+}
+
+Signature <span class="hljs-params">Calculation:</span>
+s<span class="hljs-attr">ignature</span> <span class="hljs-operator">=</span> HMAC-SHA256(secret, payload)
+<span class="hljs-params">X-Signature:</span> sha256<span class="hljs-operator">=</span>{signature}</code></pre></div><h3 id="section-9">Response Handling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Success (2xx)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Record successful delivery</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Update metrics</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complete delivery</span>
+
+<span class="hljs-attribute">Retry (5xx, timeout, network error)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Calculate retry delay</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Schedule retry</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Increment attempt count</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Update status</span>
+
+<span class="hljs-attribute">Permanent Failure (4xx except 429)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Record failure</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Move to dead letter queue</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Alert webhook owner</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Don&#x27;t retry</span>
+
+<span class="hljs-attribute">Rate Limited (429)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Respect Retry-After header</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Schedule retry accordingly</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Implement backoff</span></code></pre></div><h2 id="section-10">Retry Architecture</h2>
+<h3 id="section-11">Retry Queue Management</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Priority Queues by Attempt</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">Attempt 1 (Immediate)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Priority: Highest</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delay: 0 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue: retry_queue_0</span>
+
+<span class="hljs-attribute">Attempt 2</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Priority: High</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delay: 1 second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue: retry_queue_1</span>
+
+<span class="hljs-attribute">Attempt 3</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Priority: Medium</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delay: 2 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue: retry_queue_2</span>
+
+<span class="hljs-attribute">Attempt 4</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Priority: Low</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delay: 4 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue: retry_queue_4</span>
+
+<span class="hljs-attribute">Attempt 5</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Priority: Lowest</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delay: 8 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue: retry_queue_8</span>
+
+<span class="hljs-attribute">Dead Letter Queue</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">After max retries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Manual intervention</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Replay capability</span></code></pre></div><h3 id="section-12">Exponential Backoff with Jitter</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Retry Delay Calculation:
+<span class="hljs-keyword">base_delay </span>= <span class="hljs-number">1000</span>ms
+max_delay = <span class="hljs-number">60000</span>ms
+attempt = retry_count
+
+delay = min(<span class="hljs-keyword">base_delay </span>* <span class="hljs-number">2</span>^attempt, max_delay)
+<span class="hljs-keyword">jitter </span>= <span class="hljs-built_in">random</span>(<span class="hljs-number">0</span>, delay * <span class="hljs-number">0</span>.<span class="hljs-number">1</span>)
+final_delay = delay + <span class="hljs-keyword">jitter
+</span><span class="hljs-symbol">
+Example:</span>
+Attempt <span class="hljs-number">1</span>: <span class="hljs-number">1000</span>ms + <span class="hljs-keyword">jitter(0-100ms) </span>= <span class="hljs-number">1000</span><span class="hljs-number">-1100</span>ms
+Attempt <span class="hljs-number">2</span>: <span class="hljs-number">2000</span>ms + <span class="hljs-keyword">jitter(0-200ms) </span>= <span class="hljs-number">2000</span><span class="hljs-number">-2200</span>ms
+Attempt <span class="hljs-number">3</span>: <span class="hljs-number">4000</span>ms + <span class="hljs-keyword">jitter(0-400ms) </span>= <span class="hljs-number">4000</span><span class="hljs-number">-4400</span>ms
+Attempt <span class="hljs-number">4</span>: <span class="hljs-number">8000</span>ms + <span class="hljs-keyword">jitter(0-800ms) </span>= <span class="hljs-number">8000</span><span class="hljs-number">-8800</span>ms
+Attempt <span class="hljs-number">5</span>: <span class="hljs-number">16000</span>ms + <span class="hljs-keyword">jitter(0-1600ms) </span>= <span class="hljs-number">16000</span><span class="hljs-number">-17600</span>ms
+
+<span class="hljs-keyword">Jitter </span><span class="hljs-keyword">Benefits:
+</span>- Prevents thundering herd
+- <span class="hljs-keyword">Distributes </span>retry load
+- Reduces endpoint pressure</code></pre></div><h2 id="section-13">Circuit Breaker Pattern</h2>
+<h3 id="section-14">Circuit Breaker States</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Closed (Normal):
+- All requests allowed
+- Monitor failure rate
+- Transition <span class="hljs-keyword">to</span> Open if failures &gt; <span class="hljs-number">50</span>%
+
+Open (Failing):
+- All requests blocked
+- Wait <span class="hljs-keyword">for</span> <span class="hljs-keyword">timeout</span> (<span class="hljs-number">60</span> seconds)
+- Transition <span class="hljs-keyword">to</span> Half-Open
+
+Half-Open (Testing):
+- Allow limited requests (<span class="hljs-number">10</span>%)
+- Test endpoint recovery
+- Transition <span class="hljs-keyword">to</span> Closed if success
+- Transition <span class="hljs-keyword">to</span> Open if failure
+
+Implementation:
+class CircuitBreaker {
+    State <span class="hljs-keyword">state</span> = CLOSED;
+    int failureCount = <span class="hljs-number">0</span>;
+    int successCount = <span class="hljs-number">0</span>;
+    long openedAt = <span class="hljs-number">0</span>;
+    
+    boolean allowRequest(String webhookId) {
+        if (<span class="hljs-keyword">state</span> == CLOSED) {
+            return true;
+        } else if (<span class="hljs-keyword">state</span> == OPEN) {
+            if (now() - openedAt &gt; <span class="hljs-number">60000</span>) {
+                <span class="hljs-keyword">state</span> = HALF_OPEN;
+                return true;
+            }
+            return false;
+        } else {  // HALF_OPEN
+            return <span class="hljs-keyword">random</span>() <span class="hljs-variable">&lt; 0.1;  // 10% of requests
+        }
+    }
+    
+    void recordSuccess() {
+        if (state == HALF_OPEN) {
+            successCount++;
+            if (successCount &gt;</span>= <span class="hljs-number">10</span>) {
+                <span class="hljs-keyword">state</span> = CLOSED;
+                failureCount = <span class="hljs-number">0</span>;
+            }
+        }
+    }
+    
+    void recordFailure() {
+        failureCount++;
+        
+        if (<span class="hljs-keyword">state</span> == CLOSED &amp;&amp; failureCount &gt;= <span class="hljs-number">50</span>) {
+            <span class="hljs-keyword">state</span> = OPEN;
+            openedAt = now();
+        } else if (<span class="hljs-keyword">state</span> == HALF_OPEN) {
+            <span class="hljs-keyword">state</span> = OPEN;
+            openedAt = now();
+        }
+    }
+}</code></pre></div><h2 id="section-15">Monitoring and Observability</h2>
+<h3 id="section-16">Key Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Delivery Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Webhooks delivered/second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delivery success rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delivery latency (P50, P95, P99)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Retry rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dead letter queue size</span>
+
+<span class="hljs-attribute">Endpoint Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Response time per endpoint</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Success rate per endpoint</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Error rate per endpoint</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Circuit breaker state</span>
+
+<span class="hljs-attribute">System Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue depth</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Worker utilization</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dispatcher lag</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Database performance</span></code></pre></div><h3 id="section-17">Distributed Tracing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Trace webhook delivery</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">Span 1</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Event Published</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 10ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: event_id, event_type</span>
+
+<span class="hljs-attribute">Span 2</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Webhook Matched</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 5ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: webhook_count</span>
+
+<span class="hljs-attribute">Span 3</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Delivery Queued</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 2ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: queue_name</span>
+
+<span class="hljs-attribute">Span 4</span><span class="hljs-punctuation">:</span> <span class="hljs-string">HTTP Request</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 200ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: endpoint_url, status_code</span>
+
+<span class="hljs-attribute">Span 5</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Result Recorded</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 20ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: delivery_status</span>
+
+<span class="hljs-attribute">Total</span><span class="hljs-punctuation">:</span> <span class="hljs-string">237ms</span>
+Identify bottlenecks and optimize</code></pre></div><p>This architecture provides a robust, scalable foundation for reliable webhook delivery at massive scale.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/webhook-service/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/webhook-service/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
+<a href="#section-1" class="toc-link ">Event Flow</a>
+<a href="#section-2" class="toc-link toc-link--sub">Event to Webhook Flow</a>
+<a href="#section-3" class="toc-link ">Webhook Dispatcher Architecture</a>
+<a href="#section-4" class="toc-link toc-link--sub">Dispatcher Components</a>
+<a href="#section-5" class="toc-link toc-link--sub">Webhook Matching</a>
+<a href="#section-6" class="toc-link ">Delivery Worker Architecture</a>
+<a href="#section-7" class="toc-link toc-link--sub">Worker Components</a>
+<a href="#section-8" class="toc-link toc-link--sub">HTTP Request Building</a>
+<a href="#section-9" class="toc-link toc-link--sub">Response Handling</a>
+<a href="#section-10" class="toc-link ">Retry Architecture</a>
+<a href="#section-11" class="toc-link toc-link--sub">Retry Queue Management</a>
+<a href="#section-12" class="toc-link toc-link--sub">Exponential Backoff with Jitter</a>
+<a href="#section-13" class="toc-link ">Circuit Breaker Pattern</a>
+<a href="#section-14" class="toc-link toc-link--sub">Circuit Breaker States</a>
+<a href="#section-15" class="toc-link ">Monitoring and Observability</a>
+<a href="#section-16" class="toc-link toc-link--sub">Key Metrics</a>
+<a href="#section-17" class="toc-link toc-link--sub">Distributed Tracing</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

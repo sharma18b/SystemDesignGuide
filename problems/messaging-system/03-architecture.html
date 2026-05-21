@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Messaging System | Learn System Design</title>
+  <meta name="description" content="Architecture for Messaging System system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Messaging System">
+  <meta property="og:description" content="Architecture for Messaging System system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/messaging-system/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/messaging-system/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Messaging System",
+    "description": "Architecture for Messaging System system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/messaging-system/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Messaging System</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Messaging System</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/messaging-system/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/messaging-system/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/messaging-system/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/messaging-system/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/messaging-system/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/messaging-system/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/messaging-system/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/messaging-system/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/messaging-system/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/messaging-system/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/messaging-system/">Messaging System</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Messaging System - System Architecture</h1>
+<h2 id="section-0">High-Level Architecture</h2>
+<h3 id="section-1">Core Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                     Producers                               │
+│  (Applications publishing messages)                         │
+└────────────┬────────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────────┐
+│                   <span class="hljs-built_in">Load</span> Balancer                             │
+│  (Route <span class="hljs-keyword">to</span> healthy brokers)                                 │
+└────────────┬────────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────────┐
+│                  Broker Cluster                             │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐                  │
+│  │ Broker <span class="hljs-number">1</span> │  │ Broker <span class="hljs-number">2</span> │  │ Broker <span class="hljs-number">3</span> │  ...             │
+│  │ <span class="hljs-built_in">Leader</span>   │  │ Follower │  │ Follower │                  │
+│  └──────────┘  └──────────┘  └──────────┘                  │
+└────────────┬────────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────────┐
+│                  ZooKeeper/Raft                             │
+│  (Metadata, <span class="hljs-built_in">leader</span> election, coordination)                  │
+└─────────────────────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────────┐
+│                   Consumers                                 │
+│  (Applications consuming messages)                          │
+└─────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-2">Broker Architecture</h2>
+<h3 id="section-3">Broker Internal Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                      Broker                                 │
+├─────────────────────────────────────────────────────────────┤
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
+│  │   Network    │  │   Request    │  │   <span class="hljs-keyword">Replication</span>│      │
+│  │   Layer      │→ │   <span class="hljs-keyword">Handler</span>    │→ │   Manager    │      │
+│  └──────────────┘  └──────────────┘  └──────────────┘      │
+│         │                  │                  │             │
+│         ▼                  ▼                  ▼             │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
+│  │   <span class="hljs-keyword">Log</span>        │  │   <span class="hljs-keyword">Offset</span>     │  │   Metadata   │      │
+│  │   Manager    │  │   Manager    │  │   <span class="hljs-keyword">Cache</span>      │      │
+│  └──────────────┘  └──────────────┘  └──────────────┘      │
+│         │                  │                  │             │
+│         ▼                  ▼                  ▼             │
+│  ┌──────────────────────────────────────────────────┐      │
+│  │              Storage Layer                       │      │
+│  │  (Partitioned log files on disk)                 │      │
+│  └──────────────────────────────────────────────────┘      │
+└─────────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-4">Log Storage Structure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Topic: user-events
+├── Partition <span class="hljs-number">0</span> (Leader: Broker <span class="hljs-number">1</span>)
+│   ├── <span class="hljs-number">00000000000000000000.</span><span class="hljs-built_in">log</span> (<span class="hljs-number">1</span>GB segment)
+│   ├── <span class="hljs-number">00000000000001000000.</span><span class="hljs-built_in">log</span>
+│   ├── <span class="hljs-number">00000000000002000000.</span><span class="hljs-built_in">log</span>
+│   └── <span class="hljs-number">00000000000002000000.</span><span class="hljs-built_in">index</span>
+├── Partition <span class="hljs-number">1</span> (Leader: Broker <span class="hljs-number">2</span>)
+│   ├── <span class="hljs-number">00000000000000000000.</span><span class="hljs-built_in">log</span>
+│   └── <span class="hljs-number">00000000000000000000.</span><span class="hljs-built_in">index</span>
+└── Partition <span class="hljs-number">2</span> (Leader: Broker <span class="hljs-number">3</span>)
+    ├── <span class="hljs-number">00000000000000000000.</span><span class="hljs-built_in">log</span>
+    └── <span class="hljs-number">00000000000000000000.</span><span class="hljs-built_in">index</span>
+
+<span class="hljs-built_in">Log</span> Segment Structure:
+- Segment <span class="hljs-built_in">size</span>: <span class="hljs-number">1</span>GB (configurable)
+- <span class="hljs-built_in">Index</span>: Offset → <span class="hljs-keyword">File</span> <span class="hljs-keyword">position</span> mapping
+- Time <span class="hljs-built_in">index</span>: Timestamp → Offset mapping
+- Immutable once written
+- Deleted after retention period</code></pre></div><h2 id="section-5">Message Flow</h2>
+<h3 id="section-6">Producer to Broker Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Producer creates message
+   ├── Key: user_id (<span class="hljs-keyword">for</span> partitioning)
+   ├── <span class="hljs-keyword">Value</span>: event data
+   ├── Headers: metadata
+   └── <span class="hljs-type">Timestamp</span>: event <span class="hljs-type">time</span>
+
+<span class="hljs-number">2.</span> <span class="hljs-keyword">Partition</span> selection
+   ├── <span class="hljs-keyword">If</span> key <span class="hljs-keyword">exists</span>: hash(key) % num_partitions
+   ├── <span class="hljs-keyword">If</span> <span class="hljs-keyword">no</span> key: round-robin
+   └── Custom partitioner: <span class="hljs-keyword">user</span>-defined logic
+
+<span class="hljs-number">3.</span> Batching (<span class="hljs-keyword">for</span> efficiency)
+   ├── Batch size: <span class="hljs-number">16</span>KB <span class="hljs-keyword">default</span>
+   ├── Linger <span class="hljs-type">time</span>: <span class="hljs-number">10</span>ms <span class="hljs-keyword">default</span>
+   └── Compression: gzip/snappy/lz4
+
+<span class="hljs-number">4.</span> Send <span class="hljs-keyword">to</span> leader broker
+   ├── Network protocol: TCP
+   ├── Serialization: Binary protocol
+   └── Acknowledgment: acks=<span class="hljs-keyword">all</span> (wait <span class="hljs-keyword">for</span> replicas)
+
+<span class="hljs-number">5.</span> Broker writes <span class="hljs-keyword">to</span> <span class="hljs-keyword">log</span>
+   ├── Append <span class="hljs-keyword">to</span> active segment
+   ├── Replicate <span class="hljs-keyword">to</span> followers
+   ├── <span class="hljs-keyword">Update</span> high watermark
+   └── Send acknowledgment <span class="hljs-keyword">to</span> producer</code></pre></div><h3 id="section-7">Broker to Consumer Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Consumer subscribes <span class="hljs-keyword">to</span> topic
+   ├── <span class="hljs-keyword">Join</span> consumer <span class="hljs-keyword">group</span>
+   ├── <span class="hljs-keyword">Trigger</span> rebalance
+   └── Receive <span class="hljs-keyword">partition</span> assignment
+
+<span class="hljs-number">2.</span> Consumer fetches messages
+   ├── Send <span class="hljs-keyword">fetch</span> request <span class="hljs-keyword">with</span> <span class="hljs-keyword">offset</span>
+   ├── Broker reads <span class="hljs-keyword">from</span> log (zero-<span class="hljs-keyword">copy</span>)
+   ├── <span class="hljs-keyword">Return</span> batch <span class="hljs-keyword">of</span> messages
+   └── Consumer processes messages
+
+<span class="hljs-number">3.</span> <span class="hljs-keyword">Offset</span> management
+   ├── Consumer commits <span class="hljs-keyword">offset</span>
+   ├── Store <span class="hljs-keyword">in</span> __consumer_offsets topic
+   ├── Periodic commits (<span class="hljs-number">5</span>s <span class="hljs-keyword">default</span>)
+   └── Manual <span class="hljs-keyword">or</span> automatic commits
+
+<span class="hljs-number">4.</span> Rebalancing (<span class="hljs-keyword">when</span> consumer joins/leaves)
+   ├── Stop consuming
+   ├── <span class="hljs-keyword">Revoke</span> partitions
+   ├── <span class="hljs-keyword">Reassign</span> partitions
+   └── Resume consuming</code></pre></div><h2 id="section-8">Replication Architecture</h2>
+<h3 id="section-9">Leader-Follower Replication</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Partition: user-events-<span class="hljs-number">0</span>
+├── <span class="hljs-built_in">Leader</span> (Broker <span class="hljs-number">1</span>)
+│   ├── Handles all reads/writes
+│   ├── Maintains <span class="hljs-built_in">in</span>-sync replicas (ISR)
+│   └── Updates high watermark
+├── Follower <span class="hljs-number">1</span> (Broker <span class="hljs-number">2</span>)
+│   ├── Fetches <span class="hljs-keyword">from</span> <span class="hljs-built_in">leader</span>
+│   ├── Writes <span class="hljs-keyword">to</span> <span class="hljs-keyword">local</span> <span class="hljs-built_in">log</span>
+│   └── Sends acknowledgment
+└── Follower <span class="hljs-number">2</span> (Broker <span class="hljs-number">3</span>)
+    ├── Fetches <span class="hljs-keyword">from</span> <span class="hljs-built_in">leader</span>
+    ├── Writes <span class="hljs-keyword">to</span> <span class="hljs-keyword">local</span> <span class="hljs-built_in">log</span>
+    └── Sends acknowledgment
+
+Replication Flow:
+<span class="hljs-number">1</span>. Producer sends message <span class="hljs-keyword">to</span> <span class="hljs-built_in">leader</span>
+<span class="hljs-number">2</span>. <span class="hljs-built_in">Leader</span> appends <span class="hljs-keyword">to</span> <span class="hljs-keyword">local</span> <span class="hljs-built_in">log</span>
+<span class="hljs-number">3</span>. <span class="hljs-built_in">Leader</span> waits <span class="hljs-keyword">for</span> ISR acknowledgments
+<span class="hljs-number">4</span>. Followers fetch new messages
+<span class="hljs-number">5</span>. Followers <span class="hljs-built_in">append</span> <span class="hljs-keyword">to</span> <span class="hljs-keyword">local</span> <span class="hljs-built_in">log</span>
+<span class="hljs-number">6</span>. Followers send acknowledgment
+<span class="hljs-number">7</span>. <span class="hljs-built_in">Leader</span> updates high watermark
+<span class="hljs-number">8</span>. <span class="hljs-built_in">Leader</span> sends acknowledgment <span class="hljs-keyword">to</span> producer</code></pre></div><h3 id="section-10">In-Sync Replicas (ISR)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">ISR Criteria:
+- Replica <span class="hljs-keyword">is</span> alive (heartbeat within <span class="hljs-number">10</span>s)
+- Replica <span class="hljs-keyword">is</span> caught up (lag &lt; <span class="hljs-number">10</span>s)
+- Replica <span class="hljs-keyword">is</span> fetching regularly
+
+ISR Management:
+- Leader maintains ISR list
+- <span class="hljs-keyword">Remove</span> slow replicas <span class="hljs-keyword">from</span> ISR
+- <span class="hljs-keyword">Add</span> caught-up replicas <span class="hljs-keyword">to</span> ISR
+- Minimum ISR size: <span class="hljs-number">2</span> (configurable)
+
+Failure Scenarios:
+- Leader fails → Elect <span class="hljs-keyword">new</span> leader <span class="hljs-keyword">from</span> ISR
+- Follower fails → <span class="hljs-keyword">Remove</span> <span class="hljs-keyword">from</span> ISR, <span class="hljs-keyword">continue</span>
+- All ISR fails → Wait <span class="hljs-keyword">or</span> elect <span class="hljs-keyword">from</span> <span class="hljs-keyword">out</span>-<span class="hljs-keyword">of</span>-sync replicas</code></pre></div><h2 id="section-11">Partition Management</h2>
+<h3 id="section-12">Partition Assignment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Topic:</span> user-events (<span class="hljs-number">10</span> partitions, <span class="hljs-number">3</span> brokers)
+
+<span class="hljs-symbol">Distribution:</span>
+<span class="hljs-symbol">Broker</span> <span class="hljs-number">1</span>: <span class="hljs-built_in">P0</span>(L), <span class="hljs-built_in">P1</span>(F), <span class="hljs-built_in">P2</span>(F), <span class="hljs-built_in">P3</span>(L)
+<span class="hljs-symbol">Broker</span> <span class="hljs-number">2</span>: <span class="hljs-built_in">P1</span>(L), <span class="hljs-built_in">P2</span>(L), <span class="hljs-built_in">P4</span>(F), <span class="hljs-built_in">P5</span>(L)
+<span class="hljs-symbol">Broker</span> <span class="hljs-number">3</span>: <span class="hljs-built_in">P0</span>(F), <span class="hljs-built_in">P3</span>(F), <span class="hljs-built_in">P4</span>(L), <span class="hljs-built_in">P5</span>(F)
+
+L = Leader, F = Follower
+
+<span class="hljs-symbol">Goals:</span>
+- Even distribution of leaders
+- Even distribution of replicas
+- Rack awareness (<span class="hljs-meta">if</span> configured)
+- Minimize cross-rack traffic</code></pre></div><h3 id="section-13">Partition Rebalancing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Triggers:
+<span class="hljs-bullet">-</span> Broker added/removed
+<span class="hljs-bullet">-</span> Partition added to topic
+<span class="hljs-bullet">-</span> Replica reassignment
+<span class="hljs-bullet">-</span> Rack configuration change
+
+Process:
+<span class="hljs-bullet">1.</span> Calculate new assignment
+<span class="hljs-bullet">2.</span> Add new replicas
+<span class="hljs-bullet">3.</span> Wait for sync
+<span class="hljs-bullet">4.</span> Remove old replicas
+<span class="hljs-bullet">5.</span> Update metadata
+
+Challenges:
+<span class="hljs-bullet">-</span> Minimize data movement
+<span class="hljs-bullet">-</span> Maintain availability
+<span class="hljs-bullet">-</span> Avoid overloading brokers
+<span class="hljs-bullet">-</span> Preserve ordering guarantees</code></pre></div><h2 id="section-14">Consumer Group Coordination</h2>
+<h3 id="section-15">Consumer Group Protocol</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Consumer</span> Group: analytics-service
+├── Consumer <span class="hljs-number">1</span>: [<span class="hljs-built_in">P0</span>, <span class="hljs-built_in">P1</span>, <span class="hljs-built_in">P2</span>]
+├── Consumer <span class="hljs-number">2</span>: [<span class="hljs-built_in">P3</span>, <span class="hljs-built_in">P4</span>, <span class="hljs-built_in">P5</span>]
+└── Consumer <span class="hljs-number">3</span>: [<span class="hljs-built_in">P6</span>, <span class="hljs-built_in">P7</span>, <span class="hljs-built_in">P8</span>, <span class="hljs-built_in">P9</span>]
+
+<span class="hljs-symbol">Coordinator</span> (Broker):
+- Manages group membership
+- Triggers rebalancing
+- Stores offset commits
+- Handles heartbeats
+
+<span class="hljs-symbol">Rebalance</span> Protocol:
+<span class="hljs-number">1</span>. Consumer joins group
+<span class="hljs-number">2</span>. Coordinator triggers rebalance
+<span class="hljs-number">3</span>. All consumers stop consuming
+<span class="hljs-number">4</span>. Coordinator assigns partitions
+<span class="hljs-number">5</span>. Consumers resume consuming</code></pre></div><h3 id="section-16">Partition Assignment Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. Range Assignor:
+   - Assign consecutive partitions
+   - <span class="hljs-built_in">P0</span>-<span class="hljs-built_in">P2</span> → <span class="hljs-built_in">C1</span>, <span class="hljs-built_in">P3</span>-<span class="hljs-built_in">P5</span> → <span class="hljs-built_in">C2</span>, <span class="hljs-built_in">P6</span>-<span class="hljs-built_in">P9</span> → <span class="hljs-built_in">C3</span>
+   - Simple but uneven
+
+<span class="hljs-number">2</span>. Round Robin Assignor:
+   - Distribute evenly
+   - <span class="hljs-built_in">P0</span>,<span class="hljs-built_in">P3</span>,<span class="hljs-built_in">P6</span>,<span class="hljs-built_in">P9</span> → <span class="hljs-built_in">C1</span>, <span class="hljs-built_in">P1</span>,<span class="hljs-built_in">P4</span>,<span class="hljs-built_in">P7</span> → <span class="hljs-built_in">C2</span>, <span class="hljs-built_in">P2</span>,<span class="hljs-built_in">P5</span>,<span class="hljs-built_in">P8</span> → <span class="hljs-built_in">C3</span>
+   - Even distribution
+
+<span class="hljs-number">3</span>. Sticky Assignor:
+   - Minimize partition movement
+   - <span class="hljs-meta">Keep</span> existing assignments
+   - Rebalance only affected partitions
+
+<span class="hljs-number">4</span>. Cooperative Sticky:
+   - Incremental rebalancing
+   - Don<span class="hljs-string">&#x27;t stop all consumers
+   - Move partitions one at a time</span></code></pre></div><h2 id="section-17">Metadata Management</h2>
+<h3 id="section-18">ZooKeeper/Raft for Coordination</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Metadata Stored:
+├── Broker registry
+│   ├── Broker IDs
+│   ├── Host/<span class="hljs-keyword">port</span>
+│   └── Rack information
+├── Topic configuration
+│   ├── Partition count
+│   ├── Replication factor
+│   └── Retention policy
+├── Partition <span class="hljs-keyword">state</span>
+│   ├── Leader broker
+│   ├── ISR list
+│   └── Replica list
+└── Consumer groups
+    ├── Group members
+    ├── Partition assignments
+    └── Offset commits
+
+Leader Election:
+- Use Raft consensus
+- Elect controller broker
+- Controller manages metadata
+- Automatic failover <span class="hljs-keyword">on</span> failure</code></pre></div><h2 id="section-19">Performance Optimizations</h2>
+<h3 id="section-20">Zero-Copy Transfer</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Traditional Copy:
+<span class="hljs-keyword">Disk </span>→ Kernel <span class="hljs-keyword">buffer </span>→ Application <span class="hljs-keyword">buffer </span>→ Socket <span class="hljs-keyword">buffer </span>→ NIC
+(<span class="hljs-number">4</span> copies, <span class="hljs-number">2</span> <span class="hljs-built_in">context</span> <span class="hljs-keyword">switches)
+</span>
+<span class="hljs-built_in">Zero</span>-Copy (sendfile):
+<span class="hljs-keyword">Disk </span>→ Kernel <span class="hljs-keyword">buffer </span>→ NIC
+(<span class="hljs-number">1</span> copy, <span class="hljs-number">0</span> <span class="hljs-built_in">context</span> <span class="hljs-keyword">switches)
+</span><span class="hljs-symbol">
+Benefits:</span>
+- <span class="hljs-number">2</span><span class="hljs-number">-3</span>x throughput improvement
+- Lower CPU usage
+- Lower latency</code></pre></div><h3 id="section-21">Batch Processing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Producer Batching</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Accumulate messages (16KB batch)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Wait up to 10ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compress batch</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Send single request</span>
+
+<span class="hljs-attribute">Consumer Batching</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fetch multiple messages (1MB)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Process in batch</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Commit offset once</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce network overhead</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better compression ratio</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Higher throughput</span></code></pre></div><h3 id="section-22">Page Cache Utilization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Strategy</span>:
+<span class="hljs-literal">-</span> Don&#x27;t cache in application
+<span class="hljs-literal">-</span> Rely on OS page cache
+<span class="hljs-literal">-</span> Sequential writes to disk
+<span class="hljs-literal">-</span> Sequential reads from cache
+
+<span class="hljs-attribute">Benefits</span>:
+<span class="hljs-literal">-</span> Automatic memory management
+<span class="hljs-literal">-</span> Efficient use of RAM
+<span class="hljs-literal">-</span> Fast reads from cache
+<span class="hljs-literal">-</span> Graceful degradation</code></pre></div><h2 id="section-23">Monitoring and Observability</h2>
+<h3 id="section-24">Key Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Broker Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Messages in/out per second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Bytes in/out per second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Request latency (P50, P99)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Replication lag</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Under-replicated partitions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Offline partitions</span>
+
+<span class="hljs-attribute">Producer Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Send rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Send latency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Error rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch size</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compression ratio</span>
+
+<span class="hljs-attribute">Consumer Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fetch rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fetch latency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Consumer lag</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Commit rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rebalance frequency</span></code></pre></div><p>This architecture provides a robust foundation for building a high-throughput, fault-tolerant distributed messaging system.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/messaging-system/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/messaging-system/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
+<a href="#section-1" class="toc-link toc-link--sub">Core Components</a>
+<a href="#section-2" class="toc-link ">Broker Architecture</a>
+<a href="#section-3" class="toc-link toc-link--sub">Broker Internal Components</a>
+<a href="#section-4" class="toc-link toc-link--sub">Log Storage Structure</a>
+<a href="#section-5" class="toc-link ">Message Flow</a>
+<a href="#section-6" class="toc-link toc-link--sub">Producer to Broker Flow</a>
+<a href="#section-7" class="toc-link toc-link--sub">Broker to Consumer Flow</a>
+<a href="#section-8" class="toc-link ">Replication Architecture</a>
+<a href="#section-9" class="toc-link toc-link--sub">Leader-Follower Replication</a>
+<a href="#section-10" class="toc-link toc-link--sub">In-Sync Replicas (ISR)</a>
+<a href="#section-11" class="toc-link ">Partition Management</a>
+<a href="#section-12" class="toc-link toc-link--sub">Partition Assignment</a>
+<a href="#section-13" class="toc-link toc-link--sub">Partition Rebalancing</a>
+<a href="#section-14" class="toc-link ">Consumer Group Coordination</a>
+<a href="#section-15" class="toc-link toc-link--sub">Consumer Group Protocol</a>
+<a href="#section-16" class="toc-link toc-link--sub">Partition Assignment Strategies</a>
+<a href="#section-17" class="toc-link ">Metadata Management</a>
+<a href="#section-18" class="toc-link toc-link--sub">ZooKeeper/Raft for Coordination</a>
+<a href="#section-19" class="toc-link ">Performance Optimizations</a>
+<a href="#section-20" class="toc-link toc-link--sub">Zero-Copy Transfer</a>
+<a href="#section-21" class="toc-link toc-link--sub">Batch Processing</a>
+<a href="#section-22" class="toc-link toc-link--sub">Page Cache Utilization</a>
+<a href="#section-23" class="toc-link ">Monitoring and Observability</a>
+<a href="#section-24" class="toc-link toc-link--sub">Key Metrics</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

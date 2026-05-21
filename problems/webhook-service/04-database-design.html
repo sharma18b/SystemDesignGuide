@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Webhook Service | Learn System Design</title>
+  <meta name="description" content="Database Design for Webhook Service system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Webhook Service">
+  <meta property="og:description" content="Database Design for Webhook Service system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/webhook-service/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/webhook-service/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Webhook Service",
+    "description": "Database Design for Webhook Service system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/webhook-service/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Webhook Service</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Webhook Service</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/webhook-service/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/webhook-service/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/webhook-service/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/webhook-service/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/webhook-service/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/webhook-service/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/webhook-service/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/webhook-service/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/webhook-service/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/webhook-service/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/webhook-service/">Webhook Service</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 5 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Webhook Notification Service - Database Design</h1>
+<h2 id="section-0">PostgreSQL Schema</h2>
+<h3 id="section-1">Webhooks Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> webhooks (
+    webhook_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    webhook_url TEXT <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Configuration</span>
+    secret <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- HMAC secret</span>
+    enabled <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    description TEXT,
+    
+    <span class="hljs-comment">-- Delivery settings</span>
+    timeout_seconds <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">30</span>,
+    max_retries <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">5</span>,
+    retry_strategy <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;exponential&#x27;</span>,
+    
+    <span class="hljs-comment">-- Filters</span>
+    event_filters JSONB,  <span class="hljs-comment">-- {event_types: [...], conditions: {...}}</span>
+    
+    <span class="hljs-comment">-- Security</span>
+    ip_allowlist INET[],
+    auth_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),  <span class="hljs-comment">-- none, bearer, basic</span>
+    auth_credentials TEXT,  <span class="hljs-comment">-- Encrypted</span>
+    
+    <span class="hljs-comment">-- Status</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>,  <span class="hljs-comment">-- active, paused, disabled</span>
+    failure_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    last_success_at <span class="hljs-type">TIMESTAMP</span>,
+    last_failure_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Metadata</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    INDEX idx_user_webhooks (user_id, enabled),
+    INDEX idx_status (status, enabled)
+);</code></pre></div><h3 id="section-2">Subscriptions Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> webhook_subscriptions (
+    subscription_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    webhook_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> webhooks(webhook_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    event_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Filters</span>
+    filters JSONB,  <span class="hljs-comment">-- Additional event-specific filters</span>
+    
+    <span class="hljs-comment">-- Status</span>
+    enabled <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-keyword">UNIQUE</span> (webhook_id, event_type),
+    INDEX idx_event_type (event_type, enabled) <span class="hljs-keyword">WHERE</span> enabled <span class="hljs-operator">=</span> <span class="hljs-literal">TRUE</span>
+);
+
+<span class="hljs-comment">-- Example subscriptions</span>
+<span class="hljs-keyword">INSERT INTO</span> webhook_subscriptions (webhook_id, event_type, filters)
+<span class="hljs-keyword">VALUES</span> 
+  (<span class="hljs-string">&#x27;webhook-uuid-1&#x27;</span>, <span class="hljs-string">&#x27;payment.success&#x27;</span>, <span class="hljs-string">&#x27;{&quot;amount&quot;: {&quot;gt&quot;: 100}}&#x27;</span>),
+  (<span class="hljs-string">&#x27;webhook-uuid-1&#x27;</span>, <span class="hljs-string">&#x27;payment.failed&#x27;</span>, <span class="hljs-keyword">NULL</span>),
+  (<span class="hljs-string">&#x27;webhook-uuid-2&#x27;</span>, <span class="hljs-string">&#x27;order.created&#x27;</span>, <span class="hljs-string">&#x27;{&quot;region&quot;: &quot;US&quot;}&#x27;</span>);</code></pre></div><h3 id="section-3">Deliveries Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> webhook_deliveries (
+    delivery_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    webhook_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> webhooks(webhook_id),
+    event_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Delivery details</span>
+    attempt_number <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- pending, success, failed, retrying</span>
+    
+    <span class="hljs-comment">-- Request</span>
+    request_url TEXT <span class="hljs-keyword">NOT NULL</span>,
+    request_headers JSONB,
+    request_body JSONB,
+    request_sent_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Response</span>
+    response_status <span class="hljs-type">INTEGER</span>,
+    response_headers JSONB,
+    response_body TEXT,
+    response_received_at <span class="hljs-type">TIMESTAMP</span>,
+    response_time_ms <span class="hljs-type">INTEGER</span>,
+    
+    <span class="hljs-comment">-- Error handling</span>
+    error_message TEXT,
+    next_retry_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Metadata</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    INDEX idx_webhook_deliveries (webhook_id, created_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_event_deliveries (event_id),
+    INDEX idx_status_retry (status, next_retry_at) <span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;retrying&#x27;</span>,
+    INDEX idx_pending (status, created_at) <span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;pending&#x27;</span>
+) <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">RANGE</span> (created_at);
+
+<span class="hljs-comment">-- Create monthly partitions</span>
+<span class="hljs-keyword">CREATE TABLE</span> webhook_deliveries_2024_01 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> webhook_deliveries
+    <span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-01-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>);</code></pre></div><h3 id="section-4">Events Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> webhook_events (
+    event_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    event_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    event_data JSONB <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Metadata</span>
+    source_service <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    processed_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    <span class="hljs-comment">-- Delivery tracking</span>
+    webhook_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,  <span class="hljs-comment">-- Number of webhooks triggered</span>
+    delivery_success_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    delivery_failure_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    
+    INDEX idx_event_type (event_type, created_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_created_at (created_at <span class="hljs-keyword">DESC</span>)
+) <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">RANGE</span> (created_at);
+
+<span class="hljs-comment">-- Create daily partitions for high volume</span>
+<span class="hljs-keyword">CREATE TABLE</span> webhook_events_2024_01_08 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> webhook_events
+    <span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-01-08&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-01-09&#x27;</span>);</code></pre></div><h3 id="section-5">Dead Letter Queue Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> webhook_dlq (
+    dlq_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    webhook_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    event_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    delivery_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Failure details</span>
+    failure_reason TEXT <span class="hljs-keyword">NOT NULL</span>,
+    attempt_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>,
+    last_error TEXT,
+    last_response_status <span class="hljs-type">INTEGER</span>,
+    
+    <span class="hljs-comment">-- Resolution</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;pending&#x27;</span>,  <span class="hljs-comment">-- pending, resolved, discarded</span>
+    resolved_at <span class="hljs-type">TIMESTAMP</span>,
+    resolved_by <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    resolution_notes TEXT,
+    
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    INDEX idx_webhook_dlq (webhook_id, created_at <span class="hljs-keyword">DESC</span>),
+    INDEX idx_status (status, created_at)
+);</code></pre></div><h2 id="section-6">Redis Data Structures</h2>
+<h3 id="section-7">Delivery Queue</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Priority queue for pending deliveries</span>
+<span class="hljs-attribute">ZADD</span> delivery_queue {timestamp} {delivery_id}
+
+<span class="hljs-comment"># Pop deliveries ready for processing</span>
+<span class="hljs-attribute">ZRANGEBYSCORE</span> delivery_queue <span class="hljs-number">0</span> {current_timestamp} LIMIT <span class="hljs-number">0</span> <span class="hljs-number">100</span>
+<span class="hljs-attribute">ZREM</span> delivery_queue {delivery_id}
+
+<span class="hljs-comment"># Retry queue with delay</span>
+<span class="hljs-attribute">ZADD</span> retry_queue {retry_timestamp} {delivery_id}</code></pre></div><h3 id="section-8">Webhook Cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Cache webhook configuration</span>
+<span class="hljs-attribute">HSET</span> webhook:{webhook_id} url {url} secret {secret} timeout <span class="hljs-number">30</span> max_retries <span class="hljs-number">5</span>
+<span class="hljs-attribute">EXPIRE</span> webhook:{webhook_id} <span class="hljs-number">3600</span>
+
+<span class="hljs-comment"># Cache subscriptions by event type</span>
+<span class="hljs-attribute">SADD</span> subscriptions:{event_type} {webhook_id_1} {webhook_id_2}
+<span class="hljs-attribute">EXPIRE</span> subscriptions:{event_type} <span class="hljs-number">3600</span>
+
+<span class="hljs-comment"># Get webhooks for event</span>
+<span class="hljs-attribute">SMEMBERS</span> subscriptions:payment.success</code></pre></div><h3 id="section-9">Circuit Breaker State</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Track circuit breaker state</span>
+HSET circuit:{webhook_id} <span class="hljs-keyword">state</span> closed failures <span class="hljs-number">0</span> last_failure <span class="hljs-number">0</span>
+EXPIRE circuit:{webhook_id} <span class="hljs-number">3600</span>
+
+<span class="hljs-comment"># Increment failure count</span>
+HINCRBY circuit:{webhook_id} failures <span class="hljs-number">1</span>
+
+<span class="hljs-comment"># Check state</span>
+HGET circuit:{webhook_id} <span class="hljs-keyword">state</span></code></pre></div><h3 id="section-10">Rate Limiting</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Rate limit deliveries per endpoint
+INCR rate_limit:{webhook_id}:{minute}
+EXPIRE rate_limit:{webhook_id}:{minute} <span class="hljs-number">120</span>
+
+# Check if rate limited
+GET rate_limit:{webhook_id}:{current_minute}</code></pre></div><h2 id="section-11">Time-Series Data (InfluxDB)</h2>
+<h3 id="section-12">Delivery Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-influxdb"># <span class="hljs-keyword">Write</span> delivery metrics
+webhook_delivery,webhook_id=webhook<span class="hljs-number">-123</span>,status=success response_time=<span class="hljs-number">250</span>,attempt=<span class="hljs-number">1</span> <span class="hljs-number">1704708000000000000</span>
+
+# Query success rate
+<span class="hljs-keyword">SELECT</span> COUNT(response_time) 
+<span class="hljs-keyword">FROM</span> webhook_delivery 
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">time</span> &gt; now() - <span class="hljs-number">24</span>h 
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> status
+
+# Query P99 latency
+<span class="hljs-keyword">SELECT</span> PERCENTILE(response_time, <span class="hljs-number">99</span>) 
+<span class="hljs-keyword">FROM</span> webhook_delivery 
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">time</span> &gt; now() - <span class="hljs-number">1</span>h 
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> webhook_id</code></pre></div><h3 id="section-13">Endpoint Health Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-influxdb"># <span class="hljs-keyword">Write</span> endpoint health
+endpoint_health,url=example.com status_code=<span class="hljs-number">200</span>,response_time=<span class="hljs-number">250</span>,success=<span class="hljs-number">1</span> <span class="hljs-number">1704708000000000000</span>
+
+# Query endpoint availability
+<span class="hljs-keyword">SELECT</span> MEAN(success) 
+<span class="hljs-keyword">FROM</span> endpoint_health 
+<span class="hljs-keyword">WHERE</span> <span class="hljs-type">time</span> &gt; now() - <span class="hljs-number">1</span>h 
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> url</code></pre></div><h2 id="section-14">Data Retention and Cleanup</h2>
+<h3 id="section-15">Retention Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Delete old deliveries (keep 90 days)</span>
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> webhook_deliveries
+<span class="hljs-keyword">WHERE</span> created_at <span class="hljs-operator">&lt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;90 days&#x27;</span>;
+
+<span class="hljs-comment">-- Archive old events (keep 30 days in main table)</span>
+<span class="hljs-keyword">INSERT INTO</span> webhook_events_archive
+<span class="hljs-keyword">SELECT</span> <span class="hljs-operator">*</span> <span class="hljs-keyword">FROM</span> webhook_events
+<span class="hljs-keyword">WHERE</span> created_at <span class="hljs-operator">&lt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;30 days&#x27;</span>;
+
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> webhook_events
+<span class="hljs-keyword">WHERE</span> created_at <span class="hljs-operator">&lt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;30 days&#x27;</span>;
+
+<span class="hljs-comment">-- Cleanup resolved DLQ entries (keep 7 days)</span>
+<span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> webhook_dlq
+<span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;resolved&#x27;</span>
+  <span class="hljs-keyword">AND</span> resolved_at <span class="hljs-operator">&lt;</span> NOW() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;7 days&#x27;</span>;</code></pre></div><h3 id="section-16">Archival Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-bash"><span class="hljs-comment"># Compress and export to S3</span>
+pg_dump -t webhook_deliveries_2023_12 | gzip &gt; deliveries_2023_12.sql.gz
+aws s3 <span class="hljs-built_in">cp</span> deliveries_2023_12.sql.gz s3://webhook-archive/2023/12/
+
+<span class="hljs-comment"># Drop old partition</span>
+DROP TABLE webhook_deliveries_2023_12;</code></pre></div><h2 id="section-17">Backup and Recovery</h2>
+<h3 id="section-18">Backup Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-bash"><span class="hljs-comment"># Daily full backup</span>
+pg_dump -Fc webhook_service &gt; backup_$(<span class="hljs-built_in">date</span> +%Y%m%d).dump
+
+<span class="hljs-comment"># Continuous archiving</span>
+archive_mode = on
+archive_command = <span class="hljs-string">&#x27;aws s3 cp %p s3://backups/wal/%f&#x27;</span>
+
+<span class="hljs-comment"># Point-in-time recovery</span>
+restore_command = <span class="hljs-string">&#x27;aws s3 cp s3://backups/wal/%f %p&#x27;</span>
+recovery_target_time = <span class="hljs-string">&#x27;2024-01-08 10:00:00&#x27;</span></code></pre></div><h3 id="section-19">Redis Persistence</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># RDB snapshots</span>
+<span class="hljs-attribute">save</span> <span class="hljs-number">900</span> <span class="hljs-number">1</span>
+<span class="hljs-attribute">save</span> <span class="hljs-number">300</span> <span class="hljs-number">10</span>
+<span class="hljs-attribute">save</span> <span class="hljs-number">60</span> <span class="hljs-number">10000</span>
+
+<span class="hljs-comment"># AOF</span>
+<span class="hljs-attribute">appendonly</span> yes
+<span class="hljs-attribute">appendfsync</span> everysec
+
+<span class="hljs-comment"># Backup</span>
+<span class="hljs-attribute">redis</span>-cli --rdb /tmp/dump.rdb
+<span class="hljs-attribute">aws</span> s3 cp /tmp/dump.rdb s3://backups/redis/$(date +%Y%m%d)/</code></pre></div><p>This database design provides efficient storage, fast queries, and reliable tracking for webhook deliveries at scale.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/webhook-service/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/webhook-service/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">PostgreSQL Schema</a>
+<a href="#section-1" class="toc-link toc-link--sub">Webhooks Table</a>
+<a href="#section-2" class="toc-link toc-link--sub">Subscriptions Table</a>
+<a href="#section-3" class="toc-link toc-link--sub">Deliveries Table</a>
+<a href="#section-4" class="toc-link toc-link--sub">Events Table</a>
+<a href="#section-5" class="toc-link toc-link--sub">Dead Letter Queue Table</a>
+<a href="#section-6" class="toc-link ">Redis Data Structures</a>
+<a href="#section-7" class="toc-link toc-link--sub">Delivery Queue</a>
+<a href="#section-8" class="toc-link toc-link--sub">Webhook Cache</a>
+<a href="#section-9" class="toc-link toc-link--sub">Circuit Breaker State</a>
+<a href="#section-10" class="toc-link toc-link--sub">Rate Limiting</a>
+<a href="#section-11" class="toc-link ">Time-Series Data (InfluxDB)</a>
+<a href="#section-12" class="toc-link toc-link--sub">Delivery Metrics</a>
+<a href="#section-13" class="toc-link toc-link--sub">Endpoint Health Metrics</a>
+<a href="#section-14" class="toc-link ">Data Retention and Cleanup</a>
+<a href="#section-15" class="toc-link toc-link--sub">Retention Policies</a>
+<a href="#section-16" class="toc-link toc-link--sub">Archival Strategy</a>
+<a href="#section-17" class="toc-link ">Backup and Recovery</a>
+<a href="#section-18" class="toc-link toc-link--sub">Backup Strategy</a>
+<a href="#section-19" class="toc-link toc-link--sub">Redis Persistence</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Cdn Network | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Cdn Network system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Cdn Network">
+  <meta property="og:description" content="Scale & Constraints for Cdn Network system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/cdn-network/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/cdn-network/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Cdn Network",
+    "description": "Scale & Constraints for Cdn Network system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/cdn-network/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Cdn Network</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Cdn Network</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/cdn-network/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/cdn-network/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/cdn-network/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/cdn-network/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/cdn-network/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/cdn-network/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/cdn-network/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/cdn-network/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/cdn-network/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/cdn-network/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/cdn-network/">Cdn Network</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>CDN Network - Scale and Constraints</h1>
+<h2 id="section-0">Traffic Volume</h2>
+<h3 id="section-1">Global Request Rate</h3>
+<ul>
+<li><strong>Aggregate requests</strong>: 10-50 million requests/second globally (equivalent to 10-15 trillion requests/month)</li>
+<li><strong>HTTP GET dominance</strong>: 95%+ of requests are GET; remaining are HEAD, OPTIONS (CORS preflight), and POST (for edge functions)</li>
+<li><strong>Request size distribution</strong>: Average request header ~800 bytes; average response varies by content type</li>
+<li><strong>Connection reuse</strong>: 70-80% of requests served over persistent HTTP/2 or HTTP/3 connections</li>
+</ul>
+<h3 id="section-2">Bandwidth Per Edge Node</h3>
+<ul>
+<li><strong>Tier 1 PoPs</strong> (major metros: NYC, London, Tokyo): 1-10 Tbps aggregate capacity</li>
+<li><strong>Tier 2 PoPs</strong> (secondary cities): 100 Gbps - 1 Tbps</li>
+<li><strong>Tier 3 PoPs</strong> (smaller markets, ISP-embedded): 10-100 Gbps</li>
+<li><strong>Per-server throughput</strong>: 40-100 Gbps per commodity server with DPDK/kernel bypass networking</li>
+<li><strong>Typical utilization target</strong>: 40-60% of peak capacity to absorb traffic spikes</li>
+</ul>
+<h3 id="section-3">Total Egress</h3>
+<ul>
+<li><strong>Sustained global egress</strong>: 100-500 Tbps during peak hours</li>
+<li><strong>Monthly data transfer</strong>: 5-20 exabytes/month for a top-tier CDN</li>
+<li><strong>Egress cost structure</strong>: $0.01-0.08/GB depending on region (cheapest in NA/EU, most expensive in APAC/LATAM)</li>
+</ul>
+<hr>
+<h2 id="section-4">Storage Requirements</h2>
+<h3 id="section-5">Cached Content Per PoP</h3>
+<table>
+<thead>
+<tr>
+<th>PoP Tier</th>
+<th>SSD Storage</th>
+<th>HDD Storage</th>
+<th>Total Capacity</th>
+<th>Unique Objects</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tier 1</td>
+<td>500 TB SSD</td>
+<td>5 PB HDD</td>
+<td>~5.5 PB</td>
+<td>50-100 billion</td>
+</tr>
+<tr>
+<td>Tier 2</td>
+<td>100 TB SSD</td>
+<td>1 PB HDD</td>
+<td>~1.1 PB</td>
+<td>10-20 billion</td>
+</tr>
+<tr>
+<td>Tier 3</td>
+<td>20 TB SSD</td>
+<td>200 TB HDD</td>
+<td>~220 TB</td>
+<td>2-5 billion</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong>Hot tier (SSD)</strong>: Top 5-10% of content by access frequency; serves 80-90% of requests</li>
+<li><strong>Warm tier (HDD)</strong>: Long-tail content; serves 10-20% of requests</li>
+<li><strong>Memory cache</strong>: 256-512 GB RAM per server for ultra-hot objects (top 0.1%)</li>
+</ul>
+<h3 id="section-6">Origin Storage</h3>
+<ul>
+<li><strong>Total origin capacity</strong>: Varies by customer; CDN doesn&#39;t own origin content</li>
+<li><strong>Origin shield cache</strong>: 50-200 TB per shield region (aggregates misses before hitting origin)</li>
+<li><strong>Typical origin data set</strong>: 1 TB - 100 TB per large customer distribution</li>
+</ul>
+<h3 id="section-7">Metadata Storage</h3>
+<ul>
+<li><strong>Cache index per server</strong>: 50-100 GB in RAM (URL hash → disk location mapping)</li>
+<li><strong>Per-object metadata</strong>: ~200 bytes (URL hash, content hash, TTL, headers, size, timestamps)</li>
+<li><strong>Global configuration database</strong>: 10-50 TB (routing rules, certificates, customer configs)</li>
+<li><strong>DNS zone data</strong>: 5-10 GB (millions of CNAME records, routing policies)</li>
+</ul>
+<hr>
+<h2 id="section-8">Network Bandwidth</h2>
+<h3 id="section-9">Inter-PoP Communication</h3>
+<ul>
+<li><strong>Backbone links</strong>: 100 Gbps - 400 Gbps between major PoPs</li>
+<li><strong>Purpose</strong>: Cache fill from parent/peer PoPs, configuration propagation, health data</li>
+<li><strong>Traffic volume</strong>: 5-15% of total egress (most content served from local cache)</li>
+<li><strong>Latency budget</strong>: &lt;50ms between regional PoPs; &lt;150ms cross-continent</li>
+</ul>
+<h3 id="section-10">Origin-Pull Bandwidth</h3>
+<ul>
+<li><strong>Cache miss rate</strong>: 5-15% of requests result in origin fetch</li>
+<li><strong>Origin pull bandwidth</strong>: 5-50 Tbps globally (aggregated across all origins)</li>
+<li><strong>Connection pooling</strong>: Maintain persistent connections to origins; 100-1000 connections per origin per PoP</li>
+<li><strong>Origin shield reduction</strong>: Reduces origin load by 60-80% by consolidating cache fills</li>
+</ul>
+<h3 id="section-11">Client-Facing Bandwidth</h3>
+<ul>
+<li><strong>Last-mile delivery</strong>: Dominated by video (70-80% of bytes), images (10-15%), other (5-10%)</li>
+<li><strong>Peak-to-average ratio</strong>: 3-5x (evening peak vs. overnight trough)</li>
+<li><strong>Per-user bandwidth</strong>: 5-50 Mbps for video streaming; 1-5 Mbps for web browsing</li>
+<li><strong>Protocol distribution</strong>: HTTP/2 (60%), HTTP/3 QUIC (25%), HTTP/1.1 (15%)</li>
+</ul>
+<hr>
+<h2 id="section-12">Geographic Distribution</h2>
+<h3 id="section-13">Points of Presence (PoPs)</h3>
+<ul>
+<li><strong>Total PoPs</strong>: 200-400 globally (top CDNs like Cloudflare: 300+, Akamai: 4000+ edge servers)</li>
+<li><strong>Tier 1 PoPs</strong>: 20-30 (major internet exchange points)</li>
+<li><strong>Tier 2 PoPs</strong>: 50-100 (regional hubs)</li>
+<li><strong>Tier 3 PoPs</strong>: 100-300 (last-mile, ISP-embedded)</li>
+</ul>
+<h3 id="section-14">Regional Distribution</h3>
+<table>
+<thead>
+<tr>
+<th>Region</th>
+<th>PoPs</th>
+<th>% of Traffic</th>
+<th>Avg Latency to User</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>North America</td>
+<td>60-80</td>
+<td>30-35%</td>
+<td>&lt;10ms</td>
+</tr>
+<tr>
+<td>Europe</td>
+<td>50-70</td>
+<td>25-30%</td>
+<td>&lt;15ms</td>
+</tr>
+<tr>
+<td>Asia Pacific</td>
+<td>40-60</td>
+<td>20-25%</td>
+<td>&lt;20ms</td>
+</tr>
+<tr>
+<td>Latin America</td>
+<td>15-25</td>
+<td>5-8%</td>
+<td>&lt;25ms</td>
+</tr>
+<tr>
+<td>Middle East/Africa</td>
+<td>10-20</td>
+<td>3-5%</td>
+<td>&lt;30ms</td>
+</tr>
+<tr>
+<td>Oceania</td>
+<td>5-10</td>
+<td>2-3%</td>
+<td>&lt;15ms</td>
+</tr>
+</tbody></table>
+<h3 id="section-15">Edge Location Strategy</h3>
+<ul>
+<li><strong>IXP co-location</strong>: Place servers at Internet Exchange Points for peering with multiple ISPs</li>
+<li><strong>ISP-embedded</strong>: Deploy cache servers inside ISP networks (like Netflix Open Connect)</li>
+<li><strong>Cloud region adjacency</strong>: PoPs near major cloud regions for fast origin pulls</li>
+<li><strong>Population density</strong>: Correlate PoP placement with internet user density</li>
+</ul>
+<hr>
+<h2 id="section-16">Content Types and Sizes</h2>
+<h3 id="section-17">Static Assets</h3>
+<table>
+<thead>
+<tr>
+<th>Content Type</th>
+<th>Avg Size</th>
+<th>% of Requests</th>
+<th>% of Bandwidth</th>
+<th>Cacheability</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Images (JPEG/PNG/WebP)</td>
+<td>50-500 KB</td>
+<td>40-50%</td>
+<td>15-20%</td>
+<td>Highly cacheable</td>
+</tr>
+<tr>
+<td>JavaScript bundles</td>
+<td>100-500 KB</td>
+<td>15-20%</td>
+<td>5-10%</td>
+<td>Cacheable with versioning</td>
+</tr>
+<tr>
+<td>CSS files</td>
+<td>20-100 KB</td>
+<td>10-15%</td>
+<td>2-5%</td>
+<td>Cacheable with versioning</td>
+</tr>
+<tr>
+<td>Fonts (WOFF2)</td>
+<td>20-100 KB</td>
+<td>5-8%</td>
+<td>1-3%</td>
+<td>Highly cacheable</td>
+</tr>
+<tr>
+<td>HTML documents</td>
+<td>10-100 KB</td>
+<td>10-15%</td>
+<td>2-5%</td>
+<td>Short TTL or uncacheable</td>
+</tr>
+</tbody></table>
+<h3 id="section-18">Video Streaming</h3>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Segment Size</th>
+<th>Bitrate Range</th>
+<th>% of Bandwidth</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>HLS/DASH segments</td>
+<td>2-10 MB</td>
+<td>1-15 Mbps</td>
+<td>60-70%</td>
+</tr>
+<tr>
+<td>Manifests (.m3u8/.mpd)</td>
+<td>1-50 KB</td>
+<td>N/A</td>
+<td>&lt;1%</td>
+</tr>
+<tr>
+<td>Thumbnails/previews</td>
+<td>10-100 KB</td>
+<td>N/A</td>
+<td>2-3%</td>
+</tr>
+</tbody></table>
+<h3 id="section-19">API Responses</h3>
+<ul>
+<li><strong>JSON API responses</strong>: 1-50 KB average; cacheable for 1-60 seconds</li>
+<li><strong>GraphQL responses</strong>: 5-100 KB; often uncacheable due to personalization</li>
+<li><strong>Webhook/event data</strong>: Typically not cached; passed through edge</li>
+</ul>
+<hr>
+<h2 id="section-20">Cache Hit Ratios and Origin Load Impact</h2>
+<h3 id="section-21">Target Hit Ratios by Content Type</h3>
+<table>
+<thead>
+<tr>
+<th>Content Type</th>
+<th>Target Hit Ratio</th>
+<th>Origin Requests Saved</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Static images</td>
+<td>95-99%</td>
+<td>95-99%</td>
+</tr>
+<tr>
+<td>Video segments</td>
+<td>85-95%</td>
+<td>85-95%</td>
+</tr>
+<tr>
+<td>CSS/JS bundles</td>
+<td>90-98%</td>
+<td>90-98%</td>
+</tr>
+<tr>
+<td>HTML pages</td>
+<td>60-80%</td>
+<td>60-80%</td>
+</tr>
+<tr>
+<td>API responses</td>
+<td>40-70%</td>
+<td>40-70%</td>
+</tr>
+<tr>
+<td>Personalized content</td>
+<td>0-20%</td>
+<td>0-20%</td>
+</tr>
+</tbody></table>
+<h3 id="section-22">Impact on Origin Load</h3>
+<ul>
+<li><strong>Without CDN</strong>: Origin handles 50M req/s directly → requires massive origin infrastructure</li>
+<li><strong>With 90% hit ratio</strong>: Origin handles 5M req/s → 10x reduction in origin capacity needed</li>
+<li><strong>With 95% hit ratio</strong>: Origin handles 2.5M req/s → 20x reduction</li>
+<li><strong>Bandwidth savings</strong>: 90% hit ratio saves $10-50M/month in origin egress costs</li>
+</ul>
+<h3 id="section-23">Factors Affecting Hit Ratio</h3>
+<ul>
+<li><strong>Content diversity</strong>: More unique URLs → lower hit ratio per object</li>
+<li><strong>TTL configuration</strong>: Longer TTLs → higher hit ratio but staleness risk</li>
+<li><strong>Query string handling</strong>: Ignoring irrelevant query params improves hit ratio</li>
+<li><strong>Geographic spread</strong>: Popular content in one region may be cold in another</li>
+<li><strong>Cache capacity</strong>: Larger caches hold more long-tail content</li>
+</ul>
+<hr>
+<h2 id="section-24">Cost Estimation</h2>
+<h3 id="section-25">Bandwidth Costs (Monthly)</h3>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Cost Range</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Transit bandwidth</td>
+<td>$0.50-2.00/Mbps/month</td>
+<td>Varies by region and commitment</td>
+</tr>
+<tr>
+<td>Peering (settlement-free)</td>
+<td>$0 (capex only)</td>
+<td>Requires traffic ratio balance</td>
+</tr>
+<tr>
+<td>ISP-embedded delivery</td>
+<td>$0.005-0.01/GB</td>
+<td>Revenue share model</td>
+</tr>
+<tr>
+<td>Cross-connect fees</td>
+<td>$500-2000/port/month</td>
+<td>Per IXP connection</td>
+</tr>
+<tr>
+<td><strong>Total bandwidth</strong></td>
+<td><strong>$15-30M/month</strong></td>
+<td>For a top-10 CDN</td>
+</tr>
+</tbody></table>
+<h3 id="section-26">Storage Costs (Monthly)</h3>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Cost</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SSD (hot cache)</td>
+<td>$0.10-0.20/GB/month</td>
+<td>NVMe drives, 3-year amortization</td>
+</tr>
+<tr>
+<td>HDD (warm cache)</td>
+<td>$0.02-0.05/GB/month</td>
+<td>High-capacity drives</td>
+</tr>
+<tr>
+<td>RAM (memory cache)</td>
+<td>$5-8/GB/month</td>
+<td>Server memory</td>
+</tr>
+<tr>
+<td><strong>Total storage</strong></td>
+<td><strong>$5-10M/month</strong></td>
+<td>Across all PoPs</td>
+</tr>
+</tbody></table>
+<h3 id="section-27">Compute at Edge (Monthly)</h3>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Cost</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Server hardware (amortized)</td>
+<td>$10-15M</td>
+<td>3-year refresh cycle</td>
+</tr>
+<tr>
+<td>Power and cooling</td>
+<td>$5-8M</td>
+<td>10-20 kW per rack</td>
+</tr>
+<tr>
+<td>Rack space / colocation</td>
+<td>$3-5M</td>
+<td>Per-rack fees at IXPs</td>
+</tr>
+<tr>
+<td>Network equipment</td>
+<td>$2-4M</td>
+<td>Routers, switches, load balancers</td>
+</tr>
+<tr>
+<td><strong>Total compute</strong></td>
+<td><strong>$20-32M/month</strong></td>
+<td></td>
+</tr>
+</tbody></table>
+<h3 id="section-28">Total Cost of Ownership</h3>
+<ul>
+<li><strong>Monthly operational cost</strong>: $50-80M for a global CDN</li>
+<li><strong>Cost per GB delivered</strong>: $0.005-0.02 (internal cost)</li>
+<li><strong>Customer pricing</strong>: $0.02-0.15/GB (margin depends on volume and region)</li>
+<li><strong>Cost per million requests</strong>: $0.50-2.00</li>
+</ul>
+<hr>
+<h2 id="section-29">Peak Traffic Patterns</h2>
+<h3 id="section-30">Live Events</h3>
+<ul>
+<li><strong>Major sporting events</strong> (Super Bowl, World Cup): 10-50x normal traffic spike</li>
+<li><strong>Product launches</strong> (Apple keynote, game releases): 5-20x spike in specific regions</li>
+<li><strong>Breaking news</strong>: 3-10x spike, geographically concentrated initially then spreading</li>
+<li><strong>Ramp-up time</strong>: Seconds to minutes; must absorb without pre-warming</li>
+</ul>
+<h3 id="section-31">Flash Crowds</h3>
+<ul>
+<li><strong>Viral content</strong>: Single object goes from 0 to millions of requests/second</li>
+<li><strong>Social media amplification</strong>: Tweet/post drives traffic to single URL</li>
+<li><strong>Thundering herd on cache expiry</strong>: Many simultaneous requests for expired popular object</li>
+<li><strong>Mitigation</strong>: Request coalescing, stale-while-revalidate, adaptive TTLs</li>
+</ul>
+<h3 id="section-32">Diurnal Patterns</h3>
+<ul>
+<li><strong>Peak hours</strong>: 7-11 PM local time (video streaming dominates)</li>
+<li><strong>Business hours</strong>: 9 AM - 5 PM (web/API traffic peaks)</li>
+<li><strong>Global smoothing</strong>: Follow-the-sun pattern means global peak is 2-3x global trough</li>
+<li><strong>Weekend vs weekday</strong>: Video traffic 20-40% higher on weekends</li>
+</ul>
+<h3 id="section-33">Capacity Planning for Peaks</h3>
+<ul>
+<li><strong>Provisioning target</strong>: Handle 3-5x average traffic without degradation</li>
+<li><strong>Burst capacity</strong>: Additional 2-3x via traffic shedding and graceful degradation</li>
+<li><strong>Auto-scaling</strong>: Add capacity within minutes for sustained spikes</li>
+<li><strong>Pre-positioning</strong>: Warm caches before known events (scheduled launches, sports)</li>
+</ul>
+<hr>
+<h2 id="section-34">Latency Budgets</h2>
+<h3 id="section-35">End-to-End Latency Breakdown (Cache Hit)</h3>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Budget</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>DNS resolution</td>
+<td>5-20ms</td>
+<td>Anycast DNS, client-side caching</td>
+</tr>
+<tr>
+<td>TCP + TLS handshake</td>
+<td>10-30ms</td>
+<td>0-RTT with TLS 1.3 / QUIC</td>
+</tr>
+<tr>
+<td>Request to edge</td>
+<td>1-5ms</td>
+<td>Last-mile network</td>
+</tr>
+<tr>
+<td>Edge processing</td>
+<td>1-5ms</td>
+<td>Cache lookup, header processing</td>
+</tr>
+<tr>
+<td>Response transfer</td>
+<td>5-50ms</td>
+<td>Depends on object size</td>
+</tr>
+<tr>
+<td><strong>Total (cache hit)</strong></td>
+<td><strong>20-100ms</strong></td>
+<td></td>
+</tr>
+</tbody></table>
+<h3 id="section-36">End-to-End Latency Breakdown (Cache Miss)</h3>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Budget</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>All of above</td>
+<td>20-50ms</td>
+<td>Client to edge</td>
+</tr>
+<tr>
+<td>Edge to origin</td>
+<td>50-200ms</td>
+<td>Depends on origin location</td>
+</tr>
+<tr>
+<td>Origin processing</td>
+<td>50-500ms</td>
+<td>Application-dependent</td>
+</tr>
+<tr>
+<td>Origin to edge</td>
+<td>50-200ms</td>
+<td>Return path</td>
+</tr>
+<tr>
+<td><strong>Total (cache miss)</strong></td>
+<td><strong>150-900ms</strong></td>
+<td></td>
+</tr>
+</tbody></table>
+<h3 id="section-37">SLA Targets</h3>
+<ul>
+<li><strong>Availability</strong>: 99.99% (52 minutes downtime/year)</li>
+<li><strong>P50 latency (hit)</strong>: &lt;30ms</li>
+<li><strong>P95 latency (hit)</strong>: &lt;75ms</li>
+<li><strong>P99 latency (hit)</strong>: &lt;150ms</li>
+<li><strong>Cache hit ratio</strong>: &gt;90% for static content</li>
+<li><strong>Purge propagation</strong>: &lt;5 seconds globally</li>
+</ul>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/cdn-network/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/cdn-network/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Traffic Volume</a>
+<a href="#section-1" class="toc-link toc-link--sub">Global Request Rate</a>
+<a href="#section-2" class="toc-link toc-link--sub">Bandwidth Per Edge Node</a>
+<a href="#section-3" class="toc-link toc-link--sub">Total Egress</a>
+<a href="#section-4" class="toc-link ">Storage Requirements</a>
+<a href="#section-5" class="toc-link toc-link--sub">Cached Content Per PoP</a>
+<a href="#section-6" class="toc-link toc-link--sub">Origin Storage</a>
+<a href="#section-7" class="toc-link toc-link--sub">Metadata Storage</a>
+<a href="#section-8" class="toc-link ">Network Bandwidth</a>
+<a href="#section-9" class="toc-link toc-link--sub">Inter-PoP Communication</a>
+<a href="#section-10" class="toc-link toc-link--sub">Origin-Pull Bandwidth</a>
+<a href="#section-11" class="toc-link toc-link--sub">Client-Facing Bandwidth</a>
+<a href="#section-12" class="toc-link ">Geographic Distribution</a>
+<a href="#section-13" class="toc-link toc-link--sub">Points of Presence (PoPs)</a>
+<a href="#section-14" class="toc-link toc-link--sub">Regional Distribution</a>
+<a href="#section-15" class="toc-link toc-link--sub">Edge Location Strategy</a>
+<a href="#section-16" class="toc-link ">Content Types and Sizes</a>
+<a href="#section-17" class="toc-link toc-link--sub">Static Assets</a>
+<a href="#section-18" class="toc-link toc-link--sub">Video Streaming</a>
+<a href="#section-19" class="toc-link toc-link--sub">API Responses</a>
+<a href="#section-20" class="toc-link ">Cache Hit Ratios and Origin Load Impact</a>
+<a href="#section-21" class="toc-link toc-link--sub">Target Hit Ratios by Content Type</a>
+<a href="#section-22" class="toc-link toc-link--sub">Impact on Origin Load</a>
+<a href="#section-23" class="toc-link toc-link--sub">Factors Affecting Hit Ratio</a>
+<a href="#section-24" class="toc-link ">Cost Estimation</a>
+<a href="#section-25" class="toc-link toc-link--sub">Bandwidth Costs (Monthly)</a>
+<a href="#section-26" class="toc-link toc-link--sub">Storage Costs (Monthly)</a>
+<a href="#section-27" class="toc-link toc-link--sub">Compute at Edge (Monthly)</a>
+<a href="#section-28" class="toc-link toc-link--sub">Total Cost of Ownership</a>
+<a href="#section-29" class="toc-link ">Peak Traffic Patterns</a>
+<a href="#section-30" class="toc-link toc-link--sub">Live Events</a>
+<a href="#section-31" class="toc-link toc-link--sub">Flash Crowds</a>
+<a href="#section-32" class="toc-link toc-link--sub">Diurnal Patterns</a>
+<a href="#section-33" class="toc-link toc-link--sub">Capacity Planning for Peaks</a>
+<a href="#section-34" class="toc-link ">Latency Budgets</a>
+<a href="#section-35" class="toc-link toc-link--sub">End-to-End Latency Breakdown (Cache Hit)</a>
+<a href="#section-36" class="toc-link toc-link--sub">End-to-End Latency Breakdown (Cache Miss)</a>
+<a href="#section-37" class="toc-link toc-link--sub">SLA Targets</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

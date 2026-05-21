@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Task Scheduler | Learn System Design</title>
+  <meta name="description" content="Architecture for Task Scheduler system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Task Scheduler">
+  <meta property="og:description" content="Architecture for Task Scheduler system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/task-scheduler/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/task-scheduler/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Task Scheduler",
+    "description": "Architecture for Task Scheduler system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/task-scheduler/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Task Scheduler</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Task Scheduler</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/task-scheduler/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/task-scheduler/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/task-scheduler/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/task-scheduler/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/task-scheduler/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/task-scheduler/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/task-scheduler/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/task-scheduler/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/task-scheduler/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/task-scheduler/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/task-scheduler/">Task Scheduler</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Task Scheduler - System Architecture</h1>
+<h2 id="section-0">High-Level Architecture</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│                    Clients                              │
+│  (Applications scheduling tasks)                        │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│              API Gateway                                │
+│  (Authentication, rate limiting)                        │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│           Scheduler Service Cluster                     │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
+│  │Scheduler1│  │Scheduler2│  │Scheduler3│  ...         │
+│  │(Leader)  │  │(Follower)│  │(Follower)│              │
+│  └──────────┘  └──────────┘  └──────────┘              │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│              Task Queue (Kafka/RabbitMQ)                │
+│  (Pending tasks ready for execution)                    │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│              Worker Pool                                │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
+│  │ Worker <span class="hljs-number">1</span> │  │ Worker <span class="hljs-number">2</span> │  │ Worker <span class="hljs-number">3</span> │  ...         │
+│  └──────────┘  └──────────┘  └──────────┘              │
+└────────────┬────────────────────────────────────────────┘
+             │
+             ▼
+┌─────────────────────────────────────────────────────────┐
+│           Storage Layer                                 │
+│  ┌──────────────┐  ┌──────────────┐                    │
+│  │  PostgreSQL  │  │  Redis Cache │                    │
+│  │  (Tasks DB)  │  │  (Hot data)  │                    │
+│  └──────────────┘  └──────────────┘                    │
+└─────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-1">Scheduler Service Architecture</h2>
+<h3 id="section-2">Time Wheel Algorithm</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Efficient task scheduling using hierarchical time wheels</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">Level 1</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Seconds (60 slots, 1s per slot)</span>
+<span class="hljs-attribute">Level 2</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Minutes (60 slots, 1m per slot)</span>
+<span class="hljs-attribute">Level 3</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Hours (24 slots, 1h per slot)</span>
+<span class="hljs-attribute">Level 4</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Days (30 slots, 1d per slot)</span>
+
+<span class="hljs-attribute">Example</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Schedule task for 2h 15m 30s from now</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Place in Level 4, slot 0 (days)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">When day advances, move to Level 3, slot 2 (hours)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">When hour advances, move to Level 2, slot 15 (minutes)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">When minute advances, move to Level 1, slot 30 (seconds)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">When second arrives, execute task</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">O(1) insertion and deletion</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">O(1) tick processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory efficient</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Handles millions of tasks</span></code></pre></div><h3 id="section-3">Scheduler Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│              <span class="hljs-built_in">Scheduler</span> Service                          │
+├─────────────────────────────────────────────────────────┤
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ Time Wheel   │  │ <span class="hljs-built_in">Task</span> Scanner │  │ <span class="hljs-built_in">Task</span>         │  │
+│  │ Manager      │  │              │  │ Dispatcher   │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+│         │                  │                  │         │
+│         ▼                  ▼                  ▼         │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ Cron Parser  │  │ <span class="hljs-built_in">Task</span> Queue   │  │ Worker       │  │
+│  │              │  │ Manager      │  │ Registry     │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+└─────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-4">Task Lifecycle</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Task Created
+   ├── Validate schedule
+   ├── Parse cron expression
+   ├── Calculate next execution time
+   └── Store in database
+
+<span class="hljs-number">2.</span> Task Scheduled
+   ├── Load into time wheel
+   ├── <span class="hljs-keyword">Set</span> in <span class="hljs-comment">appropriate slot</span>
+   └── Wait <span class="hljs-comment">for execution time</span>
+
+3. Task <span class="hljs-comment">Ready</span>
+   ├── Time <span class="hljs-comment">wheel tick reaches task</span>
+   ├── Move <span class="hljs-comment">to execution queue</span>
+   └── Notify <span class="hljs-comment">workers</span>
+
+4. Task <span class="hljs-comment">Executing</span>
+   ├── Worker <span class="hljs-comment">picks up task</span>
+   ├── Execute <span class="hljs-comment">task logic</span>
+   ├── Monitor <span class="hljs-comment">progress</span>
+   └── Handle <span class="hljs-comment">timeout</span>
+
+5. Task <span class="hljs-comment">Completed</span>
+   ├── Record <span class="hljs-comment">execution result</span>
+   ├── Update <span class="hljs-comment">task status</span>
+   ├── Calculate <span class="hljs-comment">next run (if recurring)</span>
+   └── Reschedule <span class="hljs-comment">or archive</span></code></pre></div><h2 id="section-5">Leader Election and Coordination</h2>
+<h3 id="section-6">Raft Consensus for Leader Election</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Scheduler Cluster:
+<span class="hljs-bullet">-</span> 3-5 scheduler instances
+<span class="hljs-bullet">-</span> One leader, others followers
+<span class="hljs-bullet">-</span> Leader handles task scheduling
+<span class="hljs-bullet">-</span> Followers replicate state
+
+Leader Responsibilities:
+<span class="hljs-bullet">-</span> Scan database for upcoming tasks
+<span class="hljs-bullet">-</span> Maintain time wheel
+<span class="hljs-bullet">-</span> Dispatch tasks to queue
+<span class="hljs-bullet">-</span> Handle task lifecycle
+
+Follower Responsibilities:
+<span class="hljs-bullet">-</span> Replicate leader&#x27;s state
+<span class="hljs-bullet">-</span> Ready to become leader
+<span class="hljs-bullet">-</span> Handle read-only queries
+<span class="hljs-bullet">-</span> Monitor leader health
+
+Election Process:
+<span class="hljs-bullet">1.</span> Leader sends heartbeats every 100ms
+<span class="hljs-bullet">2.</span> If no heartbeat for 1 second, start election
+<span class="hljs-bullet">3.</span> Candidate requests votes from peers
+<span class="hljs-bullet">4.</span> Majority votes → become leader
+<span class="hljs-bullet">5.</span> New leader resumes scheduling
+
+Failover Time: &lt;5 seconds</code></pre></div><h3 id="section-7">Distributed Locking</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Ensure exactly-once execution:
+
+Lock Acquisition:
+<span class="hljs-keyword">SET</span> task:lock:{task_id} {worker_id} NX <span class="hljs-comment">EX 300</span>
+
+If <span class="hljs-comment">successful:</span>
+- Worker <span class="hljs-comment">owns the task</span>
+- Execute <span class="hljs-comment">task</span>
+- Release <span class="hljs-comment">lock on completion</span>
+
+If <span class="hljs-comment">failed:</span>
+- Another <span class="hljs-comment">worker owns task</span>
+- Skip <span class="hljs-comment">execution</span>
+- Prevent <span class="hljs-comment">duplicates</span>
+
+Lock <span class="hljs-comment">Extension:</span>
+- Long-running <span class="hljs-comment">tasks extend lock</span>
+- Extend <span class="hljs-comment">every 60 seconds</span>
+- Prevent <span class="hljs-comment">lock expiration</span>
+
+Lock <span class="hljs-comment">Release:</span>
+DEL <span class="hljs-comment">task:lock:{task_id}</span>
+
+Dead <span class="hljs-comment">Lock Detection:</span>
+- Lock <span class="hljs-comment">expires after 5 minutes</span>
+- Task <span class="hljs-comment">marked as failed</span>
+- Available <span class="hljs-comment">for retry</span></code></pre></div><h2 id="section-8">Task Queue Architecture</h2>
+<h3 id="section-9">Priority Queue Implementation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Three priority queues:
+
+High Priority Queue:
+- Critical tasks
+- SLA: Execute within <span class="hljs-number">1</span> second
+- Workers poll <span class="hljs-keyword">every</span> <span class="hljs-number">100</span>ms
+
+Medium Priority Queue:
+- Standard tasks
+- SLA: Execute within <span class="hljs-number">5</span> seconds
+- Workers poll <span class="hljs-keyword">every</span> <span class="hljs-number">500</span>ms
+
+Low Priority Queue:
+- Background tasks
+- SLA: Execute within <span class="hljs-number">30</span> seconds
+- Workers poll <span class="hljs-keyword">every</span> <span class="hljs-number">5</span> seconds
+
+Worker Polling Strategy:
+<span class="hljs-keyword">while</span> (<span class="hljs-keyword">true</span>) {
+    <span class="hljs-keyword">task</span> = pollHighPriority();
+    <span class="hljs-keyword">if</span> (<span class="hljs-keyword">task</span> == <span class="hljs-keyword">null</span>) {
+        <span class="hljs-keyword">task</span> = pollMediumPriority();
+    }
+    <span class="hljs-keyword">if</span> (<span class="hljs-keyword">task</span> == <span class="hljs-keyword">null</span>) {
+        <span class="hljs-keyword">task</span> = pollLowPriority();
+    }
+    <span class="hljs-keyword">if</span> (<span class="hljs-keyword">task</span> != <span class="hljs-keyword">null</span>) {
+        execute(<span class="hljs-keyword">task</span>);
+    }
+    sleep(<span class="hljs-number">100</span>ms);
+}</code></pre></div><h3 id="section-10">Task Distribution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Push Model (Recommended)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scheduler pushes tasks to queue</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Workers pull from queue</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Decoupled architecture</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better load balancing</span>
+
+<span class="hljs-attribute">Pull Model</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Workers query scheduler</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scheduler assigns tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tighter coupling</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">More coordination overhead</span>
+
+<span class="hljs-attribute">Hybrid Model</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Push for high priority</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Pull for low priority</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Best of both worlds</span></code></pre></div><h2 id="section-11">Worker Architecture</h2>
+<h3 id="section-12">Worker Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│                    Worker <span class="hljs-keyword">Node</span>                          <span class="hljs-title">│
+├─────────────────────────────────────────────────────────┤
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ Task</span> Poller  │  │ Task         │  │ Heartbeat    │  │
+│  │              │  │ Executor     │  │ Manager      │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+│         │                  │                  │         │
+│         ▼                  ▼                  ▼         │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+│  │ Task Queue   │  │ Thread Pool  │  │ Health       │  │
+│  │ (Local)      │  │              │  │ <span class="hljs-literal">Monitor</span>      │  │
+│  └──────────────┘  └──────────────┘  └──────────────┘  │
+└─────────────────────────────────────────────────────────┘</code></pre></div><h3 id="section-13">Task Execution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Execution Flow:
+<span class="hljs-bullet">1.</span> Worker polls task queue
+<span class="hljs-bullet">2.</span> Acquire distributed lock
+<span class="hljs-bullet">3.</span> Load task details
+<span class="hljs-bullet">4.</span> Execute in thread pool
+<span class="hljs-bullet">5.</span> Monitor execution
+<span class="hljs-bullet">6.</span> Handle timeout
+<span class="hljs-bullet">7.</span> Record result
+<span class="hljs-bullet">8.</span> Release lock
+<span class="hljs-bullet">9.</span> Update status
+
+Timeout Handling:
+<span class="hljs-bullet">-</span> Set execution timeout
+<span class="hljs-bullet">-</span> Monitor task progress
+<span class="hljs-bullet">-</span> Kill if exceeds timeout
+<span class="hljs-bullet">-</span> Mark as failed
+<span class="hljs-bullet">-</span> Retry if configured
+
+Resource Management:
+<span class="hljs-bullet">-</span> Thread pool: 10-100 threads
+<span class="hljs-bullet">-</span> Memory limit: 2 GB per worker
+<span class="hljs-bullet">-</span> CPU limit: 4 cores per worker
+<span class="hljs-bullet">-</span> Graceful shutdown on overload</code></pre></div><h2 id="section-14">Cron Expression Parsing</h2>
+<h3 id="section-15">Cron Parser</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Cron Format: * * * * * (minute hour <span class="hljs-built_in">day</span> <span class="hljs-built_in">month</span> <span class="hljs-built_in">weekday</span>)
+
+Examples:
+<span class="hljs-number">0</span> <span class="hljs-number">0</span> * * * → Daily <span class="hljs-keyword">at</span> midnight
+*/<span class="hljs-number">5</span> * * * * → Every <span class="hljs-number">5</span> minutes
+<span class="hljs-number">0</span> <span class="hljs-number">9</span><span class="hljs-number">-17</span> * * <span class="hljs-number">1</span><span class="hljs-number">-5</span> → <span class="hljs-number">9</span> AM <span class="hljs-keyword">to</span> <span class="hljs-number">5</span> PM, Monday <span class="hljs-keyword">to</span> Friday
+<span class="hljs-number">0</span> <span class="hljs-number">0</span> <span class="hljs-number">1</span> * * → First <span class="hljs-built_in">day</span> <span class="hljs-keyword">of</span> <span class="hljs-keyword">every</span> <span class="hljs-built_in">month</span>
+
+Parser Implementation:
+<span class="hljs-built_in">class</span> CronParser {
+    LocalDateTime getNextExecution(String cron, LocalDateTime <span class="hljs-keyword">from</span>) {
+        CronExpression expr = CronExpression.parse(cron);
+<span class="hljs-built_in">        return</span> expr.next(<span class="hljs-keyword">from</span>);
+    }
+    
+    <span class="hljs-built_in">boolean</span> matches(String cron, LocalDateTime <span class="hljs-built_in">time</span>) {
+        CronExpression expr = CronExpression.parse(cron);
+<span class="hljs-built_in">        return</span> expr.matches(<span class="hljs-built_in">time</span>);
+    }
+}
+
+Timezone Handling:
+- Store timezone <span class="hljs-keyword">with</span> task
+- Convert <span class="hljs-keyword">to</span> UTC <span class="hljs-keyword">for</span> storage
+- Convert <span class="hljs-keyword">to</span> <span class="hljs-keyword">local</span> <span class="hljs-keyword">for</span> display
+- Handle DST transitions</code></pre></div><h2 id="section-16">Monitoring and Observability</h2>
+<h3 id="section-17">Key Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Scheduler Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tasks scheduled per second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Time wheel size</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue depth</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Leader election count</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scheduling latency</span>
+
+<span class="hljs-attribute">Worker Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tasks executed per second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Execution duration (P50, P95, P99)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Success rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Failure rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Worker utilization</span>
+
+<span class="hljs-attribute">System Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total active tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Overdue tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Failed tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Retry count</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lock contention</span></code></pre></div><h3 id="section-18">Distributed Tracing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Trace task lifecycle</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">Span 1</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Task Creation</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 50ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: task_id, schedule</span>
+
+<span class="hljs-attribute">Span 2</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Task Scheduling</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: scheduler_id, queue</span>
+
+<span class="hljs-attribute">Span 3</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Task Execution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 5000ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: worker_id, result</span>
+
+<span class="hljs-attribute">Span 4</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Result Recording</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duration: 30ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tags: status, duration</span>
+
+<span class="hljs-attribute">Total Trace</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5180ms</span>
+Identify bottlenecks and optimize</code></pre></div><p>This architecture provides a robust, scalable foundation for distributed task scheduling with precise timing and fault tolerance.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/task-scheduler/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/task-scheduler/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
+<a href="#section-1" class="toc-link ">Scheduler Service Architecture</a>
+<a href="#section-2" class="toc-link toc-link--sub">Time Wheel Algorithm</a>
+<a href="#section-3" class="toc-link toc-link--sub">Scheduler Components</a>
+<a href="#section-4" class="toc-link toc-link--sub">Task Lifecycle</a>
+<a href="#section-5" class="toc-link ">Leader Election and Coordination</a>
+<a href="#section-6" class="toc-link toc-link--sub">Raft Consensus for Leader Election</a>
+<a href="#section-7" class="toc-link toc-link--sub">Distributed Locking</a>
+<a href="#section-8" class="toc-link ">Task Queue Architecture</a>
+<a href="#section-9" class="toc-link toc-link--sub">Priority Queue Implementation</a>
+<a href="#section-10" class="toc-link toc-link--sub">Task Distribution</a>
+<a href="#section-11" class="toc-link ">Worker Architecture</a>
+<a href="#section-12" class="toc-link toc-link--sub">Worker Components</a>
+<a href="#section-13" class="toc-link toc-link--sub">Task Execution</a>
+<a href="#section-14" class="toc-link ">Cron Expression Parsing</a>
+<a href="#section-15" class="toc-link toc-link--sub">Cron Parser</a>
+<a href="#section-16" class="toc-link ">Monitoring and Observability</a>
+<a href="#section-17" class="toc-link toc-link--sub">Key Metrics</a>
+<a href="#section-18" class="toc-link toc-link--sub">Distributed Tracing</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

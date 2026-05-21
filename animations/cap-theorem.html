@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>CAP Theorem</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 700px;
+  max-height: 450px;
+  width: 100%;
+  height: 450px;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+.header {
+  text-align: center;
+  margin-bottom: 8px;
+}
+.header h2 { font-size: 14px; color: #94a3b8; font-weight: 500; }
+.header h1 { font-size: 18px; color: #f1f5f9; margin-top: 2px; }
+.main {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+}
+.triangle-area {
+  flex: 1;
+  position: relative;
+}
+.triangle-area svg { width: 100%; height: 100%; }
+.info-panel {
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.partition-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  background: #0f172a;
+  border-radius: 8px;
+}
+.toggle-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  background: #334155;
+  border-radius: 11px;
+  cursor: pointer;
+  transition: background 0.3s;
+}
+.toggle-switch.active { background: #ef4444; }
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 16px; height: 16px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.3s;
+}
+.toggle-switch.active::after { transform: translateX(18px); }
+.toggle-label { font-size: 12px; color: #94a3b8; }
+.info-box {
+  flex: 1;
+  background: #0f172a;
+  border-radius: 8px;
+  padding: 12px;
+  overflow-y: auto;
+}
+.info-box h3 {
+  font-size: 13px;
+  margin-bottom: 8px;
+  color: #f1f5f9;
+}
+.info-box p {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.5;
+  margin-bottom: 6px;
+}
+.system-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 10px;
+  margin: 2px;
+  font-weight: 600;
+}
+.edge-label {
+  font-size: 12px;
+  fill: #94a3b8;
+  text-anchor: middle;
+  pointer-events: none;
+  transition: fill 0.3s;
+}
+.vertex-label {
+  font-size: 13px;
+  fill: #f1f5f9;
+  text-anchor: middle;
+  font-weight: 700;
+}
+.edge-line {
+  transition: all 0.4s ease;
+  cursor: pointer;
+}
+.edge-hitarea {
+  stroke: transparent;
+  stroke-width: 20;
+  fill: none;
+  cursor: pointer;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>System Design Concept</h2>
+    <h1>CAP Theorem</h1>
+  </div>
+  <div class="main">
+    <div class="triangle-area">
+      <svg id="svg" viewBox="0 0 350 300"></svg>
+    </div>
+    <div class="info-panel">
+      <div class="partition-toggle">
+        <div class="toggle-switch" id="partitionToggle" onclick="togglePartition()"></div>
+        <div>
+          <div class="toggle-label">Network Partition</div>
+          <div style="font-size:10px;color:#64748b" id="partitionStatus">Inactive</div>
+        </div>
+      </div>
+      <div class="info-box" id="infoBox">
+        <h3>CAP Theorem</h3>
+        <p>In a distributed system, you can only guarantee two of three properties simultaneously.</p>
+        <p>Hover over an edge to see system examples.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('svg');
+const infoBox = document.getElementById('infoBox');
+
+let partitionActive = false;
+let activeEdge = null;
+
+// Triangle vertices
+const C = { x: 175, y: 40 };  // Consistency (top)
+const A = { x: 60, y: 250 };  // Availability (bottom-left)
+const P = { x: 290, y: 250 }; // Partition Tolerance (bottom-right)
+
+const edges = [
+  {
+    id: 'CA', from: C, to: A, label: 'CA',
+    color: '#f59e0b',
+    info: {
+      title: 'CA — Consistency + Availability',
+      desc: 'Systems that sacrifice Partition Tolerance. Only work when all nodes can communicate.',
+      systems: [
+        { name: 'PostgreSQL', color: '#3b82f6' },
+        { name: 'MySQL', color: '#06b6d4' },
+        { name: 'Traditional RDBMS', color: '#8b5cf6' },
+      ]
+    }
+  },
+  {
+    id: 'CP', from: C, to: P, label: 'CP',
+    color: '#22c55e',
+    info: {
+      title: 'CP — Consistency + Partition Tolerance',
+      desc: 'Systems that sacrifice Availability during partitions to maintain consistency.',
+      systems: [
+        { name: 'HBase', color: '#22c55e' },
+        { name: 'MongoDB', color: '#10b981' },
+        { name: 'Redis Cluster', color: '#ef4444' },
+      ]
+    }
+  },
+  {
+    id: 'AP', from: A, to: P, label: 'AP',
+    color: '#6366f1',
+    info: {
+      title: 'AP — Availability + Partition Tolerance',
+      desc: 'Systems that sacrifice Consistency to remain available during partitions.',
+      systems: [
+        { name: 'Cassandra', color: '#f59e0b' },
+        { name: 'DynamoDB', color: '#f97316' },
+        { name: 'CouchDB', color: '#ec4899' },
+      ]
+    }
+  }
+];
+
+function midpoint(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+
+function drawTriangle() {
+  // Draw edges
+  edges.forEach(edge => {
+    // Hit area (invisible wide stroke for hover)
+    const hitArea = document.createElementNS(SVG_NS, 'line');
+    hitArea.setAttribute('x1', edge.from.x); hitArea.setAttribute('y1', edge.from.y);
+    hitArea.setAttribute('x2', edge.to.x); hitArea.setAttribute('y2', edge.to.y);
+    hitArea.setAttribute('class', 'edge-hitarea');
+    hitArea.dataset.edge = edge.id;
+    svg.appendChild(hitArea);
+
+    // Visible line
+    const line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('x1', edge.from.x); line.setAttribute('y1', edge.from.y);
+    line.setAttribute('x2', edge.to.x); line.setAttribute('y2', edge.to.y);
+    line.setAttribute('stroke', edge.color);
+    line.setAttribute('stroke-width', '3');
+    line.setAttribute('class', 'edge-line');
+    line.setAttribute('id', 'line-' + edge.id);
+    line.setAttribute('opacity', '0.6');
+    svg.appendChild(line);
+
+    // Edge label
+    const mid = midpoint(edge.from, edge.to);
+    const offsetX = edge.id === 'CA' ? -18 : edge.id === 'CP' ? 18 : 0;
+    const offsetY = edge.id === 'AP' ? 20 : -12;
+    const label = document.createElementNS(SVG_NS, 'text');
+    label.setAttribute('x', mid.x + offsetX);
+    label.setAttribute('y', mid.y + offsetY);
+    label.setAttribute('class', 'edge-label');
+    label.setAttribute('id', 'label-' + edge.id);
+    label.textContent = edge.label;
+    svg.appendChild(label);
+
+    // Hover events
+    hitArea.addEventListener('mouseenter', () => highlightEdge(edge));
+    hitArea.addEventListener('mouseleave', () => unhighlightEdge(edge));
+  });
+
+  // Draw vertices
+  const vertices = [
+    { pos: C, label: 'Consistency', sub: '(C)' },
+    { pos: A, label: 'Availability', sub: '(A)' },
+    { pos: P, label: 'Partition\nTolerance', sub: '(P)' },
+  ];
+
+  vertices.forEach(v => {
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', v.pos.x); dot.setAttribute('cy', v.pos.y);
+    dot.setAttribute('r', '8'); dot.setAttribute('fill', '#e2e8f0');
+    dot.style.filter = 'drop-shadow(0 0 4px rgba(255,255,255,0.3))';
+    svg.appendChild(dot);
+
+    const lines = v.label.split('\n');
+    lines.forEach((line, i) => {
+      const text = document.createElementNS(SVG_NS, 'text');
+      const yOff = v.pos === C ? -20 : 25;
+      text.setAttribute('x', v.pos.x);
+      text.setAttribute('y', v.pos.y + yOff + i * 14);
+      text.setAttribute('class', 'vertex-label');
+      text.textContent = line;
+      svg.appendChild(text);
+    });
+  });
+}
+
+function highlightEdge(edge) {
+  activeEdge = edge;
+  const line = document.getElementById('line-' + edge.id);
+  line.setAttribute('stroke-width', '5');
+  line.setAttribute('opacity', '1');
+  line.style.filter = `drop-shadow(0 0 6px ${edge.color})`;
+
+  let html = `<h3>${edge.info.title}</h3><p>${edge.info.desc}</p><p style="margin-top:8px"><strong style="color:#e2e8f0;font-size:11px">Examples:</strong></p>`;
+  edge.info.systems.forEach(s => {
+    html += `<span class="system-tag" style="background:${s.color}22;color:${s.color};border:1px solid ${s.color}44">${s.name}</span>`;
+  });
+
+  if (partitionActive && edge.id === 'CA') {
+    html += `<p style="color:#ef4444;margin-top:10px;font-weight:600">⚠ Not possible during network partition!</p>`;
+  }
+  infoBox.innerHTML = html;
+}
+
+function unhighlightEdge(edge) {
+  activeEdge = null;
+  const line = document.getElementById('line-' + edge.id);
+  const isCA = edge.id === 'CA' && partitionActive;
+  line.setAttribute('stroke-width', '3');
+  line.setAttribute('opacity', isCA ? '0.15' : '0.6');
+  line.style.filter = '';
+
+  infoBox.innerHTML = `<h3>CAP Theorem</h3><p>In a distributed system, you can only guarantee two of three properties simultaneously.</p><p>Hover over an edge to see system examples.</p>`;
+}
+
+function togglePartition() {
+  partitionActive = !partitionActive;
+  const toggle = document.getElementById('partitionToggle');
+  const status = document.getElementById('partitionStatus');
+  toggle.classList.toggle('active', partitionActive);
+  status.textContent = partitionActive ? 'Active ⚡' : 'Inactive';
+  status.style.color = partitionActive ? '#ef4444' : '#64748b';
+
+  const caLine = document.getElementById('line-CA');
+  const caLabel = document.getElementById('label-CA');
+
+  if (partitionActive) {
+    caLine.setAttribute('opacity', '0.15');
+    caLine.setAttribute('stroke-dasharray', '6 4');
+    caLabel.setAttribute('opacity', '0.3');
+  } else {
+    caLine.setAttribute('opacity', '0.6');
+    caLine.removeAttribute('stroke-dasharray');
+    caLabel.setAttribute('opacity', '1');
+  }
+}
+
+drawTriangle();
+</script>
+</body>
+</html>

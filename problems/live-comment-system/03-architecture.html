@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Live Comment System | Learn System Design</title>
+  <meta name="description" content="Architecture for Live Comment System system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Live Comment System">
+  <meta property="og:description" content="Architecture for Live Comment System system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/live-comment-system/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/live-comment-system/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Live Comment System",
+    "description": "Architecture for Live Comment System system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/live-comment-system/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Live Comment System</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-messaging" class="gen-sidebar-back">← Messaging & Real-time Collaboration</a>
+        <h2 class="gen-sidebar-title">Live Comment System</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/live-comment-system/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/live-comment-system/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/live-comment-system/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/live-comment-system/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/live-comment-system/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/live-comment-system/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/live-comment-system/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/live-comment-system/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/live-comment-system/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/live-comment-system/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/live-comment-system/">Live Comment System</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 8 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>System Architecture - Live Comment System</h1>
+<h2 id="section-0">High-Level Architecture Overview</h2>
+<h3 id="section-1">Core Architecture Principles</h3>
+<p><strong>Event-Driven Real-Time Architecture</strong>:
+The live comment system is built around an event-driven architecture that prioritizes real-time message delivery with eventual consistency. Unlike traditional messaging systems that focus on reliable delivery, live comments prioritize speed and can tolerate occasional message loss during extreme traffic spikes.</p>
+<p><strong>Microservices with Domain Separation</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Core Services:
+├── Comment Ingestion<span class="hljs-built_in"> Service </span>(Write Path)
+├── Comment Distribution<span class="hljs-built_in"> Service </span>(Read Path)  
+├── Real-time<span class="hljs-built_in"> Connection </span>Manager (WebSocket)
+├── Content Moderation<span class="hljs-built_in"> Service </span>(ML Pipeline)
+├──<span class="hljs-built_in"> User </span>Presence<span class="hljs-built_in"> Service </span>(Activity Tracking)
+├── Event Management<span class="hljs-built_in"> Service </span>(Live Events)
+└── Analytics <span class="hljs-keyword">and</span> Metrics<span class="hljs-built_in"> Service </span>(Observability)</code></pre></div><h3 id="section-2">System Architecture Diagram</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
+│                        Load Balancer Layer                      │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐            │
+│  │   ALB/NLB   │  │   CloudFlare │  │  <span class="hljs-built_in"> Route </span>53  │            │
+│  └─────────────┘  └─────────────┘  └─────────────┘            │
+└─────────────────────────────────────────────────────────────────┘
+                                │
+┌─────────────────────────────────────────────────────────────────┐
+│                     API Gateway Layer                           │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐            │
+│  │ REST API GW │  │ WebSocket GW │  │ GraphQL GW  │            │
+│  └─────────────┘  └─────────────┘  └─────────────┘            │
+└─────────────────────────────────────────────────────────────────┘
+                                │
+┌─────────────────────────────────────────────────────────────────┐
+│                    Application Services                          │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐            │
+│  │  Comment    │  │<span class="hljs-built_in"> Connection </span> │  │ Moderation  │            │
+│  │ <span class="hljs-built_in"> Service </span>   │  │  Manager    │  │ <span class="hljs-built_in"> Service </span>   │            │
+│  └─────────────┘  └─────────────┘  └─────────────┘            │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐            │
+│  │  Presence   │  │   Event     │  │ Analytics   │            │
+│  │ <span class="hljs-built_in"> Service </span>   │  │ Management  │  │ <span class="hljs-built_in"> Service </span>   │            │
+│  └─────────────┘  └─────────────┘  └─────────────┘            │
+└─────────────────────────────────────────────────────────────────┘
+                                │
+┌─────────────────────────────────────────────────────────────────┐
+│                    Message<span class="hljs-built_in"> Queue </span>Layer                          │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐            │
+│  │    Kafka    │  │   Redis     │  │  RabbitMQ   │            │
+│  │  (Events)   │  │ (Real-time) │  │ (Reliable)  │            │
+│  └─────────────┘  └─────────────┘  └─────────────┘            │
+└─────────────────────────────────────────────────────────────────┘
+                                │
+┌─────────────────────────────────────────────────────────────────┐
+│                      Data Layer                                 │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐            │
+│  │  Cassandra  │  │ PostgreSQL  │  │    Redis    │            │
+│  │ (Comments)  │  │   (Users)   │  │   (Cache)   │            │
+│  └─────────────┘  └─────────────┘  └─────────────┘            │
+└─────────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-3">Real-Time Communication Architecture</h2>
+<h3 id="section-4">WebSocket Connection Management</h3>
+<p><strong>Connection Pool Architecture</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">WebSocketConnectionManager</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.connection_pools = {}
+        <span class="hljs-variable language_">self</span>.max_connections_per_server = <span class="hljs-number">50000</span>
+        <span class="hljs-variable language_">self</span>.heartbeat_interval = <span class="hljs-number">30</span>  <span class="hljs-comment"># seconds</span>
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">manage_connection_lifecycle</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Connection lifecycle management for live comments
+        &quot;&quot;&quot;</span>
+        lifecycle_config = {
+            <span class="hljs-string">&#x27;connection_establishment&#x27;</span>: {
+                <span class="hljs-string">&#x27;authentication_timeout&#x27;</span>: <span class="hljs-number">5</span>,  <span class="hljs-comment"># seconds</span>
+                <span class="hljs-string">&#x27;handshake_timeout&#x27;</span>: <span class="hljs-number">3</span>,
+                <span class="hljs-string">&#x27;initial_buffer_size&#x27;</span>: <span class="hljs-number">8192</span>
+            },
+            <span class="hljs-string">&#x27;active_connection&#x27;</span>: {
+                <span class="hljs-string">&#x27;heartbeat_interval&#x27;</span>: <span class="hljs-number">30</span>,
+                <span class="hljs-string">&#x27;idle_timeout&#x27;</span>: <span class="hljs-number">300</span>,
+                <span class="hljs-string">&#x27;max_message_size&#x27;</span>: <span class="hljs-number">4096</span>,
+                <span class="hljs-string">&#x27;rate_limit_per_minute&#x27;</span>: <span class="hljs-number">60</span>
+            },
+            <span class="hljs-string">&#x27;connection_termination&#x27;</span>: {
+                <span class="hljs-string">&#x27;graceful_shutdown_timeout&#x27;</span>: <span class="hljs-number">10</span>,
+                <span class="hljs-string">&#x27;force_close_timeout&#x27;</span>: <span class="hljs-number">5</span>,
+                <span class="hljs-string">&#x27;cleanup_delay&#x27;</span>: <span class="hljs-number">1</span>
+            }
+        }
+        <span class="hljs-keyword">return</span> lifecycle_config
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_sticky_sessions</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Sticky session implementation for WebSocket connections
+        &quot;&quot;&quot;</span>
+        <span class="hljs-keyword">return</span> {
+            <span class="hljs-string">&#x27;session_affinity&#x27;</span>: <span class="hljs-string">&#x27;client_ip_hash&#x27;</span>,
+            <span class="hljs-string">&#x27;backup_server_selection&#x27;</span>: <span class="hljs-string">&#x27;least_connections&#x27;</span>,
+            <span class="hljs-string">&#x27;failover_strategy&#x27;</span>: <span class="hljs-string">&#x27;immediate_reconnect&#x27;</span>,
+            <span class="hljs-string">&#x27;session_persistence&#x27;</span>: <span class="hljs-string">&#x27;redis_backed&#x27;</span>
+        }
+
+<span class="hljs-comment"># Connection distribution strategy</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">ConnectionDistribution</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.servers = []
+        <span class="hljs-variable language_">self</span>.load_balancing_algorithm = <span class="hljs-string">&#x27;consistent_hashing&#x27;</span>
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">distribute_connections</span>(<span class="hljs-params">self, event_id, user_id</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Distribute connections based on event and user
+        &quot;&quot;&quot;</span>
+        <span class="hljs-comment"># Hash-based distribution for event affinity</span>
+        event_hash = <span class="hljs-built_in">hash</span>(<span class="hljs-string">f&quot;<span class="hljs-subst">{event_id}</span>&quot;</span>) % <span class="hljs-built_in">len</span>(<span class="hljs-variable language_">self</span>.servers)
+        primary_server = <span class="hljs-variable language_">self</span>.servers[event_hash]
+        
+        <span class="hljs-comment"># Backup server selection</span>
+        backup_server = <span class="hljs-variable language_">self</span>.servers[(event_hash + <span class="hljs-number">1</span>) % <span class="hljs-built_in">len</span>(<span class="hljs-variable language_">self</span>.servers)]
+        
+        <span class="hljs-keyword">return</span> {
+            <span class="hljs-string">&#x27;primary_server&#x27;</span>: primary_server,
+            <span class="hljs-string">&#x27;backup_server&#x27;</span>: backup_server,
+            <span class="hljs-string">&#x27;connection_key&#x27;</span>: <span class="hljs-string">f&quot;<span class="hljs-subst">{event_id}</span>:<span class="hljs-subst">{user_id}</span>&quot;</span>
+        }</code></pre></div><h3 id="section-5">Message Broadcasting Architecture</h3>
+<p><strong>Fan-Out Pattern Implementation</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">MessageBroadcastSystem</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.redis_cluster = RedisCluster()
+        <span class="hljs-variable language_">self</span>.kafka_producer = KafkaProducer()
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_fanout_strategy</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Multi-tier fan-out for efficient message distribution
+        &quot;&quot;&quot;</span>
+        fanout_tiers = {
+            <span class="hljs-string">&#x27;tier_1_redis&#x27;</span>: {
+                <span class="hljs-string">&#x27;purpose&#x27;</span>: <span class="hljs-string">&#x27;Immediate delivery to active connections&#x27;</span>,
+                <span class="hljs-string">&#x27;latency&#x27;</span>: <span class="hljs-string">&#x27;&lt;10ms&#x27;</span>,
+                <span class="hljs-string">&#x27;capacity&#x27;</span>: <span class="hljs-string">&#x27;1M messages/second&#x27;</span>,
+                <span class="hljs-string">&#x27;persistence&#x27;</span>: <span class="hljs-string">&#x27;memory_only&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;tier_2_kafka&#x27;</span>: {
+                <span class="hljs-string">&#x27;purpose&#x27;</span>: <span class="hljs-string">&#x27;Reliable delivery and replay&#x27;</span>,
+                <span class="hljs-string">&#x27;latency&#x27;</span>: <span class="hljs-string">&#x27;&lt;50ms&#x27;</span>, 
+                <span class="hljs-string">&#x27;capacity&#x27;</span>: <span class="hljs-string">&#x27;10M messages/second&#x27;</span>,
+                <span class="hljs-string">&#x27;persistence&#x27;</span>: <span class="hljs-string">&#x27;disk_backed&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;tier_3_database&#x27;</span>: {
+                <span class="hljs-string">&#x27;purpose&#x27;</span>: <span class="hljs-string">&#x27;Long-term storage and history&#x27;</span>,
+                <span class="hljs-string">&#x27;latency&#x27;</span>: <span class="hljs-string">&#x27;&lt;200ms&#x27;</span>,
+                <span class="hljs-string">&#x27;capacity&#x27;</span>: <span class="hljs-string">&#x27;100K writes/second&#x27;</span>,
+                <span class="hljs-string">&#x27;persistence&#x27;</span>: <span class="hljs-string">&#x27;permanent&#x27;</span>
+            }
+        }
+        <span class="hljs-keyword">return</span> fanout_tiers
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">broadcast_comment</span>(<span class="hljs-params">self, comment, event_id</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Broadcast comment to all subscribers of an event
+        &quot;&quot;&quot;</span>
+        broadcast_pipeline = [
+            <span class="hljs-variable language_">self</span>._validate_comment(comment),
+            <span class="hljs-variable language_">self</span>._apply_content_moderation(comment),
+            <span class="hljs-variable language_">self</span>._enrich_comment_metadata(comment),
+            <span class="hljs-variable language_">self</span>._publish_to_redis_stream(comment, event_id),
+            <span class="hljs-variable language_">self</span>._publish_to_kafka_topic(comment, event_id),
+            <span class="hljs-variable language_">self</span>._store_in_database(comment)
+        ]
+        
+        <span class="hljs-comment"># Execute pipeline with error handling</span>
+        <span class="hljs-keyword">for</span> step <span class="hljs-keyword">in</span> broadcast_pipeline:
+            <span class="hljs-keyword">try</span>:
+                step()
+            <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+                <span class="hljs-variable language_">self</span>._handle_pipeline_error(step, e)
+                
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_publish_to_redis_stream</span>(<span class="hljs-params">self, comment, event_id</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Publish to Redis streams for real-time delivery
+        &quot;&quot;&quot;</span>
+        stream_key = <span class="hljs-string">f&quot;event:<span class="hljs-subst">{event_id}</span>:comments&quot;</span>
+        message = {
+            <span class="hljs-string">&#x27;comment_id&#x27;</span>: comment[<span class="hljs-string">&#x27;id&#x27;</span>],
+            <span class="hljs-string">&#x27;user_id&#x27;</span>: comment[<span class="hljs-string">&#x27;user_id&#x27;</span>],
+            <span class="hljs-string">&#x27;content&#x27;</span>: comment[<span class="hljs-string">&#x27;content&#x27;</span>],
+            <span class="hljs-string">&#x27;timestamp&#x27;</span>: comment[<span class="hljs-string">&#x27;timestamp&#x27;</span>],
+            <span class="hljs-string">&#x27;metadata&#x27;</span>: comment[<span class="hljs-string">&#x27;metadata&#x27;</span>]
+        }
+        
+        <span class="hljs-variable language_">self</span>.redis_cluster.xadd(stream_key, message, maxlen=<span class="hljs-number">10000</span>)</code></pre></div><h2 id="section-6">Event-Driven Message Processing</h2>
+<h3 id="section-7">Kafka-Based Event Streaming</h3>
+<p><strong>Topic Architecture and Partitioning</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">KafkaTopicArchitecture</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.topic_configuration = <span class="hljs-variable language_">self</span>._setup_topic_config()
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_setup_topic_config</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Kafka topic configuration for live comments
+        &quot;&quot;&quot;</span>
+        <span class="hljs-keyword">return</span> {
+            <span class="hljs-string">&#x27;comment_events&#x27;</span>: {
+                <span class="hljs-string">&#x27;partitions&#x27;</span>: <span class="hljs-number">100</span>,
+                <span class="hljs-string">&#x27;replication_factor&#x27;</span>: <span class="hljs-number">3</span>,
+                <span class="hljs-string">&#x27;retention_ms&#x27;</span>: <span class="hljs-number">86400000</span>,  <span class="hljs-comment"># 24 hours</span>
+                <span class="hljs-string">&#x27;partition_key&#x27;</span>: <span class="hljs-string">&#x27;event_id&#x27;</span>,
+                <span class="hljs-string">&#x27;compression_type&#x27;</span>: <span class="hljs-string">&#x27;snappy&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;moderation_events&#x27;</span>: {
+                <span class="hljs-string">&#x27;partitions&#x27;</span>: <span class="hljs-number">20</span>,
+                <span class="hljs-string">&#x27;replication_factor&#x27;</span>: <span class="hljs-number">3</span>,
+                <span class="hljs-string">&#x27;retention_ms&#x27;</span>: <span class="hljs-number">604800000</span>,  <span class="hljs-comment"># 7 days</span>
+                <span class="hljs-string">&#x27;partition_key&#x27;</span>: <span class="hljs-string">&#x27;user_id&#x27;</span>,
+                <span class="hljs-string">&#x27;compression_type&#x27;</span>: <span class="hljs-string">&#x27;gzip&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;analytics_events&#x27;</span>: {
+                <span class="hljs-string">&#x27;partitions&#x27;</span>: <span class="hljs-number">50</span>,
+                <span class="hljs-string">&#x27;replication_factor&#x27;</span>: <span class="hljs-number">2</span>,
+                <span class="hljs-string">&#x27;retention_ms&#x27;</span>: <span class="hljs-number">2592000000</span>,  <span class="hljs-comment"># 30 days</span>
+                <span class="hljs-string">&#x27;partition_key&#x27;</span>: <span class="hljs-string">&#x27;event_type&#x27;</span>,
+                <span class="hljs-string">&#x27;compression_type&#x27;</span>: <span class="hljs-string">&#x27;lz4&#x27;</span>
+            }
+        }
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_event_sourcing</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Event sourcing pattern for comment lifecycle
+        &quot;&quot;&quot;</span>
+        event_types = {
+            <span class="hljs-string">&#x27;CommentSubmitted&#x27;</span>: {
+                <span class="hljs-string">&#x27;schema&#x27;</span>: {
+                    <span class="hljs-string">&#x27;comment_id&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>,
+                    <span class="hljs-string">&#x27;event_id&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>, 
+                    <span class="hljs-string">&#x27;user_id&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>,
+                    <span class="hljs-string">&#x27;content&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>,
+                    <span class="hljs-string">&#x27;timestamp&#x27;</span>: <span class="hljs-string">&#x27;long&#x27;</span>,
+                    <span class="hljs-string">&#x27;client_info&#x27;</span>: <span class="hljs-string">&#x27;object&#x27;</span>
+                },
+                <span class="hljs-string">&#x27;processing_priority&#x27;</span>: <span class="hljs-string">&#x27;high&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;CommentModerated&#x27;</span>: {
+                <span class="hljs-string">&#x27;schema&#x27;</span>: {
+                    <span class="hljs-string">&#x27;comment_id&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>,
+                    <span class="hljs-string">&#x27;moderation_action&#x27;</span>: <span class="hljs-string">&#x27;enum&#x27;</span>,
+                    <span class="hljs-string">&#x27;reason&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>,
+                    <span class="hljs-string">&#x27;moderator_id&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>,
+                    <span class="hljs-string">&#x27;timestamp&#x27;</span>: <span class="hljs-string">&#x27;long&#x27;</span>
+                },
+                <span class="hljs-string">&#x27;processing_priority&#x27;</span>: <span class="hljs-string">&#x27;medium&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;CommentDelivered&#x27;</span>: {
+                <span class="hljs-string">&#x27;schema&#x27;</span>: {
+                    <span class="hljs-string">&#x27;comment_id&#x27;</span>: <span class="hljs-string">&#x27;string&#x27;</span>,
+                    <span class="hljs-string">&#x27;delivery_count&#x27;</span>: <span class="hljs-string">&#x27;int&#x27;</span>,
+                    <span class="hljs-string">&#x27;failed_deliveries&#x27;</span>: <span class="hljs-string">&#x27;array&#x27;</span>,
+                    <span class="hljs-string">&#x27;timestamp&#x27;</span>: <span class="hljs-string">&#x27;long&#x27;</span>
+                },
+                <span class="hljs-string">&#x27;processing_priority&#x27;</span>: <span class="hljs-string">&#x27;low&#x27;</span>
+            }
+        }
+        <span class="hljs-keyword">return</span> event_types
+
+<span class="hljs-comment"># Event processing pipeline</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">EventProcessor</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.kafka_consumer = KafkaConsumer()
+        <span class="hljs-variable language_">self</span>.processing_pipeline = ProcessingPipeline()
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">process_comment_events</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Process incoming comment events with parallel processing
+        &quot;&quot;&quot;</span>
+        processing_config = {
+            <span class="hljs-string">&#x27;consumer_group&#x27;</span>: <span class="hljs-string">&#x27;comment_processors&#x27;</span>,
+            <span class="hljs-string">&#x27;max_poll_records&#x27;</span>: <span class="hljs-number">1000</span>,
+            <span class="hljs-string">&#x27;processing_threads&#x27;</span>: <span class="hljs-number">16</span>,
+            <span class="hljs-string">&#x27;batch_processing&#x27;</span>: <span class="hljs-literal">True</span>,
+            <span class="hljs-string">&#x27;error_handling&#x27;</span>: <span class="hljs-string">&#x27;dead_letter_queue&#x27;</span>
+        }
+        
+        <span class="hljs-keyword">while</span> <span class="hljs-literal">True</span>:
+            batch = <span class="hljs-variable language_">self</span>.kafka_consumer.poll(timeout_ms=<span class="hljs-number">100</span>)
+            <span class="hljs-keyword">if</span> batch:
+                <span class="hljs-variable language_">self</span>._process_batch_parallel(batch)
+                
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_process_batch_parallel</span>(<span class="hljs-params">self, batch</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Parallel processing of comment batches
+        &quot;&quot;&quot;</span>
+        <span class="hljs-keyword">with</span> ThreadPoolExecutor(max_workers=<span class="hljs-number">16</span>) <span class="hljs-keyword">as</span> executor:
+            futures = []
+            
+            <span class="hljs-keyword">for</span> partition, messages <span class="hljs-keyword">in</span> batch.items():
+                future = executor.submit(<span class="hljs-variable language_">self</span>._process_partition, messages)
+                futures.append(future)
+                
+            <span class="hljs-comment"># Wait for all partitions to complete</span>
+            <span class="hljs-keyword">for</span> future <span class="hljs-keyword">in</span> as_completed(futures):
+                <span class="hljs-keyword">try</span>:
+                    future.result()
+                <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+                    <span class="hljs-variable language_">self</span>._handle_processing_error(e)</code></pre></div><h2 id="section-8">Content Moderation Architecture</h2>
+<h3 id="section-9">Real-Time ML Pipeline</h3>
+<p><strong>Multi-Stage Moderation System</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">ContentModerationPipeline</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.ml_models = <span class="hljs-variable language_">self</span>._initialize_ml_models()
+        <span class="hljs-variable language_">self</span>.rule_engine = RuleEngine()
+        <span class="hljs-variable language_">self</span>.human_review_queue = HumanReviewQueue()
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_initialize_ml_models</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Initialize ML models for content moderation
+        &quot;&quot;&quot;</span>
+        <span class="hljs-keyword">return</span> {
+            <span class="hljs-string">&#x27;spam_detection&#x27;</span>: {
+                <span class="hljs-string">&#x27;model_type&#x27;</span>: <span class="hljs-string">&#x27;gradient_boosting&#x27;</span>,
+                <span class="hljs-string">&#x27;inference_time_ms&#x27;</span>: <span class="hljs-number">5</span>,
+                <span class="hljs-string">&#x27;accuracy&#x27;</span>: <span class="hljs-number">0.95</span>,
+                <span class="hljs-string">&#x27;false_positive_rate&#x27;</span>: <span class="hljs-number">0.02</span>
+            },
+            <span class="hljs-string">&#x27;toxicity_detection&#x27;</span>: {
+                <span class="hljs-string">&#x27;model_type&#x27;</span>: <span class="hljs-string">&#x27;transformer_bert&#x27;</span>,
+                <span class="hljs-string">&#x27;inference_time_ms&#x27;</span>: <span class="hljs-number">15</span>,
+                <span class="hljs-string">&#x27;accuracy&#x27;</span>: <span class="hljs-number">0.92</span>,
+                <span class="hljs-string">&#x27;false_positive_rate&#x27;</span>: <span class="hljs-number">0.05</span>
+            },
+            <span class="hljs-string">&#x27;language_detection&#x27;</span>: {
+                <span class="hljs-string">&#x27;model_type&#x27;</span>: <span class="hljs-string">&#x27;fasttext&#x27;</span>,
+                <span class="hljs-string">&#x27;inference_time_ms&#x27;</span>: <span class="hljs-number">2</span>,
+                <span class="hljs-string">&#x27;accuracy&#x27;</span>: <span class="hljs-number">0.98</span>,
+                <span class="hljs-string">&#x27;supported_languages&#x27;</span>: <span class="hljs-number">50</span>
+            }
+        }
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">moderate_comment</span>(<span class="hljs-params">self, comment</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Multi-stage moderation pipeline
+        &quot;&quot;&quot;</span>
+        moderation_stages = [
+            <span class="hljs-variable language_">self</span>._stage_1_basic_validation,
+            <span class="hljs-variable language_">self</span>._stage_2_rule_based_filtering,
+            <span class="hljs-variable language_">self</span>._stage_3_ml_classification,
+            <span class="hljs-variable language_">self</span>._stage_4_contextual_analysis,
+            <span class="hljs-variable language_">self</span>._stage_5_final_decision
+        ]
+        
+        moderation_context = {
+            <span class="hljs-string">&#x27;comment&#x27;</span>: comment,
+            <span class="hljs-string">&#x27;user_history&#x27;</span>: <span class="hljs-variable language_">self</span>._get_user_history(comment[<span class="hljs-string">&#x27;user_id&#x27;</span>]),
+            <span class="hljs-string">&#x27;event_context&#x27;</span>: <span class="hljs-variable language_">self</span>._get_event_context(comment[<span class="hljs-string">&#x27;event_id&#x27;</span>]),
+            <span class="hljs-string">&#x27;moderation_scores&#x27;</span>: {}
+        }
+        
+        <span class="hljs-keyword">for</span> stage <span class="hljs-keyword">in</span> moderation_stages:
+            result = stage(moderation_context)
+            <span class="hljs-keyword">if</span> result[<span class="hljs-string">&#x27;action&#x27;</span>] == <span class="hljs-string">&#x27;block&#x27;</span>:
+                <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>._block_comment(comment, result[<span class="hljs-string">&#x27;reason&#x27;</span>])
+            <span class="hljs-keyword">elif</span> result[<span class="hljs-string">&#x27;action&#x27;</span>] == <span class="hljs-string">&#x27;flag&#x27;</span>:
+                <span class="hljs-variable language_">self</span>._flag_for_human_review(comment, result)
+                
+        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>._approve_comment(comment)
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_stage_3_ml_classification</span>(<span class="hljs-params">self, context</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        ML-based content classification
+        &quot;&quot;&quot;</span>
+        comment = context[<span class="hljs-string">&#x27;comment&#x27;</span>]
+        
+        <span class="hljs-comment"># Parallel ML inference</span>
+        <span class="hljs-keyword">with</span> ThreadPoolExecutor(max_workers=<span class="hljs-number">3</span>) <span class="hljs-keyword">as</span> executor:
+            spam_future = executor.submit(
+                <span class="hljs-variable language_">self</span>._classify_spam, comment[<span class="hljs-string">&#x27;content&#x27;</span>]
+            )
+            toxicity_future = executor.submit(
+                <span class="hljs-variable language_">self</span>._classify_toxicity, comment[<span class="hljs-string">&#x27;content&#x27;</span>]
+            )
+            language_future = executor.submit(
+                <span class="hljs-variable language_">self</span>._detect_language, comment[<span class="hljs-string">&#x27;content&#x27;</span>]
+            )
+            
+            <span class="hljs-comment"># Collect results</span>
+            spam_score = spam_future.result()
+            toxicity_score = toxicity_future.result()
+            language_info = language_future.result()
+            
+        context[<span class="hljs-string">&#x27;moderation_scores&#x27;</span>].update({
+            <span class="hljs-string">&#x27;spam_score&#x27;</span>: spam_score,
+            <span class="hljs-string">&#x27;toxicity_score&#x27;</span>: toxicity_score,
+            <span class="hljs-string">&#x27;language&#x27;</span>: language_info[<span class="hljs-string">&#x27;language&#x27;</span>],
+            <span class="hljs-string">&#x27;language_confidence&#x27;</span>: language_info[<span class="hljs-string">&#x27;confidence&#x27;</span>]
+        })
+        
+        <span class="hljs-comment"># Decision logic</span>
+        <span class="hljs-keyword">if</span> spam_score &gt; <span class="hljs-number">0.8</span> <span class="hljs-keyword">or</span> toxicity_score &gt; <span class="hljs-number">0.7</span>:
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&#x27;action&#x27;</span>: <span class="hljs-string">&#x27;block&#x27;</span>, <span class="hljs-string">&#x27;reason&#x27;</span>: <span class="hljs-string">&#x27;ml_classification&#x27;</span>}
+        <span class="hljs-keyword">elif</span> spam_score &gt; <span class="hljs-number">0.6</span> <span class="hljs-keyword">or</span> toxicity_score &gt; <span class="hljs-number">0.5</span>:
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&#x27;action&#x27;</span>: <span class="hljs-string">&#x27;flag&#x27;</span>, <span class="hljs-string">&#x27;reason&#x27;</span>: <span class="hljs-string">&#x27;ml_uncertainty&#x27;</span>}
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-keyword">return</span> {<span class="hljs-string">&#x27;action&#x27;</span>: <span class="hljs-string">&#x27;continue&#x27;</span>}</code></pre></div><h2 id="section-10">Caching and Performance Architecture</h2>
+<h3 id="section-11">Multi-Layer Caching Strategy</h3>
+<p><strong>Cache Hierarchy Implementation</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">CacheArchitecture</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.l1_cache = LocalCache()  <span class="hljs-comment"># In-memory</span>
+        <span class="hljs-variable language_">self</span>.l2_cache = RedisCluster()  <span class="hljs-comment"># Distributed</span>
+        <span class="hljs-variable language_">self</span>.l3_cache = CDNCache()  <span class="hljs-comment"># Edge</span>
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_cache_hierarchy</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Three-tier caching for optimal performance
+        &quot;&quot;&quot;</span>
+        cache_tiers = {
+            <span class="hljs-string">&#x27;l1_local_cache&#x27;</span>: {
+                <span class="hljs-string">&#x27;type&#x27;</span>: <span class="hljs-string">&#x27;in_memory_lru&#x27;</span>,
+                <span class="hljs-string">&#x27;size_mb&#x27;</span>: <span class="hljs-number">512</span>,
+                <span class="hljs-string">&#x27;ttl_seconds&#x27;</span>: <span class="hljs-number">60</span>,
+                <span class="hljs-string">&#x27;hit_ratio_target&#x27;</span>: <span class="hljs-number">0.8</span>,
+                <span class="hljs-string">&#x27;use_cases&#x27;</span>: [<span class="hljs-string">&#x27;recent_comments&#x27;</span>, <span class="hljs-string">&#x27;user_sessions&#x27;</span>]
+            },
+            <span class="hljs-string">&#x27;l2_distributed_cache&#x27;</span>: {
+                <span class="hljs-string">&#x27;type&#x27;</span>: <span class="hljs-string">&#x27;redis_cluster&#x27;</span>,
+                <span class="hljs-string">&#x27;size_gb&#x27;</span>: <span class="hljs-number">100</span>,
+                <span class="hljs-string">&#x27;ttl_seconds&#x27;</span>: <span class="hljs-number">3600</span>,
+                <span class="hljs-string">&#x27;hit_ratio_target&#x27;</span>: <span class="hljs-number">0.9</span>,
+                <span class="hljs-string">&#x27;use_cases&#x27;</span>: [<span class="hljs-string">&#x27;event_metadata&#x27;</span>, <span class="hljs-string">&#x27;user_profiles&#x27;</span>, <span class="hljs-string">&#x27;comment_threads&#x27;</span>]
+            },
+            <span class="hljs-string">&#x27;l3_edge_cache&#x27;</span>: {
+                <span class="hljs-string">&#x27;type&#x27;</span>: <span class="hljs-string">&#x27;cdn_cache&#x27;</span>,
+                <span class="hljs-string">&#x27;size_tb&#x27;</span>: <span class="hljs-number">10</span>,
+                <span class="hljs-string">&#x27;ttl_seconds&#x27;</span>: <span class="hljs-number">86400</span>,
+                <span class="hljs-string">&#x27;hit_ratio_target&#x27;</span>: <span class="hljs-number">0.95</span>,
+                <span class="hljs-string">&#x27;use_cases&#x27;</span>: [<span class="hljs-string">&#x27;static_content&#x27;</span>, <span class="hljs-string">&#x27;popular_comments&#x27;</span>, <span class="hljs-string">&#x27;media_files&#x27;</span>]
+            }
+        }
+        <span class="hljs-keyword">return</span> cache_tiers
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">cache_comment_data</span>(<span class="hljs-params">self, comment, event_id</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Cache comment data across all tiers
+        &quot;&quot;&quot;</span>
+        cache_operations = [
+            <span class="hljs-comment"># L1 Cache - Recent comments for active connections</span>
+            {
+                <span class="hljs-string">&#x27;cache&#x27;</span>: <span class="hljs-variable language_">self</span>.l1_cache,
+                <span class="hljs-string">&#x27;key&#x27;</span>: <span class="hljs-string">f&quot;recent_comments:<span class="hljs-subst">{event_id}</span>&quot;</span>,
+                <span class="hljs-string">&#x27;operation&#x27;</span>: <span class="hljs-string">&#x27;list_append&#x27;</span>,
+                <span class="hljs-string">&#x27;data&#x27;</span>: comment,
+                <span class="hljs-string">&#x27;ttl&#x27;</span>: <span class="hljs-number">60</span>
+            },
+            <span class="hljs-comment"># L2 Cache - Event comment stream</span>
+            {
+                <span class="hljs-string">&#x27;cache&#x27;</span>: <span class="hljs-variable language_">self</span>.l2_cache,
+                <span class="hljs-string">&#x27;key&#x27;</span>: <span class="hljs-string">f&quot;event_stream:<span class="hljs-subst">{event_id}</span>&quot;</span>,
+                <span class="hljs-string">&#x27;operation&#x27;</span>: <span class="hljs-string">&#x27;sorted_set_add&#x27;</span>,
+                <span class="hljs-string">&#x27;data&#x27;</span>: comment,
+                <span class="hljs-string">&#x27;score&#x27;</span>: comment[<span class="hljs-string">&#x27;timestamp&#x27;</span>],
+                <span class="hljs-string">&#x27;ttl&#x27;</span>: <span class="hljs-number">3600</span>
+            },
+            <span class="hljs-comment"># L3 Cache - Popular comments</span>
+            {
+                <span class="hljs-string">&#x27;cache&#x27;</span>: <span class="hljs-variable language_">self</span>.l3_cache,
+                <span class="hljs-string">&#x27;key&#x27;</span>: <span class="hljs-string">f&quot;popular_comments:<span class="hljs-subst">{event_id}</span>&quot;</span>,
+                <span class="hljs-string">&#x27;operation&#x27;</span>: <span class="hljs-string">&#x27;conditional_cache&#x27;</span>,
+                <span class="hljs-string">&#x27;data&#x27;</span>: comment,
+                <span class="hljs-string">&#x27;condition&#x27;</span>: <span class="hljs-keyword">lambda</span> c: c.get(<span class="hljs-string">&#x27;likes&#x27;</span>, <span class="hljs-number">0</span>) &gt; <span class="hljs-number">100</span>,
+                <span class="hljs-string">&#x27;ttl&#x27;</span>: <span class="hljs-number">86400</span>
+            }
+        ]
+        
+        <span class="hljs-comment"># Execute cache operations asynchronously</span>
+        <span class="hljs-keyword">for</span> operation <span class="hljs-keyword">in</span> cache_operations:
+            <span class="hljs-variable language_">self</span>._execute_cache_operation_async(operation)</code></pre></div><h2 id="section-12">Monitoring and Observability Architecture</h2>
+<h3 id="section-13">Comprehensive Monitoring Stack</h3>
+<p><strong>Metrics and Alerting System</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">MonitoringArchitecture</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-variable language_">self</span>.metrics_collector = PrometheusCollector()
+        <span class="hljs-variable language_">self</span>.log_aggregator = ElasticsearchCluster()
+        <span class="hljs-variable language_">self</span>.alerting_system = AlertManager()
+        
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">setup_monitoring_stack</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Comprehensive monitoring for live comment system
+        &quot;&quot;&quot;</span>
+        monitoring_components = {
+            <span class="hljs-string">&#x27;metrics_collection&#x27;</span>: {
+                <span class="hljs-string">&#x27;prometheus&#x27;</span>: {
+                    <span class="hljs-string">&#x27;scrape_interval&#x27;</span>: <span class="hljs-string">&#x27;5s&#x27;</span>,
+                    <span class="hljs-string">&#x27;retention&#x27;</span>: <span class="hljs-string">&#x27;30d&#x27;</span>,
+                    <span class="hljs-string">&#x27;high_cardinality_metrics&#x27;</span>: <span class="hljs-literal">True</span>
+                },
+                <span class="hljs-string">&#x27;custom_metrics&#x27;</span>: [
+                    <span class="hljs-string">&#x27;comments_per_second_by_event&#x27;</span>,
+                    <span class="hljs-string">&#x27;websocket_connections_by_server&#x27;</span>,
+                    <span class="hljs-string">&#x27;moderation_latency_p99&#x27;</span>,
+                    <span class="hljs-string">&#x27;cache_hit_ratio_by_tier&#x27;</span>
+                ]
+            },
+            <span class="hljs-string">&#x27;log_aggregation&#x27;</span>: {
+                <span class="hljs-string">&#x27;elasticsearch&#x27;</span>: {
+                    <span class="hljs-string">&#x27;index_pattern&#x27;</span>: <span class="hljs-string">&#x27;live-comments-*&#x27;</span>,
+                    <span class="hljs-string">&#x27;retention_days&#x27;</span>: <span class="hljs-number">90</span>,
+                    <span class="hljs-string">&#x27;shard_strategy&#x27;</span>: <span class="hljs-string">&#x27;time_based&#x27;</span>
+                },
+                <span class="hljs-string">&#x27;log_types&#x27;</span>: [
+                    <span class="hljs-string">&#x27;application_logs&#x27;</span>,
+                    <span class="hljs-string">&#x27;access_logs&#x27;</span>, 
+                    <span class="hljs-string">&#x27;error_logs&#x27;</span>,
+                    <span class="hljs-string">&#x27;audit_logs&#x27;</span>
+                ]
+            },
+            <span class="hljs-string">&#x27;distributed_tracing&#x27;</span>: {
+                <span class="hljs-string">&#x27;jaeger&#x27;</span>: {
+                    <span class="hljs-string">&#x27;sampling_rate&#x27;</span>: <span class="hljs-number">0.1</span>,
+                    <span class="hljs-string">&#x27;trace_retention&#x27;</span>: <span class="hljs-string">&#x27;7d&#x27;</span>
+                },
+                <span class="hljs-string">&#x27;trace_contexts&#x27;</span>: [
+                    <span class="hljs-string">&#x27;comment_submission_flow&#x27;</span>,
+                    <span class="hljs-string">&#x27;moderation_pipeline&#x27;</span>,
+                    <span class="hljs-string">&#x27;broadcast_delivery&#x27;</span>
+                ]
+            }
+        }
+        <span class="hljs-keyword">return</span> monitoring_components
+    
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">implement_sli_slo_monitoring</span>(<span class="hljs-params">self</span>):
+        <span class="hljs-string">&quot;&quot;&quot;
+        Service Level Indicators and Objectives monitoring
+        &quot;&quot;&quot;</span>
+        sli_slo_config = {
+            <span class="hljs-string">&#x27;comment_submission_latency&#x27;</span>: {
+                <span class="hljs-string">&#x27;sli&#x27;</span>: <span class="hljs-string">&#x27;histogram_quantile(0.95, comment_submission_duration_seconds)&#x27;</span>,
+                <span class="hljs-string">&#x27;slo&#x27;</span>: <span class="hljs-string">&#x27;200ms&#x27;</span>,
+                <span class="hljs-string">&#x27;error_budget&#x27;</span>: <span class="hljs-string">&#x27;0.1%&#x27;</span>,
+                <span class="hljs-string">&#x27;alert_threshold&#x27;</span>: <span class="hljs-string">&#x27;0.05%&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;comment_delivery_success_rate&#x27;</span>: {
+                <span class="hljs-string">&#x27;sli&#x27;</span>: <span class="hljs-string">&#x27;rate(comment_delivery_success_total) / rate(comment_delivery_attempts_total)&#x27;</span>,
+                <span class="hljs-string">&#x27;slo&#x27;</span>: <span class="hljs-string">&#x27;99.5%&#x27;</span>,
+                <span class="hljs-string">&#x27;error_budget&#x27;</span>: <span class="hljs-string">&#x27;0.5%&#x27;</span>,
+                <span class="hljs-string">&#x27;alert_threshold&#x27;</span>: <span class="hljs-string">&#x27;0.25%&#x27;</span>
+            },
+            <span class="hljs-string">&#x27;system_availability&#x27;</span>: {
+                <span class="hljs-string">&#x27;sli&#x27;</span>: <span class="hljs-string">&#x27;up&#x27;</span>,
+                <span class="hljs-string">&#x27;slo&#x27;</span>: <span class="hljs-string">&#x27;99.95%&#x27;</span>,
+                <span class="hljs-string">&#x27;error_budget&#x27;</span>: <span class="hljs-string">&#x27;0.05%&#x27;</span>,
+                <span class="hljs-string">&#x27;alert_threshold&#x27;</span>: <span class="hljs-string">&#x27;0.025%&#x27;</span>
+            }
+        }
+        <span class="hljs-keyword">return</span> sli_slo_config</code></pre></div><p>This architecture provides a robust foundation for handling the extreme scale and real-time requirements of a live comment system, with careful attention to performance, reliability, and observability at every layer.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/live-comment-system/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/live-comment-system/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture Overview</a>
+<a href="#section-1" class="toc-link toc-link--sub">Core Architecture Principles</a>
+<a href="#section-2" class="toc-link toc-link--sub">System Architecture Diagram</a>
+<a href="#section-3" class="toc-link ">Real-Time Communication Architecture</a>
+<a href="#section-4" class="toc-link toc-link--sub">WebSocket Connection Management</a>
+<a href="#section-5" class="toc-link toc-link--sub">Message Broadcasting Architecture</a>
+<a href="#section-6" class="toc-link ">Event-Driven Message Processing</a>
+<a href="#section-7" class="toc-link toc-link--sub">Kafka-Based Event Streaming</a>
+<a href="#section-8" class="toc-link ">Content Moderation Architecture</a>
+<a href="#section-9" class="toc-link toc-link--sub">Real-Time ML Pipeline</a>
+<a href="#section-10" class="toc-link ">Caching and Performance Architecture</a>
+<a href="#section-11" class="toc-link toc-link--sub">Multi-Layer Caching Strategy</a>
+<a href="#section-12" class="toc-link ">Monitoring and Observability Architecture</a>
+<a href="#section-13" class="toc-link toc-link--sub">Comprehensive Monitoring Stack</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

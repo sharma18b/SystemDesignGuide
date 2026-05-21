@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture — Rate Limiter | Learn System Design</title>
+  <meta name="description" content="Architecture for Rate Limiter system design. Part 3 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Architecture — Rate Limiter">
+  <meta property="og:description" content="Architecture for Rate Limiter system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/rate-limiter/03-architecture.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/rate-limiter/03-architecture.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Architecture — Rate Limiter",
+    "description": "Architecture for Rate Limiter system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/rate-limiter/03-architecture.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Rate Limiter</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Rate Limiter</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/rate-limiter/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/rate-limiter/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/rate-limiter/03-architecture.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Architecture</span></a>
+<a href="/problems/rate-limiter/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/rate-limiter/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/rate-limiter/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/rate-limiter/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/rate-limiter/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/rate-limiter/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/rate-limiter/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/rate-limiter/">Rate Limiter</a> › Architecture
+        </nav>
+        <h1 class="gen-title">Architecture</h1>
+        <div class="gen-meta">
+          <span>📖 8 min read</span>
+          <span>📄 Part 3 of 10</span>
+        </div>
+      </header>
+
+      <div class="gen-animation-embed"><iframe src="/animations/rate-limiter.html" title="Interactive: rate limiter" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+      <article class="gen-article markdown-content">
+        <h1>API Rate Limiter - System Architecture</h1>
+<h2 id="section-0">High-Level Architecture Overview</h2>
+<h3 id="section-1">System Architecture Principles</h3>
+<ul>
+<li><strong>Distributed Design</strong>: Rate limiting enforced across multiple servers</li>
+<li><strong>Low Latency</strong>: &lt;5ms overhead for rate limit decisions</li>
+<li><strong>High Availability</strong>: 99.99% uptime with fault tolerance</li>
+<li><strong>Horizontal Scalability</strong>: Linear scaling with traffic growth</li>
+<li><strong>Eventual Consistency</strong>: Balance accuracy with performance</li>
+<li><strong>Fail-Safe Design</strong>: Configurable fail-open or fail-closed behavior</li>
+</ul>
+<h3 id="section-2">Core Architecture Components</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   API Clients   │    │   Web Apps      │    │   Mobile Apps   │
+│                 │    │                 │    │                 │
+└─────────┬───────┘    └─────────┬───────┘    └─────────┬───────┘
+          │                      │                      │
+          └──────────────────────┼──────────────────────┘
+                                 │
+                    ┌─────────────┴─────────────┐
+                    │     <span class="hljs-keyword">Load</span> Balancer         │
+                    │   (Geographic Routing)    │
+                    └─────────────┬─────────────┘
+                                 │
+                    ┌─────────────┴─────────────┐
+                    │   Rate Limiter Gateway    │
+                    │  (Request Interception)   │
+                    └─────────────┬─────────────┘
+                                 │
+        ┌────────────────────────┼────────────────────────┐
+        │                       │                        │
+┌───────┴────────┐    ┌─────────┴─────────┐    ┌────────┴────────┐
+│  Rate <span class="hljs-keyword">Limit</span>    │    │   <span class="hljs-keyword">Configuration</span>   │    │   Metrics &amp;     │
+│  Engine        │    │   Service         │    │   Analytics     │
+└───────┬────────┘    └─────────┬─────────┘    └────────┬────────┘
+        │                       │                       │
+        └───────────────────────┼───────────────────────┘
+                               │
+                    ┌──────────┴──────────┐
+                    │   Data Layer        │
+                    │ (Redis + <span class="hljs-keyword">Database</span>)  │
+                    └─────────────────────┘</code></pre></div><h2 id="section-3">Rate Limiting Gateway</h2>
+<h3 id="section-4">Request Interception Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client Request
+      │
+      ▼
+┌─────────────────┐
+│ Extract         │
+│ Identifiers     │  ← <span class="hljs-keyword">User</span> ID, IP, API Key, Endpoint
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│ <span class="hljs-keyword">Fetch</span> Rate      │
+│ <span class="hljs-keyword">Limit</span> Rules     │  ← <span class="hljs-keyword">Configuration</span> Service
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│ <span class="hljs-keyword">Check</span> Counter   │
+│ (Redis)         │  ← <span class="hljs-keyword">Current</span> <span class="hljs-keyword">usage</span>
+└────────┬────────┘
+         │
+         ├─── <span class="hljs-keyword">Within</span> <span class="hljs-keyword">Limit</span> ───→ Allow Request ───→ <span class="hljs-keyword">Increment</span> Counter
+         │
+         └─── Exceeded Limit ──→ Reject Request ──→ Return <span class="hljs-number">429</span></code></pre></div><h3 id="section-5">Gateway Components</h3>
+<ul>
+<li><strong>Request Parser</strong>: Extract rate limiting identifiers from requests</li>
+<li><strong>Rule Matcher</strong>: Match request to applicable rate limiting rules</li>
+<li><strong>Counter Manager</strong>: Check and update rate limit counters</li>
+<li><strong>Response Handler</strong>: Add rate limit headers, return 429 when exceeded</li>
+<li><strong>Metrics Collector</strong>: Track rate limiting decisions and patterns</li>
+<li><strong>Cache Manager</strong>: Local cache for hot rules and counters</li>
+</ul>
+<h2 id="section-6">Rate Limiting Algorithms Implementation</h2>
+<h3 id="section-7">Token Bucket Algorithm</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│                    Token Bucket                         │
+├─────────────────────────────────────────────────────────┤
+│  <span class="hljs-params">Capacity:</span> <span class="hljs-number">100</span> tokens                                   │
+│  Refill <span class="hljs-params">Rate:</span> <span class="hljs-number">10</span> tokens<span class="hljs-symbol">/second</span>                          │
+│  Current <span class="hljs-params">Tokens:</span> <span class="hljs-number">75</span>                                     │
+│                                                         │
+│  <span class="hljs-params">Algorithm:</span>                                             │
+│  <span class="hljs-number">1</span>. Calculate tokens to add since last refill           │
+│  <span class="hljs-number">2</span>. Add tokens (up to capacity)                         │
+│  <span class="hljs-number">3</span>. Check <span class="hljs-keyword">if</span> enough tokens for request                  │
+│  <span class="hljs-number">4</span>. If <span class="hljs-params">yes:</span> consume tokens, allow request               │
+│  <span class="hljs-number">5</span>. If <span class="hljs-params">no:</span> reject request <span class="hljs-keyword">with</span> retry-after              │
+└─────────────────────────────────────────────────────────┘
+
+Redis Data <span class="hljs-params">Structure:</span>
+{
+  <span class="hljs-string">&quot;user:12345:tokens&quot;</span>: <span class="hljs-number">75</span>,
+  <span class="hljs-string">&quot;user:12345:last_refill&quot;</span>: <span class="hljs-number">1704723600</span>,
+  <span class="hljs-string">&quot;user:12345:capacity&quot;</span>: <span class="hljs-number">100</span>,
+  <span class="hljs-string">&quot;user:12345:refill_rate&quot;</span>: <span class="hljs-number">10</span>
+}</code></pre></div><h3 id="section-8">Sliding Window Counter Algorithm</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">┌─────────────────────────────────────────────────────────┐</span>
+<span class="hljs-string">│</span>              <span class="hljs-string">Sliding</span> <span class="hljs-string">Window</span> <span class="hljs-string">Counter</span>                     <span class="hljs-string">│</span>
+<span class="hljs-string">├─────────────────────────────────────────────────────────┤</span>
+<span class="hljs-string">│</span>  <span class="hljs-attr">Window Size:</span> <span class="hljs-number">1</span> <span class="hljs-string">hour</span>                                    <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-attr">Limit:</span> <span class="hljs-number">1000 </span><span class="hljs-string">requests</span>                                   <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>                                                         <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-attr">Previous Window (10:00-11:00):</span> <span class="hljs-number">800</span> <span class="hljs-string">requests</span>            <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-attr">Current Window (11:00-12:00):</span> <span class="hljs-number">300</span> <span class="hljs-string">requests</span>             <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-attr">Current Time:</span> <span class="hljs-number">11</span><span class="hljs-string">:30</span> <span class="hljs-string">(50%</span> <span class="hljs-string">into</span> <span class="hljs-string">current</span> <span class="hljs-string">window)</span>          <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>                                                         <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-attr">Weighted Count:</span>                                        <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">=</span> <span class="hljs-string">(Previous</span> <span class="hljs-string">×</span> <span class="hljs-string">(1</span> <span class="hljs-bullet">-</span> <span class="hljs-number">0.5</span><span class="hljs-string">))</span> <span class="hljs-string">+</span> <span class="hljs-string">Current</span>                     <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-string">=</span> <span class="hljs-string">(800</span> <span class="hljs-string">×</span> <span class="hljs-number">0.5</span><span class="hljs-string">)</span> <span class="hljs-string">+</span> <span class="hljs-number">300</span> <span class="hljs-string">=</span> <span class="hljs-number">700</span> <span class="hljs-string">requests</span>                     <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>                                                         <span class="hljs-string">│</span>
+<span class="hljs-string">│</span>  <span class="hljs-attr">Decision:</span> <span class="hljs-number">700</span> <span class="hljs-string">&lt;</span> <span class="hljs-number">1000</span> <span class="hljs-string">→</span> <span class="hljs-string">Allow</span> <span class="hljs-string">Request</span>                   <span class="hljs-string">│</span>
+<span class="hljs-string">└─────────────────────────────────────────────────────────┘</span>
+
+<span class="hljs-attr">Redis Data Structure:</span>
+{
+  <span class="hljs-attr">&quot;user:12345:window:current&quot;:</span> <span class="hljs-number">300</span>,
+  <span class="hljs-attr">&quot;user:12345:window:previous&quot;:</span> <span class="hljs-number">800</span>,
+  <span class="hljs-attr">&quot;user:12345:window:start&quot;:</span> <span class="hljs-number">1704722400</span>
+}</code></pre></div><h3 id="section-9">Fixed Window Counter Algorithm</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│               Fixed <span class="hljs-keyword">Window</span> Counter                      │
+├─────────────────────────────────────────────────────────┤
+│  <span class="hljs-keyword">Window</span>: 11:00:00 - 11:00:59 (1 minute)                 │
+│  Limit: 100 requests                                    │
+│  Current <span class="hljs-keyword">Count</span>: 87 requests                             │
+│                                                         │
+│  Algorithm:                                             │
+│  1. Calculate current <span class="hljs-keyword">window</span> (truncate timestamp)       │
+│  2. Increment counter <span class="hljs-keyword">for</span> current <span class="hljs-keyword">window</span>                │
+│  3. Check <span class="hljs-keyword">if</span> <span class="hljs-keyword">count</span> exceeds limit                        │
+│  4. <span class="hljs-keyword">If</span> yes: reject, <span class="hljs-keyword">if</span> <span class="hljs-keyword">no</span>: allow                        │
+│                                                         │
+│  Boundary Issue: Burst at <span class="hljs-keyword">window</span> edges                  │
+│  11:00:59 → 60 requests                                 │
+│  11:01:00 → 60 requests (new <span class="hljs-keyword">window</span>)                    │
+│  <span class="hljs-keyword">Total</span>: 120 requests <span class="hljs-keyword">in</span> 2 seconds (exceeds limit)       │
+└─────────────────────────────────────────────────────────┘
+
+Redis Data Structure:
+{
+  <span class="hljs-string">&quot;user:12345:window:1704722400&quot;</span>: 87,
+  <span class="hljs-string">&quot;TTL&quot;</span>: 120  <span class="hljs-comment">// Auto-expire after 2 windows</span>
+}</code></pre></div><h3 id="section-10">Sliding Window Log Algorithm</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│              Sliding <span class="hljs-keyword">Window</span> Log                         │
+├─────────────────────────────────────────────────────────┤
+│  <span class="hljs-keyword">Window</span> Size: <span class="hljs-number">1</span> <span class="hljs-keyword">hour</span>                                    │
+│  Limit: <span class="hljs-number">1000</span> requests                                   │
+│                                                         │
+│  Request <span class="hljs-built_in">Log</span> (timestamps):                              │
+│  [<span class="hljs-number">1704720000</span>, <span class="hljs-number">1704720015</span>, <span class="hljs-number">1704720030</span>, ...]              │
+│                                                         │
+│  Algorithm:                                             │
+│  <span class="hljs-number">1.</span> Remove timestamps older than <span class="hljs-keyword">window</span>                 │
+│  <span class="hljs-number">2.</span> Count remaining timestamps                          │
+│  <span class="hljs-number">3.</span> <span class="hljs-keyword">Check</span> if count <span class="hljs-operator">&lt;</span> limit                              │
+│  <span class="hljs-number">4.</span> If yes: <span class="hljs-keyword">add</span> <span class="hljs-keyword">new</span> <span class="hljs-type">timestamp</span>, allow                    │
+│  <span class="hljs-number">5.</span> If <span class="hljs-keyword">no</span>: reject request                               │
+│                                                         │
+│  Pros: Most accurate, <span class="hljs-keyword">no</span> boundary issues                │
+│  Cons: High memory usage (store <span class="hljs-keyword">all</span> timestamps)         │
+└─────────────────────────────────────────────────────────┘
+
+Redis Data Structure (Sorted <span class="hljs-keyword">Set</span>):
+ZADD <span class="hljs-keyword">user</span>:<span class="hljs-number">12345</span>:requests <span class="hljs-number">1704720000</span> &quot;req1&quot;
+ZADD <span class="hljs-keyword">user</span>:<span class="hljs-number">12345</span>:requests <span class="hljs-number">1704720015</span> &quot;req2&quot;
+ZREMRANGEBYSCORE <span class="hljs-keyword">user</span>:<span class="hljs-number">12345</span>:requests <span class="hljs-number">0</span> (now <span class="hljs-operator">-</span> <span class="hljs-number">3600</span>)
+ZCARD <span class="hljs-keyword">user</span>:<span class="hljs-number">12345</span>:requests  <span class="hljs-operator">/</span><span class="hljs-operator">/</span> <span class="hljs-keyword">Get</span> count</code></pre></div><h2 id="section-11">Distributed Rate Limiting Architecture</h2>
+<h3 id="section-12">Centralized Counter Approach</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│  Rate Limiter   │    │  Rate Limiter   │    │  Rate Limiter   │
+│   Server 1      │    │   Server 2      │    │   Server 3      │
+└────────┬────────┘    └────────┬────────┘    └────────┬────────┘
+         │                      │                      │
+         └──────────────────────┼──────────────────────┘
+                               │
+                    ┌──────────┴──────────┐
+                    │   Redis Cluster     │
+                    │  (Centralized       │
+                    │   Counters)         │
+                    └─────────────────────┘
+
+<span class="hljs-attribute">Pros</span>:
+<span class="hljs-literal">-</span> Accurate counting across all servers
+<span class="hljs-literal">-</span> Simple implementation
+<span class="hljs-literal">-</span> Strong consistency
+
+<span class="hljs-attribute">Cons</span>:
+<span class="hljs-literal">-</span> Single point of failure (mitigated by Redis cluster)
+<span class="hljs-literal">-</span> Network latency for every request
+<span class="hljs-literal">-</span> Redis becomes bottleneck at high scale</code></pre></div><h3 id="section-13">Local Counter with Synchronization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│  Rate Limiter 1 │    │  Rate Limiter 2 │    │  Rate Limiter 3 │
+│  Local Counter  │    │  Local Counter  │    │  Local Counter  │
+│  Quota</span><span class="hljs-punctuation">:</span> <span class="hljs-string">333/s   │    │  Quota: 333/s   │    │  Quota: 334/s   │</span>
+<span class="hljs-attribute">└────────┬────────┘    └────────┬────────┘    └────────┬────────┘
+         │                      │                      │
+         └──────────────────────┼──────────────────────┘
+                               │
+                    ┌──────────┴──────────┐
+                    │   Sync Service      │
+                    │  (Periodic Sync)    │
+                    └─────────────────────┘
+
+Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Low latency (local checks)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No single point of failure</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scales horizontally</span>
+
+<span class="hljs-attribute">Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Less accurate (eventual consistency)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complex quota distribution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Potential for over-limit requests during sync</span></code></pre></div><h3 id="section-14">Hybrid Approach (Recommended)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│                  Rate Limiter <span class="hljs-keyword">Server</span>                    │
+├─────────────────────────────────────────────────────────┤
+│  ┌──────────────┐         ┌──────────────┐             │
+│  │ <span class="hljs-keyword">Local</span> <span class="hljs-keyword">Cache</span>  │         │ Rate Limit   │             │
+│  │ (Hot Rules)  │◄────────┤ Engine       │             │
+│  └──────────────┘         └──────┬───────┘             │
+│                                  │                     │
+│  ┌──────────────┐                │                     │
+│  │ Local Counter│◄───────────────┘                     │
+│  │ (Fast Path)  │                                      │
+│  └──────┬───────┘                                      │
+│         │                                              │
+│         ▼                                              │
+│  ┌──────────────┐                                      │
+│  │ Sync Manager │──────────────────────┐               │
+│  │ (Background) │                      │               │
+│  └──────────────┘                      │               │
+└─────────────────────────────────────────┼───────────────┘
+                                         │
+                              ┌──────────┴──────────┐
+                              │   Redis Cluster     │
+                              │  (Global Counters)  │
+                              └─────────────────────┘
+
+Strategy:
+<span class="hljs-number">1.</span> <span class="hljs-keyword">Check</span> <span class="hljs-keyword">local</span> counter first (fast <span class="hljs-type">path</span>)
+<span class="hljs-number">2.</span> <span class="hljs-keyword">If</span> approaching <span class="hljs-keyword">limit</span>, <span class="hljs-keyword">check</span> Redis (accurate)
+<span class="hljs-number">3.</span> Sync <span class="hljs-keyword">local</span> counters <span class="hljs-keyword">to</span> Redis every <span class="hljs-number">1</span> second
+<span class="hljs-number">4.</span> Use Redis <span class="hljs-keyword">for</span> <span class="hljs-keyword">cross</span>-<span class="hljs-keyword">server</span> coordination
+<span class="hljs-number">5.</span> Fail <span class="hljs-keyword">to</span> Redis <span class="hljs-keyword">on</span> <span class="hljs-keyword">local</span> <span class="hljs-keyword">cache</span> miss</code></pre></div><h2 id="section-15">Configuration Service Architecture</h2>
+<h3 id="section-16">Rule Management System</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│              Configuration Service                      │
+├─────────────────────────────────────────────────────────┤
+│                                                         │
+│  ┌──────────────┐    ┌──────────────┐    ┌──────────┐  │
+│  │ <span class="hljs-keyword">Rule</span> Engine  │    │ <span class="hljs-keyword">Rule</span> Store   │    │ <span class="hljs-keyword">Rule</span>     │  │
+│  │              │◄───┤ (Database)   │◄───┤ Validator│  │
+│  └──────┬───────┘    └──────────────┘    └──────────┘  │
+│         │                                               │
+│         ▼                                               │
+│  ┌──────────────┐    ┌──────────────┐                  │
+│  │ <span class="hljs-keyword">Rule</span> Cache   │    │ Change       │                  │
+│  │ (Redis)      │◄───┤ Propagation  │                  │
+│  └──────────────┘    └──────────────┘                  │
+│                                                         │
+└─────────────────────────────────────────────────────────┘
+
+<span class="hljs-keyword">Rule</span> Structure:
+{
+  <span class="hljs-string">&quot;rule_id&quot;</span>: <span class="hljs-string">&quot;rl_user_api_v1&quot;</span>,
+  <span class="hljs-string">&quot;priority&quot;</span>: <span class="hljs-number">100</span>,
+  <span class="hljs-string">&quot;conditions&quot;</span>: {
+    <span class="hljs-string">&quot;user_tier&quot;</span>: <span class="hljs-string">&quot;free&quot;</span>,
+    <span class="hljs-string">&quot;endpoint_pattern&quot;</span>: <span class="hljs-string">&quot;/api/v1/*&quot;</span>
+  },
+  <span class="hljs-string">&quot;limits&quot;</span>: {
+    <span class="hljs-string">&quot;requests_per_second&quot;</span>: <span class="hljs-number">10</span>,
+    <span class="hljs-string">&quot;requests_per_hour&quot;</span>: <span class="hljs-number">1000</span>,
+    <span class="hljs-string">&quot;burst_size&quot;</span>: <span class="hljs-number">20</span>
+  },
+  <span class="hljs-string">&quot;algorithm&quot;</span>: <span class="hljs-string">&quot;token_bucket&quot;</span>,
+  <span class="hljs-string">&quot;action&quot;</span>: <span class="hljs-string">&quot;throttle&quot;</span>,
+  <span class="hljs-string">&quot;response&quot;</span>: {
+    <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-number">429</span>,
+    <span class="hljs-string">&quot;message&quot;</span>: <span class="hljs-string">&quot;Rate limit exceeded&quot;</span>,
+    <span class="hljs-string">&quot;retry_after&quot;</span>: <span class="hljs-number">60</span>
+  }
+}</code></pre></div><h3 id="section-17">Rule Matching and Priority</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Request: GET /api/v1/users?<span class="hljs-attr">user_id=</span><span class="hljs-number">12345</span>&amp;<span class="hljs-attr">api_key=</span>abc123
+
+<span class="hljs-keyword">Rule</span> Matching Process:
+<span class="hljs-number">1</span>. Extract identifiers: user_id, api_key, endpoint, IP
+<span class="hljs-number">2</span>. Fetch applicable rules (cached):
+   - Global <span class="hljs-keyword">rule</span>: <span class="hljs-number">10000</span> req/s
+   - Endpoint <span class="hljs-keyword">rule</span>: <span class="hljs-number">1000</span> req/s for /api/v1/*
+   - <span class="hljs-keyword">User</span> <span class="hljs-title">tier</span> <span class="hljs-keyword">rule</span>: <span class="hljs-number">100</span> req/s for free tier
+   - API key <span class="hljs-keyword">rule</span>: <span class="hljs-number">50</span> req/s for <span class="hljs-attr">api_key=</span>abc123
+<span class="hljs-number">3</span>. Sort by priority (highest first)
+<span class="hljs-number">4</span>. Apply most restrictive limit
+<span class="hljs-number">5</span>. Check counter against limit
+<span class="hljs-number">6</span>. Return decision
+
+<span class="hljs-keyword">Rule</span> Priority:
+<span class="hljs-number">1</span>. Blocklist (priority <span class="hljs-number">1000</span>) → Immediate reject
+<span class="hljs-number">2</span>. Allowlist (priority <span class="hljs-number">900</span>) → Bypass rate limiting
+<span class="hljs-number">3</span>. API Key specific (priority <span class="hljs-number">800</span>)
+<span class="hljs-number">4</span>. <span class="hljs-keyword">User</span> <span class="hljs-title">specific</span> (priority <span class="hljs-number">700</span>)
+<span class="hljs-number">5</span>. Endpoint specific (priority <span class="hljs-number">600</span>)
+<span class="hljs-number">6</span>. IP specific (priority <span class="hljs-number">500</span>)
+<span class="hljs-number">7</span>. Global limits (priority <span class="hljs-number">100</span>)</code></pre></div><h2 id="section-18">Metrics and Analytics Architecture</h2>
+<h3 id="section-19">Real-time Metrics Pipeline</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐
+│ Rate Limiter    │
+│ Decisions       │
+└────────┬────────┘
+<span class="hljs-code">         │
+         ▼
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│ Metrics         │    │ Stream          │    │ Time-Series     │
+│ Collector       │───→│ Processor       │───→│ Database        │
+│                 │    │ (Kafka)         │    │ (InfluxDB)      │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+                                                       │
+                                                       ▼
+                                              ┌─────────────────┐
+                                              │ Analytics       │
+                                              │ Dashboard       │
+                                              │ (Grafana)       │
+                                              └─────────────────┘
+</span>
+Metrics Collected:
+<span class="hljs-bullet">-</span> Requests per second (by user, endpoint, region)
+<span class="hljs-bullet">-</span> Throttled requests (by reason, rule)
+<span class="hljs-bullet">-</span> Latency (P50, P95, P99)
+<span class="hljs-bullet">-</span> Cache hit rate
+<span class="hljs-bullet">-</span> Counter accuracy
+<span class="hljs-bullet">-</span> Rule evaluation time</code></pre></div><h3 id="section-20">Alerting and Monitoring</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Alerts:
+<span class="hljs-bullet">1.</span> High throttle rate (&gt;10% of requests)
+<span class="hljs-bullet">2.</span> Latency spike (P99 &gt;10ms)
+<span class="hljs-bullet">3.</span> Cache miss rate (&gt;5%)
+<span class="hljs-bullet">4.</span> Redis connection failures
+<span class="hljs-bullet">5.</span> Configuration sync delays
+<span class="hljs-bullet">6.</span> Unusual traffic patterns (potential attack)
+
+Monitoring Dashboards:
+<span class="hljs-bullet">1.</span> Real-time traffic overview
+<span class="hljs-bullet">2.</span> Per-user quota utilization
+<span class="hljs-bullet">3.</span> Per-endpoint throttle rates
+<span class="hljs-bullet">4.</span> System health metrics
+<span class="hljs-bullet">5.</span> Cost and capacity planning</code></pre></div><h2 id="section-21">Security and Abuse Prevention</h2>
+<h3 id="section-22">Multi-Layer Defense</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">┌─────────────────────────────────────────────────────────┐
+│                  Security Layers                        │
+├─────────────────────────────────────────────────────────┤
+│  Layer 1</span><span class="hljs-punctuation">:</span> <span class="hljs-string">IP Blocklist (DDoS protection)                │</span>
+<span class="hljs-attribute">│  Layer 2</span><span class="hljs-punctuation">:</span> <span class="hljs-string">API Key Validation                            │</span>
+<span class="hljs-attribute">│  Layer 3</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Rate Limiting (this system)                   │</span>
+<span class="hljs-attribute">│  Layer 4</span><span class="hljs-punctuation">:</span> <span class="hljs-string">WAF Rules (SQL injection, XSS)                │</span>
+<span class="hljs-attribute">│  Layer 5</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Behavioral Analysis (ML-based)                │</span>
+<span class="hljs-attribute">└─────────────────────────────────────────────────────────┘
+
+Abuse Detection</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rapid requests from single IP</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Distributed attack patterns</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Credential stuffing attempts</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">API key sharing detection</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Unusual geographic patterns</span></code></pre></div><p>This architecture provides a robust, scalable, and accurate rate limiting system that can handle massive traffic while maintaining low latency and high availability.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/rate-limiter/02-scale-constraints.html" class="gen-page-btn gen-page-prev">← Scale & Constraints</a>
+        <a href="/problems/rate-limiter/04-database-design.html" class="gen-page-btn gen-page-next">Database Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">High-Level Architecture Overview</a>
+<a href="#section-1" class="toc-link toc-link--sub">System Architecture Principles</a>
+<a href="#section-2" class="toc-link toc-link--sub">Core Architecture Components</a>
+<a href="#section-3" class="toc-link ">Rate Limiting Gateway</a>
+<a href="#section-4" class="toc-link toc-link--sub">Request Interception Flow</a>
+<a href="#section-5" class="toc-link toc-link--sub">Gateway Components</a>
+<a href="#section-6" class="toc-link ">Rate Limiting Algorithms Implementation</a>
+<a href="#section-7" class="toc-link toc-link--sub">Token Bucket Algorithm</a>
+<a href="#section-8" class="toc-link toc-link--sub">Sliding Window Counter Algorithm</a>
+<a href="#section-9" class="toc-link toc-link--sub">Fixed Window Counter Algorithm</a>
+<a href="#section-10" class="toc-link toc-link--sub">Sliding Window Log Algorithm</a>
+<a href="#section-11" class="toc-link ">Distributed Rate Limiting Architecture</a>
+<a href="#section-12" class="toc-link toc-link--sub">Centralized Counter Approach</a>
+<a href="#section-13" class="toc-link toc-link--sub">Local Counter with Synchronization</a>
+<a href="#section-14" class="toc-link toc-link--sub">Hybrid Approach (Recommended)</a>
+<a href="#section-15" class="toc-link ">Configuration Service Architecture</a>
+<a href="#section-16" class="toc-link toc-link--sub">Rule Management System</a>
+<a href="#section-17" class="toc-link toc-link--sub">Rule Matching and Priority</a>
+<a href="#section-18" class="toc-link ">Metrics and Analytics Architecture</a>
+<a href="#section-19" class="toc-link toc-link--sub">Real-time Metrics Pipeline</a>
+<a href="#section-20" class="toc-link toc-link--sub">Alerting and Monitoring</a>
+<a href="#section-21" class="toc-link ">Security and Abuse Prevention</a>
+<a href="#section-22" class="toc-link toc-link--sub">Multi-Layer Defense</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

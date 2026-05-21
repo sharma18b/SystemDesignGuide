@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Distributed Tracing | Learn System Design</title>
+  <meta name="description" content="Database Design for Distributed Tracing system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Distributed Tracing">
+  <meta property="og:description" content="Database Design for Distributed Tracing system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/distributed-tracing/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/distributed-tracing/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Distributed Tracing",
+    "description": "Database Design for Distributed Tracing system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/distributed-tracing/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Distributed Tracing</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Distributed Tracing</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/distributed-tracing/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/distributed-tracing/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/distributed-tracing/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/distributed-tracing/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/distributed-tracing/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/distributed-tracing/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/distributed-tracing/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/distributed-tracing/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/distributed-tracing/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/distributed-tracing/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/distributed-tracing/">Distributed Tracing</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 10 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Tracing System - Database Design</h1>
+<h2 id="section-0">Overview</h2>
+<p>The database design for a distributed tracing system must optimize for two fundamentally different access patterns: high-throughput append-only writes (span ingestion) and complex read queries (trace retrieval, search, analytics). This dual nature drives a polyglot persistence approach where different storage engines serve different query patterns. Production systems like Jaeger use Cassandra + Elasticsearch, while newer systems like Tempo use object storage with a search index.</p>
+<hr>
+<h2 id="section-1">Span Schema</h2>
+<h3 id="section-2">Core Span Data Model</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-protobuf"><span class="hljs-comment">// OpenTelemetry Span Protocol Buffer Definition</span>
+<span class="hljs-keyword">message </span><span class="hljs-title class_">Span</span> {
+  <span class="hljs-type">bytes</span> trace_id = <span class="hljs-number">1</span>;           <span class="hljs-comment">// 16 bytes, globally unique</span>
+  <span class="hljs-type">bytes</span> span_id = <span class="hljs-number">2</span>;            <span class="hljs-comment">// 8 bytes, unique within a trace</span>
+  <span class="hljs-type">bytes</span> parent_span_id = <span class="hljs-number">3</span>;     <span class="hljs-comment">// 8 bytes, empty for root span</span>
+  <span class="hljs-type">string</span> name = <span class="hljs-number">4</span>;              <span class="hljs-comment">// operation name</span>
+  SpanKind kind = <span class="hljs-number">5</span>;            <span class="hljs-comment">// CLIENT, SERVER, PRODUCER, CONSUMER, INTERNAL</span>
+  <span class="hljs-type">fixed64</span> start_time_unix_nano = <span class="hljs-number">6</span>;
+  <span class="hljs-type">fixed64</span> end_time_unix_nano = <span class="hljs-number">7</span>;
+  <span class="hljs-keyword">repeated</span> KeyValue attributes = <span class="hljs-number">8</span>;
+  <span class="hljs-keyword">repeated</span> Event events = <span class="hljs-number">10</span>;
+  <span class="hljs-keyword">repeated</span> Link links = <span class="hljs-number">12</span>;
+  Status status = <span class="hljs-number">14</span>;
+  Resource resource = <span class="hljs-number">15</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">Event</span> {
+  <span class="hljs-type">fixed64</span> time_unix_nano = <span class="hljs-number">1</span>;
+  <span class="hljs-type">string</span> name = <span class="hljs-number">2</span>;
+  <span class="hljs-keyword">repeated</span> KeyValue attributes = <span class="hljs-number">3</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">Link</span> {
+  <span class="hljs-type">bytes</span> trace_id = <span class="hljs-number">1</span>;
+  <span class="hljs-type">bytes</span> span_id = <span class="hljs-number">2</span>;
+  <span class="hljs-keyword">repeated</span> KeyValue attributes = <span class="hljs-number">3</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">Status</span> {
+  StatusCode code = <span class="hljs-number">1</span>;    <span class="hljs-comment">// UNSET, OK, ERROR</span>
+  <span class="hljs-type">string</span> message = <span class="hljs-number">2</span>;
+}</code></pre></div><h3 id="section-3">Semantic Conventions (Standard Tags)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">HTTP <span class="hljs-params">Spans:</span>
+<span class="hljs-operator">-</span> http.<span class="hljs-params">method:</span> GET, POST, PUT, DELETE
+<span class="hljs-operator">-</span> http.<span class="hljs-params">url:</span> full URL
+<span class="hljs-operator">-</span> http.<span class="hljs-params">status_code:</span> <span class="hljs-number">200</span>, <span class="hljs-number">404</span>, <span class="hljs-number">500</span>
+<span class="hljs-operator">-</span> http.<span class="hljs-params">request_content_length:</span> bytes
+
+Database <span class="hljs-params">Spans:</span>
+<span class="hljs-operator">-</span> db.<span class="hljs-params">system:</span> mysql, postgresql, redis
+<span class="hljs-operator">-</span> db.<span class="hljs-params">statement:</span> <span class="hljs-string">&quot;SELECT * FROM users WHERE id = ?&quot;</span>
+<span class="hljs-operator">-</span> db.<span class="hljs-params">operation:</span> SELECT, INSERT, UPDATE
+
+RPC <span class="hljs-params">Spans:</span>
+<span class="hljs-operator">-</span> rpc.<span class="hljs-params">system:</span> grpc, thrift
+<span class="hljs-operator">-</span> rpc.<span class="hljs-params">service:</span> service name
+<span class="hljs-operator">-</span> rpc.<span class="hljs-params">method:</span> method name
+
+Messaging <span class="hljs-params">Spans:</span>
+<span class="hljs-operator">-</span> messaging.<span class="hljs-params">system:</span> kafka, rabbitmq, sqs
+<span class="hljs-operator">-</span> messaging.<span class="hljs-params">destination:</span> topic<span class="hljs-symbol">/queue</span> name
+<span class="hljs-operator">-</span> messaging.<span class="hljs-params">operation:</span> send, receive, process</code></pre></div><hr>
+<h2 id="section-4">Trace Assembly Data Model</h2>
+<h3 id="section-5">Trace as a Directed Acyclic Graph (DAG)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-selector-tag">A</span> <span class="hljs-selector-tag">trace</span> <span class="hljs-selector-tag">is</span> <span class="hljs-selector-tag">a</span> <span class="hljs-selector-tag">collection</span> <span class="hljs-selector-tag">of</span> <span class="hljs-selector-tag">spans</span> <span class="hljs-selector-tag">sharing</span> <span class="hljs-selector-tag">the</span> <span class="hljs-selector-tag">same</span> <span class="hljs-selector-tag">trace_id</span>.
+<span class="hljs-selector-tag">Spans</span> <span class="hljs-selector-tag">form</span> <span class="hljs-selector-tag">a</span> <span class="hljs-selector-tag">DAG</span> <span class="hljs-selector-tag">via</span> <span class="hljs-selector-tag">parent_span_id</span> <span class="hljs-selector-tag">references</span>.
+<span class="hljs-selector-tag">Root</span> <span class="hljs-selector-tag">span</span> <span class="hljs-selector-tag">has</span> <span class="hljs-selector-tag">no</span> <span class="hljs-selector-tag">parent</span> (entry point of the request).
+
+<span class="hljs-selector-tag">Example</span> <span class="hljs-selector-tag">Trace</span> <span class="hljs-selector-tag">DAG</span>:
+                <span class="hljs-selector-attr">[API Gateway: GET /order/123]</span>
+                       (root span)
+                      /           \
+    <span class="hljs-selector-attr">[Auth: validate]</span>    <span class="hljs-selector-attr">[Order Service: getOrder]</span>
+                          /        |         \
+            <span class="hljs-selector-attr">[DB: SELECT]</span>  <span class="hljs-selector-attr">[Cache: GET]</span>  <span class="hljs-selector-attr">[Payment: getStatus]</span>
+                                              |
+                                        <span class="hljs-selector-attr">[DB: SELECT payment]</span>
+
+<span class="hljs-selector-tag">Assembly</span> <span class="hljs-selector-tag">Algorithm</span>:
+<span class="hljs-number">1</span>. <span class="hljs-selector-tag">Collect</span> <span class="hljs-keyword">all</span> <span class="hljs-selector-tag">spans</span> <span class="hljs-selector-tag">with</span> <span class="hljs-selector-tag">matching</span> <span class="hljs-selector-tag">trace_id</span>
+<span class="hljs-number">2</span>. <span class="hljs-selector-tag">Build</span> <span class="hljs-selector-tag">parent-to-children</span> <span class="hljs-selector-tag">adjacency</span> <span class="hljs-selector-tag">list</span>
+<span class="hljs-number">3</span>. <span class="hljs-selector-tag">Identify</span> <span class="hljs-selector-tag">root</span>(s): <span class="hljs-selector-tag">spans</span> <span class="hljs-selector-tag">with</span> <span class="hljs-selector-tag">no</span> <span class="hljs-selector-tag">parent_span_id</span>
+<span class="hljs-number">4</span>. <span class="hljs-selector-tag">Compute</span> <span class="hljs-selector-tag">critical</span> <span class="hljs-selector-tag">path</span> (longest sequential chain)
+<span class="hljs-number">5</span>. <span class="hljs-selector-tag">Calculate</span> <span class="hljs-selector-tag">trace</span> <span class="hljs-selector-tag">duration</span>: <span class="hljs-selector-tag">max</span>(end_time) <span class="hljs-selector-tag">-</span> <span class="hljs-selector-tag">min</span>(start_time)</code></pre></div><h3 id="section-6">Trace Metadata (Computed at Assembly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;trace_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;abc123def456...&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;root_service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;api-gateway&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;root_operation&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;GET /order/123&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;start_time&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-15T10:30:00.000Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;duration_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">245</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;span_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">7</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;service_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">4</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;services&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;api-gateway&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;auth-service&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;order-service&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;payment-service&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;has_error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;critical_path_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">220</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;depth&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">4</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;width&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3</span>
+<span class="hljs-punctuation">}</span></code></pre></div><hr>
+<h2 id="section-7">Primary Storage: Cassandra</h2>
+<h3 id="section-8">Schema Design</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> KEYSPACE tracing <span class="hljs-keyword">WITH</span> <span class="hljs-keyword">replication</span> = {
+  <span class="hljs-string">&#x27;class&#x27;</span>: <span class="hljs-string">&#x27;NetworkTopologyStrategy&#x27;</span>,
+  <span class="hljs-string">&#x27;us-east-1&#x27;</span>: <span class="hljs-number">3</span>,
+  <span class="hljs-string">&#x27;us-west-2&#x27;</span>: <span class="hljs-number">3</span>
+};
+
+<span class="hljs-comment">-- Main spans table: partitioned by trace_id</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> tracing.spans_by_trace (
+    trace_id        blob,
+    span_id         blob,
+    parent_span_id  blob,
+    operation_name  <span class="hljs-type">text</span>,
+    service_name    <span class="hljs-type">text</span>,
+    span_kind       tinyint,
+    start_time      <span class="hljs-type">timestamp</span>,
+    duration_us     <span class="hljs-type">bigint</span>,
+    status_code     tinyint,
+    status_message  <span class="hljs-type">text</span>,
+    tags            map&lt;<span class="hljs-type">text</span>, <span class="hljs-type">text</span>&gt;,
+    events          list&lt;frozen&lt;span_event&gt;&gt;,
+    links           list&lt;frozen&lt;span_link&gt;&gt;,
+    process_tags    map&lt;<span class="hljs-type">text</span>, <span class="hljs-type">text</span>&gt;,
+    <span class="hljs-keyword">PRIMARY KEY</span> (trace_id, span_id)
+) <span class="hljs-keyword">WITH</span> compaction = {
+    <span class="hljs-string">&#x27;class&#x27;</span>: <span class="hljs-string">&#x27;TimeWindowCompactionStrategy&#x27;</span>,
+    <span class="hljs-string">&#x27;compaction_window_size&#x27;</span>: <span class="hljs-string">&#x27;1&#x27;</span>,
+    <span class="hljs-string">&#x27;compaction_window_unit&#x27;</span>: <span class="hljs-string">&#x27;HOURS&#x27;</span>
+  }
+  <span class="hljs-keyword">AND</span> default_time_to_live = <span class="hljs-number">604800</span>
+  <span class="hljs-keyword">AND</span> gc_grace_seconds = <span class="hljs-number">86400</span>;
+
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TYPE</span> tracing.span_event (
+    <span class="hljs-type">timestamp</span>   <span class="hljs-type">timestamp</span>,
+    <span class="hljs-type">name</span>        <span class="hljs-type">text</span>,
+    attributes  map&lt;<span class="hljs-type">text</span>, <span class="hljs-type">text</span>&gt;
+);
+
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TYPE</span> tracing.span_link (
+    trace_id    blob,
+    span_id     blob,
+    attributes  map&lt;<span class="hljs-type">text</span>, <span class="hljs-type">text</span>&gt;
+);
+
+<span class="hljs-comment">-- Service index: find traces by service and time range</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> tracing.traces_by_service (
+    service_name    <span class="hljs-type">text</span>,
+    date_bucket     <span class="hljs-type">text</span>,
+    start_time      <span class="hljs-type">timestamp</span>,
+    trace_id        blob,
+    operation_name  <span class="hljs-type">text</span>,
+    duration_us     <span class="hljs-type">bigint</span>,
+    has_error       <span class="hljs-type">boolean</span>,
+    span_count      <span class="hljs-type">int</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> ((service_name, date_bucket), start_time, trace_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (start_time <span class="hljs-keyword">DESC</span>, trace_id <span class="hljs-keyword">ASC</span>)
+  <span class="hljs-keyword">AND</span> default_time_to_live = <span class="hljs-number">604800</span>;
+
+<span class="hljs-comment">-- Duration index: find slow traces</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> tracing.traces_by_duration (
+    service_name    <span class="hljs-type">text</span>,
+    date_bucket     <span class="hljs-type">text</span>,
+    duration_bucket <span class="hljs-type">text</span>,
+    duration_us     <span class="hljs-type">bigint</span>,
+    trace_id        blob,
+    start_time      <span class="hljs-type">timestamp</span>,
+    operation_name  <span class="hljs-type">text</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> ((service_name, date_bucket, duration_bucket), duration_us, trace_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (duration_us <span class="hljs-keyword">DESC</span>, trace_id <span class="hljs-keyword">ASC</span>)
+  <span class="hljs-keyword">AND</span> default_time_to_live = <span class="hljs-number">604800</span>;
+
+<span class="hljs-comment">-- Tag index: find traces by specific tag values</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> tracing.traces_by_tag (
+    service_name    <span class="hljs-type">text</span>,
+    tag_key         <span class="hljs-type">text</span>,
+    tag_value       <span class="hljs-type">text</span>,
+    date_bucket     <span class="hljs-type">text</span>,
+    start_time      <span class="hljs-type">timestamp</span>,
+    trace_id        blob,
+    duration_us     <span class="hljs-type">bigint</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> ((service_name, tag_key, tag_value, date_bucket), start_time, trace_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (start_time <span class="hljs-keyword">DESC</span>, trace_id <span class="hljs-keyword">ASC</span>)
+  <span class="hljs-keyword">AND</span> default_time_to_live = <span class="hljs-number">604800</span>;</code></pre></div><h3 id="section-9">Write Path Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Batch <span class="hljs-keyword">Write</span> Strategy:
+<span class="hljs-number">1</span>. <span class="hljs-keyword">Group</span> <span class="hljs-title">spans</span> by trace_id (same partition)
+<span class="hljs-number">2</span>. Use unlogged batches for spans within same trace
+<span class="hljs-number">3</span>. <span class="hljs-keyword">Write</span> index entries asynchronously
+<span class="hljs-number">4</span>. Use LOCAL_QUORUM for spans, LOCAL_ONE for indexes
+
+<span class="hljs-keyword">Write</span> Amplification:
+- <span class="hljs-number">1</span> span <span class="hljs-keyword">write</span> produces: <span class="hljs-number">1</span> spans_by_trace + <span class="hljs-number">1</span> traces_by_service +
+  <span class="hljs-number">1</span> traces_by_duration + N traces_by_tag (per indexed <span class="hljs-keyword">tag</span>)
+- Typical amplification: <span class="hljs-number">5</span>-<span class="hljs-number">8</span>x per span
+- Mitigated by: selective <span class="hljs-keyword">tag</span> <span class="hljs-title">indexing</span>, async index writes</code></pre></div><hr>
+<h2 id="section-10">Search Storage: Elasticsearch</h2>
+<h3 id="section-11">Index Template</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;index_patterns&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;jaeger-span-*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;settings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;number_of_shards&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;number_of_replicas&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;index.refresh_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;5s&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;index.translog.durability&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;async&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;index.codec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;best_compression&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;index.mapping.total_fields.limit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2000</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;mappings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;traceID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;spanID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;parentSpanID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;operationName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;serviceName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;startTime&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;date&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;format&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;epoch_micros&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;startTimeMillis&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;date&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;duration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;long&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;tags&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;nested&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;tag&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;object&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;http_method&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;http_status_code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;http_url&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;boolean&quot;</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;process&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;serviceName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;tags&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;nested&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+              <span class="hljs-attr">&quot;key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+              <span class="hljs-attr">&quot;value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span> <span class="hljs-punctuation">}</span>
+            <span class="hljs-punctuation">}</span>
+          <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-12">Index Lifecycle Management</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;policy&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;phases&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;hot&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;rollover&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;max_size&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;50gb&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;max_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1d&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;set_priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;warm&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2d&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;shrink&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;number_of_shards&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;forcemerge&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;max_num_segments&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;allocate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;require&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;warm&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;cold&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;7d&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;freeze&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;allocate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;require&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cold&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;delete&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;30d&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;delete&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><hr>
+<h2 id="section-13">Analytics Storage: ClickHouse</h2>
+<h3 id="section-14">Schema for Aggregated Analytics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> spans (
+    trace_id        FixedString(<span class="hljs-number">16</span>),
+    span_id         FixedString(<span class="hljs-number">8</span>),
+    parent_span_id  FixedString(<span class="hljs-number">8</span>),
+    service_name    LowCardinality(String),
+    operation_name  LowCardinality(String),
+    span_kind       Enum8(<span class="hljs-string">&#x27;INTERNAL&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">0</span>,<span class="hljs-string">&#x27;SERVER&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>,<span class="hljs-string">&#x27;CLIENT&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>,<span class="hljs-string">&#x27;PRODUCER&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>,<span class="hljs-string">&#x27;CONSUMER&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">4</span>),
+    start_time      DateTime64(<span class="hljs-number">6</span>),
+    duration_us     UInt64,
+    status_code     Enum8(<span class="hljs-string">&#x27;UNSET&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">0</span>, <span class="hljs-string">&#x27;OK&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;ERROR&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>),
+    http_method     LowCardinality(Nullable(String)),
+    http_status_code Nullable(UInt16),
+    tags            Map(String, String),
+    INDEX idx_service service_name TYPE <span class="hljs-keyword">set</span>(<span class="hljs-number">100</span>) GRANULARITY <span class="hljs-number">4</span>,
+    INDEX idx_duration duration_us TYPE minmax GRANULARITY <span class="hljs-number">4</span>
+) ENGINE <span class="hljs-operator">=</span> MergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toDate(start_time)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (service_name, operation_name, start_time, trace_id)
+TTL start_time <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">30</span> <span class="hljs-keyword">DAY</span>
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;
+
+<span class="hljs-comment">-- Pre-aggregated service metrics</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> service_metrics_mv
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toDate(time_bucket)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (service_name, operation_name, time_bucket)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    service_name,
+    operation_name,
+    toStartOfMinute(start_time) <span class="hljs-keyword">AS</span> time_bucket,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">AS</span> request_count,
+    countIf(status_code <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;ERROR&#x27;</span>) <span class="hljs-keyword">AS</span> error_count,
+    <span class="hljs-built_in">sum</span>(duration_us) <span class="hljs-keyword">AS</span> total_duration_us,
+    <span class="hljs-built_in">min</span>(duration_us) <span class="hljs-keyword">AS</span> min_duration_us,
+    <span class="hljs-built_in">max</span>(duration_us) <span class="hljs-keyword">AS</span> max_duration_us
+<span class="hljs-keyword">FROM</span> spans
+<span class="hljs-keyword">WHERE</span> span_kind <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;SERVER&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> service_name, operation_name, time_bucket;
+
+<span class="hljs-comment">-- Service dependency graph</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> service_dependencies_mv
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toDate(time_bucket)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (caller_service, callee_service, time_bucket)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    s1.service_name <span class="hljs-keyword">AS</span> caller_service,
+    s2.service_name <span class="hljs-keyword">AS</span> callee_service,
+    toStartOfHour(s1.start_time) <span class="hljs-keyword">AS</span> time_bucket,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">AS</span> call_count,
+    countIf(s2.status_code <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;ERROR&#x27;</span>) <span class="hljs-keyword">AS</span> error_count,
+    <span class="hljs-built_in">avg</span>(s2.duration_us) <span class="hljs-keyword">AS</span> avg_duration_us
+<span class="hljs-keyword">FROM</span> spans s1
+<span class="hljs-keyword">INNER</span> <span class="hljs-keyword">JOIN</span> spans s2 <span class="hljs-keyword">ON</span> s1.trace_id <span class="hljs-operator">=</span> s2.trace_id
+    <span class="hljs-keyword">AND</span> s1.span_id <span class="hljs-operator">=</span> s2.parent_span_id
+<span class="hljs-keyword">WHERE</span> s1.service_name <span class="hljs-operator">!=</span> s2.service_name
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> caller_service, callee_service, time_bucket;</code></pre></div><hr>
+<h2 id="section-15">Time-Series Partitioning Strategy</h2>
+<h3 id="section-16">Partition Design</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Time-Based Partitioning:
+|<span class="hljs-string"> Storage Engine </span>|<span class="hljs-string"> Partition Key        </span>|<span class="hljs-string"> Partition Size  </span>|
+|<span class="hljs-string">----------------</span>|<span class="hljs-string">---------------------</span>|<span class="hljs-string">-----------------</span>|
+|<span class="hljs-string"> Cassandra      </span>|<span class="hljs-string"> (service, date)     </span>|<span class="hljs-string"> 1-10 GB         </span>|
+|<span class="hljs-string"> Elasticsearch  </span>|<span class="hljs-string"> Daily index rollover</span>|<span class="hljs-string"> ~50 GB/index    </span>|
+|<span class="hljs-string"> ClickHouse     </span>|<span class="hljs-string"> toDate(start_time)  </span>|<span class="hljs-string"> 50-100 GB       </span>|
+
+Avoiding Hot Partitions in Cassandra:
+- Problem: Popular services create hot partitions
+- Solution: Composite partition key with time bucketing
+
+-- Distribute across time buckets
+PRIMARY KEY ((service_name, date_bucket), start_time)
+
+-- Add hash bucket for very hot services
+PRIMARY KEY ((service_name, date_bucket, hash_bucket), start_time)
+-- hash_bucket = trace_id % 16</code></pre></div><hr>
+<h2 id="section-17">Tag Indexing for Flexible Queries</h2>
+<h3 id="section-18">Tag Index Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Challenge: Tags <span class="hljs-keyword">are</span> arbitrary key<span class="hljs-operator">-</span><span class="hljs-keyword">value</span> pairs <span class="hljs-keyword">with</span> high <span class="hljs-keyword">cardinality</span>
+<span class="hljs-operator">-</span> Total <span class="hljs-keyword">unique</span> tag keys: <span class="hljs-operator">~</span><span class="hljs-number">500</span>
+<span class="hljs-operator">-</span> High<span class="hljs-operator">-</span><span class="hljs-keyword">cardinality</span>: user_id, request_id (millions <span class="hljs-keyword">of</span> <span class="hljs-keyword">values</span>)
+<span class="hljs-operator">-</span> Low<span class="hljs-operator">-</span><span class="hljs-keyword">cardinality</span>: http.method, status_code (tens <span class="hljs-keyword">of</span> <span class="hljs-keyword">values</span>)
+
+Indexing Approach:
+<span class="hljs-number">1.</span> Whitelist indexed tags (configured <span class="hljs-keyword">per</span> service):
+   <span class="hljs-operator">-</span> http.method, http.status_code, error, component
+   <span class="hljs-operator">-</span> Custom business tags: customer_tier, feature_flag
+
+<span class="hljs-number">2.</span> <span class="hljs-keyword">Skip</span> high<span class="hljs-operator">-</span><span class="hljs-keyword">cardinality</span> tags <span class="hljs-keyword">in</span> indexes:
+   <span class="hljs-operator">-</span> user_id, session_id → <span class="hljs-keyword">only</span> <span class="hljs-keyword">in</span> raw span storage
+   <span class="hljs-operator">-</span> Queryable via trace_id lookup, <span class="hljs-keyword">not</span> via <span class="hljs-keyword">search</span>
+
+<span class="hljs-number">3.</span> Bloom filters <span class="hljs-keyword">for</span> existence queries:
+   <span class="hljs-operator">-</span> &quot;Does any span have tag X=Y?&quot;
+   <span class="hljs-operator">-</span> <span class="hljs-literal">False</span> positive rate: <span class="hljs-number">1</span><span class="hljs-operator">%</span>
+   <span class="hljs-operator">-</span> Memory: <span class="hljs-operator">~</span><span class="hljs-number">10</span> bits <span class="hljs-keyword">per</span> entry</code></pre></div><h3 id="section-19">Cardinality Management</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Track tag cardinality for index decisions</span>
+<span class="hljs-keyword">SELECT</span>
+    tag_key,
+    uniqExact(tag_value) <span class="hljs-keyword">as</span> <span class="hljs-keyword">cardinality</span>,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> usage_count
+<span class="hljs-keyword">FROM</span> spans
+<span class="hljs-keyword">ARRAY</span> <span class="hljs-keyword">JOIN</span> mapKeys(tags) <span class="hljs-keyword">AS</span> tag_key, mapValues(tags) <span class="hljs-keyword">AS</span> tag_value
+<span class="hljs-keyword">WHERE</span> start_time <span class="hljs-operator">&gt;</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">DAY</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> tag_key
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">cardinality</span> <span class="hljs-keyword">DESC</span>;
+
+<span class="hljs-comment">-- Results guide indexing:</span>
+<span class="hljs-comment">-- request_id       | 50,000,000 → DO NOT INDEX</span>
+<span class="hljs-comment">-- http.url         | 5,000      → INDEX (moderate)</span>
+<span class="hljs-comment">-- http.method      | 7          → INDEX (low cardinality)</span>
+<span class="hljs-comment">-- http.status_code | 25         → INDEX (low cardinality)</span></code></pre></div><hr>
+<h2 id="section-20">Service Dependency Graph Storage</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-comment">-- Cassandra: Current service graph</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> tracing.service_graph (
+    caller_service  <span class="hljs-type">text</span>,
+    callee_service  <span class="hljs-type">text</span>,
+    protocol        <span class="hljs-type">text</span>,
+    last_seen       <span class="hljs-type">timestamp</span>,
+    call_rate_per_sec <span class="hljs-type">float</span>,
+    error_rate      <span class="hljs-type">float</span>,
+    avg_duration_ms <span class="hljs-type">float</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (caller_service, callee_service, protocol)
+);
+
+<span class="hljs-comment">-- Operations per service</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> tracing.service_operations (
+    service_name    <span class="hljs-type">text</span>,
+    operation_name  <span class="hljs-type">text</span>,
+    span_kind       <span class="hljs-type">text</span>,
+    last_seen       <span class="hljs-type">timestamp</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (service_name, operation_name)
+);</code></pre></div><hr>
+<h2 id="section-21">Retention and TTL Policies</h2>
+<h3 id="section-22">Multi-Tier Retention</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">|<span class="hljs-string"> Data Type              </span>|<span class="hljs-string"> Hot    </span>|<span class="hljs-string"> Warm   </span>|<span class="hljs-string"> Cold    </span>|<span class="hljs-string"> Archive </span>|
+|<span class="hljs-string">------------------------</span>|<span class="hljs-string">--------</span>|<span class="hljs-string">--------</span>|<span class="hljs-string">---------</span>|<span class="hljs-string">---------</span>|
+|<span class="hljs-string"> Raw spans              </span>|<span class="hljs-string"> 2 days </span>|<span class="hljs-string"> 7 days </span>|<span class="hljs-string"> 30 days </span>|<span class="hljs-string"> -       </span>|
+|<span class="hljs-string"> Span indexes           </span>|<span class="hljs-string"> 2 days </span>|<span class="hljs-string"> 7 days </span>|<span class="hljs-string"> 14 days </span>|<span class="hljs-string"> -       </span>|
+|<span class="hljs-string"> Service metrics (1min) </span>|<span class="hljs-string"> 7 days </span>|<span class="hljs-string"> 30 days</span>|<span class="hljs-string"> -       </span>|<span class="hljs-string"> -       </span>|
+|<span class="hljs-string"> Service metrics (1hr)  </span>|<span class="hljs-string"> 30 days</span>|<span class="hljs-string"> 90 days</span>|<span class="hljs-string"> 1 year  </span>|<span class="hljs-string"> -       </span>|
+|<span class="hljs-string"> Dependency graph       </span>|<span class="hljs-string"> 30 days</span>|<span class="hljs-string"> 90 days</span>|<span class="hljs-string"> 1 year  </span>|<span class="hljs-string"> -       </span>|
+|<span class="hljs-string"> Error traces           </span>|<span class="hljs-string"> 7 days </span>|<span class="hljs-string"> 30 days</span>|<span class="hljs-string"> 90 days </span>|<span class="hljs-string"> 1 year  </span>|
+
+Selective Retention (Keep Important Traces Longer):
+1. Error traces (status_code = ERROR): 90 days
+2. Slow traces (duration &gt; P99): 30 days
+3. Traces matching alert rules: 90 days
+4. Manually bookmarked traces: 1 year
+5. Traces linked to incidents: 1 year</code></pre></div><hr>
+<h2 id="section-23">Storage Engine Comparison</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">|<span class="hljs-string"> Criteria         </span>|<span class="hljs-string"> Cassandra     </span>|<span class="hljs-string"> Elasticsearch </span>|<span class="hljs-string"> ClickHouse      </span>|
+|<span class="hljs-string">------------------</span>|<span class="hljs-string">---------------</span>|<span class="hljs-string">---------------</span>|<span class="hljs-string">-----------------</span>|
+|<span class="hljs-string"> Write throughput </span>|<span class="hljs-string"> Excellent     </span>|<span class="hljs-string"> Good          </span>|<span class="hljs-string"> Excellent       </span>|
+|<span class="hljs-string"> Read by ID       </span>|<span class="hljs-string"> Excellent     </span>|<span class="hljs-string"> Good          </span>|<span class="hljs-string"> Good            </span>|
+|<span class="hljs-string"> Full-text search </span>|<span class="hljs-string"> Poor          </span>|<span class="hljs-string"> Excellent     </span>|<span class="hljs-string"> Moderate        </span>|
+|<span class="hljs-string"> Aggregations     </span>|<span class="hljs-string"> Poor          </span>|<span class="hljs-string"> Moderate      </span>|<span class="hljs-string"> Excellent       </span>|
+|<span class="hljs-string"> Compression      </span>|<span class="hljs-string"> Good (3:1)    </span>|<span class="hljs-string"> Moderate (2:1)</span>|<span class="hljs-string"> Excellent (10:1)</span>|
+|<span class="hljs-string"> Operational cost </span>|<span class="hljs-string"> Moderate      </span>|<span class="hljs-string"> High          </span>|<span class="hljs-string"> Low             </span>|
+|<span class="hljs-string"> Best for         </span>|<span class="hljs-string"> Span storage  </span>|<span class="hljs-string"> Search/filter </span>|<span class="hljs-string"> Analytics       </span>|
+
+Recommended Architecture:
+- Primary storage: Cassandra (all spans, trace-by-ID retrieval)
+- Search index: Elasticsearch (tag search, filtering)
+- Analytics: ClickHouse (aggregations, percentiles, dashboards)
+- Long-term: S3/GCS (archived traces, cost-effective retention)</code></pre></div><p>This database design supports the full spectrum of distributed tracing workloads from high-throughput ingestion to complex analytical queries, following patterns proven at scale by Jaeger, Zipkin, and commercial APM systems.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/distributed-tracing/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/distributed-tracing/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Span Schema</a>
+<a href="#section-2" class="toc-link toc-link--sub">Core Span Data Model</a>
+<a href="#section-3" class="toc-link toc-link--sub">Semantic Conventions (Standard Tags)</a>
+<a href="#section-4" class="toc-link ">Trace Assembly Data Model</a>
+<a href="#section-5" class="toc-link toc-link--sub">Trace as a Directed Acyclic Graph (DAG)</a>
+<a href="#section-6" class="toc-link toc-link--sub">Trace Metadata (Computed at Assembly)</a>
+<a href="#section-7" class="toc-link ">Primary Storage: Cassandra</a>
+<a href="#section-8" class="toc-link toc-link--sub">Schema Design</a>
+<a href="#section-9" class="toc-link toc-link--sub">Write Path Optimization</a>
+<a href="#section-10" class="toc-link ">Search Storage: Elasticsearch</a>
+<a href="#section-11" class="toc-link toc-link--sub">Index Template</a>
+<a href="#section-12" class="toc-link toc-link--sub">Index Lifecycle Management</a>
+<a href="#section-13" class="toc-link ">Analytics Storage: ClickHouse</a>
+<a href="#section-14" class="toc-link toc-link--sub">Schema for Aggregated Analytics</a>
+<a href="#section-15" class="toc-link ">Time-Series Partitioning Strategy</a>
+<a href="#section-16" class="toc-link toc-link--sub">Partition Design</a>
+<a href="#section-17" class="toc-link ">Tag Indexing for Flexible Queries</a>
+<a href="#section-18" class="toc-link toc-link--sub">Tag Index Strategy</a>
+<a href="#section-19" class="toc-link toc-link--sub">Cardinality Management</a>
+<a href="#section-20" class="toc-link ">Service Dependency Graph Storage</a>
+<a href="#section-21" class="toc-link ">Retention and TTL Policies</a>
+<a href="#section-22" class="toc-link toc-link--sub">Multi-Tier Retention</a>
+<a href="#section-23" class="toc-link ">Storage Engine Comparison</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

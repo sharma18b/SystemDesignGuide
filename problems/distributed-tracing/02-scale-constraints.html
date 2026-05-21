@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scale & Constraints — Distributed Tracing | Learn System Design</title>
+  <meta name="description" content="Scale & Constraints for Distributed Tracing system design. Part 2 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scale & Constraints — Distributed Tracing">
+  <meta property="og:description" content="Scale & Constraints for Distributed Tracing system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/distributed-tracing/02-scale-constraints.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/distributed-tracing/02-scale-constraints.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scale & Constraints — Distributed Tracing",
+    "description": "Scale & Constraints for Distributed Tracing system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/distributed-tracing/02-scale-constraints.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Distributed Tracing</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Distributed Tracing</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/distributed-tracing/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/distributed-tracing/02-scale-constraints.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scale & Constraints</span></a>
+<a href="/problems/distributed-tracing/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Architecture</span></a>
+<a href="/problems/distributed-tracing/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Database Design</span></a>
+<a href="/problems/distributed-tracing/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/distributed-tracing/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/distributed-tracing/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/distributed-tracing/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/distributed-tracing/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/distributed-tracing/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/distributed-tracing/">Distributed Tracing</a> › Scale & Constraints
+        </nav>
+        <h1 class="gen-title">Scale & Constraints</h1>
+        <div class="gen-meta">
+          <span>📖 11 min read</span>
+          <span>📄 Part 2 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Tracing System - Scale and Constraints</h1>
+<h2 id="section-0">Overview</h2>
+<p>A distributed tracing system at scale must handle the telemetry output of thousands of microservices, each generating spans for every request they process. The scale challenges are unique: write-heavy workloads with append-only semantics, time-bounded queries, and the need to reconstruct full request paths from individually reported spans. Systems like Jaeger at Uber, Zipkin at Twitter, and Datadog APM handle millions of spans per second in production.</p>
+<hr>
+<h2 id="section-1">Span Volume Estimation</h2>
+<h3 id="section-2">Source Traffic Analysis</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Infrastructure <span class="hljs-params">Assumptions:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Microservices:</span> <span class="hljs-number">2</span>,<span class="hljs-number">000</span> services <span class="hljs-keyword">in</span> production
+<span class="hljs-operator">-</span> Average requests per <span class="hljs-params">service:</span> <span class="hljs-number">500</span> req<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Total system <span class="hljs-params">requests:</span> <span class="hljs-number">1</span>,<span class="hljs-number">000</span>,<span class="hljs-number">000</span> req<span class="hljs-symbol">/sec</span> (<span class="hljs-keyword">with</span> fan-out)
+<span class="hljs-operator">-</span> Average spans per <span class="hljs-params">request:</span> <span class="hljs-number">8</span><span class="hljs-operator">-</span><span class="hljs-number">12</span> (depth of call chain)
+<span class="hljs-operator">-</span> Peak <span class="hljs-params">multiplier:</span> <span class="hljs-number">3</span>x during traffic spikes
+
+Span Generation <span class="hljs-params">Rate:</span>
+<span class="hljs-operator">-</span> Steady <span class="hljs-params">state:</span> <span class="hljs-number">1</span>,<span class="hljs-number">000</span>,<span class="hljs-number">000</span> req<span class="hljs-symbol">/sec</span> × <span class="hljs-number">10</span> spans<span class="hljs-symbol">/req</span> <span class="hljs-operator">=</span> <span class="hljs-number">10</span>M spans<span class="hljs-symbol">/sec</span> generated
+<span class="hljs-operator">-</span> <span class="hljs-params">Peak:</span> <span class="hljs-number">30</span>M spans<span class="hljs-symbol">/sec</span> generated
+<span class="hljs-operator">-</span> Daily <span class="hljs-params">total:</span> <span class="hljs-number">10</span>M × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> <span class="hljs-operator">=</span> <span class="hljs-number">864</span> billion spans<span class="hljs-symbol">/day</span> generated</code></pre></div><h3 id="section-3">Span Size Breakdown</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Minimal Span (structured binary, e.g., Thrift/Protobuf)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">trace_id: 16 bytes (128-bit)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">span_id: 8 bytes (64-bit)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">parent_span_id: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">operation_name: 50 bytes average</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">service_name: 30 bytes average</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">start_time: 8 bytes (epoch microseconds)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">duration: 8 bytes (microseconds)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">status/flags: 4 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Subtotal: ~132 bytes</span>
+
+<span class="hljs-attribute">Tags (key-value pairs, average 5 per span)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">http.method: 10 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">http.status_code: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">http.url: 100 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">peer.service: 30 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">component: 20 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Subtotal: ~170 bytes</span>
+
+<span class="hljs-attribute">Logs/Events (average 1-2 per span)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">timestamp: 8 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">event message: 100 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Subtotal: ~120 bytes</span>
+
+<span class="hljs-attribute">Process/Resource Info</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">hostname: 30 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">ip: 15 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">version: 20 bytes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Subtotal: ~65 bytes</span>
+
+<span class="hljs-attribute">Total per span (binary)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">~500 bytes</span>
+<span class="hljs-attribute">Total per span (JSON wire format)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">~1.2 KB</span>
+<span class="hljs-attribute">Total per span (with request/response bodies)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">~5 KB (when enabled)</span></code></pre></div><hr>
+<h2 id="section-4">Trace Volume and Structure</h2>
+<h3 id="section-5">Trace Characteristics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Trace Composition</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Average spans per trace: 10</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Median spans per trace: 6</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">P99 spans per trace: 50 (complex workflows)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">P99.9 spans per trace: 200+ (batch operations)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Maximum trace depth: 15-20 levels</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Maximum trace width (fan-out): 100+ parallel spans</span>
+
+<span class="hljs-attribute">Trace Duration Distribution</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">P50: 50ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">P90: 200ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">P95: 500ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">P99: 2,000ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">P99.9: 10,000ms (long-running operations)</span>
+
+<span class="hljs-attribute">Trace Volume</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Total traces/sec: 1,000,000 (one trace per user request)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">After head-based sampling (1%): 10,000 traces/sec stored</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">After tail-based sampling (error + slow): 15,000 traces/sec stored</span></code></pre></div><h3 id="section-6">Trace Assembly Complexity</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Span Arrival Patterns</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Spans from a single trace arrive over 0-30 second window</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Out-of-order arrival is common (network delays)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Late spans (&gt;60 seconds) occur for async operations</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Orphan spans (missing parent): ~0.1% of all spans</span>
+
+<span class="hljs-attribute">Assembly Requirements</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Buffer window: 60 seconds for trace completion</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory per in-flight trace: ~5 KB (10 spans × 500 bytes)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Concurrent in-flight traces: 60 sec × 10,000 traces/sec = 600,000</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Memory for assembly buffer: 600,000 × 5 KB = 3 GB</span></code></pre></div><hr>
+<h2 id="section-7">Storage Requirements</h2>
+<h3 id="section-8">Raw Span Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">With <span class="hljs-number">1</span>% Head-Based <span class="hljs-params">Sampling:</span>
+<span class="hljs-operator">-</span> Stored spans<span class="hljs-operator">/</span><span class="hljs-params">sec:</span> <span class="hljs-number">100</span>,<span class="hljs-number">000</span>
+<span class="hljs-operator">-</span> Span size (compressed): <span class="hljs-number">200</span> bytes (<span class="hljs-number">2.5</span>:<span class="hljs-number">1</span> compression ratio)
+<span class="hljs-operator">-</span> Write <span class="hljs-params">throughput:</span> <span class="hljs-number">100</span>,<span class="hljs-number">000</span> × <span class="hljs-number">200</span> bytes <span class="hljs-operator">=</span> <span class="hljs-number">20</span> MB<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Daily <span class="hljs-params">storage:</span> <span class="hljs-number">20</span> MB<span class="hljs-symbol">/sec</span> × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> <span class="hljs-operator">=</span> <span class="hljs-number">1.7</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> Monthly <span class="hljs-params">storage:</span> <span class="hljs-number">1.7</span> TB × <span class="hljs-number">30</span> <span class="hljs-operator">=</span> <span class="hljs-number">51</span> TB<span class="hljs-symbol">/month</span>
+
+With Tail-Based Sampling (keeps errors <span class="hljs-operator">+</span> slow <span class="hljs-operator">+</span> <span class="hljs-number">0.5</span>% random):
+<span class="hljs-operator">-</span> Stored spans<span class="hljs-operator">/</span><span class="hljs-params">sec:</span> <span class="hljs-number">150</span>,<span class="hljs-number">000</span>
+<span class="hljs-operator">-</span> Daily <span class="hljs-params">storage:</span> <span class="hljs-number">2.6</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> Monthly <span class="hljs-params">storage:</span> <span class="hljs-number">78</span> TB<span class="hljs-symbol">/month</span>
+
+Replication (<span class="hljs-number">3</span>x for durability):
+<span class="hljs-operator">-</span> Effective monthly <span class="hljs-params">storage:</span> <span class="hljs-number">5</span>1-<span class="hljs-number">78</span> TB × <span class="hljs-number">3</span> <span class="hljs-operator">=</span> <span class="hljs-number">15</span>3-<span class="hljs-number">234</span> TB<span class="hljs-operator">/</span>month</code></pre></div><h3 id="section-9">Index Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Primary <span class="hljs-built_in">Index</span><span class="hljs-symbol">es:</span>
+- Service + <span class="hljs-built_in">time</span> ind<span class="hljs-symbol">ex:</span> ~<span class="hljs-number">10%</span> of raw data = <span class="hljs-number">5</span>-<span class="hljs-number">8</span> TB/<span class="hljs-built_in">month</span>
+- Operation + <span class="hljs-built_in">time</span> ind<span class="hljs-symbol">ex:</span> ~<span class="hljs-number">8%</span> of raw data = <span class="hljs-number">4</span>-<span class="hljs-number">6</span> TB/<span class="hljs-built_in">month</span>
+- <span class="hljs-built_in">Duration</span> ind<span class="hljs-symbol">ex:</span> ~<span class="hljs-number">5%</span> of raw data = <span class="hljs-number">2.5</span>-<span class="hljs-number">4</span> TB/<span class="hljs-built_in">month</span>
+- Tag indexes (selective)<span class="hljs-symbol">:</span> ~<span class="hljs-number">15%</span> of raw data = <span class="hljs-number">8</span>-<span class="hljs-number">12</span> TB/<span class="hljs-built_in">month</span>
+- Total <span class="hljs-built_in">index</span> overhe<span class="hljs-symbol">ad:</span> ~<span class="hljs-number">38%</span> of raw data
+
+Secondary <span class="hljs-built_in">Index</span><span class="hljs-symbol">es:</span>
+- Full-<span class="hljs-built_in">text</span> <span class="hljs-built_in">search</span> (Elasticsearch)<span class="hljs-symbol">:</span> <span class="hljs-number">2</span>x raw data size
+- Service dependency gra<span class="hljs-symbol">ph:</span> ~<span class="hljs-number">100</span> MB (aggregated)
+- Pre-computed metri<span class="hljs-symbol">cs:</span> ~<span class="hljs-number">500</span> GB/<span class="hljs-built_in">month</span></code></pre></div><h3 id="section-10">Retention Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Tiered Retention Strate<span class="hljs-symbol">gy:</span>
+┌─────────────────────────────────────────────────────────┐
+│ Tier      │ <span class="hljs-built_in">Duration</span> │ Data <span class="hljs-built_in">Type</span>        │ Storage       │
+├─────────────────────────────────────────────────────────┤
+│ Hot       │ <span class="hljs-number">2</span> <span class="hljs-built_in">days</span>   │ Full spans       │ SSD/NVMe     │
+│ Warm      │ <span class="hljs-number">7</span> <span class="hljs-built_in">days</span>   │ Full spans       │ SSD          │
+│ Standard  │ <span class="hljs-number">30</span> <span class="hljs-built_in">days</span>  │ Full spans       │ HDD          │
+│ Cold      │ <span class="hljs-number">90</span> <span class="hljs-built_in">days</span>  │ Sampled spans    │ Object store │
+│ Archive   │ <span class="hljs-number">1</span> <span class="hljs-built_in">year</span>   │ Aggregated only  │ <span class="hljs-symbol">S3</span>/GCS       │
+└─────────────────────────────────────────────────────────┘
+
+Total Active Storage (<span class="hljs-number">30</span>-<span class="hljs-built_in">day</span> full retention)<span class="hljs-symbol">:</span>
+- Raw spa<span class="hljs-symbol">ns:</span> <span class="hljs-number">51</span> TB
+- <span class="hljs-built_in">Index</span><span class="hljs-symbol">es:</span> <span class="hljs-number">20</span> TB
+- Replicat<span class="hljs-symbol">ed:</span> <span class="hljs-number">213</span> TB total cluster storage</code></pre></div><hr>
+<h2 id="section-11">Query Load and Latency Targets</h2>
+<h3 id="section-12">Query Patterns</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Query</span> <span class="hljs-keyword">Type</span> Distribution:
+- Trace <span class="hljs-keyword">by</span> ID <span class="hljs-keyword">lookup</span>: 60% of queries (direct link from logs/alerts)
+- <span class="hljs-keyword">Search</span> <span class="hljs-keyword">by</span> service + time: 20% of queries
+- <span class="hljs-keyword">Search</span> <span class="hljs-keyword">by</span> operation + duration: 10% of queries
+- Tag-based <span class="hljs-keyword">search</span>: 5% of queries
+- Dependency <span class="hljs-keyword">graph</span> queries: 3% of queries
+- Analytics/aggregation: 2% of queries
+
+<span class="hljs-keyword">Query</span> Volume:
+- <span class="hljs-keyword">Total</span> queries/sec: 500 (from developers, dashboards, alerts)
+- Peak queries/sec: 2,000 (during incidents)
+- Concurrent users: 200 (normal), 1,000 (incident)</code></pre></div><h3 id="section-13">Latency Targets</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Query Latency SL<span class="hljs-symbol">Os:</span>
+┌──────────────────────────────────────────────────────┐
+│ Query <span class="hljs-built_in">Type</span>              │ <span class="hljs-symbol">P50</span>    │ <span class="hljs-symbol">P95</span>    │ <span class="hljs-symbol">P99</span>      │
+├──────────────────────────────────────────────────────┤
+│ Trace by ID            │ <span class="hljs-number">50</span>ms   │ <span class="hljs-number">200</span>ms  │ <span class="hljs-number">500</span>ms   │
+│ Service <span class="hljs-built_in">search</span> (<span class="hljs-number">1</span>hr)   │ <span class="hljs-number">200</span>ms  │ <span class="hljs-number">1</span>s     │ <span class="hljs-number">3</span>s      │
+│ Tag <span class="hljs-built_in">search</span> (<span class="hljs-number">1</span>hr)       │ <span class="hljs-number">500</span>ms  │ <span class="hljs-number">2</span>s     │ <span class="hljs-number">5</span>s      │
+│ <span class="hljs-built_in">Duration</span> <span class="hljs-built_in">filter</span>        │ <span class="hljs-number">200</span>ms  │ <span class="hljs-number">1</span>s     │ <span class="hljs-number">3</span>s      │
+│ Dependency graph       │ <span class="hljs-number">100</span>ms  │ <span class="hljs-number">500</span>ms  │ <span class="hljs-number">1</span>s      │
+│ Analytics aggregation  │ <span class="hljs-number">1</span>s     │ <span class="hljs-number">5</span>s     │ <span class="hljs-number">10</span>s     │
+└──────────────────────────────────────────────────────┘
+
+Trace Assembly Laten<span class="hljs-symbol">cy:</span>
+- <span class="hljs-built_in">Small</span> trace (<span class="hljs-number">5</span> spans)<span class="hljs-symbol">:</span> <span class="hljs-number">10</span>ms
+- Medium trace (<span class="hljs-number">20</span> spans)<span class="hljs-symbol">:</span> <span class="hljs-number">50</span>ms
+- <span class="hljs-built_in">Large</span> trace (<span class="hljs-number">100</span>+ spans)<span class="hljs-symbol">:</span> <span class="hljs-number">200</span>ms
+- Very <span class="hljs-built_in">large</span> trace (<span class="hljs-number">1000</span>+ spans)<span class="hljs-symbol">:</span> <span class="hljs-number">1</span>-<span class="hljs-number">2</span>s</code></pre></div><hr>
+<h2 id="section-14">Sampling Rates and Storage Impact</h2>
+<h3 id="section-15">Sampling Strategy Comparison</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Strategy <span class="hljs-number">1</span>: Fixed <span class="hljs-number">1</span>% Head-Based Sampling
+<span class="hljs-operator">-</span> Spans <span class="hljs-params">stored:</span> <span class="hljs-number">100</span>K<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Storage:</span> <span class="hljs-number">1.7</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Cost:</span> $$$
+<span class="hljs-operator">-</span> <span class="hljs-params">Coverage:</span> Random, may miss errors
+<span class="hljs-operator">-</span> Latency <span class="hljs-params">overhead:</span> Minimal (decision at trace start)
+
+Strategy <span class="hljs-number">2</span>: Adaptive Sampling
+<span class="hljs-operator">-</span> High-traffic services (<span class="hljs-operator">&gt;</span><span class="hljs-number">10</span>K req<span class="hljs-operator">/</span>sec): <span class="hljs-number">0.1</span>% sampling
+<span class="hljs-operator">-</span> Medium-traffic services (<span class="hljs-number">1</span>K-<span class="hljs-number">10</span>K req<span class="hljs-operator">/</span>sec): <span class="hljs-number">1</span>% sampling
+<span class="hljs-operator">-</span> Low-traffic services (<span class="hljs-operator">&lt;</span><span class="hljs-number">1</span>K req<span class="hljs-operator">/</span>sec): <span class="hljs-number">10</span>% sampling
+<span class="hljs-operator">-</span> Error <span class="hljs-params">traces:</span> <span class="hljs-number">100</span>% sampling
+<span class="hljs-operator">-</span> Slow traces (<span class="hljs-operator">&gt;</span>P99): <span class="hljs-number">100</span>% sampling
+<span class="hljs-operator">-</span> Effective <span class="hljs-params">storage:</span> <span class="hljs-number">2.5</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Coverage:</span> Better error<span class="hljs-symbol">/latency</span> visibility
+
+Strategy <span class="hljs-number">3</span>: Tail-Based Sampling (<span class="hljs-number">1</span>% random <span class="hljs-operator">+</span> all errors <span class="hljs-operator">+</span> all slow)
+<span class="hljs-operator">-</span> Random <span class="hljs-params">sample:</span> <span class="hljs-number">100</span>K spans<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Error <span class="hljs-params">traces:</span> ~<span class="hljs-number">5</span>K spans<span class="hljs-symbol">/sec</span> (<span class="hljs-number">0.5</span>% error rate × full trace)
+<span class="hljs-operator">-</span> Slow <span class="hljs-params">traces:</span> ~<span class="hljs-number">10</span>K spans<span class="hljs-symbol">/sec</span> (P99 traces)
+<span class="hljs-operator">-</span> <span class="hljs-params">Total:</span> ~<span class="hljs-number">150</span>K spans<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Storage:</span> <span class="hljs-number">2.6</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Coverage:</span> Best for debugging, higher cost
+
+Strategy <span class="hljs-number">4</span>: Dynamic Rate Limiting
+<span class="hljs-operator">-</span> <span class="hljs-params">Budget:</span> <span class="hljs-number">200</span>K spans<span class="hljs-symbol">/sec</span> maximum
+<span class="hljs-operator">-</span> Distribute budget across services proportionally
+<span class="hljs-operator">-</span> <span class="hljs-params">Priority:</span> errors <span class="hljs-operator">&gt;</span> slow <span class="hljs-operator">&gt;</span> random
+<span class="hljs-operator">-</span> <span class="hljs-params">Storage:</span> Fixed at <span class="hljs-number">3.5</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Coverage:</span> Predictable cost, good coverage</code></pre></div><h3 id="section-16">Storage Savings Analysis</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Full Fidelity (no sampling):
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>M spans<span class="hljs-symbol">/sec</span> × <span class="hljs-number">500</span> bytes <span class="hljs-operator">=</span> <span class="hljs-number">5</span> GB<span class="hljs-symbol">/sec</span> <span class="hljs-operator">=</span> <span class="hljs-number">432</span> TB<span class="hljs-symbol">/day</span>
+<span class="hljs-operator">-</span> Completely impractical for storage and cost
+
+<span class="hljs-number">1</span>% <span class="hljs-params">Sampling:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">100</span>K spans<span class="hljs-symbol">/sec</span> <span class="hljs-operator">=</span> <span class="hljs-number">1.7</span> TB<span class="hljs-symbol">/day</span> (<span class="hljs-number">99.6</span>% reduction)
+
+<span class="hljs-number">0.1</span>% <span class="hljs-params">Sampling:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K spans<span class="hljs-symbol">/sec</span> <span class="hljs-operator">=</span> <span class="hljs-number">170</span> GB<span class="hljs-symbol">/day</span> (<span class="hljs-number">99.96</span>% reduction)
+
+Compression Impact (LZ4<span class="hljs-operator">/</span>Snappy):
+<span class="hljs-operator">-</span> Typical <span class="hljs-params">ratio:</span> <span class="hljs-number">3</span>:<span class="hljs-number">1</span> to <span class="hljs-number">5</span>:<span class="hljs-number">1</span> for span data
+<span class="hljs-operator">-</span> <span class="hljs-number">1.7</span> TB<span class="hljs-symbol">/day</span> → <span class="hljs-number">40</span>0-<span class="hljs-number">570</span> GB<span class="hljs-symbol">/day</span> after compression</code></pre></div><hr>
+<h2 id="section-17">Network Bandwidth Requirements</h2>
+<h3 id="section-18">Agent to Collector</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per-Host Agent <span class="hljs-params">Traffic:</span>
+<span class="hljs-operator">-</span> Spans generated per <span class="hljs-params">host:</span> <span class="hljs-number">50</span>0-<span class="hljs-number">5</span>,<span class="hljs-number">000</span> spans<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Span size (protobuf): <span class="hljs-number">500</span> bytes
+<span class="hljs-operator">-</span> Raw <span class="hljs-params">bandwidth:</span> <span class="hljs-number">250</span> KB<span class="hljs-symbol">/sec</span> <span class="hljs-operator">-</span> <span class="hljs-number">2.5</span> MB<span class="hljs-symbol">/sec</span> per host
+<span class="hljs-operator">-</span> With batching (<span class="hljs-number">100</span> spans<span class="hljs-operator">/</span>batch): <span class="hljs-number">5</span><span class="hljs-operator">-</span><span class="hljs-number">50</span> batches<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Batch <span class="hljs-params">size:</span> ~<span class="hljs-number">50</span> KB
+<span class="hljs-operator">-</span> Actual bandwidth (<span class="hljs-keyword">with</span> headers): <span class="hljs-number">300</span> KB<span class="hljs-symbol">/sec</span> <span class="hljs-operator">-</span> <span class="hljs-number">3</span> MB<span class="hljs-symbol">/sec</span> per host
+
+Fleet-Wide Agent <span class="hljs-params">Traffic:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Hosts:</span> <span class="hljs-number">10</span>,<span class="hljs-number">000</span>
+<span class="hljs-operator">-</span> Total agent → collector <span class="hljs-params">bandwidth:</span> <span class="hljs-number">3</span><span class="hljs-operator">-</span><span class="hljs-number">30</span> GB<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> After sampling at agent (<span class="hljs-number">1</span>%): <span class="hljs-number">3</span>0-<span class="hljs-number">300</span> MB<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Network overhead (TCP, TLS): <span class="hljs-operator">+</span><span class="hljs-number">15</span>%
+<span class="hljs-operator">-</span> Effective bandwidth <span class="hljs-params">needed:</span> <span class="hljs-number">3</span>5-<span class="hljs-number">345</span> MB<span class="hljs-operator">/</span>sec</code></pre></div><h3 id="section-19">Collector to Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Collector <span class="hljs-params">Output:</span>
+<span class="hljs-operator">-</span> After processing<span class="hljs-operator">/</span><span class="hljs-params">enrichment:</span> spans grow ~<span class="hljs-number">20</span>% (added metadata)
+<span class="hljs-operator">-</span> Collector → <span class="hljs-params">Kafka:</span> <span class="hljs-number">120</span>K spans<span class="hljs-symbol">/sec</span> × <span class="hljs-number">600</span> bytes <span class="hljs-operator">=</span> <span class="hljs-number">72</span> MB<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Kafka → <span class="hljs-params">Storage:</span> <span class="hljs-number">72</span> MB<span class="hljs-symbol">/sec</span> (same throughput)
+<span class="hljs-operator">-</span> With replication (<span class="hljs-number">3</span>x Kafka): <span class="hljs-number">216</span> MB<span class="hljs-symbol">/sec</span> internal Kafka traffic
+
+Collector → Elasticsearch (for indexing):
+<span class="hljs-operator">-</span> Index <span class="hljs-params">documents:</span> <span class="hljs-number">120</span>K docs<span class="hljs-symbol">/sec</span> × <span class="hljs-number">800</span> bytes <span class="hljs-operator">=</span> <span class="hljs-number">96</span> MB<span class="hljs-symbol">/sec</span>
+<span class="hljs-operator">-</span> Bulk API batching reduces overhead
+
+Cross-Region Traffic (<span class="hljs-keyword">if</span> centralized):
+<span class="hljs-operator">-</span> Region → <span class="hljs-params">Central:</span> <span class="hljs-number">2</span>0-<span class="hljs-number">50</span> MB<span class="hljs-symbol">/sec</span> per region
+<span class="hljs-operator">-</span> <span class="hljs-number">5</span> <span class="hljs-params">regions:</span> <span class="hljs-number">10</span>0-<span class="hljs-number">250</span> MB<span class="hljs-symbol">/sec</span> cross-region
+<span class="hljs-operator">-</span> <span class="hljs-params">Cost:</span> $<span class="hljs-number">0.02</span><span class="hljs-symbol">/GB</span> <span class="hljs-operator">=</span> $<span class="hljs-number">17</span>0-<span class="hljs-number">430</span>K<span class="hljs-symbol">/month</span> for cross-region transfer</code></pre></div><hr>
+<h2 id="section-20">Compute Requirements</h2>
+<h3 id="section-21">Collection Tier</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Collector <span class="hljs-params">Instances:</span>
+<span class="hljs-operator">-</span> Throughput per <span class="hljs-params">collector:</span> <span class="hljs-number">50</span>K spans<span class="hljs-symbol">/sec</span> (CPU-bound on validation)
+<span class="hljs-operator">-</span> CPU per <span class="hljs-params">collector:</span> <span class="hljs-number">4</span> cores (validation, enrichment, batching)
+<span class="hljs-operator">-</span> Memory per <span class="hljs-params">collector:</span> <span class="hljs-number">8</span> GB (buffering, <span class="hljs-keyword">in</span>-flight batches)
+<span class="hljs-operator">-</span> Collectors <span class="hljs-params">needed:</span> <span class="hljs-number">100</span>K spans<span class="hljs-symbol">/sec</span> ÷ <span class="hljs-number">50</span>K <span class="hljs-operator">=</span> <span class="hljs-number">2</span> collectors minimum
+<span class="hljs-operator">-</span> With headroom (<span class="hljs-number">3</span>x): <span class="hljs-number">6</span> collectors
+<span class="hljs-operator">-</span> Instance <span class="hljs-params">type:</span> c5.<span class="hljs-number">2</span>xlarge <span class="hljs-keyword">or</span> equivalent
+
+Collector Processing <span class="hljs-params">Pipeline:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Deserialize:</span> <span class="hljs-number">0.5</span>μs per span
+<span class="hljs-operator">-</span> <span class="hljs-params">Validate:</span> <span class="hljs-number">1</span>μs per span
+<span class="hljs-operator">-</span> Enrich (add process info): <span class="hljs-number">0.5</span>μs per span
+<span class="hljs-operator">-</span> Sample <span class="hljs-params">decision:</span> <span class="hljs-number">0.2</span>μs per span
+<span class="hljs-operator">-</span> Serialize to <span class="hljs-params">batch:</span> <span class="hljs-number">0.3</span>μs per span
+<span class="hljs-operator">-</span> <span class="hljs-params">Total:</span> ~<span class="hljs-number">3</span>μs per span per core
+<span class="hljs-operator">-</span> <span class="hljs-params">Throughput:</span> ~<span class="hljs-number">330</span>K spans<span class="hljs-symbol">/sec</span> per core</code></pre></div><h3 id="section-22">Indexing Tier</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Elasticsearch Cluster (for search):
+- Index rate: <span class="hljs-number">100</span>K documents/sec
+- Nodes needed: <span class="hljs-number">10</span> data nodes (<span class="hljs-number">10</span>K docs/sec each)
+- CPU per <span class="hljs-keyword">node</span><span class="hljs-title">: 16</span> cores
+- Memory per <span class="hljs-keyword">node</span><span class="hljs-title">: 64</span> GB (JVM heap: <span class="hljs-number">31</span> GB)
+- Storage per <span class="hljs-keyword">node</span><span class="hljs-title">: 4</span> TB NVMe SSD
+- Instance <span class="hljs-keyword">type</span>: r5.<span class="hljs-number">4</span>xlarge <span class="hljs-keyword">or</span> i3.<span class="hljs-number">4</span>xlarge
+
+ClickHouse Cluster (for analytics):
+- Insert rate: <span class="hljs-number">100</span>K rows/sec
+- Nodes needed: <span class="hljs-number">3</span> nodes
+- CPU per <span class="hljs-keyword">node</span><span class="hljs-title">: 32</span> cores
+- Memory per <span class="hljs-keyword">node</span><span class="hljs-title">: 128</span> GB
+- Storage per <span class="hljs-keyword">node</span><span class="hljs-title">: 10</span> TB NVMe</code></pre></div><h3 id="section-23">Query Serving Tier</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Query <span class="hljs-params">Nodes:</span>
+<span class="hljs-operator">-</span> Concurrent <span class="hljs-params">queries:</span> <span class="hljs-number">500</span>
+<span class="hljs-operator">-</span> Query <span class="hljs-params">complexity:</span> varies (simple lookup to complex aggregation)
+<span class="hljs-operator">-</span> Nodes <span class="hljs-params">needed:</span> <span class="hljs-number">5</span> query nodes
+<span class="hljs-operator">-</span> CPU per <span class="hljs-params">node:</span> <span class="hljs-number">8</span> cores
+<span class="hljs-operator">-</span> Memory per <span class="hljs-params">node:</span> <span class="hljs-number">32</span> GB (caching hot traces)
+<span class="hljs-operator">-</span> Cache hit rate <span class="hljs-params">target:</span> <span class="hljs-number">60</span>% for trace-by-ID queries
+
+API <span class="hljs-params">Gateway:</span>
+<span class="hljs-operator">-</span> Requests<span class="hljs-operator">/</span><span class="hljs-params">sec:</span> <span class="hljs-number">2</span>,<span class="hljs-number">000</span> peak
+<span class="hljs-operator">-</span> <span class="hljs-params">Instances:</span> <span class="hljs-number">3</span> (<span class="hljs-keyword">with</span> load balancer)
+<span class="hljs-operator">-</span> CPU per <span class="hljs-params">instance:</span> <span class="hljs-number">2</span> cores
+<span class="hljs-operator">-</span> Memory per <span class="hljs-params">instance:</span> <span class="hljs-number">4</span> GB</code></pre></div><hr>
+<h2 id="section-24">Cost Estimation at Scale</h2>
+<h3 id="section-25">Monthly Cost Breakdown</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Compute Costs:
+┌─────────────────────────────────────────────────────────────┐
+│ Component          │ Instances │ Type        │ Monthly Cost  │
+├─────────────────────────────────────────────────────────────┤
+│ Collectors         │ <span class="hljs-number">6</span>         │ c<span class="hljs-number">5</span><span class="hljs-number">.2</span>xlarge  │ <span class="hljs-variable">$1</span>,<span class="hljs-number">500</span>        │
+│ Kafka Brokers      │ <span class="hljs-number">6</span>         │ r<span class="hljs-number">5</span><span class="hljs-number">.2</span>xlarge  │ <span class="hljs-variable">$3</span>,<span class="hljs-number">600</span>        │
+│ ES Data Nodes      │ <span class="hljs-number">10</span>        │ r<span class="hljs-number">5</span><span class="hljs-number">.4</span>xlarge  │ <span class="hljs-variable">$12</span>,<span class="hljs-number">000</span>       │
+│ ES Master Nodes    │ <span class="hljs-number">3</span>         │ c<span class="hljs-number">5</span>.xlarge   │ <span class="hljs-variable">$450</span>          │
+│ Cassandra Nodes    │ <span class="hljs-number">9</span>         │ i<span class="hljs-number">3</span><span class="hljs-number">.2</span>xlarge  │ <span class="hljs-variable">$9</span>,<span class="hljs-number">000</span>        │
+│ Query Servers      │ <span class="hljs-number">5</span>         │ c<span class="hljs-number">5</span><span class="hljs-number">.2</span>xlarge  │ <span class="hljs-variable">$1</span>,<span class="hljs-number">250</span>        │
+│ API Gateway        │ <span class="hljs-number">3</span>         │ c<span class="hljs-number">5</span>.xlarge   │ <span class="hljs-variable">$450</span>          │
+│ ClickHouse         │ <span class="hljs-number">3</span>         │ r<span class="hljs-number">5</span><span class="hljs-number">.8</span>xlarge  │ <span class="hljs-variable">$5</span>,<span class="hljs-number">400</span>        │
+├─────────────────────────────────────────────────────────────┤
+│ Compute Subtotal   │           │             │ <span class="hljs-variable">$33</span>,<span class="hljs-number">650</span>       │
+└─────────────────────────────────────────────────────────────┘
+
+Storage Costs:
+┌─────────────────────────────────────────────────────────────┐
+│ Storage Type       │ Volume    │ Unit Cost   │ Monthly Cost  │
+├─────────────────────────────────────────────────────────────┤
+│ SSD (hot/warm)     │ <span class="hljs-number">50</span> <span class="hljs-keyword">TB</span>     │ <span class="hljs-variable">$0</span><span class="hljs-number">.10</span>/GB    │ <span class="hljs-variable">$5</span>,<span class="hljs-number">000</span>        │
+│ HDD (standard)     │ <span class="hljs-number">100</span> <span class="hljs-keyword">TB</span>    │ <span class="hljs-variable">$0</span><span class="hljs-number">.04</span>/GB    │ <span class="hljs-variable">$4</span>,<span class="hljs-number">000</span>        │
+│ S<span class="hljs-number">3</span> (cold/archive)  │ <span class="hljs-number">200</span> <span class="hljs-keyword">TB</span>    │ <span class="hljs-variable">$0</span><span class="hljs-number">.023</span>/GB   │ <span class="hljs-variable">$4</span>,<span class="hljs-number">600</span>        │
+│ Kafka storage      │ <span class="hljs-number">5</span> <span class="hljs-keyword">TB</span>      │ <span class="hljs-variable">$0</span><span class="hljs-number">.10</span>/GB    │ <span class="hljs-variable">$500</span>          │
+├─────────────────────────────────────────────────────────────┤
+│ Storage Subtotal   │           │             │ <span class="hljs-variable">$14</span>,<span class="hljs-number">100</span>       │
+└─────────────────────────────────────────────────────────────┘
+
+Network Costs:
+┌─────────────────────────────────────────────────────────────┐
+│ Traffic Type       │ Volume    │ Unit Cost   │ Monthly Cost  │
+├─────────────────────────────────────────────────────────────┤
+│ Cross-AZ          │ <span class="hljs-number">50</span> <span class="hljs-keyword">TB</span>     │ <span class="hljs-variable">$0</span><span class="hljs-number">.01</span>/GB    │ <span class="hljs-variable">$500</span>          │
+│ Cross-Region      │ <span class="hljs-number">10</span> <span class="hljs-keyword">TB</span>     │ <span class="hljs-variable">$0</span><span class="hljs-number">.02</span>/GB    │ <span class="hljs-variable">$200</span>          │
+│ Internet egress   │ <span class="hljs-number">1</span> <span class="hljs-keyword">TB</span>      │ <span class="hljs-variable">$0</span><span class="hljs-number">.09</span>/GB    │ <span class="hljs-variable">$90</span>           │
+├─────────────────────────────────────────────────────────────┤
+│ Network Subtotal   │           │             │ <span class="hljs-variable">$790</span>          │
+└─────────────────────────────────────────────────────────────┘
+
+Total Monthly Cost: ~<span class="hljs-variable">$48</span>,<span class="hljs-number">540</span>
+Annual Cost: ~<span class="hljs-variable">$582</span>,<span class="hljs-number">500</span>
+
+Cost per million spans stored: ~<span class="hljs-variable">$0</span><span class="hljs-number">.33</span>
+Cost per trace stored: ~<span class="hljs-variable">$0</span><span class="hljs-number">.000003</span></code></pre></div><h3 id="section-26">Cost Optimization Levers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Aggressive Sampling (0.1% vs 1%):
+<span class="hljs-bullet">   -</span> Reduces storage 10x: saves ~$12,000/month
+<span class="hljs-bullet">   -</span> Reduces compute 5x: saves ~$15,000/month
+<span class="hljs-bullet">   -</span> Trade-off: less debugging visibility
+
+<span class="hljs-bullet">2.</span> Compression (LZ4 on storage):
+<span class="hljs-bullet">   -</span> Reduces storage 3-5x: saves ~$8,000/month
+<span class="hljs-bullet">   -</span> Minimal CPU overhead
+
+<span class="hljs-bullet">3.</span> Tiered Storage (move to S3 after 7 days):
+<span class="hljs-bullet">   -</span> Reduces SSD usage 75%: saves ~$3,750/month
+<span class="hljs-bullet">   -</span> Slightly slower queries for old data
+
+<span class="hljs-bullet">4.</span> Reserved Instances (1-year commitment):
+<span class="hljs-bullet">   -</span> 30-40% discount on compute: saves ~$10,000/month
+
+<span class="hljs-bullet">5.</span> Spot Instances for batch processing:
+<span class="hljs-bullet">   -</span> 60-70% discount for analytics workloads
+<span class="hljs-bullet">   -</span> Saves ~$3,000/month on ClickHouse batch jobs</code></pre></div><hr>
+<h2 id="section-27">Key Constraints Summary</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hard Constraints</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Span ingestion must not add &gt;1ms latency to application requests</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Agent CPU overhead must be &lt;2% of host CPU</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Agent memory overhead must be &lt;100 MB per host</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trace retrieval by ID must complete in &lt;500ms (P99)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">System must handle 3x traffic spikes without data loss</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No single point of failure in collection pipeline</span>
+
+<span class="hljs-attribute">Soft Constraints</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Search queries should complete in &lt;3s (P95)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Sampling decisions should be consistent per trace</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cross-service context propagation overhead &lt;100μs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dashboard refresh latency &lt;5s</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Alert evaluation latency &lt;30s from span arrival</span></code></pre></div><p>This scale analysis provides the foundation for capacity planning and architecture decisions in a production distributed tracing system comparable to Uber&#39;s Jaeger deployment or Datadog&#39;s APM infrastructure.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/distributed-tracing/01-problem-statement.html" class="gen-page-btn gen-page-prev">← Problem Statement</a>
+        <a href="/problems/distributed-tracing/03-architecture.html" class="gen-page-btn gen-page-next">Architecture →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Span Volume Estimation</a>
+<a href="#section-2" class="toc-link toc-link--sub">Source Traffic Analysis</a>
+<a href="#section-3" class="toc-link toc-link--sub">Span Size Breakdown</a>
+<a href="#section-4" class="toc-link ">Trace Volume and Structure</a>
+<a href="#section-5" class="toc-link toc-link--sub">Trace Characteristics</a>
+<a href="#section-6" class="toc-link toc-link--sub">Trace Assembly Complexity</a>
+<a href="#section-7" class="toc-link ">Storage Requirements</a>
+<a href="#section-8" class="toc-link toc-link--sub">Raw Span Storage</a>
+<a href="#section-9" class="toc-link toc-link--sub">Index Storage</a>
+<a href="#section-10" class="toc-link toc-link--sub">Retention Policies</a>
+<a href="#section-11" class="toc-link ">Query Load and Latency Targets</a>
+<a href="#section-12" class="toc-link toc-link--sub">Query Patterns</a>
+<a href="#section-13" class="toc-link toc-link--sub">Latency Targets</a>
+<a href="#section-14" class="toc-link ">Sampling Rates and Storage Impact</a>
+<a href="#section-15" class="toc-link toc-link--sub">Sampling Strategy Comparison</a>
+<a href="#section-16" class="toc-link toc-link--sub">Storage Savings Analysis</a>
+<a href="#section-17" class="toc-link ">Network Bandwidth Requirements</a>
+<a href="#section-18" class="toc-link toc-link--sub">Agent to Collector</a>
+<a href="#section-19" class="toc-link toc-link--sub">Collector to Storage</a>
+<a href="#section-20" class="toc-link ">Compute Requirements</a>
+<a href="#section-21" class="toc-link toc-link--sub">Collection Tier</a>
+<a href="#section-22" class="toc-link toc-link--sub">Indexing Tier</a>
+<a href="#section-23" class="toc-link toc-link--sub">Query Serving Tier</a>
+<a href="#section-24" class="toc-link ">Cost Estimation at Scale</a>
+<a href="#section-25" class="toc-link toc-link--sub">Monthly Cost Breakdown</a>
+<a href="#section-26" class="toc-link toc-link--sub">Cost Optimization Levers</a>
+<a href="#section-27" class="toc-link ">Key Constraints Summary</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

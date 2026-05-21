@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Raft Consensus</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 700px;
+  max-height: 450px;
+  width: 100%;
+  height: 450px;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+}
+.header {
+  text-align: center;
+  margin-bottom: 6px;
+}
+.header h2 {
+  font-size: 14px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+.header h1 {
+  font-size: 18px;
+  color: #f1f5f9;
+  margin-top: 2px;
+}
+.btn-pause {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 4px 10px;
+  font-size: 10px;
+  background: #334155;
+  color: #e2e8f0;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.btn-pause:hover { background: #475569; }
+.content {
+  display: flex;
+  height: calc(100% - 55px);
+  gap: 12px;
+}
+.cluster-area {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.node {
+  position: absolute;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid #475569;
+  transition: all 0.4s ease;
+  cursor: default;
+}
+.node-label {
+  font-size: 10px;
+  font-weight: 700;
+}
+.node-state {
+  font-size: 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  margin-top: 1px;
+}
+.node.follower {
+  background: #334155;
+  border-color: #64748b;
+}
+.node.follower .node-state { color: #94a3b8; }
+.node.candidate {
+  background: #854d0e;
+  border-color: #fbbf24;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.3);
+}
+.node.candidate .node-state { color: #fbbf24; }
+.node.leader {
+  background: #166534;
+  border-color: #4ade80;
+  box-shadow: 0 0 16px rgba(74, 222, 128, 0.4);
+}
+.node.leader .node-state { color: #4ade80; }
+.node.dead {
+  background: #7f1d1d;
+  border-color: #f87171;
+  box-shadow: 0 0 12px rgba(248, 113, 113, 0.3);
+  opacity: 0.7;
+}
+.node.dead .node-state { color: #f87171; }
+.crown {
+  position: absolute;
+  top: -12px;
+  font-size: 14px;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.node.leader .crown { opacity: 1; }
+.message {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 10;
+}
+.message.vote-request { background: #fbbf24; }
+.message.vote-response { background: #4ade80; }
+.message.heartbeat { background: #22d3ee; }
+.sidebar {
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.info-panel {
+  background: #0f172a;
+  border-radius: 6px;
+  padding: 8px;
+}
+.info-title {
+  font-size: 10px;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  padding: 2px 0;
+}
+.info-label { color: #94a3b8; }
+.info-value { color: #e2e8f0; font-weight: 600; }
+.info-value.term { color: #22d3ee; }
+.info-value.leader-name { color: #4ade80; }
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: #94a3b8;
+}
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.legend-dot.follower { background: #64748b; }
+.legend-dot.candidate { background: #fbbf24; }
+.legend-dot.leader { background: #4ade80; }
+.legend-dot.dead { background: #f87171; }
+.kill-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #dc2626;
+  color: white;
+  transition: all 0.2s;
+  width: 100%;
+}
+.kill-btn:hover { background: #b91c1c; }
+.kill-btn:disabled {
+  background: #475569;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+.log-area {
+  flex: 1;
+  overflow-y: auto;
+  background: #0f172a;
+  border-radius: 6px;
+  padding: 6px;
+  min-height: 0;
+}
+.log-entry {
+  font-size: 9px;
+  color: #64748b;
+  padding: 2px 0;
+  border-bottom: 1px solid #1e293b;
+}
+.log-entry:last-child { border-bottom: none; }
+.log-entry .node-ref { color: #22d3ee; font-weight: 600; }
+.log-entry .action { color: #fbbf24; }
+.log-entry .term-ref { color: #a78bfa; }
+.heartbeat-pulse {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid #4ade80;
+  opacity: 0;
+  pointer-events: none;
+  animation: pulse 1s ease-out;
+}
+@keyframes pulse {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(2.5); opacity: 0; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Leader election in distributed systems</h2>
+    <h1>Raft Consensus</h1>
+  </div>
+  <button class="btn-pause" id="pauseBtn">⏸ Pause</button>
+  <div class="content">
+    <div class="cluster-area" id="clusterArea">
+      <!-- Nodes rendered by JS -->
+    </div>
+    <div class="sidebar">
+      <div class="info-panel">
+        <div class="info-title">Cluster State</div>
+        <div class="info-row">
+          <span class="info-label">Term:</span>
+          <span class="info-value term" id="termValue">0</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Leader:</span>
+          <span class="info-value leader-name" id="leaderValue">None</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">State:</span>
+          <span class="info-value" id="stateValue">Initializing</span>
+        </div>
+      </div>
+      <div class="info-panel">
+        <div class="info-title">Legend</div>
+        <div class="legend">
+          <div class="legend-item"><span class="legend-dot follower"></span> Follower</div>
+          <div class="legend-item"><span class="legend-dot candidate"></span> Candidate</div>
+          <div class="legend-item"><span class="legend-dot leader"></span> Leader</div>
+          <div class="legend-item"><span class="legend-dot dead"></span> Dead</div>
+        </div>
+      </div>
+      <button class="kill-btn" id="killBtn" disabled>💀 Kill Leader</button>
+      <div class="log-area" id="logArea"></div>
+    </div>
+  </div>
+</div>
+<script>
+const NUM_NODES = 5;
+let nodes = [];
+let term = 0;
+let leaderId = null;
+let paused = false;
+let electionInProgress = false;
+let heartbeatInterval = null;
+
+function initNodes() {
+  const area = document.getElementById('clusterArea');
+  const centerX = 140;
+  const centerY = 145;
+  const radius = 100;
+  
+  area.innerHTML = '';
+  nodes = [];
+  
+  for (let i = 0; i < NUM_NODES; i++) {
+    const angle = (i * 2 * Math.PI / NUM_NODES) - Math.PI / 2;
+    const x = centerX + radius * Math.cos(angle);
+    const y = centerY + radius * Math.sin(angle);
+    
+    const node = {
+      id: i,
+      name: 'N' + (i + 1),
+      state: 'follower',
+      x: x,
+      y: y,
+      votedFor: null,
+      el: null
+    };
+    
+    const el = document.createElement('div');
+    el.className = 'node follower';
+    el.style.left = (x - 26) + 'px';
+    el.style.top = (y - 26) + 'px';
+    el.innerHTML = `
+      <span class="crown">👑</span>
+      <span class="node-label">${node.name}</span>
+      <span class="node-state">follower</span>
+    `;
+    area.appendChild(el);
+    node.el = el;
+    nodes.push(node);
+  }
+}
+
+function setNodeState(nodeId, state) {
+  const node = nodes[nodeId];
+  node.state = state;
+  node.el.className = 'node ' + state;
+  node.el.querySelector('.node-state').textContent = state;
+}
+
+function addLog(msg) {
+  const log = document.getElementById('logArea');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = msg;
+  log.insertBefore(entry, log.firstChild);
+  if (log.children.length > 30) log.removeChild(log.lastChild);
+}
+
+function updateInfo() {
+  document.getElementById('termValue').textContent = term;
+  document.getElementById('leaderValue').textContent = leaderId !== null ? nodes[leaderId].name : 'None';
+  
+  if (leaderId !== null) {
+    document.getElementById('stateValue').textContent = 'Stable';
+    document.getElementById('killBtn').disabled = false;
+  } else if (electionInProgress) {
+    document.getElementById('stateValue').textContent = 'Election';
+    document.getElementById('killBtn').disabled = true;
+  } else {
+    document.getElementById('stateValue').textContent = 'Waiting';
+    document.getElementById('killBtn').disabled = true;
+  }
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function waitForUnpause() {
+  return new Promise(resolve => {
+    const check = setInterval(() => {
+      if (!paused) { clearInterval(check); resolve(); }
+    }, 100);
+  });
+}
+
+async function sendMessage(fromId, toId, type) {
+  const from = nodes[fromId];
+  const to = nodes[toId];
+  const area = document.getElementById('clusterArea');
+  
+  const msg = document.createElement('div');
+  msg.className = 'message ' + type;
+  area.appendChild(msg);
+  
+  const startX = from.x;
+  const startY = from.y;
+  const endX = to.x;
+  const endY = to.y;
+  
+  const duration = 400;
+  const start = performance.now();
+  
+  return new Promise(resolve => {
+    function animate(now) {
+      const elapsed = now - start;
+      const progress = Math.min(elapsed / duration, 1);
+      const x = startX + (endX - startX) * progress;
+      const y = startY + (endY - startY) * progress;
+      msg.style.left = (x - 3) + 'px';
+      msg.style.top = (y - 3) + 'px';
+      
+      if (progress < 1) {
+        requestAnimationFrame(animate);
+      } else {
+        msg.remove();
+        resolve();
+      }
+    }
+    requestAnimationFrame(animate);
+  });
+}
+
+async function startElection(candidateId) {
+  if (electionInProgress) return;
+  electionInProgress = true;
+  term++;
+  
+  const candidate = nodes[candidateId];
+  setNodeState(candidateId, 'candidate');
+  addLog(`<span class="node-ref">${candidate.name}</span> <span class="action">became candidate</span> (term <span class="term-ref">${term}</span>)`);
+  updateInfo();
+  
+  await sleep(500);
+  if (paused) await waitForUnpause();
+  
+  // Send vote requests
+  let votes = 1; // votes for self
+  const aliveNodes = nodes.filter(n => n.state !== 'dead' && n.id !== candidateId);
+  
+  addLog(`<span class="node-ref">${candidate.name}</span> <span class="action">requesting votes</span> from ${aliveNodes.length} nodes`);
+  
+  for (const target of aliveNodes) {
+    if (paused) await waitForUnpause();
+    await sendMessage(candidateId, target.id, 'vote-request');
+    
+    // Node grants vote
+    if (target.state !== 'dead') {
+      votes++;
+      await sleep(200);
+      await sendMessage(target.id, candidateId, 'vote-response');
+      addLog(`<span class="node-ref">${target.name}</span> voted for <span class="node-ref">${candidate.name}</span>`);
+    }
+    
+    // Check majority
+    if (votes >= Math.floor(NUM_NODES / 2) + 1 && candidate.state === 'candidate') {
+      break;
+    }
+  }
+  
+  await sleep(300);
+  
+  if (votes >= Math.floor(NUM_NODES / 2) + 1 && candidate.state !== 'dead') {
+    // Won election
+    setNodeState(candidateId, 'leader');
+    leaderId = candidateId;
+    addLog(`<span class="node-ref">${candidate.name}</span> <span class="action">elected leader</span> (term <span class="term-ref">${term}</span>) with ${votes} votes`);
+    updateInfo();
+    startHeartbeats();
+  }
+  
+  electionInProgress = false;
+}
+
+function startHeartbeats() {
+  stopHeartbeats();
+  heartbeatInterval = setInterval(async () => {
+    if (paused || leaderId === null) return;
+    
+    const leader = nodes[leaderId];
+    if (leader.state !== 'leader') return;
+    
+    // Visual pulse on leader
+    const area = document.getElementById('clusterArea');
+    const pulse = document.createElement('div');
+    pulse.className = 'heartbeat-pulse';
+    pulse.style.left = (leader.x - 26) + 'px';
+    pulse.style.top = (leader.y - 26) + 'px';
+    pulse.style.width = '52px';
+    pulse.style.height = '52px';
+    area.appendChild(pulse);
+    setTimeout(() => pulse.remove(), 1000);
+    
+    // Send heartbeats
+    const aliveFollowers = nodes.filter(n => n.state === 'follower');
+    for (const follower of aliveFollowers) {
+      sendMessage(leaderId, follower.id, 'heartbeat');
+    }
+  }, 2000);
+}
+
+function stopHeartbeats() {
+  if (heartbeatInterval) {
+    clearInterval(heartbeatInterval);
+    heartbeatInterval = null;
+  }
+}
+
+async function killLeader() {
+  if (leaderId === null) return;
+  
+  const oldLeader = nodes[leaderId];
+  setNodeState(leaderId, 'dead');
+  addLog(`<span class="node-ref">${oldLeader.name}</span> <span class="action">crashed!</span>`);
+  stopHeartbeats();
+  leaderId = null;
+  updateInfo();
+  
+  // After timeout, a follower starts election
+  await sleep(2000);
+  if (paused) await waitForUnpause();
+  
+  // Pick a random alive follower to start election
+  const aliveFollowers = nodes.filter(n => n.state === 'follower');
+  if (aliveFollowers.length > 0) {
+    const newCandidate = aliveFollowers[Math.floor(Math.random() * aliveFollowers.length)];
+    addLog(`<span class="node-ref">${newCandidate.name}</span> <span class="action">election timeout</span> — no heartbeat received`);
+    await startElection(newCandidate.id);
+  }
+}
+
+document.getElementById('killBtn').addEventListener('click', killLeader);
+
+document.getElementById('pauseBtn').addEventListener('click', () => {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ Play' : '⏸ Pause';
+});
+
+// Initialize and start
+initNodes();
+updateInfo();
+
+// Auto-start: first election after 2 seconds
+setTimeout(async () => {
+  addLog('All nodes started as <span class="action">followers</span>');
+  addLog(`<span class="node-ref">N3</span> <span class="action">election timeout</span> — starting election`);
+  await sleep(500);
+  await startElection(2); // N3 starts first election
+}, 2000);
+</script>
+</body>
+</html>

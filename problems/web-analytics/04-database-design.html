@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Web Analytics | Learn System Design</title>
+  <meta name="description" content="Database Design for Web Analytics system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Web Analytics">
+  <meta property="og:description" content="Database Design for Web Analytics system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/web-analytics/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/web-analytics/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Web Analytics",
+    "description": "Database Design for Web Analytics system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/web-analytics/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Web Analytics</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-data-analytics" class="gen-sidebar-back">← Data, Analytics & Logging</a>
+        <h2 class="gen-sidebar-title">Web Analytics</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/web-analytics/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/web-analytics/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/web-analytics/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/web-analytics/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/web-analytics/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/web-analytics/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/web-analytics/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/web-analytics/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/web-analytics/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/web-analytics/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/web-analytics/">Web Analytics</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 8 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Web Analytics Tool - Database Design</h1>
+<h2 id="section-0">Database Selection Strategy</h2>
+<h3 id="section-1">Data Store Types</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Event Store: ClickHouse (<span class="hljs-type">time</span>-series, raw events)
+<span class="hljs-number">2.</span> Aggregation Store: Apache Druid (OLAP, pre-aggregated)
+<span class="hljs-number">3.</span> Metadata Store: PostgreSQL (websites, users, config)
+<span class="hljs-number">4.</span> <span class="hljs-keyword">Session</span> Store: Redis (active sessions, <span class="hljs-type">real</span>-<span class="hljs-type">time</span>)
+<span class="hljs-number">5.</span> <span class="hljs-keyword">Cache</span> Layer: Redis (query results, hot data)
+<span class="hljs-number">6.</span> <span class="hljs-keyword">Object</span> <span class="hljs-keyword">Storage</span>: S3 (raw logs, backups, cold data)</code></pre></div><h2 id="section-2">Event Store Schema (ClickHouse)</h2>
+<h3 id="section-3">Raw Events Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> events_distributed <span class="hljs-keyword">ON</span> CLUSTER analytics <span class="hljs-keyword">AS</span> events_local;
+
+<span class="hljs-keyword">CREATE TABLE</span> events_local (
+    <span class="hljs-comment">-- Identifiers</span>
+    event_id UUID <span class="hljs-keyword">DEFAULT</span> generateUUIDv4(),
+    website_id String,
+    session_id String,
+    user_id String,
+    
+    <span class="hljs-comment">-- Event data</span>
+    event_type LowCardinality(String),  <span class="hljs-comment">-- pageview, event, transaction</span>
+    event_category LowCardinality(String),
+    event_action String,
+    event_label String,
+    event_value Float64,
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    client_timestamp DateTime64(<span class="hljs-number">3</span>),
+    server_timestamp DateTime64(<span class="hljs-number">3</span>) <span class="hljs-keyword">DEFAULT</span> now64(),
+    
+    <span class="hljs-comment">-- Page data</span>
+    page_url String,
+    page_title String,
+    page_referrer String,
+    page_path String,
+    
+    <span class="hljs-comment">-- User data</span>
+    ip_address IPv4,
+    user_agent String,
+    
+    <span class="hljs-comment">-- Geo data</span>
+    country LowCardinality(String),
+    region String,
+    city String,
+    latitude Float32,
+    longitude Float32,
+    
+    <span class="hljs-comment">-- Device data</span>
+    device_type LowCardinality(String),  <span class="hljs-comment">-- desktop, mobile, tablet</span>
+    device_brand String,
+    device_model String,
+    os LowCardinality(String),
+    os_version String,
+    browser LowCardinality(String),
+    browser_version String,
+    screen_resolution String,
+    
+    <span class="hljs-comment">-- Traffic source</span>
+    traffic_source LowCardinality(String),  <span class="hljs-comment">-- organic, paid, direct, referral</span>
+    traffic_medium LowCardinality(String),
+    traffic_campaign String,
+    traffic_keyword String,
+    
+    <span class="hljs-comment">-- E-commerce data (nullable)</span>
+    transaction_id Nullable(String),
+    transaction_revenue Nullable(Float64),
+    transaction_tax Nullable(Float64),
+    transaction_shipping Nullable(Float64),
+    product_sku Nullable(String),
+    product_name Nullable(String),
+    product_category Nullable(String),
+    product_price Nullable(Float64),
+    product_quantity Nullable(Int32),
+    
+    <span class="hljs-comment">-- Custom dimensions (up to 20)</span>
+    custom_dimension_1 String <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;&#x27;</span>,
+    custom_dimension_2 String <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;&#x27;</span>,
+    custom_dimension_3 String <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;&#x27;</span>,
+    <span class="hljs-comment">-- ... up to custom_dimension_20</span>
+    
+    <span class="hljs-comment">-- Custom metrics (up to 20)</span>
+    custom_metric_1 Float64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    custom_metric_2 Float64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    custom_metric_3 Float64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    <span class="hljs-comment">-- ... up to custom_metric_20</span>
+    
+    <span class="hljs-comment">-- Metadata</span>
+    is_bot UInt8 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    is_duplicate UInt8 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    sdk_version String,
+    
+    <span class="hljs-comment">-- Indexes</span>
+    INDEX idx_website website_id TYPE bloom_filter GRANULARITY <span class="hljs-number">4</span>,
+    INDEX idx_session session_id TYPE bloom_filter GRANULARITY <span class="hljs-number">4</span>,
+    INDEX idx_user user_id TYPE bloom_filter GRANULARITY <span class="hljs-number">4</span>,
+    INDEX idx_page page_path TYPE tokenbf_v1(<span class="hljs-number">30000</span>, <span class="hljs-number">3</span>, <span class="hljs-number">0</span>) GRANULARITY <span class="hljs-number">4</span>
+)
+ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/tables/{shard}/events_local&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(server_timestamp)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (website_id, server_timestamp, event_id)
+TTL server_timestamp <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">14</span> <span class="hljs-keyword">MONTH</span>
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;</code></pre></div><h3 id="section-4">Sessions Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> sessions_local (
+    session_id String,
+    website_id String,
+    user_id String,
+    
+    <span class="hljs-comment">-- Session timing</span>
+    session_start DateTime,
+    session_end DateTime,
+    session_duration UInt32,  <span class="hljs-comment">-- seconds</span>
+    
+    <span class="hljs-comment">-- Session metrics</span>
+    pageviews UInt32,
+    events UInt32,
+    transactions UInt32,
+    revenue Float64,
+    
+    <span class="hljs-comment">-- Entry/exit</span>
+    landing_page String,
+    exit_page String,
+    
+    <span class="hljs-comment">-- Traffic source</span>
+    traffic_source LowCardinality(String),
+    traffic_medium LowCardinality(String),
+    traffic_campaign String,
+    
+    <span class="hljs-comment">-- Device</span>
+    device_type LowCardinality(String),
+    browser LowCardinality(String),
+    os LowCardinality(String),
+    
+    <span class="hljs-comment">-- Geo</span>
+    country LowCardinality(String),
+    city String,
+    
+    <span class="hljs-comment">-- Behavior</span>
+    is_bounce UInt8,  <span class="hljs-comment">-- single page session</span>
+    is_conversion UInt8,
+    
+    INDEX idx_website website_id TYPE bloom_filter GRANULARITY <span class="hljs-number">4</span>,
+    INDEX idx_user user_id TYPE bloom_filter GRANULARITY <span class="hljs-number">4</span>
+)
+ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/tables/{shard}/sessions_local&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(session_start)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (website_id, session_start, session_id)
+TTL session_start <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">14</span> <span class="hljs-keyword">MONTH</span>;</code></pre></div><h3 id="section-5">Materialized Views for Aggregations</h3>
+<h4>Hourly Page Views</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> page_views_hourly_mv
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-keyword">hour</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (website_id, page_path, <span class="hljs-keyword">hour</span>, country, device_type)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    website_id,
+    page_path,
+    toStartOfHour(server_timestamp) <span class="hljs-keyword">as</span> <span class="hljs-keyword">hour</span>,
+    country,
+    device_type,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> pageviews,
+    uniqExact(user_id) <span class="hljs-keyword">as</span> unique_users,
+    uniqExact(session_id) <span class="hljs-keyword">as</span> sessions,
+    <span class="hljs-built_in">avg</span>(time_on_page) <span class="hljs-keyword">as</span> avg_time_on_page,
+    <span class="hljs-built_in">sum</span>(<span class="hljs-keyword">CASE</span> <span class="hljs-keyword">WHEN</span> is_bounce <span class="hljs-operator">=</span> <span class="hljs-number">1</span> <span class="hljs-keyword">THEN</span> <span class="hljs-number">1</span> <span class="hljs-keyword">ELSE</span> <span class="hljs-number">0</span> <span class="hljs-keyword">END</span>) <span class="hljs-keyword">as</span> bounces
+<span class="hljs-keyword">FROM</span> events_local
+<span class="hljs-keyword">WHERE</span> event_type <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;pageview&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> website_id, page_path, <span class="hljs-keyword">hour</span>, country, device_type;</code></pre></div><h4>Daily Traffic Sources</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> traffic_sources_daily_mv
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">date</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (website_id, <span class="hljs-type">date</span>, traffic_source, traffic_medium)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    website_id,
+    toDate(session_start) <span class="hljs-keyword">as</span> <span class="hljs-type">date</span>,
+    traffic_source,
+    traffic_medium,
+    traffic_campaign,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> sessions,
+    uniqExact(user_id) <span class="hljs-keyword">as</span> users,
+    <span class="hljs-built_in">sum</span>(pageviews) <span class="hljs-keyword">as</span> pageviews,
+    <span class="hljs-built_in">sum</span>(revenue) <span class="hljs-keyword">as</span> revenue,
+    <span class="hljs-built_in">sum</span>(transactions) <span class="hljs-keyword">as</span> transactions,
+    <span class="hljs-built_in">avg</span>(session_duration) <span class="hljs-keyword">as</span> avg_session_duration,
+    <span class="hljs-built_in">sum</span>(is_bounce) <span class="hljs-operator">/</span> <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> bounce_rate
+<span class="hljs-keyword">FROM</span> sessions_local
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> website_id, <span class="hljs-type">date</span>, traffic_source, traffic_medium, traffic_campaign;</code></pre></div><h2 id="section-6">Aggregation Store (Apache Druid)</h2>
+<h3 id="section-7">Page Views Datasource</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;index_parallel&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;spec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;dataSchema&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;dataSource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;page_views&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;timestampSpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;column&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;timestamp&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;format&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;auto&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;dimensionsSpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;dimensions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+          <span class="hljs-string">&quot;website_id&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;page_path&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;page_title&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;country&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;region&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;city&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;device_type&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;browser&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;os&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;traffic_source&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;traffic_medium&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-string">&quot;traffic_campaign&quot;</span>
+        <span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;metricsSpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;count&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;pageviews&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;hyperUnique&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;unique_users&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;fieldName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;user_id&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;hyperUnique&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;unique_sessions&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;fieldName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;session_id&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;doubleSum&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;total_time&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;fieldName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;time_on_page&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;doubleSum&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;bounces&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;fieldName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;is_bounce&quot;</span><span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;granularitySpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;uniform&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;segmentGranularity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;day&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;queryGranularity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;minute&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;rollup&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ioConfig&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;index_parallel&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;inputSource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;kafka&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;consumerProperties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;bootstrap.servers&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;kafka:9092&quot;</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;topic&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;page_views&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;inputFormat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;json&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;tuningConfig&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;index_parallel&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;maxRowsPerSegment&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5000000</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;maxRowsInMemory&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1000000</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-8">Metadata Store (PostgreSQL)</h2>
+<h3 id="section-9">Websites Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> websites (
+    website_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    tracking_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    domain <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    owner_user_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> users(user_id),
+    
+    <span class="hljs-comment">-- Configuration</span>
+    timezone <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;UTC&#x27;</span>,
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;USD&#x27;</span>,
+    industry <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    
+    <span class="hljs-comment">-- Settings</span>
+    bot_filtering_enabled <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    ip_anonymization_enabled <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">false</span>,
+    data_retention_days <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">426</span>,  <span class="hljs-comment">-- 14 months</span>
+    sampling_rate <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">3</span>,<span class="hljs-number">2</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1.00</span>,
+    
+    <span class="hljs-comment">-- Status</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>,  <span class="hljs-comment">-- active, paused, deleted</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_owner (owner_user_id),
+    INDEX idx_tracking (tracking_id),
+    INDEX idx_status (status)
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> website_properties (
+    property_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    website_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> websites(website_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    property_key <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    property_value TEXT,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    <span class="hljs-keyword">UNIQUE</span>(website_id, property_key)
+);</code></pre></div><h3 id="section-10">Users and Permissions</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> users (
+    user_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    email <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    password_hash <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Profile</span>
+    company <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    role <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    
+    <span class="hljs-comment">-- Status</span>
+    email_verified <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">false</span>,
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    last_login_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    INDEX idx_email (email),
+    INDEX idx_status (status)
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> website_permissions (
+    permission_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    website_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> websites(website_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    user_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> users(user_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    role <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- owner, admin, editor, viewer</span>
+    granted_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    granted_by UUID <span class="hljs-keyword">REFERENCES</span> users(user_id),
+    
+    <span class="hljs-keyword">UNIQUE</span>(website_id, user_id),
+    INDEX idx_website (website_id),
+    INDEX idx_user (user_id)
+);</code></pre></div><h3 id="section-11">Goals and Conversions</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> goals (
+    goal_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    website_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> websites(website_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- destination, duration, pages_per_session, event</span>
+    
+    <span class="hljs-comment">-- Goal configuration</span>
+    match_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),  <span class="hljs-comment">-- equals, begins_with, regex</span>
+    <span class="hljs-keyword">value</span> TEXT,
+    value_numeric <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">10</span>,<span class="hljs-number">2</span>),
+    
+    <span class="hljs-comment">-- Status</span>
+    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_website (website_id),
+    INDEX idx_active (is_active)
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> funnels (
+    funnel_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    website_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> websites(website_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    description TEXT,
+    
+    <span class="hljs-comment">-- Configuration</span>
+    steps JSONB <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- Array of step definitions</span>
+    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    INDEX idx_website (website_id)
+);</code></pre></div><h3 id="section-12">Custom Dimensions and Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> custom_dimensions (
+    dimension_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    website_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> websites(website_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    index <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (index <span class="hljs-keyword">BETWEEN</span> <span class="hljs-number">1</span> <span class="hljs-keyword">AND</span> <span class="hljs-number">20</span>),
+    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    <span class="hljs-keyword">scope</span> <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- hit, session, user</span>
+    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    <span class="hljs-keyword">UNIQUE</span>(website_id, index),
+    INDEX idx_website (website_id)
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> custom_metrics (
+    metric_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    website_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> websites(website_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    index <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (index <span class="hljs-keyword">BETWEEN</span> <span class="hljs-number">1</span> <span class="hljs-keyword">AND</span> <span class="hljs-number">20</span>),
+    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,  <span class="hljs-comment">-- integer, currency, time</span>
+    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-built_in">CURRENT_TIMESTAMP</span>,
+    
+    <span class="hljs-keyword">UNIQUE</span>(website_id, index),
+    INDEX idx_website (website_id)
+);</code></pre></div><h2 id="section-13">Session Store (Redis)</h2>
+<h3 id="section-14">Active Sessions</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Key Pattern</span><span class="hljs-punctuation">:</span> <span class="hljs-string">session:{session_id}</span>
+<span class="hljs-attribute">Type</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Hash</span>
+<span class="hljs-attribute">TTL</span><span class="hljs-punctuation">:</span> <span class="hljs-string">30 minutes</span>
+<span class="hljs-attribute">Fields</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">website_id: UUID</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">user_id: UUID</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">start_time: timestamp</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">last_activity: timestamp</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">pageviews: counter</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">events: counter</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">landing_page: string</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">current_page: string</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">device_type: string</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">country: string</span></code></pre></div><h3 id="section-15">Real-time Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Key Pattern</span><span class="hljs-punctuation">:</span> <span class="hljs-string">realtime:{website_id}:{minute}</span>
+<span class="hljs-attribute">Type</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Hash</span>
+<span class="hljs-attribute">TTL</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1 hour</span>
+<span class="hljs-attribute">Fields</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">active_users: HyperLogLog</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">pageviews: counter</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">events: counter</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">top_pages: sorted set</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">top_countries: sorted set</span></code></pre></div><h3 id="section-16">User Tracking</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Key Pattern: user:{user_id}:sessions
+<span class="hljs-symbol">Type:</span> Sorted <span class="hljs-keyword">Set</span>
+<span class="hljs-symbol">Score:</span> timestamp
+<span class="hljs-symbol">Value:</span> session_id
+<span class="hljs-symbol">TTL:</span> <span class="hljs-number">90</span> days</code></pre></div><h2 id="section-17">Data Partitioning Strategy</h2>
+<h3 id="section-18">ClickHouse Partitioning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Partition by date for time-based queries</span>
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(server_timestamp)
+
+<span class="hljs-comment">-- Shard by website_id for horizontal scaling</span>
+<span class="hljs-comment">-- Sharding key: cityHash64(website_id) % num_shards</span>
+
+<span class="hljs-comment">-- Benefits:</span>
+<span class="hljs-comment">-- 1. Easy TTL management (drop old partitions)</span>
+<span class="hljs-comment">-- 2. Efficient time-range queries</span>
+<span class="hljs-comment">-- 3. Parallel query execution</span>
+<span class="hljs-comment">-- 4. Balanced load distribution</span></code></pre></div><h3 id="section-19">Druid Partitioning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Segment Granularity</span><span class="hljs-punctuation">:</span> <span class="hljs-string">DAY</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Each day&#x27;s data in separate segments</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Parallel query processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Easy data management</span>
+
+<span class="hljs-attribute">Time Chunk</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1 day</span>
+<span class="hljs-attribute">Partition Size</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5 million rows</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Optimal query performance</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Balanced segment sizes</span></code></pre></div><h2 id="section-20">Data Retention and Archival</h2>
+<h3 id="section-21">Retention Tiers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot Tier (0-7 days)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Storage: NVMe SSD</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Replication: 3x</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Access: Real-time queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cost: High</span>
+
+<span class="hljs-attribute">Warm Tier (8-90 days)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Storage: SSD</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Replication: 2x</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Access: Standard queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cost: Medium</span>
+
+<span class="hljs-attribute">Cold Tier (91-426 days)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Storage: HDD / S3</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Replication: 1x + S3</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Access: Historical queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cost: Low</span>
+
+<span class="hljs-attribute">Archive (426+ days)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Storage: S3 Glacier</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Replication: S3 (11 9&#x27;s)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Access: On-demand restore</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cost: Very low</span></code></pre></div><h3 id="section-22">Archival Process</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">DataArchival</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">archive_old_data</span>(<span class="hljs-params">self, cutoff_date</span>):
+        <span class="hljs-comment"># Export to Parquet</span>
+        events = <span class="hljs-variable language_">self</span>.clickhouse.query(<span class="hljs-string">f&quot;&quot;&quot;
+            SELECT *
+            FROM events
+            WHERE toDate(server_timestamp) = &#x27;<span class="hljs-subst">{cutoff_date}</span>&#x27;
+        &quot;&quot;&quot;</span>)
+        
+        <span class="hljs-comment"># Write to S3</span>
+        parquet_file = <span class="hljs-string">f&quot;s3://analytics-archive/<span class="hljs-subst">{cutoff_date}</span>.parquet&quot;</span>
+        events.to_parquet(parquet_file, compression=<span class="hljs-string">&#x27;snappy&#x27;</span>)
+        
+        <span class="hljs-comment"># Drop partition</span>
+        <span class="hljs-variable language_">self</span>.clickhouse.execute(<span class="hljs-string">f&quot;&quot;&quot;
+            ALTER TABLE events
+            DROP PARTITION &#x27;<span class="hljs-subst">{cutoff_date.strftime(<span class="hljs-string">&#x27;%Y%m%d&#x27;</span>)}</span>&#x27;
+        &quot;&quot;&quot;</span>)</code></pre></div><h2 id="section-23">Query Optimization</h2>
+<h3 id="section-24">Indexes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Bloom filter for high-cardinality columns</span>
+INDEX idx_website website_id TYPE bloom_filter GRANULARITY <span class="hljs-number">4</span>
+
+<span class="hljs-comment">-- Token bloom filter for text search</span>
+INDEX idx_page page_path TYPE tokenbf_v1(<span class="hljs-number">30000</span>, <span class="hljs-number">3</span>, <span class="hljs-number">0</span>) GRANULARITY <span class="hljs-number">4</span>
+
+<span class="hljs-comment">-- MinMax for range queries</span>
+INDEX idx_timestamp server_timestamp TYPE minmax GRANULARITY <span class="hljs-number">1</span></code></pre></div><h3 id="section-25">Materialized Views</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Pre-aggregate common queries</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> daily_summary_mv
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    website_id,
+    toDate(server_timestamp) <span class="hljs-keyword">as</span> <span class="hljs-type">date</span>,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">as</span> events,
+    uniqExact(user_id) <span class="hljs-keyword">as</span> users,
+    uniqExact(session_id) <span class="hljs-keyword">as</span> sessions
+<span class="hljs-keyword">FROM</span> events
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> website_id, <span class="hljs-type">date</span>;</code></pre></div><p>This database design provides a robust foundation for storing and querying massive amounts of analytics data efficiently.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/web-analytics/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/web-analytics/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Database Selection Strategy</a>
+<a href="#section-1" class="toc-link toc-link--sub">Data Store Types</a>
+<a href="#section-2" class="toc-link ">Event Store Schema (ClickHouse)</a>
+<a href="#section-3" class="toc-link toc-link--sub">Raw Events Table</a>
+<a href="#section-4" class="toc-link toc-link--sub">Sessions Table</a>
+<a href="#section-5" class="toc-link toc-link--sub">Materialized Views for Aggregations</a>
+<a href="#section-6" class="toc-link ">Aggregation Store (Apache Druid)</a>
+<a href="#section-7" class="toc-link toc-link--sub">Page Views Datasource</a>
+<a href="#section-8" class="toc-link ">Metadata Store (PostgreSQL)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Websites Table</a>
+<a href="#section-10" class="toc-link toc-link--sub">Users and Permissions</a>
+<a href="#section-11" class="toc-link toc-link--sub">Goals and Conversions</a>
+<a href="#section-12" class="toc-link toc-link--sub">Custom Dimensions and Metrics</a>
+<a href="#section-13" class="toc-link ">Session Store (Redis)</a>
+<a href="#section-14" class="toc-link toc-link--sub">Active Sessions</a>
+<a href="#section-15" class="toc-link toc-link--sub">Real-time Metrics</a>
+<a href="#section-16" class="toc-link toc-link--sub">User Tracking</a>
+<a href="#section-17" class="toc-link ">Data Partitioning Strategy</a>
+<a href="#section-18" class="toc-link toc-link--sub">ClickHouse Partitioning</a>
+<a href="#section-19" class="toc-link toc-link--sub">Druid Partitioning</a>
+<a href="#section-20" class="toc-link ">Data Retention and Archival</a>
+<a href="#section-21" class="toc-link toc-link--sub">Retention Tiers</a>
+<a href="#section-22" class="toc-link toc-link--sub">Archival Process</a>
+<a href="#section-23" class="toc-link ">Query Optimization</a>
+<a href="#section-24" class="toc-link toc-link--sub">Indexes</a>
+<a href="#section-25" class="toc-link toc-link--sub">Materialized Views</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

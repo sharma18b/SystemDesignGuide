@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Load Balancer | Learn System Design</title>
+  <meta name="description" content="Database Design for Load Balancer system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Load Balancer">
+  <meta property="og:description" content="Database Design for Load Balancer system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/load-balancer/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/load-balancer/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Load Balancer",
+    "description": "Database Design for Load Balancer system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/load-balancer/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Load Balancer</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Load Balancer</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/load-balancer/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/load-balancer/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/load-balancer/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/load-balancer/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/load-balancer/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/load-balancer/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/load-balancer/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/load-balancer/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/load-balancer/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/load-balancer/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/load-balancer/">Load Balancer</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 11 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Load Balancer - Database Design</h1>
+<h2 id="section-0">Overview</h2>
+<p>A load balancer&#39;s &quot;database&quot; is fundamentally different from traditional application databases. Most state is held in-memory for microsecond-level access, with persistent storage used only for configuration, health history, and metrics. The design prioritizes read speed and lock-free concurrent access over durability.</p>
+<h2 id="section-1">Connection Tracking Tables</h2>
+<h3 id="section-2">Active Connection Table (In-Memory Hash Map)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">ConnectionEntry</span> <span class="hljs-punctuation">{</span>
+<span class="hljs-symbol">  connection_id:</span>       uint64          <span class="hljs-comment">// Hash of 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol)</span>
+<span class="hljs-symbol">  source_ip:</span>           uint32          <span class="hljs-comment">// Client IP (IPv4) or uint128 (IPv6)</span>
+<span class="hljs-symbol">  source_port:</span>         uint16          <span class="hljs-comment">// Client ephemeral port</span>
+<span class="hljs-symbol">  destination_ip:</span>      uint32          <span class="hljs-comment">// Selected backend IP</span>
+<span class="hljs-symbol">  destination_port:</span>    uint16          <span class="hljs-comment">// Backend service port</span>
+<span class="hljs-symbol">  protocol:</span>            uint8           <span class="hljs-comment">// TCP=6, UDP=17</span>
+<span class="hljs-symbol">  state:</span>               <span class="hljs-title class_">enum</span> <span class="hljs-punctuation">{</span>          <span class="hljs-comment">// Connection lifecycle state</span>
+                         SYN_RECEIVED,
+                         ESTABLISHED,
+                         FIN_WAIT,
+                         CLOSE_WAIT,
+                         TIME_WAIT,
+                         CLOSED
+                       <span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">  created_at:</span>          uint64          <span class="hljs-comment">// Unix timestamp (nanoseconds)</span>
+<span class="hljs-symbol">  last_activity:</span>       uint64          <span class="hljs-comment">// Last packet timestamp</span>
+<span class="hljs-symbol">  idle_timeout:</span>        uint32          <span class="hljs-comment">// Seconds before timeout</span>
+<span class="hljs-symbol">  bytes_in:</span>            uint64          <span class="hljs-comment">// Bytes from client</span>
+<span class="hljs-symbol">  bytes_out:</span>           uint64          <span class="hljs-comment">// Bytes from backend</span>
+<span class="hljs-symbol">  packets_in:</span>          uint64          <span class="hljs-comment">// Packets from client</span>
+<span class="hljs-symbol">  packets_out:</span>         uint64          <span class="hljs-comment">// Packets from backend</span>
+<span class="hljs-symbol">  backend_server_id:</span>   uint32          <span class="hljs-comment">// Reference to backend server</span>
+<span class="hljs-symbol">  pool_id:</span>             uint16          <span class="hljs-comment">// Service pool identifier</span>
+<span class="hljs-symbol">  ssl_session_id:</span>      bytes[<span class="hljs-number">32</span>]       <span class="hljs-comment">// TLS session for resumption</span>
+<span class="hljs-symbol">  http_request_count:</span>  uint32          <span class="hljs-comment">// Requests on this connection (keep-alive)</span>
+<span class="hljs-symbol">  flags:</span>               uint16          <span class="hljs-comment">// Bitfield: is_websocket, is_http2, is_ssl, etc.</span>
+<span class="hljs-punctuation">}</span>
+<span class="hljs-comment">// Size: ~180 bytes per entry</span>
+<span class="hljs-comment">// Total for 10M connections: ~1.8 GB</span></code></pre></div><h3 id="section-3">Connection Lookup Data Structures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-c"><span class="hljs-comment">// Primary lookup: Hash table indexed by 5-tuple hash</span>
+<span class="hljs-comment">// O(1) average lookup time, critical for packet forwarding path</span>
+
+<span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">connection_hash_table</span> {</span>
+    <span class="hljs-type">uint32_t</span>          bucket_count;     <span class="hljs-comment">// 2^24 = 16M buckets</span>
+    <span class="hljs-type">uint32_t</span>          entry_count;      <span class="hljs-comment">// Current active connections</span>
+    connection_entry* buckets[];        <span class="hljs-comment">// Array of bucket pointers</span>
+    <span class="hljs-type">rwlock_t</span>          bucket_locks[];   <span class="hljs-comment">// Per-bucket read-write locks</span>
+};
+
+<span class="hljs-comment">// Secondary index: Backend server -&gt; connections (for drain operations)</span>
+<span class="hljs-comment">// Used when removing a backend to find all affected connections</span>
+
+<span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">backend_connection_index</span> {</span>
+    <span class="hljs-type">uint32_t</span>          server_id;
+    linked_list       connection_ids;   <span class="hljs-comment">// All connections to this backend</span>
+    <span class="hljs-type">uint32_t</span>          count;
+};
+
+<span class="hljs-comment">// Timeout wheel: Hierarchical timing wheel for connection expiry</span>
+<span class="hljs-comment">// Efficiently expires idle connections without scanning all entries</span>
+
+<span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">timing_wheel</span> {</span>
+    <span class="hljs-type">uint32_t</span>          tick_ms;          <span class="hljs-comment">// 100ms per tick</span>
+    <span class="hljs-type">uint32_t</span>          wheel_size;       <span class="hljs-comment">// 4096 slots (covers ~7 minutes)</span>
+    linked_list       slots[<span class="hljs-number">4096</span>];      <span class="hljs-comment">// Connections expiring at each tick</span>
+    <span class="hljs-type">uint64_t</span>          current_tick;
+    <span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">timing_wheel</span>* <span class="hljs-title">overflow</span>;</span>      <span class="hljs-comment">// For longer timeouts</span>
+};</code></pre></div><h3 id="section-4">Connection Table Partitioning Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Partitioning <span class="hljs-params">approach:</span> Lock-free concurrent hash <span class="hljs-built_in">map</span> <span class="hljs-keyword">with</span> sharding
+
+Shard <span class="hljs-params">count:</span> <span class="hljs-number">256</span> shards (power of <span class="hljs-number">2</span> for fast modulo)
+Shard <span class="hljs-params">assignment:</span> connection_id % <span class="hljs-number">256</span>
+Per-shard <span class="hljs-params">lock:</span> Read-write spinlock (readers don&#x27;t block each other)
+
+Memory layout (cache-line aligned):
+  Each <span class="hljs-params">shard:</span> <span class="hljs-number">6</span>4-byte aligned structure
+  Each <span class="hljs-params">entry:</span> <span class="hljs-number">192</span> bytes (padded to cache line boundary)
+  Avoids <span class="hljs-literal">false</span> sharing between CPU cores
+
+Eviction <span class="hljs-params">policy:</span>
+  <span class="hljs-operator">-</span> TIME_WAIT <span class="hljs-params">entries:</span> <span class="hljs-number">120</span> seconds <span class="hljs-keyword">then</span> evict
+  <span class="hljs-operator">-</span> Idle <span class="hljs-params">connections:</span> configurable timeout (default <span class="hljs-number">300</span>s)
+  <span class="hljs-operator">-</span> Emergency <span class="hljs-params">eviction:</span> LRU when table <span class="hljs-operator">&gt;</span> <span class="hljs-number">90</span>% capacity</code></pre></div><h2 id="section-5">Server Pool Configuration Schema</h2>
+<h3 id="section-6">Backend Server Registry (Persistent - etcd/Consul)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;server_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;backend-us-east-1a-api-0042&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;pool_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;pool-api-production&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;hostname&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;api-0042.us-east-1a.internal&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ip_address&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;10.0.42.100&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;port&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">8080</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;weight&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;max_connections&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10000</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;max_requests_per_second&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5000</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;HEALTHY&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;admin_status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ENABLED&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;metadata&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;availability_zone&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1a&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;instance_type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;c5.2xlarge&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;v2.3.1&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;canary&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;warm_up_time_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;tls_config&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;verify_certificate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ca_certificate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/certs/internal-ca.pem&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;sni_hostname&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;api.internal.example.com&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;created_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;updated_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-20T14:22:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;last_health_check&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-20T14:22:05Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-7">Server Pool Configuration</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;pool_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;pool-api-production&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;API Production Pool&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;algorithm&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;LEAST_CONNECTIONS&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;algorithm_config&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;weighted&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;slow_start_duration_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;power_of_two_choices&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;health_check&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;protocol&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;HTTP&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;path&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/health&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;port&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">8080</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;interval_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;timeout_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;unhealthy_threshold&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;healthy_threshold&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;expected_status_codes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-number">200</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;expected_body_regex&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;\&quot;status\&quot;:\&quot;ok\&quot;&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;tls_enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;session_persistence&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;COOKIE&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;cookie_name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SERVERID&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ttl_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3600</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;connection_limits&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;max_connections_per_backend&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;max_pending_requests&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;connection_timeout_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;idle_timeout_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">300</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;max_request_time_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;circuit_breaker&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;error_threshold_percent&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">50</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;evaluation_window_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;min_request_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;recovery_timeout_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;retry_policy&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;max_retries&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;retry_on&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;connection_error&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;5xx&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;reset&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;retry_budget_percent&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">20</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;servers&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;backend-us-east-1a-api-0042&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;backend-us-east-1a-api-0043&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;created_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-10T08:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;updated_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-20T12:00:00Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-8">Health Check Results Storage</h2>
+<h3 id="section-9">Health Check State (In-Memory)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">HealthCheckState</span> <span class="hljs-punctuation">{</span>
+<span class="hljs-symbol">  server_id:</span>              string
+<span class="hljs-symbol">  current_status:</span>         <span class="hljs-title class_">enum</span> <span class="hljs-punctuation">{</span> HEALTHY, UNHEALTHY, DEGRADED, UNKNOWN <span class="hljs-punctuation">}</span>
+<span class="hljs-symbol">  consecutive_successes:</span>  uint32
+<span class="hljs-symbol">  consecutive_failures:</span>   uint32
+<span class="hljs-symbol">  last_check_time:</span>        timestamp
+<span class="hljs-symbol">  last_success_time:</span>      timestamp
+<span class="hljs-symbol">  last_failure_time:</span>      timestamp
+<span class="hljs-symbol">  last_response_time_ms:</span>  float32
+<span class="hljs-symbol">  avg_response_time_ms:</span>   float32    <span class="hljs-comment">// Exponential moving average</span>
+<span class="hljs-symbol">  last_status_code:</span>       uint16
+<span class="hljs-symbol">  last_error:</span>             string     <span class="hljs-comment">// &quot;connection_refused&quot;, &quot;timeout&quot;, etc.</span>
+<span class="hljs-symbol">  flap_count:</span>             uint32     <span class="hljs-comment">// Status changes in last hour</span>
+<span class="hljs-symbol">  in_slow_start:</span>          bool       <span class="hljs-comment">// Recently became healthy</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-10">Health Check History (Time-Series Database)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- InfluxDB/TimescaleDB schema for health check history</span>
+<span class="hljs-keyword">CREATE TABLE</span> health_check_results (
+    <span class="hljs-type">time</span>              TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>,
+    server_id         TEXT <span class="hljs-keyword">NOT NULL</span>,
+    pool_id           TEXT <span class="hljs-keyword">NOT NULL</span>,
+    status            TEXT <span class="hljs-keyword">NOT NULL</span>,        <span class="hljs-comment">-- &#x27;success&#x27;, &#x27;failure&#x27;, &#x27;timeout&#x27;</span>
+    response_time_ms  <span class="hljs-type">DOUBLE PRECISION</span>,
+    status_code       <span class="hljs-type">INTEGER</span>,
+    error_message     TEXT,
+    check_type        TEXT                  <span class="hljs-comment">-- &#x27;http&#x27;, &#x27;tcp&#x27;, &#x27;grpc&#x27;</span>
+);
+
+<span class="hljs-comment">-- Hypertable for automatic time-based partitioning</span>
+<span class="hljs-keyword">SELECT</span> create_hypertable(<span class="hljs-string">&#x27;health_check_results&#x27;</span>, <span class="hljs-string">&#x27;time&#x27;</span>);
+
+<span class="hljs-comment">-- Retention policy: raw data for 7 days, downsampled for 90 days</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> health_check_hourly
+<span class="hljs-keyword">WITH</span> (timescaledb.continuous) <span class="hljs-keyword">AS</span>
+<span class="hljs-keyword">SELECT</span>
+    time_bucket(<span class="hljs-string">&#x27;1 hour&#x27;</span>, <span class="hljs-type">time</span>) <span class="hljs-keyword">AS</span> bucket,
+    server_id,
+    pool_id,
+    <span class="hljs-built_in">COUNT</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">AS</span> total_checks,
+    <span class="hljs-built_in">COUNT</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">FILTER</span> (<span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;success&#x27;</span>) <span class="hljs-keyword">AS</span> successful_checks,
+    <span class="hljs-built_in">AVG</span>(response_time_ms) <span class="hljs-keyword">AS</span> avg_response_time,
+    <span class="hljs-built_in">MAX</span>(response_time_ms) <span class="hljs-keyword">AS</span> max_response_time,
+    <span class="hljs-built_in">PERCENTILE_CONT</span>(<span class="hljs-number">0.99</span>) <span class="hljs-keyword">WITHIN</span> <span class="hljs-keyword">GROUP</span> (<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> response_time_ms) <span class="hljs-keyword">AS</span> p99_response_time
+<span class="hljs-keyword">FROM</span> health_check_results
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> bucket, server_id, pool_id;</code></pre></div><h2 id="section-11">Load Metrics and Statistics Tables</h2>
+<h3 id="section-12">Real-Time Metrics (In-Memory Ring Buffers)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-c"><span class="hljs-comment">// Per-backend server metrics (updated on every request)</span>
+<span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">backend_metrics</span> {</span>
+    <span class="hljs-type">atomic_uint64_t</span>  active_connections;
+    <span class="hljs-type">atomic_uint64_t</span>  total_requests;
+    <span class="hljs-type">atomic_uint64_t</span>  total_bytes_in;
+    <span class="hljs-type">atomic_uint64_t</span>  total_bytes_out;
+    <span class="hljs-type">atomic_uint64_t</span>  error_count_4xx;
+    <span class="hljs-type">atomic_uint64_t</span>  error_count_5xx;
+    <span class="hljs-type">atomic_uint64_t</span>  connection_errors;
+    <span class="hljs-type">atomic_uint64_t</span>  timeout_errors;
+
+    <span class="hljs-comment">// Ring buffer for response time tracking (last 1000 requests)</span>
+    <span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">ring_buffer</span> {</span>
+        <span class="hljs-type">uint32_t</span>  values[<span class="hljs-number">1024</span>];    <span class="hljs-comment">// Response times in microseconds</span>
+        <span class="hljs-type">uint32_t</span>  head;
+        <span class="hljs-type">uint32_t</span>  count;
+    } response_times;
+
+    <span class="hljs-comment">// Per-second counters (circular buffer, last 60 seconds)</span>
+    <span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">per_second_counter</span> {</span>
+        <span class="hljs-type">uint64_t</span>  requests[<span class="hljs-number">60</span>];
+        <span class="hljs-type">uint64_t</span>  errors[<span class="hljs-number">60</span>];
+        <span class="hljs-type">uint64_t</span>  bytes[<span class="hljs-number">60</span>];
+        <span class="hljs-type">uint32_t</span>  current_slot;
+    } rate_counters;
+};
+
+<span class="hljs-comment">// Global LB instance metrics</span>
+<span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">lb_instance_metrics</span> {</span>
+    <span class="hljs-type">atomic_uint64_t</span>  total_connections;
+    <span class="hljs-type">atomic_uint64_t</span>  active_connections;
+    <span class="hljs-type">atomic_uint64_t</span>  requests_per_second;
+    <span class="hljs-type">atomic_uint64_t</span>  bytes_per_second_in;
+    <span class="hljs-type">atomic_uint64_t</span>  bytes_per_second_out;
+    <span class="hljs-type">atomic_uint64_t</span>  ssl_handshakes_per_second;
+    <span class="hljs-type">atomic_uint64_t</span>  health_checks_per_second;
+    <span class="hljs-type">atomic_uint64_t</span>  dropped_connections;
+    <span class="hljs-type">atomic_uint64_t</span>  rejected_connections;    <span class="hljs-comment">// Rate limited</span>
+    <span class="hljs-type">double</span>           cpu_utilization;
+    <span class="hljs-type">double</span>           memory_utilization;
+    <span class="hljs-type">uint64_t</span>         uptime_seconds;
+};</code></pre></div><h3 id="section-13">Aggregated Metrics (Persistent - Prometheus/InfluxDB)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-comment"># Prometheus metrics exposed by each LB instance</span>
+
+<span class="hljs-comment"># Connection metrics</span>
+lb_connections_active{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">backend</span>=<span class="hljs-string">&quot;server-042&quot;</span>} 1523
+lb_connections_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">backend</span>=<span class="hljs-string">&quot;server-042&quot;</span>} 5847291
+lb_connections_failed{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">backend</span>=<span class="hljs-string">&quot;server-042&quot;</span>, <span class="hljs-attribute">reason</span>=<span class="hljs-string">&quot;timeout&quot;</span>} 42
+
+<span class="hljs-comment"># Request metrics</span>
+lb_requests_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">method</span>=<span class="hljs-string">&quot;GET&quot;</span>, <span class="hljs-attribute">status</span>=<span class="hljs-string">&quot;200&quot;</span>} 1000000
+lb_requests_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">method</span>=<span class="hljs-string">&quot;POST&quot;</span>, <span class="hljs-attribute">status</span>=<span class="hljs-string">&quot;500&quot;</span>} 150
+lb_request_duration_seconds_bucket{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">le</span>=<span class="hljs-string">&quot;0.001&quot;</span>} 500000
+lb_request_duration_seconds_bucket{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">le</span>=<span class="hljs-string">&quot;0.01&quot;</span>} 900000
+lb_request_duration_seconds_bucket{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">le</span>=<span class="hljs-string">&quot;0.1&quot;</span>} 990000
+lb_request_duration_seconds_bucket{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">le</span>=<span class="hljs-string">&quot;1.0&quot;</span>} 999000
+
+<span class="hljs-comment"># Bandwidth metrics</span>
+lb_bytes_received_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>} 1099511627776
+lb_bytes_sent_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>} 5497558138880
+
+<span class="hljs-comment"># Health check metrics</span>
+lb_health_check_status{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">backend</span>=<span class="hljs-string">&quot;server-042&quot;</span>} 1
+lb_health_check_duration_seconds{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">backend</span>=<span class="hljs-string">&quot;server-042&quot;</span>} 0.005
+
+<span class="hljs-comment"># Rate limiting metrics</span>
+lb_rate_limited_requests_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">rule</span>=<span class="hljs-string">&quot;per_ip&quot;</span>} 5000
+lb_rate_limited_requests_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">rule</span>=<span class="hljs-string">&quot;global&quot;</span>} 200</code></pre></div><h2 id="section-14">Session Persistence / Sticky Session Storage</h2>
+<h3 id="section-15">Cookie-Based Session Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">SessionEntry</span> <span class="hljs-punctuation">{</span>
+<span class="hljs-symbol">  session_id:</span>        string[<span class="hljs-number">64</span>]      <span class="hljs-comment">// Cookie value or hash</span>
+<span class="hljs-symbol">  client_identifier:</span> string          <span class="hljs-comment">// IP, cookie, or header value</span>
+<span class="hljs-symbol">  backend_server_id:</span> uint32          <span class="hljs-comment">// Pinned backend server</span>
+<span class="hljs-symbol">  pool_id:</span>           uint16          <span class="hljs-comment">// Pool this session belongs to</span>
+<span class="hljs-symbol">  created_at:</span>        uint64          <span class="hljs-comment">// Creation timestamp</span>
+<span class="hljs-symbol">  last_accessed:</span>     uint64          <span class="hljs-comment">// Last request timestamp</span>
+<span class="hljs-symbol">  expires_at:</span>        uint64          <span class="hljs-comment">// Absolute expiry</span>
+<span class="hljs-symbol">  request_count:</span>     uint32          <span class="hljs-comment">// Requests in this session</span>
+<span class="hljs-symbol">  flags:</span>             uint8           <span class="hljs-comment">// is_secure, is_http_only</span>
+<span class="hljs-punctuation">}</span>
+<span class="hljs-comment">// Size: ~160 bytes per entry</span>
+<span class="hljs-comment">// For 2M active sessions: ~320 MB</span></code></pre></div><h3 id="section-16">Session Storage Options</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Option 1: Local In-Memory (Default)
+  - Fastest access: O(1) hash lookup
+  - Problem: Session lost on LB<span class="hljs-built_in"> instance </span>failure
+  - Mitigation: Client retry goes to same backend via consistent hashing
+
+Option 2: Distributed Cache (Redis Cluster)
+  - Access time: 0.5-1ms network round-trip
+  - Benefit: Survives LB<span class="hljs-built_in"> instance </span>failure
+  - Schema:
+    Key: <span class="hljs-string">&quot;session:{pool_id}:{session_id}&quot;</span>
+    Value: <span class="hljs-string">&quot;{backend_server_id}:{expires_at}:{metadata}&quot;</span>
+    TTL: session timeout (e.g., 3600 seconds)
+
+Option 3: Consistent Hashing (Stateless)
+  - No storage needed
+  - Client IP/header hashed to backend
+  - Problem: Backend removal causes session redistribution
+  - Mitigation: Bounded load consistent hashing
+
+Option 4: Backend-Generated Cookie
+  - LB inserts cookie with encoded backend ID
+  - No lookup needed on subsequent requests
+  - Cookie format: <span class="hljs-string">&quot;SERVERID=s042.pool-api|{hmac_signature}&quot;</span>
+  - Verification: HMAC<span class="hljs-built_in"> check </span>(no storage, CPU only)</code></pre></div><h3 id="section-17">Session Persistence Hash Ring</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-c"><span class="hljs-comment">// Consistent hash ring for stateless session affinity</span>
+<span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">hash_ring</span> {</span>
+    <span class="hljs-type">uint32_t</span>          ring_size;        <span class="hljs-comment">// 2^32 virtual ring</span>
+    <span class="hljs-type">uint32_t</span>          vnodes_per_server; <span class="hljs-comment">// 150 virtual nodes per backend</span>
+    <span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">vnode</span> {</span>
+        <span class="hljs-type">uint32_t</span>      hash_point;       <span class="hljs-comment">// Position on ring</span>
+        <span class="hljs-type">uint32_t</span>      server_id;        <span class="hljs-comment">// Backend server</span>
+        <span class="hljs-type">uint32_t</span>      weight;           <span class="hljs-comment">// Server weight</span>
+    } *vnodes;                          <span class="hljs-comment">// Sorted array of virtual nodes</span>
+    <span class="hljs-type">uint32_t</span>          vnode_count;      <span class="hljs-comment">// Total virtual nodes</span>
+};
+
+<span class="hljs-comment">// Lookup: O(log n) binary search on sorted vnode array</span>
+<span class="hljs-comment">// Memory: 150 vnodes x 10,000 servers x 12 bytes = 18 MB</span></code></pre></div><h2 id="section-18">Configuration Management</h2>
+<h3 id="section-19">Routing Rules Schema</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;rule_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;route-api-v2-canary&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;match&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;hosts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;api.example.com&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;*.api.example.com&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;paths&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;/v2/*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;methods&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;GET&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;POST&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;headers&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;X-Canary&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;true&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;X-Api-Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;2.*&quot;</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;query_params&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;beta&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;1&quot;</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;source_ips&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;10.0.0.0/8&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ROUTE&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;pool_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;pool-api-v2-canary&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;weight&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;transforms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;request_headers&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;add&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;X-Forwarded-Proto&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;X-Request-ID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;${uuid}&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;remove&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;X-Internal-Debug&quot;</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;response_headers&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;add&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;Strict-Transport-Security&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;max-age=31536000&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;remove&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Server&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;X-Powered-By&quot;</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;url_rewrite&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;prefix_replace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;/v2/&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/api/&quot;</span><span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;rate_limit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;requests_per_second&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;burst&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;source_ip&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;created_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-15T10:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">42</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-20">ACL (Access Control List) Schema</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;acl_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;acl-block-bad-actors&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DENY&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;match&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;source_ips&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-string">&quot;192.168.1.0/24&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-string">&quot;10.99.0.0/16&quot;</span>
+    <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;source_countries&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;XX&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;user_agents&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;BadBot/*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ScrapingTool/*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;request_rate_exceeds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;response&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;status_code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">403</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;body&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;{\&quot;error\&quot;: \&quot;Access denied\&quot;}&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;headers&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;Content-Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;application/json&quot;</span><span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;logging&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;enabled&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;sample_rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1.0</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;expires_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-06-01T00:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;created_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-20T08:00:00Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-21">SSL Certificate Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;cert_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cert-api-example-com&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;domains&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;api.example.com&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;*.api.example.com&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;certificate_pem&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;-----BEGIN CERTIFICATE-----\n...&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;private_key_encrypted&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;vault:secret/ssl/api-example-com#key&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;chain_pem&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;-----BEGIN CERTIFICATE-----\n...&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;WILDCARD&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;issuer&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Let&#x27;s Encrypt&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;valid_from&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-01T00:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;valid_until&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-04-01T00:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;auto_renew&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;renewal_days_before_expiry&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ocsp_stapling&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ct_logs&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;fingerprint_sha256&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AB:CD:EF:...&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;key_type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ECDSA_P256&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;created_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-01T00:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;last_renewed&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-01T00:00:00Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-22">In-Memory Data Structures</h2>
+<h3 id="section-23">Connection Lookup (Critical Path)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data <span class="hljs-params">Structure:</span> Open-addressing hash table <span class="hljs-keyword">with</span> linear probing
+  <span class="hljs-operator">-</span> <span class="hljs-params">Why:</span> Cache-friendly, no pointer chasing, predictable memory access
+  <span class="hljs-operator">-</span> Load <span class="hljs-params">factor:</span> <span class="hljs-number">0.7</span> (resize at <span class="hljs-number">70</span>% capacity)
+  <span class="hljs-operator">-</span> Hash <span class="hljs-params">function:</span> xxHash64 on <span class="hljs-number">5</span><span class="hljs-operator">-</span>tuple
+  <span class="hljs-operator">-</span> Collision <span class="hljs-params">resolution:</span> Linear probing <span class="hljs-keyword">with</span> Robin Hood hashing
+  <span class="hljs-operator">-</span> Lookup <span class="hljs-params">time:</span> O(<span class="hljs-number">1</span>) average, ~<span class="hljs-number">2</span> cache misses typical
+
+Alternative for <span class="hljs-params">high-concurrency:</span> Lock-free concurrent hash <span class="hljs-built_in">map</span>
+  <span class="hljs-operator">-</span> <span class="hljs-params">Approach:</span> Per-bucket CAS (Compare-And-Swap) operations
+  <span class="hljs-operator">-</span> Read <span class="hljs-params">path:</span> Completely lock-free
+  <span class="hljs-operator">-</span> Write <span class="hljs-params">path:</span> CAS retry loop (typically succeeds first attempt)</code></pre></div><h3 id="section-24">Backend Selection (Per-Request)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data Structure: Weighted selection<span class="hljs-built_in"> array </span>+ atomic counters
+
+Round Robin:
+  - Circular<span class="hljs-built_in"> array </span>of server IDs (weighted: server appears N times)
+  - Atomic counter for current position
+  - O(1) selection
+
+Least Connections:
+  - Min-heap ordered by connection count
+  - O(log n) selection, O(log n) update
+  - Alternative: Approximate with Power of Two Choices (O(1))
+
+Consistent Hashing:
+  - Sorted<span class="hljs-built_in"> array </span>of virtual nodes (binary search)
+  - O(log n) selection
+  - Jump consistent hash variant: O(1) with limitations
+
+Power of Two Choices:
+  - Random selection of 2 backends, pick least loaded
+  - O(1) selection
+  - Near-optimal load distribution with minimal overhead</code></pre></div><h3 id="section-25">Rate Limiting (Per-Request Check)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Data Structure</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Token bucket with sliding window</span>
+
+<span class="hljs-attribute">Per-IP rate limiter</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Hash map: IP -&gt; token_bucket</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Token bucket: {tokens: float, last_refill: timestamp, rate: float}</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Memory: 10M IPs x 24 bytes = 240 MB</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Cleanup: LRU eviction for inactive IPs</span>
+
+<span class="hljs-attribute">Global rate limiter</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Sliding window counter (fixed window + proportional previous window)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Single atomic counter per window</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Memory: negligible</span>
+
+<span class="hljs-attribute">Distributed rate limiting</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Local approximate counting + periodic sync</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Redis-backed for exact global limits</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Trade-off: accuracy vs latency</span></code></pre></div><h3 id="section-26">IP Lookup Structures (ACL Matching)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data Structure: Radix tree (Patricia trie) for CIDR matching
+
+// Supports O(W) lookup where W = address width (32 for IPv4, 128 for IPv6)
+// Memory efficient for<span class="hljs-built_in"> sparse </span>IP ranges
+// Supports longest-prefix matching for CIDR blocks
+
+For small ACLs (&lt;1000 rules): Sorted<span class="hljs-built_in"> array </span>with binary search
+For large ACLs (&gt;10000 rules): Radix tree with bitmap compression
+For country-based blocking: Pre-computed GeoIP database (MaxMind)
+
+Memory usage:
+  100,000 CIDR rules x ~64 bytes per node = 6.4 MB
+  GeoIP database: ~50 MB</code></pre></div><h2 id="section-27">Data Consistency and Synchronization</h2>
+<h3 id="section-28">Configuration Propagation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Mechanism: Watch-based propagation via etcd/Consul
+
+<span class="hljs-number">1.</span> <span class="hljs-keyword">Admin</span> updates <span class="hljs-keyword">configuration</span> via API
+<span class="hljs-number">2.</span> <span class="hljs-keyword">Configuration</span> written <span class="hljs-keyword">to</span> etcd <span class="hljs-keyword">with</span> <span class="hljs-built_in">new</span> <span class="hljs-keyword">version</span> number
+<span class="hljs-number">3.</span> <span class="hljs-keyword">All</span> LB instances watch etcd key prefix
+<span class="hljs-number">4.</span> <span class="hljs-keyword">On</span> change notification, LB instances pull <span class="hljs-built_in">new</span> config
+<span class="hljs-number">5.</span> Config validated locally <span class="hljs-keyword">before</span> applying
+<span class="hljs-number">6.</span> Atomic swap <span class="hljs-keyword">of</span> <span class="hljs-keyword">configuration</span> pointer (<span class="hljs-keyword">no</span> <span class="hljs-keyword">lock</span> needed <span class="hljs-keyword">for</span> readers)
+<span class="hljs-number">7.</span> <span class="hljs-built_in">Old</span> config retained <span class="hljs-keyword">for</span> <span class="hljs-keyword">rollback</span> (last <span class="hljs-number">5</span> versions)
+
+Propagation <span class="hljs-type">time</span>: &lt;<span class="hljs-number">5</span> seconds (typical &lt;<span class="hljs-number">1</span> second)
+Consistency model: Eventual consistency (brief <span class="hljs-keyword">window</span> <span class="hljs-keyword">of</span> mixed configs)</code></pre></div><h3 id="section-29">Health State Sharing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Approach: Gossip protocol for health state dissemination
+
+1. Each LB<span class="hljs-built_in"> instance </span>performs health checks on assigned backends
+2. Health state changes propagated via gossip (SWIM protocol)
+3. Convergence time: O(log n) rounds, ~2 seconds for 100 instances
+4. Consistency: Eventual (brief window where instances disagree)
+5. Conflict resolution: Most recent timestamp wins
+
+Alternative: Centralized health checker
+  - Dedicated health<span class="hljs-built_in"> check </span>service
+  - Publishes results to shared store (Redis/etcd)
+  - LB instances subscribe to health updates
+  - Pro: Reduces health<span class="hljs-built_in"> check </span>load on backends
+  - Con: Single point of failure (mitigated with HA)</code></pre></div><h2 id="section-30">Data Retention and Cleanup</h2>
+<h3 id="section-31">Retention Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Connection state:        Evicted on connection close + TIME_WAIT (120s)
+Session persistence:     TTL-based (configurable, default 1 hour)
+Rate limiting counters:  LRU eviction, max 10M entries
+Health<span class="hljs-built_in"> check </span>raw data:   7 days
+Health<span class="hljs-built_in"> check </span>aggregated: 90 days
+Access logs:             30 days (hot), 1 year (cold/S3)
+Metrics:                 15 seconds resolution for 24 hours
+                         1 minute resolution for 7 days
+                         5 minute resolution for 30 days
+                         1 hour resolution for 1 year
+Configuration history:   Last 100 versions (indefinite)
+SSL certificates:        Until expiry + 30 days</code></pre></div><p>This database design prioritizes in-memory performance for the data plane (packet forwarding path) while using persistent storage for the control plane (configuration, metrics, and audit). The separation ensures that configuration changes and monitoring never impact forwarding performance.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/load-balancer/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/load-balancer/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Connection Tracking Tables</a>
+<a href="#section-2" class="toc-link toc-link--sub">Active Connection Table (In-Memory Hash Map)</a>
+<a href="#section-3" class="toc-link toc-link--sub">Connection Lookup Data Structures</a>
+<a href="#section-4" class="toc-link toc-link--sub">Connection Table Partitioning Strategy</a>
+<a href="#section-5" class="toc-link ">Server Pool Configuration Schema</a>
+<a href="#section-6" class="toc-link toc-link--sub">Backend Server Registry (Persistent - etcd/Consul)</a>
+<a href="#section-7" class="toc-link toc-link--sub">Server Pool Configuration</a>
+<a href="#section-8" class="toc-link ">Health Check Results Storage</a>
+<a href="#section-9" class="toc-link toc-link--sub">Health Check State (In-Memory)</a>
+<a href="#section-10" class="toc-link toc-link--sub">Health Check History (Time-Series Database)</a>
+<a href="#section-11" class="toc-link ">Load Metrics and Statistics Tables</a>
+<a href="#section-12" class="toc-link toc-link--sub">Real-Time Metrics (In-Memory Ring Buffers)</a>
+<a href="#section-13" class="toc-link toc-link--sub">Aggregated Metrics (Persistent - Prometheus/InfluxDB)</a>
+<a href="#section-14" class="toc-link ">Session Persistence / Sticky Session Storage</a>
+<a href="#section-15" class="toc-link toc-link--sub">Cookie-Based Session Table</a>
+<a href="#section-16" class="toc-link toc-link--sub">Session Storage Options</a>
+<a href="#section-17" class="toc-link toc-link--sub">Session Persistence Hash Ring</a>
+<a href="#section-18" class="toc-link ">Configuration Management</a>
+<a href="#section-19" class="toc-link toc-link--sub">Routing Rules Schema</a>
+<a href="#section-20" class="toc-link toc-link--sub">ACL (Access Control List) Schema</a>
+<a href="#section-21" class="toc-link toc-link--sub">SSL Certificate Storage</a>
+<a href="#section-22" class="toc-link ">In-Memory Data Structures</a>
+<a href="#section-23" class="toc-link toc-link--sub">Connection Lookup (Critical Path)</a>
+<a href="#section-24" class="toc-link toc-link--sub">Backend Selection (Per-Request)</a>
+<a href="#section-25" class="toc-link toc-link--sub">Rate Limiting (Per-Request Check)</a>
+<a href="#section-26" class="toc-link toc-link--sub">IP Lookup Structures (ACL Matching)</a>
+<a href="#section-27" class="toc-link ">Data Consistency and Synchronization</a>
+<a href="#section-28" class="toc-link toc-link--sub">Configuration Propagation</a>
+<a href="#section-29" class="toc-link toc-link--sub">Health State Sharing</a>
+<a href="#section-30" class="toc-link ">Data Retention and Cleanup</a>
+<a href="#section-31" class="toc-link toc-link--sub">Retention Policies</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Google Search | Learn System Design</title>
+  <meta name="description" content="Database Design for Google Search system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Google Search">
+  <meta property="og:description" content="Database Design for Google Search system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/google-search/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/google-search/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Google Search",
+    "description": "Database Design for Google Search system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/google-search/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Google Search</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-advanced" class="gen-sidebar-back">← Boss Fight Level Problems</a>
+        <h2 class="gen-sidebar-title">Google Search</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/google-search/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/google-search/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/google-search/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/google-search/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/google-search/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/google-search/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/google-search/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/google-search/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/google-search/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/google-search/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/google-search/">Google Search</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 6 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Google Search - Database Design</h1>
+<h2 id="section-0">Storage Systems Overview</h2>
+<h3 id="section-1">Primary Storage Technologies</h3>
+<ul>
+<li><strong>Bigtable</strong>: Structured data (crawl metadata, index metadata)</li>
+<li><strong>GFS/Colossus</strong>: Large files (index shards, crawled content)</li>
+<li><strong>Spanner</strong>: Globally distributed data (user data, settings)</li>
+<li><strong>Memcache/Redis</strong>: Caching layer</li>
+</ul>
+<h2 id="section-2">Inverted Index Schema</h2>
+<h3 id="section-3">Index Structure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Inverted Index (Key-Value Store):
+Key: Term (<span class="hljs-built_in">string</span>)
+Value: Posting List (compressed binary)
+
+Posting List Entry:
+{
+  doc_id: uint64,           // Document identifier
+  term_frequency: uint16,   // Occurrences <span class="hljs-keyword">in</span> document
+  positions: []uint32,      // Word positions
+  field_flags: uint8,       // Title, body, anchor, etc.
+  proximity_score: float32  // Distance to other terms
+}
+
+Example:
+<span class="hljs-string">&quot;machine learning&quot;</span> → [
+  {doc_id: <span class="hljs-number">12345</span>, tf: <span class="hljs-number">5</span>, positions: [<span class="hljs-number">10</span>, <span class="hljs-number">45</span>, <span class="hljs-number">67</span>, <span class="hljs-number">89</span>, <span class="hljs-number">120</span>], 
+   field_flags: <span class="hljs-number">0b00000011</span>, proximity: <span class="hljs-number">0.95</span>},
+  {doc_id: <span class="hljs-number">67890</span>, tf: <span class="hljs-number">2</span>, positions: [<span class="hljs-number">5</span>, <span class="hljs-number">234</span>], 
+   field_flags: <span class="hljs-number">0b00000001</span>, proximity: <span class="hljs-number">0.87</span>},
+  ...
+]
+
+Compression:
+- Delta encoding <span class="hljs-keyword">for</span> doc_ids
+- Variable-<span class="hljs-built_in">length</span> encoding <span class="hljs-keyword">for</span> positions
+- 10x compression ratio
+- <span class="hljs-number">1</span> PB compressed from <span class="hljs-number">10</span> PB raw</code></pre></div><h3 id="section-4">Index Sharding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Sharding Strategy</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Hash-based by term</span>
+
+<span class="hljs-attribute">Shard Assignment</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">shard_id = hash(term) % 10000
+
+Shard Size</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">10,000 shards total</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">10 GB per shard (compressed)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100 GB per shard (uncompressed)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">3x replication</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Even distribution of terms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Parallel query processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Independent shard updates</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fault isolation</span></code></pre></div><h2 id="section-5">Document Store Schema</h2>
+<h3 id="section-6">Document Metadata (Bigtable)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Table:</span> documents
+Row <span class="hljs-params">Key:</span> doc_id (uint64)
+
+Column <span class="hljs-params">Families:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">content:</span> HTML, text, title
+<span class="hljs-operator">-</span> <span class="hljs-params">metadata:</span> URL, crawl_time, language
+<span class="hljs-operator">-</span> <span class="hljs-params">links:</span> outlinks, inlinks
+<span class="hljs-operator">-</span> <span class="hljs-params">quality:</span> PageRank, spam_score
+<span class="hljs-operator">-</span> <span class="hljs-params">engagement:</span> CTR, dwell_time
+
+<span class="hljs-params">Schema:</span>
+{
+  <span class="hljs-params">doc_id:</span> <span class="hljs-number">12345</span>,
+  <span class="hljs-params">content:</span> {
+    <span class="hljs-params">url:</span> <span class="hljs-string">&quot;https://example.com/page&quot;</span>,
+    <span class="hljs-params">title:</span> <span class="hljs-string">&quot;Example Page Title&quot;</span>,
+    <span class="hljs-params">text:</span> <span class="hljs-string">&quot;Page content...&quot;</span>,
+    <span class="hljs-params">html:</span> <span class="hljs-string">&quot;&lt;html&gt;...&lt;/html&gt;&quot;</span>,
+    <span class="hljs-params">snippet:</span> <span class="hljs-string">&quot;Preview text...&quot;</span>
+  },
+  <span class="hljs-params">metadata:</span> {
+    <span class="hljs-params">crawl_time:</span> <span class="hljs-number">1704715200</span>,
+    <span class="hljs-params">last_modified:</span> <span class="hljs-number">1704700000</span>,
+    <span class="hljs-params">language:</span> <span class="hljs-string">&quot;en&quot;</span>,
+    <span class="hljs-params">content_type:</span> <span class="hljs-string">&quot;text/html&quot;</span>,
+    <span class="hljs-params">size_bytes:</span> <span class="hljs-number">45678</span>
+  },
+  <span class="hljs-params">links:</span> {
+    <span class="hljs-params">outlinks:</span> [<span class="hljs-number">67890</span>, <span class="hljs-number">11111</span>, <span class="hljs-number">22222</span>],
+    <span class="hljs-params">inlinks:</span> [<span class="hljs-number">33333</span>, <span class="hljs-number">44444</span>],
+    <span class="hljs-params">anchor_texts:</span> [<span class="hljs-string">&quot;example&quot;</span>, <span class="hljs-string">&quot;sample page&quot;</span>]
+  },
+  <span class="hljs-params">quality:</span> {
+    <span class="hljs-params">pagerank:</span> <span class="hljs-number">0.00234</span>,
+    <span class="hljs-params">spam_score:</span> <span class="hljs-number">0.05</span>,
+    <span class="hljs-params">authority_score:</span> <span class="hljs-number">0.78</span>,
+    <span class="hljs-params">trust_score:</span> <span class="hljs-number">0.92</span>
+  },
+  <span class="hljs-params">engagement:</span> {
+    <span class="hljs-params">impressions:</span> <span class="hljs-number">10000</span>,
+    <span class="hljs-params">clicks:</span> <span class="hljs-number">500</span>,
+    <span class="hljs-params">ctr:</span> <span class="hljs-number">0.05</span>,
+    <span class="hljs-params">avg_dwell_time:</span> <span class="hljs-number">45.3</span>
+  }
+}</code></pre></div><h3 id="section-7">URL Frontier (Crawl Queue)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Table</span><span class="hljs-punctuation">:</span> <span class="hljs-string">url_frontier</span>
+<span class="hljs-attribute">Row Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">priority_score + url_hash</span>
+
+<span class="hljs-attribute">Columns</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">url: Full URL</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">priority: Crawl priority (0-100)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">last_crawl: Last crawl timestamp</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">crawl_frequency: How often to crawl</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">depth: Distance from seed URLs</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">domain: Domain name</span>
+
+<span class="hljs-attribute">Priority Calculation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">priority = (pagerank × 0.4) + 
+           (freshness_need × 0.3) + 
+           (link_count × 0.2) + 
+           (user_interest × 0.1)
+
+Sharding</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Shard by domain (politeness)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Each crawler handles specific domains</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Avoid overloading single domain</span></code></pre></div><h2 id="section-8">Link Graph Schema</h2>
+<h3 id="section-9">Link Graph Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Table:</span> link_graph
+Row <span class="hljs-params">Key:</span> source_doc_id
+
+<span class="hljs-params">Columns:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">outlinks:</span> [target_doc_id, anchor_text, position]
+<span class="hljs-operator">-</span> <span class="hljs-params">inlink_count:</span> Number of inbound links
+<span class="hljs-operator">-</span> <span class="hljs-params">pagerank:</span> Computed PageRank score
+
+<span class="hljs-params">Example:</span>
+{
+  <span class="hljs-params">source_doc_id:</span> <span class="hljs-number">12345</span>,
+  <span class="hljs-params">outlinks:</span> [
+    {<span class="hljs-params">target:</span> <span class="hljs-number">67890</span>, <span class="hljs-params">anchor:</span> <span class="hljs-string">&quot;machine learning&quot;</span>, <span class="hljs-params">pos:</span> <span class="hljs-number">45</span>},
+    {<span class="hljs-params">target:</span> <span class="hljs-number">11111</span>, <span class="hljs-params">anchor:</span> <span class="hljs-string">&quot;AI tutorial&quot;</span>, <span class="hljs-params">pos:</span> <span class="hljs-number">123</span>}
+  ],
+  <span class="hljs-params">inlink_count:</span> <span class="hljs-number">234</span>,
+  <span class="hljs-params">pagerank:</span> <span class="hljs-number">0.00234</span>
+}
+
+Reverse Index (for inlinks):
+<span class="hljs-params">Table:</span> reverse_links
+Row <span class="hljs-params">Key:</span> target_doc_id
+<span class="hljs-params">Columns:</span> [source_doc_id, anchor_text]</code></pre></div><h3 id="section-10">PageRank Computation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Algorithm</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Power Iteration</span>
+
+<span class="hljs-attribute">Pseudocode</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">PR(A) = (1-d) + d × Σ(PR(Ti) / C(Ti))
+
+Where</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">PR(A): PageRank of page A</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">d: Damping factor (0.85)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Ti: Pages linking to A</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">C(Ti): Outlink count of Ti</span>
+
+<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Initialize all pages</span><span class="hljs-punctuation">:</span> <span class="hljs-string">PR = 1/N</span>
+<span class="hljs-attribute">2. Iterate 20-30 times</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">For each page: Calculate new PR</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Update PR values</span>
+<span class="hljs-attribute">3. Converge when change &lt; threshold
+4. Store final PR scores
+
+Distributed Computation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">MapReduce for parallel processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Process 100B pages in 24 hours</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Update monthly</span></code></pre></div><h2 id="section-11">Query Log Schema</h2>
+<h3 id="section-12">Query Logs (Bigtable)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Table</span><span class="hljs-punctuation">:</span> <span class="hljs-string">query_logs</span>
+<span class="hljs-attribute">Row Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">timestamp + user_id + query_hash</span>
+
+<span class="hljs-attribute">Columns</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">query: Query text</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">user_id: User identifier (hashed)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">timestamp: Query time</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">results_shown: Top 10 result doc_ids</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">clicks: Clicked result positions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">dwell_times: Time spent on each result</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">location: User location (city-level)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">device: Desktop, mobile, tablet</span>
+
+<span class="hljs-attribute">Example</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">{
+  query</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;machine learning tutorial&quot;,</span>
+  <span class="hljs-attribute">user_id</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;hash_abc123&quot;,</span>
+  <span class="hljs-attribute">timestamp</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1704715200,</span>
+  <span class="hljs-attribute">results_shown</span><span class="hljs-punctuation">:</span> <span class="hljs-string">[12345, 67890, 11111, ...],</span>
+  <span class="hljs-attribute">clicks</span><span class="hljs-punctuation">:</span> <span class="hljs-string">[0, 2],  // Clicked 1st and 3rd results</span>
+  <span class="hljs-attribute">dwell_times</span><span class="hljs-punctuation">:</span> <span class="hljs-string">[45.3, 120.5],  // Seconds</span>
+  <span class="hljs-attribute">location</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;San Francisco, CA&quot;,</span>
+  <span class="hljs-attribute">device</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;mobile&quot;</span>
+<span class="hljs-attribute">}
+
+Usage</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Ranking model training</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Query understanding</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Autocomplete suggestions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trending queries</span></code></pre></div><h2 id="section-13">Autocomplete Data</h2>
+<h3 id="section-14">Autocomplete Trie</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data <span class="hljs-params">Structure:</span> Prefix Tree (Trie)
+
+Node <span class="hljs-params">Structure:</span>
+{
+  <span class="hljs-params">prefix:</span> <span class="hljs-string">&quot;mach&quot;</span>,
+  <span class="hljs-params">children:</span> {
+    &#x27;<span class="hljs-params">i&#x27;:</span> Node,  <span class="hljs-operator">//</span> <span class="hljs-string">&quot;machi&quot;</span>
+    &#x27;<span class="hljs-params">o&#x27;:</span> Node   <span class="hljs-operator">//</span> <span class="hljs-string">&quot;macho&quot;</span>
+  },
+  <span class="hljs-params">suggestions:</span> [
+    {<span class="hljs-params">query:</span> <span class="hljs-string">&quot;machine learning&quot;</span>, <span class="hljs-params">score:</span> <span class="hljs-number">95</span>, <span class="hljs-params">count:</span> <span class="hljs-number">1</span>M},
+    {<span class="hljs-params">query:</span> <span class="hljs-string">&quot;machine translation&quot;</span>, <span class="hljs-params">score:</span> <span class="hljs-number">78</span>, <span class="hljs-params">count:</span> <span class="hljs-number">500</span>K}
+  ]
+}
+
+<span class="hljs-params">Scoring:</span>
+s<span class="hljs-attr">core</span> <span class="hljs-operator">=</span> (query_frequency × <span class="hljs-number">0.6</span>) <span class="hljs-operator">+</span> 
+        (recency × <span class="hljs-number">0.2</span>) <span class="hljs-operator">+</span> 
+        (personalization × <span class="hljs-number">0.2</span>)
+
+<span class="hljs-params">Storage:</span>
+<span class="hljs-operator">-</span> <span class="hljs-number">100</span>M unique queries
+<span class="hljs-operator">-</span> <span class="hljs-number">1</span>B prefix nodes
+<span class="hljs-operator">-</span> <span class="hljs-number">10</span> GB compressed
+<span class="hljs-operator">-</span> Replicated to edge locations</code></pre></div><h2 id="section-15">Cache Schema</h2>
+<h3 id="section-16">Query Result Cache (Redis)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Key:</span> query_hash <span class="hljs-operator">+</span> location <span class="hljs-operator">+</span> language
+<span class="hljs-params">Value:</span> Serialized search results
+<span class="hljs-params">TTL:</span> <span class="hljs-number">1</span> hour (popular queries), <span class="hljs-number">5</span> minutes (fresh queries)
+
+<span class="hljs-params">Example:</span>
+<span class="hljs-params">Key:</span> <span class="hljs-string">&quot;sha256(machine learning):SF:en&quot;</span>
+<span class="hljs-params">Value:</span> {
+  <span class="hljs-params">results:</span> [
+    {<span class="hljs-params">doc_id:</span> <span class="hljs-number">12345</span>, <span class="hljs-params">title:</span> <span class="hljs-string">&quot;...&quot;</span>, <span class="hljs-params">snippet:</span> <span class="hljs-string">&quot;...&quot;</span>, <span class="hljs-params">url:</span> <span class="hljs-string">&quot;...&quot;</span>},
+    ...
+  ],
+  <span class="hljs-params">total_results:</span> <span class="hljs-number">45000000</span>,
+  <span class="hljs-params">query_time_ms:</span> <span class="hljs-number">234</span>,
+  <span class="hljs-params">cached_at:</span> <span class="hljs-number">1704715200</span>
+}
+
+Cache <span class="hljs-params">Invalidation:</span>
+<span class="hljs-operator">-</span> TTL-based expiration
+<span class="hljs-operator">-</span> Manual invalidation for updated pages
+<span class="hljs-operator">-</span> LRU eviction for memory management</code></pre></div><h2 id="section-17">Index Metadata</h2>
+<h3 id="section-18">Shard Metadata (Bigtable)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Table:</span> index_shards
+Row <span class="hljs-params">Key:</span> shard_id
+
+<span class="hljs-params">Columns:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">shard_id:</span> Shard identifier (<span class="hljs-number">0</span><span class="hljs-operator">-</span><span class="hljs-number">9999</span>)
+<span class="hljs-operator">-</span> <span class="hljs-params">term_range:</span> [start_term, end_term]
+<span class="hljs-operator">-</span> <span class="hljs-params">doc_count:</span> Documents <span class="hljs-keyword">in</span> shard
+<span class="hljs-operator">-</span> <span class="hljs-params">term_count:</span> Unique terms <span class="hljs-keyword">in</span> shard
+<span class="hljs-operator">-</span> <span class="hljs-params">size_bytes:</span> Shard size
+<span class="hljs-operator">-</span> <span class="hljs-params">last_updated:</span> Last update timestamp
+<span class="hljs-operator">-</span> <span class="hljs-params">servers:</span> Servers hosting this shard
+
+<span class="hljs-params">Example:</span>
+{
+  <span class="hljs-params">shard_id:</span> <span class="hljs-number">1234</span>,
+  <span class="hljs-params">term_range:</span> [<span class="hljs-string">&quot;machine&quot;</span>, <span class="hljs-string">&quot;magazine&quot;</span>],
+  <span class="hljs-params">doc_count:</span> <span class="hljs-number">10000000</span>,
+  <span class="hljs-params">term_count:</span> <span class="hljs-number">50000</span>,
+  <span class="hljs-params">size_bytes:</span> <span class="hljs-number">10737418240</span>,  <span class="hljs-operator">//</span> <span class="hljs-number">10</span> GB
+  <span class="hljs-params">last_updated:</span> <span class="hljs-number">1704715200</span>,
+  <span class="hljs-params">servers:</span> [<span class="hljs-string">&quot;server-1234&quot;</span>, <span class="hljs-string">&quot;server-5678&quot;</span>, <span class="hljs-string">&quot;server-9012&quot;</span>]
+}</code></pre></div><h2 id="section-19">User Data Schema</h2>
+<h3 id="section-20">User Profiles (Spanner)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Table:</span> users
+Primary <span class="hljs-params">Key:</span> user_id
+
+<span class="hljs-params">Columns:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">user_id:</span> UUID
+<span class="hljs-operator">-</span> <span class="hljs-params">email:</span> Encrypted email
+<span class="hljs-operator">-</span> <span class="hljs-params">preferences:</span> JSON (language, safe search, etc.)
+<span class="hljs-operator">-</span> <span class="hljs-params">search_history:</span> Recent queries (encrypted)
+<span class="hljs-operator">-</span> <span class="hljs-params">location:</span> Default location
+<span class="hljs-operator">-</span> <span class="hljs-params">created_at:</span> Account creation time
+
+<span class="hljs-params">Example:</span>
+{
+  <span class="hljs-params">user_id:</span> <span class="hljs-string">&quot;uuid-123&quot;</span>,
+  <span class="hljs-params">email:</span> <span class="hljs-string">&quot;encrypted_email&quot;</span>,
+  <span class="hljs-params">preferences:</span> {
+    <span class="hljs-params">language:</span> <span class="hljs-string">&quot;en&quot;</span>,
+    <span class="hljs-params">safe_search:</span> <span class="hljs-literal">true</span>,
+    <span class="hljs-params">results_per_page:</span> <span class="hljs-number">10</span>
+  },
+  <span class="hljs-params">search_history:</span> [<span class="hljs-string">&quot;encrypted_query_1&quot;</span>, <span class="hljs-string">&quot;encrypted_query_2&quot;</span>],
+  <span class="hljs-params">location:</span> <span class="hljs-string">&quot;San Francisco, CA&quot;</span>,
+  <span class="hljs-params">created_at:</span> <span class="hljs-number">1704715200</span>
+}
+
+<span class="hljs-params">Privacy:</span>
+<span class="hljs-operator">-</span> Encrypted at rest
+<span class="hljs-operator">-</span> Anonymized for analytics
+<span class="hljs-operator">-</span> GDPR compliant
+<span class="hljs-operator">-</span> User can delete history</code></pre></div><h2 id="section-21">Data Retention</h2>
+<h3 id="section-22">Retention Policies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Crawled Content</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Current version: Indefinite</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Historical versions: 90 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Deleted pages: 30 days (for recovery)</span>
+
+<span class="hljs-attribute">Index Data</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Active index: Indefinite</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Incremental updates: 7 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Old index versions: 30 days</span>
+
+<span class="hljs-attribute">Query Logs</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Detailed logs: 18 months</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Aggregated data: 5 years</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Anonymized data: Indefinite</span>
+
+<span class="hljs-attribute">User Data</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Active users: Indefinite</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Inactive users (&gt;2 years): Anonymize</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Deleted accounts: 30 days grace period</span></code></pre></div><h2 id="section-23">Backup and Recovery</h2>
+<h3 id="section-24">Backup Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Index Backups</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Full backup: Weekly</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Incremental backup: Daily</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Snapshot: Every 6 hours</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Retention: 30 days</span>
+
+<span class="hljs-attribute">Recovery</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Point-in-time recovery</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Shard-level recovery</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cross-region replication</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">RTO: 4 hours, RPO: 6 hours</span></code></pre></div><p>This database design supports Google Search&#39;s massive scale with distributed storage, efficient indexing, and fast query processing while maintaining data consistency and reliability.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/google-search/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/google-search/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Storage Systems Overview</a>
+<a href="#section-1" class="toc-link toc-link--sub">Primary Storage Technologies</a>
+<a href="#section-2" class="toc-link ">Inverted Index Schema</a>
+<a href="#section-3" class="toc-link toc-link--sub">Index Structure</a>
+<a href="#section-4" class="toc-link toc-link--sub">Index Sharding</a>
+<a href="#section-5" class="toc-link ">Document Store Schema</a>
+<a href="#section-6" class="toc-link toc-link--sub">Document Metadata (Bigtable)</a>
+<a href="#section-7" class="toc-link toc-link--sub">URL Frontier (Crawl Queue)</a>
+<a href="#section-8" class="toc-link ">Link Graph Schema</a>
+<a href="#section-9" class="toc-link toc-link--sub">Link Graph Storage</a>
+<a href="#section-10" class="toc-link toc-link--sub">PageRank Computation</a>
+<a href="#section-11" class="toc-link ">Query Log Schema</a>
+<a href="#section-12" class="toc-link toc-link--sub">Query Logs (Bigtable)</a>
+<a href="#section-13" class="toc-link ">Autocomplete Data</a>
+<a href="#section-14" class="toc-link toc-link--sub">Autocomplete Trie</a>
+<a href="#section-15" class="toc-link ">Cache Schema</a>
+<a href="#section-16" class="toc-link toc-link--sub">Query Result Cache (Redis)</a>
+<a href="#section-17" class="toc-link ">Index Metadata</a>
+<a href="#section-18" class="toc-link toc-link--sub">Shard Metadata (Bigtable)</a>
+<a href="#section-19" class="toc-link ">User Data Schema</a>
+<a href="#section-20" class="toc-link toc-link--sub">User Profiles (Spanner)</a>
+<a href="#section-21" class="toc-link ">Data Retention</a>
+<a href="#section-22" class="toc-link toc-link--sub">Retention Policies</a>
+<a href="#section-23" class="toc-link ">Backup and Recovery</a>
+<a href="#section-24" class="toc-link toc-link--sub">Backup Strategy</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

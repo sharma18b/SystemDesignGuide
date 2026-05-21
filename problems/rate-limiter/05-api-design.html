@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Design — Rate Limiter | Learn System Design</title>
+  <meta name="description" content="API Design for Rate Limiter system design. Part 5 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="API Design — Rate Limiter">
+  <meta property="og:description" content="API Design for Rate Limiter system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/rate-limiter/05-api-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/rate-limiter/05-api-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "API Design — Rate Limiter",
+    "description": "API Design for Rate Limiter system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/rate-limiter/05-api-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Rate Limiter</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Rate Limiter</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/rate-limiter/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/rate-limiter/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/rate-limiter/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/rate-limiter/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/rate-limiter/05-api-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>API Design</span></a>
+<a href="/problems/rate-limiter/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/rate-limiter/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/rate-limiter/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/rate-limiter/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/rate-limiter/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/rate-limiter/">Rate Limiter</a> › API Design
+        </nav>
+        <h1 class="gen-title">API Design</h1>
+        <div class="gen-meta">
+          <span>📖 5 min read</span>
+          <span>📄 Part 5 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>API Rate Limiter - API Design</h1>
+<h2 id="section-0">Rate Limiting Headers</h2>
+<h3 id="section-1">Standard HTTP Headers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"># Request headers
+<span class="hljs-attribute">X-API-Key</span><span class="hljs-punctuation">: </span>abc123def456
+<span class="hljs-attribute">X-Client-ID</span><span class="hljs-punctuation">: </span>user_12345
+<span class="hljs-attribute">X-Forwarded-For</span><span class="hljs-punctuation">: </span>203.0.113.42
+
+# Response headers (on success)
+<span class="hljs-attribute">X-RateLimit-Limit</span><span class="hljs-punctuation">: </span>1000
+<span class="hljs-attribute">X-RateLimit-Remaining</span><span class="hljs-punctuation">: </span>742
+<span class="hljs-attribute">X-RateLimit-Reset</span><span class="hljs-punctuation">: </span>1704726000
+<span class="hljs-attribute">X-RateLimit-Reset-After</span><span class="hljs-punctuation">: </span>3600
+
+# Response headers (on rate limit exceeded)
+<span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">429</span> Too Many Requests
+<span class="hljs-attribute">X-RateLimit-Limit</span><span class="hljs-punctuation">: </span>1000
+<span class="hljs-attribute">X-RateLimit-Remaining</span><span class="hljs-punctuation">: </span>0
+<span class="hljs-attribute">X-RateLimit-Reset</span><span class="hljs-punctuation">: </span>1704726000
+<span class="hljs-attribute">Retry-After</span><span class="hljs-punctuation">: </span>3600
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+<span class="language-smalltalk">{
+  <span class="hljs-comment">&quot;error&quot;</span>: <span class="hljs-comment">&quot;rate_limit_exceeded&quot;</span>,
+  <span class="hljs-comment">&quot;message&quot;</span>: <span class="hljs-comment">&quot;You have exceeded your rate limit of 1000 requests per hour&quot;</span>,
+  <span class="hljs-comment">&quot;limit&quot;</span>: <span class="hljs-number">1000</span>,
+  <span class="hljs-comment">&quot;remaining&quot;</span>: <span class="hljs-number">0</span>,
+  <span class="hljs-comment">&quot;reset_at&quot;</span>: <span class="hljs-comment">&quot;2024-01-08T12:00:00Z&quot;</span>,
+  <span class="hljs-comment">&quot;retry_after&quot;</span>: <span class="hljs-number">3600</span>
+}</span></code></pre></div><h2 id="section-2">Configuration API</h2>
+<h3 id="section-3">Create Rate Limit Rule</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/rate-limits/rules
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;rule_name&quot;: &quot;premium_user_limit&quot;,
+  &quot;priority&quot;: 800,
+  &quot;conditions&quot;: {
+    &quot;user_tier&quot;: &quot;premium&quot;,
+    &quot;endpoint_pattern&quot;: &quot;/api/v1/*&quot;
+  },
+  &quot;limits&quot;: {
+    &quot;requests_per_second&quot;: 100,
+    &quot;requests_per_hour&quot;: 10000,
+    &quot;burst_size&quot;: 200
+  },
+  &quot;algorithm&quot;: &quot;token_bucket&quot;,
+  &quot;action&quot;: &quot;throttle&quot;,
+  &quot;response&quot;: {
+    &quot;status&quot;: 429,
+    &quot;message&quot;: &quot;Rate limit exceeded for premium tier&quot;
+  }
+}
+
+Response 201 Created:
+{
+  &quot;rule_id&quot;: &quot;rl_abc123&quot;,
+  &quot;rule_name&quot;: &quot;premium_user_limit&quot;,
+  &quot;status&quot;: &quot;active&quot;,
+  &quot;created_at&quot;: &quot;2024-01-08T10:00:00Z&quot;
+}</code></pre></div><h3 id="section-4">Update Rate Limit Rule</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PATCH /api/v1/rate-limits/rules/{rule_id}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;limits&quot;: {
+    &quot;requests_per_hour&quot;: 15000
+  },
+  &quot;enabled&quot;: true
+}
+
+Response 200 OK:
+{
+  &quot;rule_id&quot;: &quot;rl_abc123&quot;,
+  &quot;updated_fields&quot;: [&quot;limits.requests_per_hour&quot;],
+  &quot;updated_at&quot;: &quot;2024-01-08T11:00:00Z&quot;
+}</code></pre></div><h3 id="section-5">Get Rate Limit Rules</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/rate-limits/rules?user_tier=premium&amp;enabled=true
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+
+Response 200 OK:
+{
+  &quot;rules&quot;: [
+    {
+      &quot;rule_id&quot;: &quot;rl_abc123&quot;,
+      &quot;rule_name&quot;: &quot;premium_user_limit&quot;,
+      &quot;priority&quot;: 800,
+      &quot;conditions&quot;: {...},
+      &quot;limits&quot;: {...},
+      &quot;enabled&quot;: true
+    }
+  ],
+  &quot;total&quot;: 1,
+  &quot;page&quot;: 1,
+  &quot;page_size&quot;: 20
+}</code></pre></div><h3 id="section-6">Delete Rate Limit Rule</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">DELETE /api/v1/rate-limits/rules/{rule_id}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+
+Response 204 No Content</code></pre></div><h2 id="section-7">User Quota Management API</h2>
+<h3 id="section-8">Get User Quota</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/rate-limits/users/{user_id}/quota
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+
+Response 200 OK:
+{
+  &quot;user_id&quot;: 12345,
+  &quot;tier&quot;: &quot;premium&quot;,
+  &quot;limits&quot;: {
+    &quot;requests_per_hour&quot;: 10000,
+    &quot;requests_per_day&quot;: 100000,
+    &quot;burst_size&quot;: 200
+  },
+  &quot;current_usage&quot;: {
+    &quot;requests_this_hour&quot;: 3456,
+    &quot;requests_today&quot;: 45678,
+    &quot;remaining_hour&quot;: 6544,
+    &quot;remaining_day&quot;: 54322
+  },
+  &quot;reset_times&quot;: {
+    &quot;hourly_reset&quot;: &quot;2024-01-08T12:00:00Z&quot;,
+    &quot;daily_reset&quot;: &quot;2024-01-09T00:00:00Z&quot;
+  }
+}</code></pre></div><h3 id="section-9">Update User Quota</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PUT /api/v1/rate-limits/users/{user_id}/quota
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;tier&quot;: &quot;enterprise&quot;,
+  &quot;custom_limits&quot;: {
+    &quot;requests_per_hour&quot;: 50000,
+    &quot;requests_per_day&quot;: 500000
+  }
+}
+
+Response 200 OK:
+{
+  &quot;user_id&quot;: 12345,
+  &quot;tier&quot;: &quot;enterprise&quot;,
+  &quot;limits&quot;: {...},
+  &quot;updated_at&quot;: &quot;2024-01-08T10:30:00Z&quot;
+}</code></pre></div><h3 id="section-10">Reset User Quota</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/rate-limits/users/{user_id}/reset
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+
+Response 200 OK:
+{
+  &quot;user_id&quot;: 12345,
+  &quot;reset_at&quot;: &quot;2024-01-08T10:35:00Z&quot;,
+  &quot;new_usage&quot;: {
+    &quot;requests_this_hour&quot;: 0,
+    &quot;requests_today&quot;: 0
+  }
+}</code></pre></div><h2 id="section-11">API Key Management</h2>
+<h3 id="section-12">Create API Key</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/rate-limits/api-keys
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;key_name&quot;: &quot;Production API Key&quot;,
+  &quot;tier&quot;: &quot;premium&quot;,
+  &quot;limits&quot;: {
+    &quot;requests_per_second&quot;: 100,
+    &quot;requests_per_hour&quot;: 10000
+  },
+  &quot;expires_in_days&quot;: 365
+}
+
+Response 201 Created:
+{
+  &quot;api_key_id&quot;: &quot;key_abc123&quot;,
+  &quot;api_key&quot;: &quot;sk_live_abc123def456...&quot;,  // Only shown once
+  &quot;key_name&quot;: &quot;Production API Key&quot;,
+  &quot;tier&quot;: &quot;premium&quot;,
+  &quot;limits&quot;: {...},
+  &quot;created_at&quot;: &quot;2024-01-08T10:00:00Z&quot;,
+  &quot;expires_at&quot;: &quot;2025-01-08T10:00:00Z&quot;
+}</code></pre></div><h3 id="section-13">List API Keys</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/rate-limits/api-keys
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+
+Response 200 OK:
+{
+  &quot;api_keys&quot;: [
+    {
+      &quot;api_key_id&quot;: &quot;key_abc123&quot;,
+      &quot;key_name&quot;: &quot;Production API Key&quot;,
+      &quot;tier&quot;: &quot;premium&quot;,
+      &quot;is_active&quot;: true,
+      &quot;last_used_at&quot;: &quot;2024-01-08T09:45:00Z&quot;,
+      &quot;total_requests&quot;: 1234567,
+      &quot;created_at&quot;: &quot;2024-01-08T10:00:00Z&quot;
+    }
+  ],
+  &quot;total&quot;: 1
+}</code></pre></div><h3 id="section-14">Revoke API Key</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">DELETE /api/v1/rate-limits/api-keys/{api_key_id}
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+
+Response 204 No Content</code></pre></div><h2 id="section-15">Monitoring and Analytics API</h2>
+<h3 id="section-16">Get Rate Limit Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/rate-limits/metrics?start_time=2024-01-08T00:00:00Z&amp;end_time=2024-01-08T23:59:59Z&amp;granularity=hour
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+
+Response 200 OK:
+{
+  &quot;metrics&quot;: [
+    {
+      &quot;timestamp&quot;: &quot;2024-01-08T10:00:00Z&quot;,
+      &quot;total_requests&quot;: 1000000,
+      &quot;allowed_requests&quot;: 950000,
+      &quot;throttled_requests&quot;: 45000,
+      &quot;blocked_requests&quot;: 5000,
+      &quot;latency_p50_ms&quot;: 2,
+      &quot;latency_p99_ms&quot;: 8,
+      &quot;cache_hit_rate&quot;: 0.96
+    }
+  ],
+  &quot;summary&quot;: {
+    &quot;total_requests&quot;: 24000000,
+    &quot;throttle_rate&quot;: 0.045,
+    &quot;average_latency_ms&quot;: 3
+  }
+}</code></pre></div><h3 id="section-17">Get User Activity</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/rate-limits/users/{user_id}/activity?days=7
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+
+Response 200 OK:
+{
+  &quot;user_id&quot;: 12345,
+  &quot;period&quot;: {
+    &quot;start&quot;: &quot;2024-01-01T00:00:00Z&quot;,
+    &quot;end&quot;: &quot;2024-01-08T00:00:00Z&quot;
+  },
+  &quot;daily_usage&quot;: [
+    {
+      &quot;date&quot;: &quot;2024-01-08&quot;,
+      &quot;requests&quot;: 45678,
+      &quot;throttled&quot;: 234,
+      &quot;endpoints&quot;: {
+        &quot;/api/v1/users&quot;: 20000,
+        &quot;/api/v1/posts&quot;: 15000,
+        &quot;/api/v1/comments&quot;: 10678
+      }
+    }
+  ],
+  &quot;top_endpoints&quot;: [...]
+}</code></pre></div><h3 id="section-18">Get Audit Logs</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/rate-limits/audit-logs?user_id=12345&amp;decision=throttled&amp;limit=100
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+
+Response 200 OK:
+{
+  &quot;logs&quot;: [
+    {
+      &quot;log_id&quot;: 123456789,
+      &quot;timestamp&quot;: &quot;2024-01-08T10:15:30Z&quot;,
+      &quot;user_id&quot;: 12345,
+      &quot;ip_address&quot;: &quot;203.0.113.42&quot;,
+      &quot;endpoint&quot;: &quot;/api/v1/users&quot;,
+      &quot;decision&quot;: &quot;throttled&quot;,
+      &quot;rule_id&quot;: &quot;rl_abc123&quot;,
+      &quot;current_count&quot;: 1001,
+      &quot;limit&quot;: 1000,
+      &quot;response_status&quot;: 429
+    }
+  ],
+  &quot;total&quot;: 234,
+  &quot;page&quot;: 1
+}</code></pre></div><h2 id="section-19">Allowlist/Blocklist API</h2>
+<h3 id="section-20">Add to Allowlist</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/rate-limits/allowlist
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;type&quot;: &quot;ip&quot;,  // ip, user_id, api_key
+  &quot;value&quot;: &quot;203.0.113.0/24&quot;,
+  &quot;reason&quot;: &quot;Internal monitoring service&quot;,
+  &quot;expires_at&quot;: &quot;2025-01-08T00:00:00Z&quot;
+}
+
+Response 201 Created:
+{
+  &quot;allowlist_id&quot;: &quot;al_abc123&quot;,
+  &quot;type&quot;: &quot;ip&quot;,
+  &quot;value&quot;: &quot;203.0.113.0/24&quot;,
+  &quot;created_at&quot;: &quot;2024-01-08T10:00:00Z&quot;
+}</code></pre></div><h3 id="section-21">Add to Blocklist</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/rate-limits/blocklist
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;type&quot;: &quot;ip&quot;,
+  &quot;value&quot;: &quot;198.51.100.42&quot;,
+  &quot;reason&quot;: &quot;Malicious activity detected&quot;,
+  &quot;duration_hours&quot;: 24
+}
+
+Response 201 Created:
+{
+  &quot;blocklist_id&quot;: &quot;bl_abc123&quot;,
+  &quot;type&quot;: &quot;ip&quot;,
+  &quot;value&quot;: &quot;198.51.100.42&quot;,
+  &quot;blocked_until&quot;: &quot;2024-01-09T10:00:00Z&quot;
+}</code></pre></div><h2 id="section-22">Webhook Notifications</h2>
+<h3 id="section-23">Configure Webhook</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/rate-limits/webhooks
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;url&quot;: &quot;https://example.com/webhooks/rate-limit&quot;,
+  &quot;events&quot;: [&quot;quota_exceeded&quot;, &quot;quota_warning&quot;],
+  &quot;threshold&quot;: 0.9,  // Notify at 90% usage
+  &quot;secret&quot;: &quot;webhook_secret_key&quot;
+}
+
+Response 201 Created:
+{
+  &quot;webhook_id&quot;: &quot;wh_abc123&quot;,
+  &quot;url&quot;: &quot;https://example.com/webhooks/rate-limit&quot;,
+  &quot;events&quot;: [&quot;quota_exceeded&quot;, &quot;quota_warning&quot;],
+  &quot;created_at&quot;: &quot;2024-01-08T10:00:00Z&quot;
+}</code></pre></div><h3 id="section-24">Webhook Payload</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json">POST https<span class="hljs-punctuation">:</span><span class="hljs-comment">//example.com/webhooks/rate-limit</span>
+X-Webhook-Signature<span class="hljs-punctuation">:</span> sha256=abc123...
+Content-Type<span class="hljs-punctuation">:</span> application/json
+
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;quota_warning&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-08T10:30:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;user_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12345</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;quota&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;limit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;current&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">9100</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;remaining&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">900</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;usage_percent&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0.91</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;reset_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-08T12:00:00Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-25">Client SDK Examples</h2>
+<h3 id="section-26">Python SDK</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> rate_limiter_sdk <span class="hljs-keyword">import</span> RateLimiter
+
+<span class="hljs-comment"># Initialize client</span>
+client = RateLimiter(api_key=<span class="hljs-string">&quot;sk_live_abc123...&quot;</span>)
+
+<span class="hljs-comment"># Check rate limit before making request</span>
+<span class="hljs-keyword">try</span>:
+    <span class="hljs-keyword">if</span> client.check_limit(user_id=<span class="hljs-number">12345</span>, endpoint=<span class="hljs-string">&quot;/api/v1/users&quot;</span>):
+        <span class="hljs-comment"># Make API request</span>
+        response = make_api_request()
+    <span class="hljs-keyword">else</span>:
+        <span class="hljs-comment"># Handle rate limit</span>
+        retry_after = client.get_retry_after(user_id=<span class="hljs-number">12345</span>)
+        <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Rate limited. Retry after <span class="hljs-subst">{retry_after}</span> seconds&quot;</span>)
+<span class="hljs-keyword">except</span> RateLimitExceeded <span class="hljs-keyword">as</span> e:
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Rate limit exceeded: <span class="hljs-subst">{e.message}</span>&quot;</span>)
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Retry after: <span class="hljs-subst">{e.retry_after}</span>&quot;</span>)</code></pre></div><h3 id="section-27">JavaScript SDK</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-keyword">import</span> { <span class="hljs-title class_">RateLimiter</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;rate-limiter-sdk&#x27;</span>;
+
+<span class="hljs-keyword">const</span> client = <span class="hljs-keyword">new</span> <span class="hljs-title class_">RateLimiter</span>({ <span class="hljs-attr">apiKey</span>: <span class="hljs-string">&#x27;sk_live_abc123...&#x27;</span> });
+
+<span class="hljs-comment">// Automatic retry with exponential backoff</span>
+<span class="hljs-keyword">const</span> response = <span class="hljs-keyword">await</span> client.<span class="hljs-title function_">request</span>({
+  <span class="hljs-attr">userId</span>: <span class="hljs-number">12345</span>,
+  <span class="hljs-attr">endpoint</span>: <span class="hljs-string">&#x27;/api/v1/users&#x27;</span>,
+  <span class="hljs-attr">retryOnRateLimit</span>: <span class="hljs-literal">true</span>,
+  <span class="hljs-attr">maxRetries</span>: <span class="hljs-number">3</span>
+});
+
+<span class="hljs-comment">// Get current quota</span>
+<span class="hljs-keyword">const</span> quota = <span class="hljs-keyword">await</span> client.<span class="hljs-title function_">getQuota</span>(<span class="hljs-number">12345</span>);
+<span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">`Remaining: <span class="hljs-subst">${quota.remaining}</span>/<span class="hljs-subst">${quota.limit}</span>`</span>);</code></pre></div><p>This API design provides comprehensive control over rate limiting configuration, monitoring, and management while maintaining simplicity for end users.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/rate-limiter/04-database-design.html" class="gen-page-btn gen-page-prev">← Database Design</a>
+        <a href="/problems/rate-limiter/06-scaling-considerations.html" class="gen-page-btn gen-page-next">Scaling Considerations →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Rate Limiting Headers</a>
+<a href="#section-1" class="toc-link toc-link--sub">Standard HTTP Headers</a>
+<a href="#section-2" class="toc-link ">Configuration API</a>
+<a href="#section-3" class="toc-link toc-link--sub">Create Rate Limit Rule</a>
+<a href="#section-4" class="toc-link toc-link--sub">Update Rate Limit Rule</a>
+<a href="#section-5" class="toc-link toc-link--sub">Get Rate Limit Rules</a>
+<a href="#section-6" class="toc-link toc-link--sub">Delete Rate Limit Rule</a>
+<a href="#section-7" class="toc-link ">User Quota Management API</a>
+<a href="#section-8" class="toc-link toc-link--sub">Get User Quota</a>
+<a href="#section-9" class="toc-link toc-link--sub">Update User Quota</a>
+<a href="#section-10" class="toc-link toc-link--sub">Reset User Quota</a>
+<a href="#section-11" class="toc-link ">API Key Management</a>
+<a href="#section-12" class="toc-link toc-link--sub">Create API Key</a>
+<a href="#section-13" class="toc-link toc-link--sub">List API Keys</a>
+<a href="#section-14" class="toc-link toc-link--sub">Revoke API Key</a>
+<a href="#section-15" class="toc-link ">Monitoring and Analytics API</a>
+<a href="#section-16" class="toc-link toc-link--sub">Get Rate Limit Metrics</a>
+<a href="#section-17" class="toc-link toc-link--sub">Get User Activity</a>
+<a href="#section-18" class="toc-link toc-link--sub">Get Audit Logs</a>
+<a href="#section-19" class="toc-link ">Allowlist/Blocklist API</a>
+<a href="#section-20" class="toc-link toc-link--sub">Add to Allowlist</a>
+<a href="#section-21" class="toc-link toc-link--sub">Add to Blocklist</a>
+<a href="#section-22" class="toc-link ">Webhook Notifications</a>
+<a href="#section-23" class="toc-link toc-link--sub">Configure Webhook</a>
+<a href="#section-24" class="toc-link toc-link--sub">Webhook Payload</a>
+<a href="#section-25" class="toc-link ">Client SDK Examples</a>
+<a href="#section-26" class="toc-link toc-link--sub">Python SDK</a>
+<a href="#section-27" class="toc-link toc-link--sub">JavaScript SDK</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

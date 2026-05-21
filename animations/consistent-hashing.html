@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Consistent Hashing Ring</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 700px;
+  max-height: 450px;
+  width: 100%;
+  height: 450px;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+}
+.header {
+  text-align: center;
+  margin-bottom: 8px;
+}
+.header h2 {
+  font-size: 14px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+.header h1 {
+  font-size: 18px;
+  color: #f1f5f9;
+  margin-top: 2px;
+}
+.content {
+  display: flex;
+  height: calc(100% - 60px);
+  gap: 12px;
+}
+.ring-area {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.sidebar {
+  width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.btn {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+.btn-add {
+  background: #22c55e;
+  color: #052e16;
+}
+.btn-add:hover { background: #4ade80; }
+.btn-remove {
+  background: #ef4444;
+  color: #fff;
+}
+.btn-remove:hover { background: #f87171; }
+.btn-pause {
+  background: #6366f1;
+  color: #fff;
+}
+.btn-pause:hover { background: #818cf8; }
+.mapping {
+  flex: 1;
+  overflow-y: auto;
+  background: #0f172a;
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 11px;
+}
+.mapping h3 {
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.mapping-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+  border-bottom: 1px solid #1e293b;
+  transition: all 0.3s;
+}
+.mapping-item .key { color: #94a3b8; }
+.mapping-item .server { font-weight: 600; }
+svg { width: 100%; height: 100%; }
+.node-label {
+  font-size: 10px;
+  fill: #e2e8f0;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.request-dot {
+  filter: drop-shadow(0 0 6px currentColor);
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.status {
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+  padding: 4px;
+  min-height: 20px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>System Design Concept</h2>
+    <h1>Consistent Hashing Ring</h1>
+  </div>
+  <div class="content">
+    <div class="ring-area">
+      <svg id="ring-svg" viewBox="0 0 300 300"></svg>
+    </div>
+    <div class="sidebar">
+      <div class="controls">
+        <button class="btn btn-add" onclick="addServer()">+ Add Server</button>
+        <button class="btn btn-remove" onclick="removeServer()">− Remove Server</button>
+        <button class="btn btn-pause" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="mapping" id="mapping">
+        <h3>Key → Server</h3>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const cx = 150, cy = 150, radius = 110;
+const colors = ['#6366f1','#8b5cf6','#06b6d4','#22c55e','#f59e0b','#ec4899','#14b8a6'];
+const virtualNodesPerServer = 3;
+let servers = [];
+let serverIdCounter = 0;
+let keys = [];
+let paused = false;
+let animating = false;
+let requestInterval;
+
+const svg = document.getElementById('ring-svg');
+const mappingEl = document.getElementById('mapping');
+const statusEl = document.getElementById('status');
+
+function degToRad(deg) { return (deg - 90) * Math.PI / 180; }
+function posOnRing(deg) {
+  return { x: cx + radius * Math.cos(degToRad(deg)), y: cy + radius * Math.sin(degToRad(deg)) };
+}
+
+function hashStr(str) {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash) + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return ((hash % 360) + 360) % 360;
+}
+
+function initRing() {
+  // Draw ring
+  const circle = document.createElementNS(SVG_NS, 'circle');
+  circle.setAttribute('cx', cx);
+  circle.setAttribute('cy', cy);
+  circle.setAttribute('r', radius);
+  circle.setAttribute('fill', 'none');
+  circle.setAttribute('stroke', '#334155');
+  circle.setAttribute('stroke-width', '2');
+  svg.appendChild(circle);
+
+  // Tick marks
+  for (let i = 0; i < 360; i += 30) {
+    const p1 = posOnRing(i);
+    const innerR = radius - 5;
+    const p2 = { x: cx + innerR * Math.cos(degToRad(i)), y: cy + innerR * Math.sin(degToRad(i)) };
+    const tick = document.createElementNS(SVG_NS, 'line');
+    tick.setAttribute('x1', p1.x); tick.setAttribute('y1', p1.y);
+    tick.setAttribute('x2', p2.x); tick.setAttribute('y2', p2.y);
+    tick.setAttribute('stroke', '#475569'); tick.setAttribute('stroke-width', '1');
+    svg.appendChild(tick);
+  }
+
+  // Initial servers
+  for (let i = 0; i < 5; i++) addServerInternal();
+  generateKeys();
+  startRequests();
+}
+
+function addServerInternal() {
+  const id = ++serverIdCounter;
+  const color = colors[(id - 1) % colors.length];
+  const baseDeg = hashStr('S' + id);
+  const vnodes = [];
+  for (let v = 0; v < virtualNodesPerServer; v++) {
+    vnodes.push((baseDeg + v * 120 + Math.random() * 30) % 360);
+  }
+  const server = { id, name: 'S' + id, color, deg: baseDeg, vnodes, elements: [] };
+  servers.push(server);
+  drawServer(server);
+  return server;
+}
+
+function drawServer(server) {
+  // Main node
+  const pos = posOnRing(server.deg);
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('class', 'server-node');
+  g.setAttribute('data-server', server.id);
+
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', pos.x); dot.setAttribute('cy', pos.y);
+  dot.setAttribute('r', '8'); dot.setAttribute('fill', server.color);
+  dot.style.filter = `drop-shadow(0 0 4px ${server.color})`;
+  g.appendChild(dot);
+
+  const label = document.createElementNS(SVG_NS, 'text');
+  label.setAttribute('x', pos.x); label.setAttribute('y', pos.y - 14);
+  label.setAttribute('class', 'node-label');
+  label.textContent = server.name;
+  g.appendChild(label);
+
+  // Virtual nodes
+  server.vnodes.forEach((vdeg, i) => {
+    const vpos = posOnRing(vdeg);
+    const vdot = document.createElementNS(SVG_NS, 'circle');
+    vdot.setAttribute('cx', vpos.x); vdot.setAttribute('cy', vpos.y);
+    vdot.setAttribute('r', '4'); vdot.setAttribute('fill', server.color);
+    vdot.setAttribute('opacity', '0.6');
+    g.appendChild(vdot);
+  });
+
+  svg.appendChild(g);
+  server.elements.push(g);
+}
+
+function findServer(keyDeg) {
+  let allNodes = [];
+  servers.forEach(s => {
+    allNodes.push({ deg: s.deg, server: s });
+    s.vnodes.forEach(v => allNodes.push({ deg: v, server: s }));
+  });
+  allNodes.sort((a, b) => a.deg - b.deg);
+  for (const node of allNodes) {
+    if (node.deg >= keyDeg) return node;
+  }
+  return allNodes[0]; // wrap around
+}
+
+function generateKeys() {
+  keys = [];
+  for (let i = 0; i < 8; i++) {
+    const keyName = 'K' + (i + 1);
+    const deg = hashStr(keyName + 'salt' + i);
+    keys.push({ name: keyName, deg });
+  }
+  updateMapping();
+}
+
+function updateMapping() {
+  let html = '<h3>Key → Server</h3>';
+  keys.forEach(k => {
+    const node = findServer(k.deg);
+    if (node) {
+      html += `<div class="mapping-item"><span class="key">${k.name} (${k.deg}°)</span><span class="server" style="color:${node.server.color}">${node.server.name}</span></div>`;
+    }
+  });
+  mappingEl.innerHTML = html;
+}
+
+function animateRequest() {
+  if (paused || animating || servers.length === 0) return;
+  animating = true;
+
+  const keyDeg = Math.random() * 360;
+  const target = findServer(keyDeg);
+  if (!target) { animating = false; return; }
+
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('r', '5');
+  dot.setAttribute('fill', '#fbbf24');
+  dot.setAttribute('class', 'request-dot');
+  dot.style.filter = 'drop-shadow(0 0 6px #fbbf24)';
+  svg.appendChild(dot);
+
+  let currentDeg = keyDeg;
+  let targetDeg = target.deg;
+  if (targetDeg < keyDeg) targetDeg += 360;
+
+  const totalDeg = targetDeg - keyDeg;
+  const duration = Math.max(500, totalDeg * 3);
+  const startTime = performance.now();
+
+  statusEl.textContent = `Request at ${Math.round(keyDeg)}° → ${target.server.name}`;
+
+  function animate(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const deg = (keyDeg + totalDeg * eased) % 360;
+    const pos = posOnRing(deg);
+    dot.setAttribute('cx', pos.x);
+    dot.setAttribute('cy', pos.y);
+
+    if (progress < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      // Flash on arrival
+      dot.setAttribute('fill', target.server.color);
+      setTimeout(() => {
+        svg.removeChild(dot);
+        animating = false;
+      }, 300);
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function addServer() {
+  if (servers.length >= 7) { statusEl.textContent = 'Max servers reached'; return; }
+  const server = addServerInternal();
+  statusEl.textContent = `Added ${server.name} at ${Math.round(server.deg)}°`;
+  updateMapping();
+}
+
+function removeServer() {
+  if (servers.length <= 2) { statusEl.textContent = 'Min 2 servers required'; return; }
+  const server = servers.pop();
+  server.elements.forEach(el => svg.removeChild(el));
+  statusEl.textContent = `Removed ${server.name} — keys redistributed`;
+  updateMapping();
+}
+
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ Play' : '⏸ Pause';
+}
+
+function startRequests() {
+  requestInterval = setInterval(() => {
+    if (!paused && !animating) animateRequest();
+  }, 1500);
+}
+
+initRing();
+</script>
+</body>
+</html>

@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Load Balancer Visualization</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 700px;
+  max-height: 450px;
+  width: 100%;
+  height: 450px;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+.header {
+  text-align: center;
+  margin-bottom: 8px;
+}
+.header h2 { font-size: 14px; color: #94a3b8; font-weight: 500; }
+.header h1 { font-size: 18px; color: #f1f5f9; margin-top: 2px; }
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.algo-btn {
+  padding: 5px 12px;
+  border: 1px solid #475569;
+  background: transparent;
+  color: #94a3b8;
+  border-radius: 20px;
+  cursor: pointer;
+  font-size: 11px;
+  transition: all 0.2s;
+}
+.algo-btn.active {
+  background: #6366f1;
+  border-color: #6366f1;
+  color: #fff;
+}
+.algo-btn:hover:not(.active) { border-color: #6366f1; color: #c7d2fe; }
+.canvas-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+canvas { width: 100%; height: 100%; }
+.stats {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: #64748b;
+}
+.stats span { color: #94a3b8; font-weight: 600; }
+.pause-btn {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding: 4px 10px;
+  background: #334155;
+  border: none;
+  border-radius: 4px;
+  color: #94a3b8;
+  cursor: pointer;
+  font-size: 11px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>System Design Concept</h2>
+    <h1>Load Balancer</h1>
+  </div>
+  <div class="controls">
+    <button class="algo-btn active" data-algo="roundrobin">Round Robin</button>
+    <button class="algo-btn" data-algo="leastconn">Least Connections</button>
+    <button class="algo-btn" data-algo="random">Random</button>
+  </div>
+  <div class="canvas-area">
+    <canvas id="canvas"></canvas>
+    <button class="pause-btn" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+  </div>
+  <div class="stats">
+    Total Requests: <span id="totalReqs">0</span> |
+    Algorithm: <span id="algoName">Round Robin</span>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = rect.height + 'px';
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  W = rect.width;
+  H = rect.height;
+}
+resize();
+window.addEventListener('resize', resize);
+
+let algorithm = 'roundrobin';
+let roundRobinIndex = 0;
+let paused = false;
+let totalRequests = 0;
+let requests = [];
+
+const servers = [
+  { name: 'Server 1', connections: 0, healthy: true, color: '#22c55e' },
+  { name: 'Server 2', connections: 0, healthy: true, color: '#06b6d4' },
+  { name: 'Server 3', connections: 0, healthy: true, color: '#8b5cf6' },
+  { name: 'Server 4', connections: 0, healthy: true, color: '#f59e0b' },
+];
+
+// Make server 3 unhealthy after 8 seconds
+setTimeout(() => { servers[2].healthy = false; }, 8000);
+setTimeout(() => { servers[2].healthy = true; }, 16000);
+
+function getServerPositions() {
+  const lbX = W * 0.42;
+  const lbY = H * 0.5;
+  const serverX = W * 0.78;
+  const serverStartY = H * 0.15;
+  const serverGap = (H * 0.7) / (servers.length - 1);
+  return { lbX, lbY, serverX, serverStartY, serverGap };
+}
+
+function pickServer() {
+  const healthy = servers.filter(s => s.healthy);
+  if (healthy.length === 0) return null;
+
+  if (algorithm === 'roundrobin') {
+    let attempts = 0;
+    while (attempts < servers.length) {
+      const s = servers[roundRobinIndex % servers.length];
+      roundRobinIndex++;
+      if (s.healthy) return s;
+      attempts++;
+    }
+  } else if (algorithm === 'leastconn') {
+    return healthy.reduce((a, b) => a.connections <= b.connections ? a : b);
+  } else {
+    return healthy[Math.floor(Math.random() * healthy.length)];
+  }
+}
+
+function spawnRequest() {
+  if (paused) return;
+  const target = pickServer();
+  if (!target) return;
+
+  const targetIdx = servers.indexOf(target);
+  target.connections++;
+  totalRequests++;
+  document.getElementById('totalReqs').textContent = totalRequests;
+
+  requests.push({
+    phase: 'toLB',
+    progress: 0,
+    targetIdx,
+    target,
+    trail: [],
+  });
+}
+
+function drawRoundedRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  const { lbX, lbY, serverX, serverStartY, serverGap } = getServerPositions();
+
+  // Draw connection lines (faint)
+  servers.forEach((s, i) => {
+    const sy = serverStartY + i * serverGap;
+    ctx.beginPath();
+    ctx.moveTo(lbX + 30, lbY);
+    ctx.lineTo(serverX - 40, sy);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // Draw "Clients" label
+  ctx.fillStyle = '#64748b';
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Clients', W * 0.08, H * 0.5 - 30);
+
+  // Draw Load Balancer
+  drawRoundedRect(lbX - 30, lbY - 25, 60, 50, 8);
+  ctx.fillStyle = '#312e81';
+  ctx.fill();
+  ctx.strokeStyle = '#6366f1';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#c7d2fe';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Load', lbX, lbY - 5);
+  ctx.fillText('Balancer', lbX, lbY + 8);
+
+  // Draw Servers
+  servers.forEach((s, i) => {
+    const sy = serverStartY + i * serverGap;
+    drawRoundedRect(serverX - 40, sy - 18, 80, 36, 6);
+    ctx.fillStyle = s.healthy ? '#0f2a1f' : '#2a0f0f';
+    ctx.fill();
+    ctx.strokeStyle = s.healthy ? s.color : '#ef4444';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Health indicator
+    ctx.beginPath();
+    ctx.arc(serverX - 28, sy, 4, 0, Math.PI * 2);
+    ctx.fillStyle = s.healthy ? '#22c55e' : '#ef4444';
+    ctx.fill();
+
+    // Server name
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(s.name, serverX - 18, sy - 3);
+
+    // Connection count
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(`conn: ${s.connections}`, serverX - 18, sy + 10);
+  });
+
+  // Draw and update requests
+  const startX = W * 0.05;
+  requests.forEach((req, idx) => {
+    const sy = serverStartY + req.targetIdx * serverGap;
+    let x, y;
+
+    if (req.phase === 'toLB') {
+      req.progress += 0.025;
+      x = startX + (lbX - 30 - startX) * req.progress;
+      y = lbY + (Math.random() - 0.5) * 2;
+      if (req.progress >= 1) { req.phase = 'toServer'; req.progress = 0; }
+    } else if (req.phase === 'toServer') {
+      req.progress += 0.03;
+      x = (lbX + 30) + (serverX - 40 - lbX - 30) * req.progress;
+      y = lbY + (sy - lbY) * req.progress;
+      if (req.progress >= 1) { req.phase = 'done'; req.target.connections = Math.max(0, req.target.connections - 1); }
+    }
+
+    if (req.phase !== 'done') {
+      // Glowing trail
+      req.trail.push({ x, y, alpha: 1 });
+      if (req.trail.length > 8) req.trail.shift();
+      req.trail.forEach((t, ti) => {
+        t.alpha -= 0.12;
+        if (t.alpha > 0) {
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, 3, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(99, 102, 241, ${t.alpha * 0.5})`;
+          ctx.fill();
+        }
+      });
+
+      // Request dot
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#a5b4fc';
+      ctx.fill();
+      ctx.shadowColor = '#6366f1';
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  });
+
+  requests = requests.filter(r => r.phase !== 'done');
+  requestAnimationFrame(draw);
+}
+
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ Play' : '⏸ Pause';
+}
+
+// Algorithm buttons
+document.querySelectorAll('.algo-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    algorithm = btn.dataset.algo;
+    const names = { roundrobin: 'Round Robin', leastconn: 'Least Connections', random: 'Random' };
+    document.getElementById('algoName').textContent = names[algorithm];
+  });
+});
+
+setInterval(spawnRequest, 800);
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Resource Allocation | Learn System Design</title>
+  <meta name="description" content="Database Design for Resource Allocation system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Resource Allocation">
+  <meta property="og:description" content="Database Design for Resource Allocation system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/resource-allocation/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/resource-allocation/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Resource Allocation",
+    "description": "Database Design for Resource Allocation system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/resource-allocation/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Resource Allocation</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-coordination" class="gen-sidebar-back">← IDs, Consistency & Coordination</a>
+        <h2 class="gen-sidebar-title">Resource Allocation</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/resource-allocation/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/resource-allocation/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/resource-allocation/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/resource-allocation/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/resource-allocation/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/resource-allocation/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/resource-allocation/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/resource-allocation/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/resource-allocation/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/resource-allocation/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/resource-allocation/">Resource Allocation</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 11 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Resource Allocation Service - Database Design</h1>
+<h2 id="section-0">Overview</h2>
+<p>The resource allocation service requires a multi-tier storage architecture that balances strong consistency for critical allocation decisions with high throughput for status updates and historical analytics. This design draws from patterns used in Kubernetes (etcd for state), Borg (Paxos-based cell state), and YARN (ZooKeeper + LevelDB).</p>
+<hr>
+<h2 id="section-1">Storage Architecture Overview</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Storage Tiers:
+
+<span class="hljs-section">Hot Path (In-Memory) | Warm Path (Consistent)    | Cold Path (Analytical)
+---------------------+---------------------------+------------------------</span>
+Priority Queues      | etcd / CockroachDB        | PostgreSQL / ClickHouse
+Resource Bitmaps     | Redis Cluster             | Object Storage (S3)
+Scoring Cache        |                           | Data Lake (Parquet)
+<span class="hljs-section">Node State Cache     |                           |
+---------------------+---------------------------+------------------------</span>
+Latency: &lt;1ms        | Latency: 1-10ms           | Latency: 100ms-seconds
+Consistency: N/A     | Consistency: Strong       | Consistency: Eventual
+Durability: None     | Durability: Yes           | Durability: Yes</code></pre></div><hr>
+<h2 id="section-2">Resource Inventory Schema</h2>
+<h3 id="section-3">Node Registry (etcd + PostgreSQL)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Primary node inventory (PostgreSQL for queryability, synced from etcd)</span>
+<span class="hljs-keyword">CREATE TABLE</span> nodes (
+    node_id             UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    hostname            <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">UNIQUE</span>,
+    cluster_id          <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    zone                <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    region              <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    rack_id             <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+
+    <span class="hljs-comment">-- Capacity (total physical resources)</span>
+    cpu_total_millicores    <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    memory_total_bytes      <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    gpu_total               <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    gpu_type                <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+    fpga_total              <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    ephemeral_storage_bytes <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    max_pods                <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">110</span>,
+
+    <span class="hljs-comment">-- Allocatable (capacity minus system reserved)</span>
+    cpu_allocatable_millicores  <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    memory_allocatable_bytes    <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    gpu_allocatable             <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+
+    <span class="hljs-comment">-- Current availability (updated frequently)</span>
+    cpu_available_millicores    <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    memory_available_bytes      <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    gpu_available               <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    pods_running                <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+
+    <span class="hljs-comment">-- Node metadata</span>
+    labels              JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    taints              JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;[]&#x27;</span>,
+    annotations         JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    conditions          JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;[]&#x27;</span>,
+
+    <span class="hljs-comment">-- Lifecycle</span>
+    status              <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;Ready&#x27;</span>,
+    registered_at       <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    last_heartbeat_at   <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    unschedulable       <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+
+    <span class="hljs-comment">-- Versioning for optimistic concurrency</span>
+    resource_version    <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,
+    updated_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_nodes_status <span class="hljs-keyword">ON</span> nodes(status) <span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Ready&#x27;</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_nodes_zone <span class="hljs-keyword">ON</span> nodes(zone, status);
+<span class="hljs-keyword">CREATE</span> INDEX idx_nodes_gpu <span class="hljs-keyword">ON</span> nodes(gpu_type, gpu_available) <span class="hljs-keyword">WHERE</span> gpu_total <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_nodes_labels <span class="hljs-keyword">ON</span> nodes <span class="hljs-keyword">USING</span> GIN(labels);
+<span class="hljs-keyword">CREATE</span> INDEX idx_nodes_available_cpu <span class="hljs-keyword">ON</span> nodes(cpu_available_millicores) <span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Ready&#x27;</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_nodes_cluster <span class="hljs-keyword">ON</span> nodes(cluster_id, status);
+
+<span class="hljs-comment">-- Extended resources (custom/plugin resources)</span>
+<span class="hljs-keyword">CREATE TABLE</span> node_extended_resources (
+    node_id         UUID <span class="hljs-keyword">REFERENCES</span> nodes(node_id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    resource_name   <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    capacity        <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    allocatable     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    available       <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (node_id, resource_name)
+);</code></pre></div><h3 id="section-4">etcd Key Structure for Real-Time State</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-comment"># Node state (authoritative, real-time)</span>
+<span class="hljs-regexp">/registry/</span>nodes<span class="hljs-regexp">/{node_id}/</span>spec       -&gt; NodeSpec (capacity, labels, taints)
+<span class="hljs-regexp">/registry/</span>nodes<span class="hljs-regexp">/{node_id}/</span>status     -&gt; NodeStatus (conditions, available resources)
+<span class="hljs-regexp">/registry/</span>nodes<span class="hljs-regexp">/{node_id}/</span>lease      -&gt; Lease (heartbeat TTL)
+
+<span class="hljs-comment"># Example etcd value for node status:</span>
+{
+  <span class="hljs-string">&quot;nodeId&quot;</span>: <span class="hljs-string">&quot;node-abc123&quot;</span>,
+  <span class="hljs-string">&quot;allocatable&quot;</span>: {
+    <span class="hljs-string">&quot;cpu&quot;</span>: <span class="hljs-string">&quot;63500m&quot;</span>,
+    <span class="hljs-string">&quot;memory&quot;</span>: <span class="hljs-string">&quot;253Gi&quot;</span>,
+    <span class="hljs-string">&quot;nvidia.com/gpu&quot;</span>: <span class="hljs-string">&quot;8&quot;</span>,
+    <span class="hljs-string">&quot;pods&quot;</span>: <span class="hljs-string">&quot;110&quot;</span>
+  },
+  <span class="hljs-string">&quot;available&quot;</span>: {
+    <span class="hljs-string">&quot;cpu&quot;</span>: <span class="hljs-string">&quot;24000m&quot;</span>,
+    <span class="hljs-string">&quot;memory&quot;</span>: <span class="hljs-string">&quot;128Gi&quot;</span>,
+    <span class="hljs-string">&quot;nvidia.com/gpu&quot;</span>: <span class="hljs-string">&quot;3&quot;</span>,
+    <span class="hljs-string">&quot;pods&quot;</span>: <span class="hljs-string">&quot;67&quot;</span>
+  },
+  <span class="hljs-string">&quot;conditions&quot;</span>: [
+    {<span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;Ready&quot;</span>, <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;True&quot;</span>, <span class="hljs-string">&quot;lastHeartbeat&quot;</span>: <span class="hljs-string">&quot;2024-01-15T10:30:00Z&quot;</span>},
+    {<span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;MemoryPressure&quot;</span>, <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;False&quot;</span>},
+    {<span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;DiskPressure&quot;</span>, <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;False&quot;</span>}
+  ],
+  <span class="hljs-string">&quot;resourceVersion&quot;</span>: <span class="hljs-number">48291</span>
+}</code></pre></div><hr>
+<h2 id="section-5">Allocation Records</h2>
+<h3 id="section-6">Active Allocations Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> allocations (
+    allocation_id       UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    tenant_id           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    namespace           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    job_name            <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+
+    <span class="hljs-comment">-- Resource specification</span>
+    resource_type       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    cpu_request_millicores  <span class="hljs-type">BIGINT</span>,
+    cpu_limit_millicores    <span class="hljs-type">BIGINT</span>,
+    memory_request_bytes    <span class="hljs-type">BIGINT</span>,
+    memory_limit_bytes      <span class="hljs-type">BIGINT</span>,
+    gpu_request             <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    storage_request_bytes   <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    extended_resources      JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+
+    <span class="hljs-comment">-- Scheduling metadata</span>
+    priority            <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    priority_class      <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+    preemption_policy   <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;PreemptLowerPriority&#x27;</span>,
+    qos_class           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
+
+    <span class="hljs-comment">-- Placement</span>
+    node_id             UUID <span class="hljs-keyword">REFERENCES</span> nodes(node_id),
+    zone                <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+
+    <span class="hljs-comment">-- Constraints (stored for rescheduling)</span>
+    node_selector       JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    affinity_rules      JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    tolerations         JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;[]&#x27;</span>,
+    topology_constraints JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;[]&#x27;</span>,
+
+    <span class="hljs-comment">-- Lifecycle</span>
+    state               <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;Pending&#x27;</span>,
+    created_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    scheduled_at        <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    started_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    completed_at        <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+
+    <span class="hljs-comment">-- TTL and expiration</span>
+    ttl_seconds         <span class="hljs-type">INTEGER</span>,
+    expires_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+
+    <span class="hljs-comment">-- Versioning</span>
+    resource_version    <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,
+    updated_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-comment">-- Performance-critical indexes</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_alloc_tenant <span class="hljs-keyword">ON</span> allocations(tenant_id, state);
+<span class="hljs-keyword">CREATE</span> INDEX idx_alloc_node <span class="hljs-keyword">ON</span> allocations(node_id, state) <span class="hljs-keyword">WHERE</span> state <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Running&#x27;</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_alloc_pending <span class="hljs-keyword">ON</span> allocations(priority <span class="hljs-keyword">DESC</span>, created_at <span class="hljs-keyword">ASC</span>)
+    <span class="hljs-keyword">WHERE</span> state <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Pending&#x27;</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_alloc_state <span class="hljs-keyword">ON</span> allocations(state, updated_at);
+<span class="hljs-keyword">CREATE</span> INDEX idx_alloc_expiry <span class="hljs-keyword">ON</span> allocations(expires_at)
+    <span class="hljs-keyword">WHERE</span> expires_at <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">AND</span> state <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Running&#x27;</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_alloc_namespace <span class="hljs-keyword">ON</span> allocations(tenant_id, namespace, state);</code></pre></div><hr>
+<h2 id="section-7">Quota Management Tables</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Hierarchical quota definition</span>
+<span class="hljs-keyword">CREATE TABLE</span> resource_quotas (
+    quota_id            UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    tenant_id           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    namespace           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    team_id             <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+
+    resource_type       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+
+    <span class="hljs-comment">-- Limits</span>
+    hard_limit          <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    soft_limit          <span class="hljs-type">BIGINT</span>,
+    burst_limit         <span class="hljs-type">BIGINT</span>,
+    burst_duration_sec  <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">300</span>,
+
+    <span class="hljs-comment">-- Current usage (denormalized for fast checks)</span>
+    current_usage       <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    peak_usage          <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    peak_usage_at       <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+
+    <span class="hljs-comment">-- Reserved (committed but not yet running)</span>
+    reserved            <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+
+    <span class="hljs-comment">-- Scheduling</span>
+    priority_weight     <span class="hljs-type">FLOAT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1.0</span>,
+    preemptible         <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+
+    <span class="hljs-comment">-- Metadata</span>
+    created_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    created_by          <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+
+    <span class="hljs-keyword">UNIQUE</span>(tenant_id, namespace, resource_type)
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_quota_tenant <span class="hljs-keyword">ON</span> resource_quotas(tenant_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_quota_namespace <span class="hljs-keyword">ON</span> resource_quotas(tenant_id, namespace);
+<span class="hljs-keyword">CREATE</span> INDEX idx_quota_usage <span class="hljs-keyword">ON</span> resource_quotas(resource_type, current_usage);
+
+<span class="hljs-comment">-- Quota usage history (for trending and capacity planning)</span>
+<span class="hljs-keyword">CREATE TABLE</span> quota_usage_history (
+    id                  BIGSERIAL <span class="hljs-keyword">PRIMARY KEY</span>,
+    tenant_id           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    namespace           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    resource_type       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    usage_value         <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    hard_limit          <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    utilization_pct     <span class="hljs-type">FLOAT</span> <span class="hljs-keyword">NOT NULL</span>,
+    recorded_at         <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_quota_history_time <span class="hljs-keyword">ON</span> quota_usage_history(tenant_id, recorded_at <span class="hljs-keyword">DESC</span>);</code></pre></div><hr>
+<h2 id="section-8">Scheduling Queue Schema</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> scheduling_queue (
+    job_id              UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    allocation_id       UUID <span class="hljs-keyword">REFERENCES</span> allocations(allocation_id),
+    tenant_id           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    namespace           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+
+    <span class="hljs-comment">-- Priority and ordering</span>
+    priority            <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>,
+    priority_class      <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+    queue_position      BIGSERIAL,
+
+    <span class="hljs-comment">-- Resource requirements (denormalized for fast filtering)</span>
+    cpu_request         <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    memory_request      <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    gpu_request         <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+
+    <span class="hljs-comment">-- Constraints summary</span>
+    requires_gpu        <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    requires_zone       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+    node_selector_hash  <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">64</span>),
+
+    <span class="hljs-comment">-- Scheduling state</span>
+    queue_state         <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;Active&#x27;</span>,
+    attempts            <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    last_attempt_at     <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    next_retry_at       <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    backoff_seconds     <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,
+    unschedulable_reason <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">500</span>),
+
+    <span class="hljs-comment">-- Gang scheduling</span>
+    gang_id             UUID,
+    gang_min_members    <span class="hljs-type">INTEGER</span>,
+
+    <span class="hljs-comment">-- Timestamps</span>
+    enqueued_at         <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    nominated_node_id   UUID,
+
+    <span class="hljs-comment">-- Full constraint specification</span>
+    affinity_rules      JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    tolerations         JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;[]&#x27;</span>,
+    topology_constraints JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;[]&#x27;</span>
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_queue_priority <span class="hljs-keyword">ON</span> scheduling_queue(priority <span class="hljs-keyword">DESC</span>, queue_position <span class="hljs-keyword">ASC</span>)
+    <span class="hljs-keyword">WHERE</span> queue_state <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Active&#x27;</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_queue_gang <span class="hljs-keyword">ON</span> scheduling_queue(gang_id) <span class="hljs-keyword">WHERE</span> gang_id <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_queue_retry <span class="hljs-keyword">ON</span> scheduling_queue(next_retry_at) <span class="hljs-keyword">WHERE</span> queue_state <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Backoff&#x27;</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_queue_tenant <span class="hljs-keyword">ON</span> scheduling_queue(tenant_id, queue_state);</code></pre></div><hr>
+<h2 id="section-9">Historical Usage Tables</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Hourly aggregated usage (for capacity planning and chargeback)</span>
+<span class="hljs-keyword">CREATE TABLE</span> usage_hourly (
+    id                  BIGSERIAL,
+    tenant_id           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    namespace           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    resource_type       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    hour_start          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span>,
+
+    <span class="hljs-comment">-- Usage metrics</span>
+    avg_usage           <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    max_usage           <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    min_usage           <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    p95_usage           <span class="hljs-type">BIGINT</span>,
+    p99_usage           <span class="hljs-type">BIGINT</span>,
+
+    <span class="hljs-comment">-- Allocation metrics</span>
+    total_requested     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    total_allocated     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    total_limit         <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+
+    <span class="hljs-comment">-- Efficiency metrics</span>
+    utilization_pct     <span class="hljs-type">FLOAT</span>,
+    waste_pct           <span class="hljs-type">FLOAT</span>,
+
+    <span class="hljs-comment">-- Cost</span>
+    cost_units          <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">12</span>,<span class="hljs-number">4</span>),
+
+    <span class="hljs-keyword">PRIMARY KEY</span> (id, hour_start)
+) <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">RANGE</span> (hour_start);
+
+<span class="hljs-comment">-- Create monthly partitions</span>
+<span class="hljs-keyword">CREATE TABLE</span> usage_hourly_2024_01 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> usage_hourly
+    <span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-01-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_usage_tenant_time <span class="hljs-keyword">ON</span> usage_hourly(tenant_id, hour_start <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_usage_resource <span class="hljs-keyword">ON</span> usage_hourly(resource_type, hour_start <span class="hljs-keyword">DESC</span>);
+
+<span class="hljs-comment">-- Daily summary materialized view</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> usage_daily_summary <span class="hljs-keyword">AS</span>
+<span class="hljs-keyword">SELECT</span>
+    tenant_id,
+    namespace,
+    resource_type,
+    DATE_TRUNC(<span class="hljs-string">&#x27;day&#x27;</span>, hour_start) <span class="hljs-keyword">AS</span> <span class="hljs-keyword">day</span>,
+    <span class="hljs-built_in">AVG</span>(avg_usage) <span class="hljs-keyword">AS</span> daily_avg_usage,
+    <span class="hljs-built_in">MAX</span>(max_usage) <span class="hljs-keyword">AS</span> daily_peak_usage,
+    <span class="hljs-built_in">SUM</span>(cost_units) <span class="hljs-keyword">AS</span> daily_cost,
+    <span class="hljs-built_in">AVG</span>(utilization_pct) <span class="hljs-keyword">AS</span> avg_utilization
+<span class="hljs-keyword">FROM</span> usage_hourly
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> tenant_id, namespace, resource_type, DATE_TRUNC(<span class="hljs-string">&#x27;day&#x27;</span>, hour_start);</code></pre></div><hr>
+<h2 id="section-10">Preemption Records</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> preemption_events (
+    preemption_id       UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+
+    <span class="hljs-comment">-- Preempting job (higher priority)</span>
+    preempting_job_id   UUID <span class="hljs-keyword">NOT NULL</span>,
+    preempting_tenant   <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    preempting_priority <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>,
+
+    <span class="hljs-comment">-- Preempted job (lower priority, being evicted)</span>
+    preempted_job_id    UUID <span class="hljs-keyword">NOT NULL</span>,
+    preempted_tenant    <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    preempted_priority  <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>,
+    preempted_node_id   UUID <span class="hljs-keyword">NOT NULL</span>,
+
+    <span class="hljs-comment">-- Resources freed</span>
+    cpu_freed_millicores    <span class="hljs-type">BIGINT</span>,
+    memory_freed_bytes      <span class="hljs-type">BIGINT</span>,
+    gpu_freed               <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+
+    <span class="hljs-comment">-- Context</span>
+    reason              <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">500</span>) <span class="hljs-keyword">NOT NULL</span>,
+    preemption_policy   <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+
+    <span class="hljs-comment">-- Timing</span>
+    initiated_at        <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    grace_period_sec    <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">30</span>,
+    evicted_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    rescheduled_at      <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+
+    <span class="hljs-comment">-- Outcome</span>
+    outcome             <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
+
+    <span class="hljs-comment">-- Audit</span>
+    initiated_by        <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>)
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_preemption_time <span class="hljs-keyword">ON</span> preemption_events(initiated_at <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_preemption_victim <span class="hljs-keyword">ON</span> preemption_events(preempted_tenant, initiated_at <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_preemption_node <span class="hljs-keyword">ON</span> preemption_events(preempted_node_id, initiated_at <span class="hljs-keyword">DESC</span>);</code></pre></div><hr>
+<h2 id="section-11">Node Health and Heartbeat Tracking</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Node heartbeat tracking (high-write, time-series)</span>
+<span class="hljs-keyword">CREATE TABLE</span> node_heartbeats (
+    node_id             UUID <span class="hljs-keyword">NOT NULL</span>,
+    heartbeat_time      <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span>,
+
+    <span class="hljs-comment">-- Resource snapshot at heartbeat time</span>
+    cpu_usage_millicores    <span class="hljs-type">BIGINT</span>,
+    memory_usage_bytes      <span class="hljs-type">BIGINT</span>,
+    gpu_utilization_pct     <span class="hljs-type">FLOAT</span>[],
+    disk_usage_bytes        <span class="hljs-type">BIGINT</span>,
+    network_rx_bytes        <span class="hljs-type">BIGINT</span>,
+    network_tx_bytes        <span class="hljs-type">BIGINT</span>,
+
+    <span class="hljs-comment">-- Pod status</span>
+    pods_running            <span class="hljs-type">INTEGER</span>,
+    pods_pending            <span class="hljs-type">INTEGER</span>,
+    containers_running      <span class="hljs-type">INTEGER</span>,
+
+    <span class="hljs-comment">-- Health indicators</span>
+    load_average_1m         <span class="hljs-type">FLOAT</span>,
+    load_average_5m         <span class="hljs-type">FLOAT</span>,
+    oom_kills_total         <span class="hljs-type">INTEGER</span>,
+
+    <span class="hljs-keyword">PRIMARY KEY</span> (node_id, heartbeat_time)
+) <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">RANGE</span> (heartbeat_time);
+
+<span class="hljs-comment">-- Node condition changes (event-driven)</span>
+<span class="hljs-keyword">CREATE TABLE</span> node_condition_changes (
+    id                  BIGSERIAL <span class="hljs-keyword">PRIMARY KEY</span>,
+    node_id             UUID <span class="hljs-keyword">NOT NULL</span>,
+    condition_type      <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    old_status          <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>),
+    new_status          <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>) <span class="hljs-keyword">NOT NULL</span>,
+    reason              <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    message             TEXT,
+    changed_at          <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_condition_node <span class="hljs-keyword">ON</span> node_condition_changes(node_id, changed_at <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_condition_type <span class="hljs-keyword">ON</span> node_condition_changes(condition_type, new_status, changed_at <span class="hljs-keyword">DESC</span>);</code></pre></div><h3 id="section-12">Redis Structure for Real-Time Heartbeats</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-comment"># Last heartbeat timestamp (for lease checking)</span>
+HSET <span class="hljs-keyword">node</span><span class="hljs-title">:heartbeat</span>:{node_id} last_seen {unix_timestamp}
+HSET <span class="hljs-keyword">node</span><span class="hljs-title">:heartbeat</span>:{node_id} cpu_available <span class="hljs-number">24000</span>
+HSET <span class="hljs-keyword">node</span><span class="hljs-title">:heartbeat</span>:{node_id} memory_available <span class="hljs-number">137438953472</span>
+HSET <span class="hljs-keyword">node</span><span class="hljs-title">:heartbeat</span>:{node_id} gpu_available <span class="hljs-number">3</span>
+HSET <span class="hljs-keyword">node</span><span class="hljs-title">:heartbeat</span>:{node_id} pods_running <span class="hljs-number">43</span>
+
+<span class="hljs-comment"># Sorted set for detecting stale nodes</span>
+ZADD <span class="hljs-keyword">node</span><span class="hljs-title">:heartbeat</span>:timestamps {unix_timestamp} {node_id}
+
+<span class="hljs-comment"># To find nodes that missed heartbeats (&gt; 40 seconds old):</span>
+ZRANGEBYSCORE <span class="hljs-keyword">node</span><span class="hljs-title">:heartbeat</span>:timestamps <span class="hljs-literal">-inf</span> {now - <span class="hljs-number">40</span>}</code></pre></div><hr>
+<h2 id="section-13">In-Memory Data Structures</h2>
+<h3 id="section-14">Priority Queue (Scheduling Queue)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-go"><span class="hljs-comment">// Multi-level priority queue for pending allocations</span>
+<span class="hljs-keyword">type</span> SchedulingQueue <span class="hljs-keyword">struct</span> {
+    <span class="hljs-comment">// Active queue: ready to be scheduled</span>
+    activeQueue    *PriorityQueue  <span class="hljs-comment">// Sorted by (priority DESC, timestamp ASC)</span>
+
+    <span class="hljs-comment">// Backoff queue: failed scheduling, waiting for retry</span>
+    backoffQueue   *PriorityQueue  <span class="hljs-comment">// Sorted by next_retry_at</span>
+
+    <span class="hljs-comment">// Unschedulable queue: no feasible nodes currently</span>
+    unschedulable  *PriorityQueue  <span class="hljs-comment">// Re-evaluated on cluster state changes</span>
+
+    <span class="hljs-comment">// Nomination map: jobs waiting for preemption to complete</span>
+    nominations    <span class="hljs-keyword">map</span>[<span class="hljs-type">string</span>]*NominatedJob
+
+    mu             sync.RWMutex
+}
+
+<span class="hljs-keyword">type</span> QueueItem <span class="hljs-keyword">struct</span> {
+    JobID           <span class="hljs-type">string</span>
+    Priority        <span class="hljs-type">int32</span>
+    Timestamp       time.Time
+    ResourceRequest ResourceList
+    Constraints     SchedulingConstraints
+    Attempts        <span class="hljs-type">int</span>
+    BackoffDuration time.Duration
+}</code></pre></div><h3 id="section-15">Resource Bitmap (Node Resource Tracking)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-go"><span class="hljs-comment">// Bitmap for tracking discrete resource allocation (GPUs, NUMA nodes)</span>
+<span class="hljs-keyword">type</span> ResourceBitmap <span class="hljs-keyword">struct</span> {
+    bits     []<span class="hljs-type">uint64</span>
+    total    <span class="hljs-type">int</span>
+    free     <span class="hljs-type">int</span>
+    mu       sync.RWMutex
+}
+
+<span class="hljs-comment">// Example: 8 GPUs on a node</span>
+<span class="hljs-comment">// bits = [0b11110011] -&gt; GPUs 2,3 are free; 0,1,4,5,6,7 allocated</span>
+
+<span class="hljs-comment">// NUMA-aware allocation</span>
+<span class="hljs-keyword">type</span> NUMATopology <span class="hljs-keyword">struct</span> {
+    nodes       []NUMANode
+    distances   [][]<span class="hljs-type">int</span>        <span class="hljs-comment">// NUMA distance matrix</span>
+}
+
+<span class="hljs-keyword">type</span> NUMANode <span class="hljs-keyword">struct</span> {
+    id          <span class="hljs-type">int</span>
+    cpuBitmap   ResourceBitmap
+    memoryMB    <span class="hljs-type">int64</span>
+    gpuBitmap   ResourceBitmap
+}</code></pre></div><h3 id="section-16">Interval Tree (Time-Based Reservations)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-go"><span class="hljs-comment">// Interval tree for managing time-based resource reservations</span>
+<span class="hljs-keyword">type</span> ReservationTree <span class="hljs-keyword">struct</span> {
+    root    *IntervalNode
+    mu      sync.RWMutex
+}
+
+<span class="hljs-keyword">type</span> Reservation <span class="hljs-keyword">struct</span> {
+    ID          <span class="hljs-type">string</span>
+    TenantID    <span class="hljs-type">string</span>
+    StartTime   time.Time
+    EndTime     time.Time
+    Resources   ResourceList
+    NodeID      <span class="hljs-type">string</span>
+}
+
+<span class="hljs-comment">// Operations:</span>
+<span class="hljs-comment">// - Insert reservation: O(log n)</span>
+<span class="hljs-comment">// - Find overlapping reservations: O(log n + k) where k = overlaps</span>
+<span class="hljs-comment">// - Find available capacity at time T: O(log n)</span>
+<span class="hljs-comment">// - Remove expired reservations: O(log n)</span></code></pre></div><h3 id="section-17">Node Scoring Cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-go"><span class="hljs-comment">// Cache pre-computed node scores to avoid recalculation</span>
+<span class="hljs-keyword">type</span> NodeScoreCache <span class="hljs-keyword">struct</span> {
+    scores      <span class="hljs-keyword">map</span>[<span class="hljs-type">string</span>]*CachedScore
+    generation  <span class="hljs-type">int64</span>
+    ttl         time.Duration
+    mu          sync.RWMutex
+}
+
+<span class="hljs-keyword">type</span> CachedScore <span class="hljs-keyword">struct</span> {
+    NodeID          <span class="hljs-type">string</span>
+    BalancedScore   <span class="hljs-type">float64</span>
+    SpreadScore     <span class="hljs-type">float64</span>
+    AffinityScore   <span class="hljs-type">float64</span>
+    TaintScore      <span class="hljs-type">float64</span>
+    ComputedAt      time.Time
+    Generation      <span class="hljs-type">int64</span>
+}</code></pre></div><hr>
+<h2 id="section-18">Data Consistency Model</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Consistency</th>
+<th>Rationale</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Resource claims (binding)</td>
+<td>Strong (linearizable)</td>
+<td>Prevent double-allocation</td>
+</tr>
+<tr>
+<td>Quota updates</td>
+<td>Strong (serializable)</td>
+<td>Prevent over-quota</td>
+</tr>
+<tr>
+<td>Node capacity</td>
+<td>Strong (per-node)</td>
+<td>Accurate scheduling decisions</td>
+</tr>
+<tr>
+<td>Scheduling queue</td>
+<td>Strong (within partition)</td>
+<td>Priority ordering</td>
+</tr>
+<tr>
+<td>Heartbeats</td>
+<td>Eventual (bounded staleness)</td>
+<td>High write volume</td>
+</tr>
+<tr>
+<td>Usage metrics</td>
+<td>Eventual</td>
+<td>Analytics, not critical path</td>
+</tr>
+<tr>
+<td>Audit logs</td>
+<td>Eventual (ordered per entity)</td>
+<td>Compliance, not real-time</td>
+</tr>
+</tbody></table>
+<h3 id="section-19">Optimistic Concurrency Control</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- All critical updates use resource_version for OCC</span>
+<span class="hljs-keyword">UPDATE</span> allocations
+<span class="hljs-keyword">SET</span> state <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Running&#x27;</span>,
+    node_id <span class="hljs-operator">=</span> $<span class="hljs-number">1</span>,
+    resource_version <span class="hljs-operator">=</span> resource_version <span class="hljs-operator">+</span> <span class="hljs-number">1</span>,
+    updated_at <span class="hljs-operator">=</span> NOW()
+<span class="hljs-keyword">WHERE</span> allocation_id <span class="hljs-operator">=</span> $<span class="hljs-number">2</span>
+  <span class="hljs-keyword">AND</span> resource_version <span class="hljs-operator">=</span> $<span class="hljs-number">3</span>
+  <span class="hljs-keyword">AND</span> state <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;Binding&#x27;</span>;
+
+<span class="hljs-comment">-- If 0 rows affected: conflict detected, retry with fresh state</span></code></pre></div><hr>
+<h2 id="section-20">Data Retention and Archival</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Retention Policy:
+|<span class="hljs-string"> Data Type           </span>|<span class="hljs-string"> Hot Storage  </span>|<span class="hljs-string"> Archive             </span>|
+|<span class="hljs-string">---------------------</span>|<span class="hljs-string">--------------</span>|<span class="hljs-string">---------------------</span>|
+|<span class="hljs-string"> Active allocations  </span>|<span class="hljs-string"> Indefinite   </span>|<span class="hljs-string"> N/A                 </span>|
+|<span class="hljs-string"> Completed allocs    </span>|<span class="hljs-string"> 7 days       </span>|<span class="hljs-string"> 2 years (S3)        </span>|
+|<span class="hljs-string"> Heartbeats          </span>|<span class="hljs-string"> 1 hour       </span>|<span class="hljs-string"> 30 days (sampled)   </span>|
+|<span class="hljs-string"> Usage hourly        </span>|<span class="hljs-string"> 90 days      </span>|<span class="hljs-string"> 3 years (Parquet)   </span>|
+|<span class="hljs-string"> Preemption events   </span>|<span class="hljs-string"> 30 days      </span>|<span class="hljs-string"> 1 year              </span>|
+|<span class="hljs-string"> Audit logs          </span>|<span class="hljs-string"> 90 days      </span>|<span class="hljs-string"> 7 years (compliance)</span>|
+|<span class="hljs-string"> Quota history       </span>|<span class="hljs-string"> 1 year       </span>|<span class="hljs-string"> 3 years             </span>|</code></pre></div><p>This multi-tier database design ensures the scheduler can make fast, consistent allocation decisions while maintaining the historical data needed for capacity planning, chargeback, and compliance.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/resource-allocation/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/resource-allocation/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">Storage Architecture Overview</a>
+<a href="#section-2" class="toc-link ">Resource Inventory Schema</a>
+<a href="#section-3" class="toc-link toc-link--sub">Node Registry (etcd + PostgreSQL)</a>
+<a href="#section-4" class="toc-link toc-link--sub">etcd Key Structure for Real-Time State</a>
+<a href="#section-5" class="toc-link ">Allocation Records</a>
+<a href="#section-6" class="toc-link toc-link--sub">Active Allocations Table</a>
+<a href="#section-7" class="toc-link ">Quota Management Tables</a>
+<a href="#section-8" class="toc-link ">Scheduling Queue Schema</a>
+<a href="#section-9" class="toc-link ">Historical Usage Tables</a>
+<a href="#section-10" class="toc-link ">Preemption Records</a>
+<a href="#section-11" class="toc-link ">Node Health and Heartbeat Tracking</a>
+<a href="#section-12" class="toc-link toc-link--sub">Redis Structure for Real-Time Heartbeats</a>
+<a href="#section-13" class="toc-link ">In-Memory Data Structures</a>
+<a href="#section-14" class="toc-link toc-link--sub">Priority Queue (Scheduling Queue)</a>
+<a href="#section-15" class="toc-link toc-link--sub">Resource Bitmap (Node Resource Tracking)</a>
+<a href="#section-16" class="toc-link toc-link--sub">Interval Tree (Time-Based Reservations)</a>
+<a href="#section-17" class="toc-link toc-link--sub">Node Scoring Cache</a>
+<a href="#section-18" class="toc-link ">Data Consistency Model</a>
+<a href="#section-19" class="toc-link toc-link--sub">Optimistic Concurrency Control</a>
+<a href="#section-20" class="toc-link ">Data Retention and Archival</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

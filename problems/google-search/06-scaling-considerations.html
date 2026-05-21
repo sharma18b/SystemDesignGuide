@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scaling Considerations — Google Search | Learn System Design</title>
+  <meta name="description" content="Scaling Considerations for Google Search system design. Part 6 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scaling Considerations — Google Search">
+  <meta property="og:description" content="Scaling Considerations for Google Search system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/google-search/06-scaling-considerations.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/google-search/06-scaling-considerations.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scaling Considerations — Google Search",
+    "description": "Scaling Considerations for Google Search system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/google-search/06-scaling-considerations.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Google Search</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-advanced" class="gen-sidebar-back">← Boss Fight Level Problems</a>
+        <h2 class="gen-sidebar-title">Google Search</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/google-search/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/google-search/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/google-search/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/google-search/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/google-search/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/google-search/06-scaling-considerations.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scaling Considerations</span></a>
+<a href="/problems/google-search/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/google-search/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/google-search/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/google-search/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/google-search/">Google Search</a> › Scaling Considerations
+        </nav>
+        <h1 class="gen-title">Scaling Considerations</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 6 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Google Search - Scaling Considerations</h1>
+<h2 id="section-0">Index Scaling</h2>
+<h3 id="section-1">Horizontal Index Sharding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Challenge</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100 PB index across 10,000 shards</span>
+
+<span class="hljs-attribute">Strategy</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hash-based sharding by term</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Each shard: 10 GB compressed</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">3x replication for reliability</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Independent shard updates</span>
+
+<span class="hljs-attribute">Shard Distribution</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">shard_id = hash(term) % 10000
+
+Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Parallel query processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Independent scaling</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fault isolation</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Even load distribution</span></code></pre></div><h3 id="section-2">Index Compression</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Techniques</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Delta Encoding</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Store differences between doc_ids</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">[12345, 12347, 12350] → [12345, +2, +3]</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">50% size reduction</span>
+
+<span class="hljs-attribute">2. Variable-Length Encoding</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Small numbers use fewer bytes</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Varint encoding</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">30% additional reduction</span>
+
+<span class="hljs-attribute">3. Dictionary Compression</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Common terms in dictionary</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Reference by ID</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">20% additional reduction</span>
+
+<span class="hljs-attribute">Total Compression</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10x (100 PB → 10 PB)</span></code></pre></div><h3 id="section-3">Tiered Index Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot Tier (SSD)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recent pages (&lt;30 days)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Popular pages (high traffic)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">20% of index, 80% of queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&lt;10ms access time</span>
+
+<span class="hljs-attribute">Warm Tier (HDD)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Medium-age pages (30-365 days)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Medium traffic</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">50% of index, 15% of queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&lt;50ms access time</span>
+
+<span class="hljs-attribute">Cold Tier (Archive)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Old pages (&gt;1 year)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Low traffic</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">30% of index, 5% of queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&lt;500ms access time</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cost optimization (10x cheaper)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Performance for common queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complete coverage</span></code></pre></div><h2 id="section-4">Query Processing Scaling</h2>
+<h3 id="section-5">Parallel Query Execution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Query Fan-out:
+<span class="hljs-bullet">1.</span> Query arrives at frontend
+<span class="hljs-bullet">2.</span> Fan out to all 10,000 index shards
+<span class="hljs-bullet">3.</span> Each shard searches independently
+<span class="hljs-bullet">4.</span> Aggregate results from all shards
+<span class="hljs-bullet">5.</span> Rank and return top results
+
+Timeout Strategy:
+<span class="hljs-bullet">-</span> Per-shard timeout: 200ms
+<span class="hljs-bullet">-</span> If shard times out: Skip and continue
+<span class="hljs-bullet">-</span> Graceful degradation: Return partial results
+<span class="hljs-bullet">-</span> 99.9% shard availability = 99.9% query success
+
+Optimization:
+<span class="hljs-bullet">-</span> Early termination (top-k)
+<span class="hljs-bullet">-</span> Skip low-quality shards
+<span class="hljs-bullet">-</span> Cache popular queries
+<span class="hljs-bullet">-</span> Pre-compute common results</code></pre></div><h3 id="section-6">Query Result Caching</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Multi-Level Cache</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">L1 (Edge CDN)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Popular queries (top 1%)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 30%</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;10ms</span>
+
+<span class="hljs-attribute">L2 (Regional)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Common queries (top 10%)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 1 hour</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 20%</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;50ms</span>
+
+<span class="hljs-attribute">L3 (Data Center)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 24 hours</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 10%</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: &lt;100ms</span>
+
+<span class="hljs-attribute">Total Cache Hit Rate</span><span class="hljs-punctuation">:</span> <span class="hljs-string">60%</span>
+<span class="hljs-attribute">Cache Miss</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Full index search (200-500ms)</span></code></pre></div><h2 id="section-7">Crawler Scaling</h2>
+<h3 id="section-8">Distributed Crawling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Architecture</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">10,000 crawler instances</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Each handles specific domains</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Coordinated via central scheduler</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">40K pages/second total</span>
+
+<span class="hljs-attribute">Politeness</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">1-10 second delay per domain</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Respect robots.txt</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Adaptive rate limiting</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Avoid overloading sites</span>
+
+<span class="hljs-attribute">Prioritization</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">priority = (pagerank × 0.4) + 
+           (freshness_need × 0.3) + 
+           (link_count × 0.2) + 
+           (user_interest × 0.1)
+
+High Priority</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">News sites (every 5 minutes)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Popular sites (hourly)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Changed pages (detected via checksums)</span>
+
+<span class="hljs-attribute">Low Priority</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rarely updated sites (weekly)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Low-quality sites (monthly)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Deep pages (quarterly)</span></code></pre></div><h3 id="section-9">Incremental Crawling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Strategy</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Detect page changes</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">HTTP Last-Modified header</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">ETag comparison</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Content checksum</span>
+
+<span class="hljs-attribute">2. Crawl only changed pages</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">10% of pages change daily</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Crawl 10B pages instead of 100B</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">10x efficiency improvement</span>
+
+<span class="hljs-attribute">3. Update index incrementally</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">No full rebuild</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Update changed documents</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Merge with main index</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduced bandwidth (90% savings)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Faster index updates</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower infrastructure cost</span></code></pre></div><h2 id="section-10">Ranking Scaling</h2>
+<h3 id="section-11">Pre-computation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Offline Computation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">PageRank: Computed monthly</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Document quality scores: Weekly</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Link analysis: Weekly</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Topic classification: At index time</span>
+
+<span class="hljs-attribute">Online Computation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Query-document relevance: Real-time</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Personalization: Real-time</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Freshness boost: Real-time</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">ML re-ranking: Real-time (&lt;50ms)</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Faster query processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complex algorithms offline</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Simple scoring online</span></code></pre></div><h3 id="section-12">ML Model Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Model Compression</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Quantization: 32-bit → 8-bit (4x smaller)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Pruning: Remove 90% of weights</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Distillation: Large model → small model</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Result: 100x faster inference</span>
+
+<span class="hljs-attribute">Serving</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Model sharding across servers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch inference (100 queries at once)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">GPU acceleration</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&lt;50ms inference time</span>
+
+<span class="hljs-attribute">A/B Testing</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">1% traffic to new model</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monitor quality metrics</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Gradual rollout if successful</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rollback if quality degrades</span></code></pre></div><h2 id="section-13">Geographic Distribution</h2>
+<h3 id="section-14">Multi-Region Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Regions</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">North America: 8 data centers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Europe: 6 data centers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Asia-Pacific: 4 data centers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Other: 2 data centers</span>
+
+<span class="hljs-attribute">Data Replication</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Index: Replicated to all regions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User data: Replicated globally (Spanner)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Query logs: Regional with async replication</span>
+
+<span class="hljs-attribute">Query Routing</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">GeoDNS routes to nearest region</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency-based routing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Failover to backup region</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Low latency globally (&lt;100ms)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">High availability (99.99%)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Disaster recovery</span></code></pre></div><h3 id="section-15">Edge Computing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Edge Locations</span><span class="hljs-punctuation">:</span> <span class="hljs-string">200+ PoPs</span>
+
+<span class="hljs-attribute">Cached at Edge</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Autocomplete suggestions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Popular query results</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Static assets (JS, CSS, images)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Knowledge graph cards</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&lt;50ms latency for cached queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduced origin load (60% offload)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better user experience</span></code></pre></div><h2 id="section-16">Auto-Scaling</h2>
+<h3 id="section-17">Dynamic Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queries per second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">CPU utilization</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Query latency (p95, p99)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit rate</span>
+
+<span class="hljs-attribute">Scale-Up Triggers</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">QPS &gt; 80% capacity</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">CPU &gt; 70% for 5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency p95 &gt; 500ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit rate &lt; 50%</span>
+
+<span class="hljs-attribute">Scale-Down Triggers</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">QPS &lt; 40% capacity</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">CPU &lt; 30% for 30 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency p95 &lt; 200ms</span>
+
+<span class="hljs-attribute">Scaling</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Add/remove 10% capacity at a time</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">5-minute cooldown between changes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Pre-scale for known traffic patterns</span></code></pre></div><h3 id="section-18">Traffic Patterns</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Daily Pattern</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">6 AM - 9 AM: 150% of average (morning)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">12 PM - 2 PM: 120% of average (lunch)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">8 PM - 11 PM: 180% of average (evening peak)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">2 AM - 5 AM: 50% of average (night)</span>
+
+<span class="hljs-attribute">Weekly Pattern</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monday-Friday: 120% of average</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Saturday-Sunday: 80% of average</span>
+
+<span class="hljs-attribute">Seasonal</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Holiday season: 200% of average</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Back to school: 150% of average</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Summer: 90% of average</span>
+
+<span class="hljs-attribute">Pre-Scaling</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale up 1 hour before peak</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale down 2 hours after peak</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Maintain minimum capacity</span></code></pre></div><h2 id="section-19">Cost Optimization</h2>
+<h3 id="section-20">Resource Efficiency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Compute</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Spot instances for batch jobs (70% savings)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reserved instances for baseline (60% savings)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Auto-scaling for peak traffic</span>
+
+<span class="hljs-attribute">Storage</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tiered storage (hot/warm/cold)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compression (10x reduction)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Deduplication (20% savings)</span>
+
+<span class="hljs-attribute">Network</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">CDN for static content (80% offload)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compression (gzip, brotli)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Regional caching</span>
+
+<span class="hljs-attribute">Total Savings</span><span class="hljs-punctuation">:</span> <span class="hljs-string">50% vs on-demand pricing</span></code></pre></div><h3 id="section-21">Query Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Techniques</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">1. Early Termination</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Stop after finding top-k results</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Don&#x27;t process all shards</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">50% CPU savings</span>
+
+<span class="hljs-attribute">2. Approximate Algorithms</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Approximate top-k</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Sampling for large result sets</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">30% CPU savings</span>
+
+<span class="hljs-attribute">3. Caching</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">60% cache hit rate</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Avoid index search</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">60% cost savings</span>
+
+<span class="hljs-attribute">4. Query Rewriting</span><span class="hljs-punctuation">:</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Simplify complex queries</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Remove redundant terms</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">20% CPU savings</span>
+
+<span class="hljs-attribute">Total</span><span class="hljs-punctuation">:</span> <span class="hljs-string">80% cost reduction vs naive approach</span></code></pre></div><h2 id="section-22">Monitoring and Alerting</h2>
+<h3 id="section-23">Key Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Availability:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Uptime:</span> <span class="hljs-number">99.99</span>% target
+<span class="hljs-operator">-</span> Error <span class="hljs-params">rate:</span> <span class="hljs-operator">&lt;</span><span class="hljs-number">0.01</span>%
+<span class="hljs-operator">-</span> Timeout <span class="hljs-params">rate:</span> <span class="hljs-operator">&lt;</span><span class="hljs-number">0.1</span>%
+
+<span class="hljs-params">Performance:</span>
+<span class="hljs-operator">-</span> Query <span class="hljs-params">latency:</span> p50 <span class="hljs-operator">&lt;</span><span class="hljs-number">200</span>ms, p95 <span class="hljs-operator">&lt;</span><span class="hljs-number">500</span>ms, p99 <span class="hljs-operator">&lt;</span><span class="hljs-number">1</span>s
+<span class="hljs-operator">-</span> Index <span class="hljs-params">freshness:</span> <span class="hljs-number">80</span>% <span class="hljs-operator">&lt;</span><span class="hljs-number">24</span> hours
+<span class="hljs-operator">-</span> Crawl <span class="hljs-params">rate:</span> <span class="hljs-number">40</span>K pages<span class="hljs-symbol">/second</span>
+
+<span class="hljs-params">Quality:</span>
+<span class="hljs-operator">-</span> Click-through <span class="hljs-params">rate:</span> <span class="hljs-number">60</span>%<span class="hljs-operator">+</span>
+<span class="hljs-operator">-</span> Zero-result <span class="hljs-params">rate:</span> <span class="hljs-operator">&lt;</span><span class="hljs-number">5</span>%
+<span class="hljs-operator">-</span> Spam <span class="hljs-keyword">in</span> <span class="hljs-params">results:</span> <span class="hljs-operator">&lt;</span><span class="hljs-number">0.1</span>%
+
+<span class="hljs-params">Alerts:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Critical:</span> Uptime <span class="hljs-operator">&lt;</span><span class="hljs-number">99.9</span>%, latency p95 <span class="hljs-operator">&gt;</span><span class="hljs-number">1</span>s
+<span class="hljs-operator">-</span> <span class="hljs-params">Warning:</span> Uptime <span class="hljs-operator">&lt;</span><span class="hljs-number">99.95</span>%, latency p95 <span class="hljs-operator">&gt;</span><span class="hljs-number">500</span>ms
+<span class="hljs-operator">-</span> <span class="hljs-params">Info:</span> Unusual traffic patterns</code></pre></div><p>This comprehensive scaling strategy enables Google Search to handle billions of queries daily while maintaining sub-second latency and high availability through distributed systems, intelligent caching, and continuous optimization.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/google-search/05-api-design.html" class="gen-page-btn gen-page-prev">← API Design</a>
+        <a href="/problems/google-search/07-tradeoffs-alternatives.html" class="gen-page-btn gen-page-next">Trade-offs & Alternatives →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Index Scaling</a>
+<a href="#section-1" class="toc-link toc-link--sub">Horizontal Index Sharding</a>
+<a href="#section-2" class="toc-link toc-link--sub">Index Compression</a>
+<a href="#section-3" class="toc-link toc-link--sub">Tiered Index Storage</a>
+<a href="#section-4" class="toc-link ">Query Processing Scaling</a>
+<a href="#section-5" class="toc-link toc-link--sub">Parallel Query Execution</a>
+<a href="#section-6" class="toc-link toc-link--sub">Query Result Caching</a>
+<a href="#section-7" class="toc-link ">Crawler Scaling</a>
+<a href="#section-8" class="toc-link toc-link--sub">Distributed Crawling</a>
+<a href="#section-9" class="toc-link toc-link--sub">Incremental Crawling</a>
+<a href="#section-10" class="toc-link ">Ranking Scaling</a>
+<a href="#section-11" class="toc-link toc-link--sub">Pre-computation</a>
+<a href="#section-12" class="toc-link toc-link--sub">ML Model Optimization</a>
+<a href="#section-13" class="toc-link ">Geographic Distribution</a>
+<a href="#section-14" class="toc-link toc-link--sub">Multi-Region Architecture</a>
+<a href="#section-15" class="toc-link toc-link--sub">Edge Computing</a>
+<a href="#section-16" class="toc-link ">Auto-Scaling</a>
+<a href="#section-17" class="toc-link toc-link--sub">Dynamic Scaling</a>
+<a href="#section-18" class="toc-link toc-link--sub">Traffic Patterns</a>
+<a href="#section-19" class="toc-link ">Cost Optimization</a>
+<a href="#section-20" class="toc-link toc-link--sub">Resource Efficiency</a>
+<a href="#section-21" class="toc-link toc-link--sub">Query Optimization</a>
+<a href="#section-22" class="toc-link ">Monitoring and Alerting</a>
+<a href="#section-23" class="toc-link toc-link--sub">Key Metrics</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trade-offs & Alternatives — Task Scheduler | Learn System Design</title>
+  <meta name="description" content="Trade-offs & Alternatives for Task Scheduler system design. Part 7 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Trade-offs & Alternatives — Task Scheduler">
+  <meta property="og:description" content="Trade-offs & Alternatives for Task Scheduler system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/task-scheduler/07-tradeoffs-alternatives.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/task-scheduler/07-tradeoffs-alternatives.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Trade-offs & Alternatives — Task Scheduler",
+    "description": "Trade-offs & Alternatives for Task Scheduler system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/task-scheduler/07-tradeoffs-alternatives.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Task Scheduler</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Task Scheduler</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/task-scheduler/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/task-scheduler/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/task-scheduler/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/task-scheduler/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/task-scheduler/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/task-scheduler/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scaling Considerations</span></a>
+<a href="/problems/task-scheduler/07-tradeoffs-alternatives.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/task-scheduler/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/task-scheduler/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/task-scheduler/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/task-scheduler/">Task Scheduler</a> › Trade-offs & Alternatives
+        </nav>
+        <h1 class="gen-title">Trade-offs & Alternatives</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 7 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Distributed Task Scheduler - Trade-offs and Alternatives</h1>
+<h2 id="section-0">Execution Guarantees</h2>
+<h3 id="section-1">Exactly-Once vs At-Least-Once vs At-Most-Once</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Exactly-Once</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ No duplicates
+✓ No missed executions
+✓ Strongest guarantee
+✗ Complex implementation
+✗ Higher latency (distributed locks)
+✗ Lower throughput
+
+Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Distributed locks (Redis)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Idempotency keys</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Transaction logs</span>
+
+<span class="hljs-attribute">Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Financial transactions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Data migrations</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Critical operations</span>
+
+<span class="hljs-attribute">At-Least-Once</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ No missed executions
+✓ Simpler implementation
+✓ Higher throughput
+✗ Possible duplicates
+✗ Requires idempotent tasks
+
+Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Retry on failure</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Acknowledgment-based</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Duplicate detection in task</span>
+
+<span class="hljs-attribute">Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Most production workloads</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Idempotent operations</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recommended default</span>
+
+<span class="hljs-attribute">At-Most-Once</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ No duplicates
+✓ Highest throughput
+✓ Simplest implementation
+✗ Possible missed executions
+✗ No retry on failure
+
+Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fire and forget</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No acknowledgment</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No retry logic</span>
+
+<span class="hljs-attribute">Use Cases</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Non-critical tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Metrics collection</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Best-effort notifications</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">At-least-once for most use cases</span></code></pre></div><h2 id="section-2">Scheduling Precision</h2>
+<h3 id="section-3">High Precision vs Normal Precision</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">High Precision (±100ms)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Very accurate timing
+✓ Suitable for critical tasks
+✗ Higher resource usage
+✗ More frequent scanning
+✗ Higher cost
+
+Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dedicated scheduler thread</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Priority queue</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10x normal precision</span>
+
+<span class="hljs-attribute">Normal Precision (±1s)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Good accuracy
+✓ Lower resource usage
+✓ Cost effective
+✗ 1 second variance
+
+Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 1 second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Shared scheduler thread</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Standard queue</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1x baseline</span>
+
+<span class="hljs-attribute">Low Precision (±10s)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Lowest resource usage
+✓ Very cost effective
+✗ 10 second variance
+✗ Not suitable for time-sensitive tasks
+
+Implementation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 10 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Background queue</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">0.1x normal precision</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Normal precision for most tasks, high precision only when needed</span></code></pre></div><h2 id="section-4">Architecture Patterns</h2>
+<h3 id="section-5">Centralized vs Decentralized Scheduler</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Centralized (Recommended):
+✓ Simple coordination
+✓ Consistent state
+✓ Easy <span class="hljs-keyword">to</span> reason about
+✓ <span class="hljs-type">Single</span> source <span class="hljs-keyword">of</span> truth
+✗ <span class="hljs-type">Single</span> point <span class="hljs-keyword">of</span> failure (mitigated <span class="hljs-keyword">by</span> HA)
+✗ Potential bottleneck
+
+<span class="hljs-symbol">Implementation:</span>
+- Leader-follower pattern
+- Raft consensus
+- Centralized time wheel
+
+<span class="hljs-symbol">Decentralized:</span>
+✓ No <span class="hljs-type">single</span> point <span class="hljs-keyword">of</span> failure
+✓ Higher availability
+✓ Better scalability
+✗ Complex coordination
+✗ Eventual consistency
+✗ Harder <span class="hljs-keyword">to</span> debug
+
+<span class="hljs-symbol">Implementation:</span>
+- Gossip protocol
+- Distributed hash table
+- Peer-<span class="hljs-keyword">to</span>-peer coordination
+
+<span class="hljs-symbol">Recommendation:</span> Centralized <span class="hljs-keyword">with</span> HA <span class="hljs-keyword">for</span> simplicity <span class="hljs-built_in">and</span> consistency</code></pre></div><h3 id="section-6">Push vs Pull Model</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Push Model (Recommended):
+✓ Lower latency
+✓ Better<span class="hljs-built_in"> resource </span>utilization
+✓ Immediate task dispatch
+✗ Requires message<span class="hljs-built_in"> queue
+</span>✗ More complex
+
+Flow:<span class="hljs-built_in">
+Scheduler </span>→<span class="hljs-built_in"> Queue </span>→ Workers pull <span class="hljs-keyword">from</span><span class="hljs-built_in"> queue
+</span>
+Pull Model:
+✓ Simpler implementation
+✓ <span class="hljs-literal">No</span> message<span class="hljs-built_in"> queue </span>needed
+✓ Workers control rate
+✗ Higher latency (polling)
+✗ More<span class="hljs-built_in"> network </span>overhead
+
+Flow:
+Workers poll →<span class="hljs-built_in"> Scheduler </span>→ Assign tasks
+
+Recommendation: Push model <span class="hljs-keyword">for</span> better performance</code></pre></div><h2 id="section-7">Storage Technology</h2>
+<h3 id="section-8">SQL vs NoSQL for Task Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">PostgreSQL (SQL)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ ACID transactions
+✓ Complex queries
+✓ Strong consistency
+✓ Mature ecosystem
+✗ Harder to scale horizontally
+✗ Schema migrations
+
+Use For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Task metadata</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Task dependencies</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Execution history</span>
+
+<span class="hljs-attribute">Cassandra (NoSQL)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Linear scalability
+✓ High availability
+✓ Multi-region
+✗ Eventual consistency
+✗ Limited queries
+✗ No transactions
+
+Use For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">High-scale task storage</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Multi-region deployment</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Time-series data</span>
+
+<span class="hljs-attribute">MongoDB (NoSQL)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Flexible schema
+✓ Good query support
+✓ Horizontal scaling
+✗ Weaker consistency
+✗ Complex transactions
+
+Use For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rapid development</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Flexible task schemas</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Document-based tasks</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">PostgreSQL for most use cases, Cassandra for extreme scale</span></code></pre></div><h3 id="section-9">Redis vs In-Memory for Task Queue</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Redis:
+✓ Persistent<span class="hljs-built_in"> queue
+</span>✓ Distributed access
+✓ Rich data structures
+✓ Atomic operations
+✗<span class="hljs-built_in"> Network </span>latency
+✗ Additional component
+
+In-Memory Queue:
+✓ Lowest latency
+✓ <span class="hljs-literal">No</span><span class="hljs-built_in"> network </span>overhead
+✓<span class="hljs-built_in"> Simple </span>implementation
+✗ <span class="hljs-keyword">Not</span> persistent
+✗ Single<span class="hljs-built_in"> server </span>only
+✗ Data loss on restart
+
+Recommendation: Redis <span class="hljs-keyword">for</span> production, in-memory <span class="hljs-keyword">for</span> single-server deployments</code></pre></div><h2 id="section-10">Leader Election</h2>
+<h3 id="section-11">Raft vs ZooKeeper vs Etcd</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Raft (Recommended):
+✓ Simple to understand
+✓ Proven algorithm
+✓ Good performance
+✓ <span class="hljs-keyword">Built-in </span>to many systems
+✗ Requires odd number of nodes
+<span class="hljs-symbol">
+ZooKeeper:</span>
+✓ Mature <span class="hljs-keyword">and </span>stable
+✓ Large ecosystem
+✓ Well-tested
+✗ Complex operations
+✗ <span class="hljs-keyword">Java </span>dependency
+✗ Separate deployment
+<span class="hljs-symbol">
+Etcd:</span>
+✓ Simple API
+✓ Good performance
+✓ <span class="hljs-keyword">Cloud-native
+</span>✗ Smaller ecosystem
+✗ <span class="hljs-keyword">Additional </span>component
+<span class="hljs-symbol">
+Recommendation:</span> Raft for simplicity, ZooKeeper for enterprise</code></pre></div><h2 id="section-12">Task Execution</h2>
+<h3 id="section-13">Thread Pool vs Process Pool vs Containers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Thread Pool</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Low overhead
+✓ Fast startup
+✓ Shared memory
+✗ No isolation
+✗ GIL in Python
+✗ Memory leaks affect all
+
+Use For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">I/O-bound tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Short-running tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Trusted code</span>
+
+<span class="hljs-attribute">Process Pool</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Better isolation
+✓ No GIL
+✓ Fault isolation
+✗ Higher overhead
+✗ Slower startup
+✗ No shared memory
+
+Use For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">CPU-bound tasks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Untrusted code</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Long-running tasks</span>
+
+<span class="hljs-attribute">Containers (Docker)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Complete isolation
+✓ Reproducible environment
+✓ Resource limits
+✗ Highest overhead
+✗ Slowest startup
+✗ More complex
+
+Use For</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Microservices</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complex dependencies</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Multi-tenant systems</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Thread pool for most tasks, containers for isolation</span></code></pre></div><h2 id="section-14">Cron Expression vs Fixed Interval</h2>
+<h3 id="section-15">Cron Expression</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Pros</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Flexible scheduling
+✓ Complex patterns
+✓ Industry standard
+✓ Human-readable
+
+Cons</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✗ Complex parsing
+✗ Timezone handling
+✗ DST complications
+
+Examples</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">0 0 * * * → Daily at midnight
+*/5 * * * * → Every 5 minutes
+0 9-17 * * 1-5 → Business hours, weekdays
+
+Use When</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complex schedules needed</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Calendar-based execution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Human-defined schedules</span></code></pre></div><h3 id="section-16">Fixed Interval</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Pros:
+✓ Simple implementation
+✓ Predictable timing
+✓ <span class="hljs-keyword">No</span> timezone issues
+✓ Easy <span class="hljs-keyword">to</span> test
+
+Cons:
+✗ Less flexible
+✗ <span class="hljs-keyword">No</span> calendar awareness
+✗ Fixed patterns <span class="hljs-keyword">only</span>
+
+Examples:
+<span class="hljs-keyword">Every</span> <span class="hljs-number">5</span> minutes
+<span class="hljs-keyword">Every</span> <span class="hljs-number">1</span> <span class="hljs-keyword">hour</span>
+<span class="hljs-keyword">Every</span> <span class="hljs-number">24</span> hours
+
+Use <span class="hljs-keyword">When</span>:
+<span class="hljs-operator">-</span> Simple periodic tasks
+<span class="hljs-operator">-</span> <span class="hljs-keyword">System</span><span class="hljs-operator">-</span>generated schedules
+<span class="hljs-operator">-</span> <span class="hljs-type">Interval</span><span class="hljs-operator">-</span>based execution
+
+Recommendation: Support <span class="hljs-keyword">both</span> <span class="hljs-keyword">for</span> flexibility</code></pre></div><h2 id="section-17">Retry Strategies</h2>
+<h3 id="section-18">Immediate vs Exponential Backoff vs Fixed Delay</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Immediate Retry</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Fast recovery
+✓ Simple logic
+✗ May overwhelm system
+✗ No time for recovery
+
+Use When</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Transient errors</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Quick recovery expected</span>
+
+<span class="hljs-attribute">Exponential Backoff (Recommended)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Gives system time to recover
+✓ Reduces load on failure
+✓ Industry best practice
+✗ Longer recovery time
+
+Formula</span><span class="hljs-punctuation">:</span> <span class="hljs-string">delay = base * 2^retry_count</span>
+<span class="hljs-attribute">Example</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1s, 2s, 4s, 8s, 16s</span>
+
+<span class="hljs-attribute">Use When</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Most production scenarios</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">External service calls</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rate limiting</span>
+
+<span class="hljs-attribute">Fixed Delay</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">✓ Predictable timing
+✓ Simple implementation
+✗ May be too aggressive or too slow
+
+Example</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Retry every 60 seconds</span>
+
+<span class="hljs-attribute">Use When</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Known recovery time</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scheduled maintenance windows</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Exponential backoff with jitter</span></code></pre></div><h2 id="section-19">Cost vs Performance</h2>
+<h3 id="section-20">High Performance (Expensive)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Configuration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">High precision (±100ms)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Exactly-once execution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">In-memory queue</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dedicated workers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Premium instances</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">$5M/month</span>
+<span class="hljs-attribute">Throughput</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100K tasks/second</span>
+<span class="hljs-attribute">Latency</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;100ms</span>
+<span class="hljs-attribute">Accuracy</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100%</span>
+
+<span class="hljs-attribute">Use When</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Critical, time-sensitive tasks</span></code></pre></div><h3 id="section-21">Balanced (Recommended)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Configuration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Normal precision (±1s)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">At-least-once execution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Redis queue</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Shared workers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Standard instances</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">$1M/month</span>
+<span class="hljs-attribute">Throughput</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10K tasks/second</span>
+<span class="hljs-attribute">Latency</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;1s</span>
+<span class="hljs-attribute">Accuracy</span><span class="hljs-punctuation">:</span> <span class="hljs-string">99.9%</span>
+
+<span class="hljs-attribute">Use When</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Most production workloads</span></code></pre></div><h3 id="section-22">Cost-Optimized (Cheap)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Configuration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Low precision (±10s)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">At-most-once execution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Database queue</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Spot instances</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Minimal redundancy</span>
+
+<span class="hljs-attribute">Cost</span><span class="hljs-punctuation">:</span> <span class="hljs-string">$200K/month</span>
+<span class="hljs-attribute">Throughput</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1K tasks/second</span>
+<span class="hljs-attribute">Latency</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&lt;10s</span>
+<span class="hljs-attribute">Accuracy</span><span class="hljs-punctuation">:</span> <span class="hljs-string">95%</span>
+
+<span class="hljs-attribute">Use When</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Non-critical, batch processing</span></code></pre></div><h2 id="section-23">Alternative Solutions</h2>
+<h3 id="section-24">Cron vs Kubernetes CronJob vs AWS EventBridge</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Traditional Cron:
+✓ Simple, well-known
+✓ No <span class="hljs-built_in">dependencies</span>
+✗ Single server only
+✗ No fault tolerance
+✗ Limited <span class="hljs-built_in">features</span>
+
+Kubernetes CronJob:
+✓ Container-based
+✓ Kubernetes-native
+✓ Good <span class="hljs-keyword">for</span> microservices
+✗ Kubernetes required
+✗ Limited scheduling <span class="hljs-built_in">features</span>
+
+AWS EventBridge:
+✓ Fully managed
+✓ Serverless
+✓ AWS integration
+✗ Vendor lock-<span class="hljs-keyword">in</span>
+✗ Limited customization
+✗ Higher cost <span class="hljs-built_in">at</span> <span class="hljs-built_in">scale</span>
+
+Custom Scheduler (This Design):
+✓ Full control
+✓ Custom <span class="hljs-built_in">features</span>
+✓ Optimized <span class="hljs-keyword">for</span> use case
+✗ More <span class="hljs-built_in">complex</span>
+✗ Maintenance overhead
+
+Recommendation: Custom <span class="hljs-keyword">for</span> large <span class="hljs-built_in">scale</span>, managed services <span class="hljs-keyword">for</span> simplicity</code></pre></div><p>These trade-offs help make informed decisions based on specific requirements, constraints, and priorities for distributed task scheduling.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/task-scheduler/06-scaling-considerations.html" class="gen-page-btn gen-page-prev">← Scaling Considerations</a>
+        <a href="/problems/task-scheduler/08-variations-followups.html" class="gen-page-btn gen-page-next">Variations & Follow-ups →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Execution Guarantees</a>
+<a href="#section-1" class="toc-link toc-link--sub">Exactly-Once vs At-Least-Once vs At-Most-Once</a>
+<a href="#section-2" class="toc-link ">Scheduling Precision</a>
+<a href="#section-3" class="toc-link toc-link--sub">High Precision vs Normal Precision</a>
+<a href="#section-4" class="toc-link ">Architecture Patterns</a>
+<a href="#section-5" class="toc-link toc-link--sub">Centralized vs Decentralized Scheduler</a>
+<a href="#section-6" class="toc-link toc-link--sub">Push vs Pull Model</a>
+<a href="#section-7" class="toc-link ">Storage Technology</a>
+<a href="#section-8" class="toc-link toc-link--sub">SQL vs NoSQL for Task Storage</a>
+<a href="#section-9" class="toc-link toc-link--sub">Redis vs In-Memory for Task Queue</a>
+<a href="#section-10" class="toc-link ">Leader Election</a>
+<a href="#section-11" class="toc-link toc-link--sub">Raft vs ZooKeeper vs Etcd</a>
+<a href="#section-12" class="toc-link ">Task Execution</a>
+<a href="#section-13" class="toc-link toc-link--sub">Thread Pool vs Process Pool vs Containers</a>
+<a href="#section-14" class="toc-link ">Cron Expression vs Fixed Interval</a>
+<a href="#section-15" class="toc-link toc-link--sub">Cron Expression</a>
+<a href="#section-16" class="toc-link toc-link--sub">Fixed Interval</a>
+<a href="#section-17" class="toc-link ">Retry Strategies</a>
+<a href="#section-18" class="toc-link toc-link--sub">Immediate vs Exponential Backoff vs Fixed Delay</a>
+<a href="#section-19" class="toc-link ">Cost vs Performance</a>
+<a href="#section-20" class="toc-link toc-link--sub">High Performance (Expensive)</a>
+<a href="#section-21" class="toc-link toc-link--sub">Balanced (Recommended)</a>
+<a href="#section-22" class="toc-link toc-link--sub">Cost-Optimized (Cheap)</a>
+<a href="#section-23" class="toc-link ">Alternative Solutions</a>
+<a href="#section-24" class="toc-link toc-link--sub">Cron vs Kubernetes CronJob vs AWS EventBridge</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

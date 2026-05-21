@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Web Cache | Learn System Design</title>
+  <meta name="description" content="Database Design for Web Cache system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Web Cache">
+  <meta property="og:description" content="Database Design for Web Cache system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/web-cache/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/web-cache/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Web Cache",
+    "description": "Database Design for Web Cache system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/web-cache/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Web Cache</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-infrastructure" class="gen-sidebar-back">← Core Infrastructure & Storage</a>
+        <h2 class="gen-sidebar-title">Web Cache</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/web-cache/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/web-cache/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/web-cache/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/web-cache/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/web-cache/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/web-cache/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/web-cache/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/web-cache/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/web-cache/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/web-cache/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/web-cache/">Web Cache</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 5 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Web Cache - Database Design</h1>
+<h2 id="section-0">Cache Entry Schema</h2>
+<h3 id="section-1">Core Data Structure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">CacheEntry:</span>
+  <span class="hljs-params">cache_key:</span> string (hash of URL <span class="hljs-operator">+</span> vary headers)
+  <span class="hljs-params">url:</span> string (original URL)
+  <span class="hljs-params">method:</span> string (GET, POST, etc.)
+  <span class="hljs-params">status_code:</span> int (<span class="hljs-number">200</span>, <span class="hljs-number">304</span>, <span class="hljs-number">404</span>, etc.)
+  <span class="hljs-params">headers:</span> <span class="hljs-built_in">map</span><span class="hljs-operator">&lt;</span>string, string<span class="hljs-operator">&gt;</span>
+  <span class="hljs-params">body:</span> bytes (compressed content)
+  <span class="hljs-params">body_size:</span> int64
+  <span class="hljs-params">compressed:</span> boolean
+  <span class="hljs-params">compression_type:</span> string (gzip, brotli, none)
+  <span class="hljs-params">created_at:</span> timestamp
+  <span class="hljs-params">last_accessed:</span> timestamp
+  <span class="hljs-params">access_count:</span> int64
+  <span class="hljs-params">ttl:</span> int32 (seconds)
+  <span class="hljs-params">expires_at:</span> timestamp
+  <span class="hljs-params">etag:</span> string
+  <span class="hljs-params">last_modified:</span> timestamp
+  <span class="hljs-params">vary_headers:</span> []string
+  <span class="hljs-params">tags:</span> []string (for tag-based invalidation)
+  <span class="hljs-params">metadata:</span> <span class="hljs-built_in">map</span><span class="hljs-operator">&lt;</span>string, any<span class="hljs-operator">&gt;</span></code></pre></div><h3 id="section-2">Memory Cache Structure (L1)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">In-Memory Hash Table</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">cache_key (string)</span>
+  <span class="hljs-attribute">Value</span><span class="hljs-punctuation">:</span> <span class="hljs-string">CacheEntry (struct)</span>
+  
+<span class="hljs-attribute">LRU List</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Doubly-linked list of cache keys
+  Head</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Most recently used</span>
+  <span class="hljs-attribute">Tail</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Least recently used</span>
+  
+<span class="hljs-attribute">Index</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">URL → cache_key mapping
+  Tag → []cache_key mapping
+  
+Size</span><span class="hljs-punctuation">:</span> <span class="hljs-string">128GB per node</span>
+<span class="hljs-attribute">Eviction</span><span class="hljs-punctuation">:</span> <span class="hljs-string">LRU when memory full</span></code></pre></div><h3 id="section-3">Disk Cache Structure (L2)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">File</span> System Layout:
+<span class="hljs-regexp">/cache/</span>
+  <span class="hljs-regexp">/hot/</span>     (NVMe SSD - frequently accessed)
+    <span class="hljs-regexp">/00/</span>
+      <span class="hljs-regexp">/00/</span>
+        cache_key_hash.dat
+        cache_key_hash.meta
+  <span class="hljs-regexp">/warm/</span>    (SATA SSD - less frequently accessed)
+    <span class="hljs-regexp">/00/</span>
+      <span class="hljs-regexp">/00/</span>
+        cache_key_hash.dat
+        cache_key_hash.meta
+
+Metadata <span class="hljs-keyword">File</span> (.meta):
+  - Cache entry metadata (JSON)
+  - Headers, TTL, timestamps
+  - <span class="hljs-keyword">Size</span>: ~<span class="hljs-number">1</span>KB per entry
+
+Data <span class="hljs-keyword">File</span> (.dat):
+  - Compressed response body
+  - <span class="hljs-keyword">Size</span>: Variable (avg <span class="hljs-number">200</span>KB)</code></pre></div><h2 id="section-4">Indexing Strategy</h2>
+<h3 id="section-5">Primary Index (Cache Key)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hash Index</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">O(1) lookup by cache key</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">In-memory for L1</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">B-tree on disk for L2</span>
+  
+<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Hash function: MurmurHash3</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Collision handling: Chaining</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Load factor: 0.75</span></code></pre></div><h3 id="section-6">Secondary Indexes</h3>
+<p><strong>URL Index:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Purpose: Lookup <span class="hljs-keyword">by</span> original <span class="hljs-built_in">URL</span>
+Structure: Hash table (<span class="hljs-built_in">URL</span> → cache_key)
+Use Case: Invalidation <span class="hljs-keyword">by</span> <span class="hljs-built_in">URL</span></code></pre></div><p><strong>Tag Index:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Purpose: <span class="hljs-keyword">Tag</span>-based invalidation
+Structure: Inverted index (<span class="hljs-keyword">tag</span> <span class="hljs-title">→ []cache_key</span>)
+Use Case: Invalidate related content
+Example:
+  <span class="hljs-keyword">tag</span>:<span class="hljs-string">&quot;product:123&quot;</span> → [key1, key2, key3]
+  Purge <span class="hljs-keyword">tag</span> <span class="hljs-title">→ Invalidate</span> all keys</code></pre></div><p><strong>Expiration Index:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Purpose: TTL-based eviction
+Structure: <span class="hljs-built_in">Min</span>-heap (expires_at → cache_key)
+<span class="hljs-keyword">Use</span> <span class="hljs-keyword">Case</span>: Background cleanup of expired entries</code></pre></div><h2 id="section-7">Cache Metadata Management</h2>
+<h3 id="section-8">Metadata Store</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Purpose:</span> Track cache statistics and configuration
+<span class="hljs-symbol">Storage:</span> Redis or in-memory database
+<span class="hljs-symbol">
+Schemas:</span>
+<span class="hljs-symbol">
+CacheStats:</span>
+<span class="hljs-symbol">  node_id:</span> string
+<span class="hljs-symbol">  total_requests:</span> int64
+<span class="hljs-symbol">  cache_hits:</span> int64
+<span class="hljs-symbol">  cache_misses:</span> int64
+<span class="hljs-symbol">  hit_rate:</span> float
+<span class="hljs-symbol">  total_size_bytes:</span> int64
+<span class="hljs-symbol">  entry_count:</span> int64
+<span class="hljs-symbol">  eviction_count:</span> int64
+<span class="hljs-symbol">  last_updated:</span> timestamp
+<span class="hljs-symbol">
+CacheConfig:</span>
+<span class="hljs-symbol">  max_size_bytes:</span> int64
+<span class="hljs-symbol">  max_entry_size:</span> int64
+<span class="hljs-symbol">  default_ttl:</span> int32
+<span class="hljs-symbol">  eviction_policy:</span> string
+<span class="hljs-symbol">  compression_enabled:</span> boolean
+<span class="hljs-symbol">  compression_algorithm:</span> string</code></pre></div><h2 id="section-9">TTL and Expiration Management</h2>
+<h3 id="section-10">TTL Calculation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Priority Order:</span>
+<span class="hljs-attr">1. Cache-Control:</span> <span class="hljs-string">max-age</span> <span class="hljs-string">(from</span> <span class="hljs-string">origin)</span>
+<span class="hljs-number">2</span><span class="hljs-string">.</span> <span class="hljs-string">Expires</span> <span class="hljs-string">header</span> <span class="hljs-string">(from</span> <span class="hljs-string">origin)</span>
+<span class="hljs-number">3</span><span class="hljs-string">.</span> <span class="hljs-string">Last-Modified</span> <span class="hljs-string">heuristic</span> <span class="hljs-string">(10%</span> <span class="hljs-string">of</span> <span class="hljs-string">age)</span>
+<span class="hljs-number">4</span><span class="hljs-string">.</span> <span class="hljs-string">Default</span> <span class="hljs-string">TTL</span> <span class="hljs-string">(configured,</span> <span class="hljs-string">e.g.,</span> <span class="hljs-string">3600s)</span>
+
+<span class="hljs-attr">Example:</span>
+  <span class="hljs-attr">Cache-Control:</span> <span class="hljs-string">max-age=3600</span>
+  <span class="hljs-string">→</span> <span class="hljs-string">TTL</span> <span class="hljs-string">=</span> <span class="hljs-number">3600 </span><span class="hljs-string">seconds</span>
+  
+  <span class="hljs-attr">Expires:</span> <span class="hljs-string">Thu,</span> <span class="hljs-number">01</span> <span class="hljs-string">Jan</span> <span class="hljs-number">2025 12:00:00 </span><span class="hljs-string">GMT</span>
+  <span class="hljs-string">→</span> <span class="hljs-string">TTL</span> <span class="hljs-string">=</span> <span class="hljs-string">expires_time</span> <span class="hljs-bullet">-</span> <span class="hljs-string">current_time</span>
+  
+  <span class="hljs-attr">Last-Modified:</span> <span class="hljs-string">Thu,</span> <span class="hljs-number">01</span> <span class="hljs-string">Jan</span> <span class="hljs-number">2024 12:00:00 </span><span class="hljs-string">GMT</span>
+  <span class="hljs-string">→</span> <span class="hljs-string">TTL</span> <span class="hljs-string">=</span> <span class="hljs-string">(current_time</span> <span class="hljs-bullet">-</span> <span class="hljs-string">last_modified)</span> <span class="hljs-string">*</span> <span class="hljs-number">0.1</span>
+  
+  <span class="hljs-attr">No headers:</span>
+  <span class="hljs-string">→</span> <span class="hljs-string">TTL</span> <span class="hljs-string">=</span> <span class="hljs-string">default_ttl</span> <span class="hljs-string">(3600s)</span></code></pre></div><h3 id="section-11">Expiration Handling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Lazy Expiration</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Check TTL on cache lookup</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">If expired, treat as cache miss</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Fetch fresh content from origin</span>
+  
+<span class="hljs-attribute">Active Expiration</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Background thread scans expiration index</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Delete expired entries every 60 seconds</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Batch delete for efficiency</span>
+  
+<span class="hljs-attribute">Grace Period</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Serve stale content if origin unavailable</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Extended TTL during origin outage</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">stale-while-revalidate support</span></code></pre></div><h2 id="section-12">Vary Header Handling</h2>
+<h3 id="section-13">Multiple Cache Entries</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">URL: /page.html
+Vary: Accept-Encoding, Accept-Language
+
+Cache Entries:
+<span class="hljs-number">1</span>. cache_key: hash(<span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:/page.html:gzip:en-US&quot;</span>)
+   body: gzipped English content
+   
+<span class="hljs-number">2</span>. cache_key: hash(<span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:/page.html:gzip:es-ES&quot;</span>)
+   body: gzipped Spanish content
+   
+<span class="hljs-number">3</span>. cache_key: hash(<span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:/page.html:identity:en-US&quot;</span>)
+   body: uncompressed English content
+   
+<span class="hljs-number">4</span>. cache_key: hash(<span class="hljs-string">&quot;<span class="hljs-keyword">GET</span>:/page.html:identity:es-ES&quot;</span>)
+   body: uncompressed Spanish content
+
+Lookup Process:
+<span class="hljs-number">1</span>. Extract vary headers from request
+<span class="hljs-number">2</span>. Generate cache key with vary values
+<span class="hljs-number">3</span>. Lookup in cache
+<span class="hljs-number">4</span>. If miss, fetch and cache with vary values</code></pre></div><h2 id="section-14">Compression Storage</h2>
+<h3 id="section-15">Compressed Content Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Storage Strategy</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Store compressed version by default</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Decompress on-the-fly if needed</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cache both if frequently accessed</span>
+
+<span class="hljs-attribute">Example</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">Original</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1MB HTML</span>
+  <span class="hljs-attribute">Gzipped</span><span class="hljs-punctuation">:</span> <span class="hljs-string">200KB (5x compression)</span>
+  <span class="hljs-attribute">Brotli</span><span class="hljs-punctuation">:</span> <span class="hljs-string">150KB (6.7x compression)</span>
+  
+<span class="hljs-attribute">Storage</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Store Brotli version (150KB)</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Decompress for non-supporting clients</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-string">Trade-off: Storage vs CPU</span></code></pre></div><h2 id="section-16">Cache Invalidation Tracking</h2>
+<h3 id="section-17">Invalidation Log</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">InvalidationEvent:
+  event_id: UUID
+  timestamp: timestamp
+  <span class="hljs-keyword">type</span>: <span class="hljs-keyword">string</span> (URL, PATTERN, <span class="hljs-keyword">TAG</span>, ALL)
+  target: <span class="hljs-keyword">string</span> (URL, pattern, <span class="hljs-keyword">tag</span> <span class="hljs-title">name</span>)
+  node_id: <span class="hljs-keyword">string</span> (originating <span class="hljs-keyword">node</span><span class="hljs-title">)
+  propagated_to</span>: []<span class="hljs-keyword">string</span> (<span class="hljs-keyword">node</span> <span class="hljs-title">IDs</span>)
+  status: <span class="hljs-keyword">string</span> (PENDING, COMPLETED, FAILED)
+
+Purpose:
+- Track invalidation requests
+- Ensure propagation to all nodes
+- Audit trail for debugging
+- Retry failed invalidations</code></pre></div><h2 id="section-18">Backup and Recovery</h2>
+<h3 id="section-19">Cache Persistence</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Snapshot Strategy</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Periodic snapshots of L1 cache</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Frequency: Every 15 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Format: Binary dump of hash table</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Size: ~128GB per node</span>
+
+<span class="hljs-attribute">Recovery</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Load snapshot on restart</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Replay invalidation log</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm up cache gradually</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Time to recover: &lt;5 minutes</span></code></pre></div><h3 id="section-20">Disaster Recovery</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Backup</span>:
+<span class="hljs-literal">-</span> Daily backup of cache metadata
+<span class="hljs-literal">-</span> Weekly backup of popular content
+<span class="hljs-literal">-</span> Cross-region replication
+<span class="hljs-literal">-</span> Retention: 30 days
+
+<span class="hljs-attribute">Recovery</span>:
+<span class="hljs-literal">-</span> Restore metadata from backup
+<span class="hljs-literal">-</span> Rebuild cache from origin
+<span class="hljs-literal">-</span> Prioritize popular content
+<span class="hljs-literal">-</span> Time to full recovery: &lt;1 hour</code></pre></div><p>This database design provides efficient storage, fast lookups, and reliable cache management for a distributed web caching system.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/web-cache/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/web-cache/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Cache Entry Schema</a>
+<a href="#section-1" class="toc-link toc-link--sub">Core Data Structure</a>
+<a href="#section-2" class="toc-link toc-link--sub">Memory Cache Structure (L1)</a>
+<a href="#section-3" class="toc-link toc-link--sub">Disk Cache Structure (L2)</a>
+<a href="#section-4" class="toc-link ">Indexing Strategy</a>
+<a href="#section-5" class="toc-link toc-link--sub">Primary Index (Cache Key)</a>
+<a href="#section-6" class="toc-link toc-link--sub">Secondary Indexes</a>
+<a href="#section-7" class="toc-link ">Cache Metadata Management</a>
+<a href="#section-8" class="toc-link toc-link--sub">Metadata Store</a>
+<a href="#section-9" class="toc-link ">TTL and Expiration Management</a>
+<a href="#section-10" class="toc-link toc-link--sub">TTL Calculation</a>
+<a href="#section-11" class="toc-link toc-link--sub">Expiration Handling</a>
+<a href="#section-12" class="toc-link ">Vary Header Handling</a>
+<a href="#section-13" class="toc-link toc-link--sub">Multiple Cache Entries</a>
+<a href="#section-14" class="toc-link ">Compression Storage</a>
+<a href="#section-15" class="toc-link toc-link--sub">Compressed Content Storage</a>
+<a href="#section-16" class="toc-link ">Cache Invalidation Tracking</a>
+<a href="#section-17" class="toc-link toc-link--sub">Invalidation Log</a>
+<a href="#section-18" class="toc-link ">Backup and Recovery</a>
+<a href="#section-19" class="toc-link toc-link--sub">Cache Persistence</a>
+<a href="#section-20" class="toc-link toc-link--sub">Disaster Recovery</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

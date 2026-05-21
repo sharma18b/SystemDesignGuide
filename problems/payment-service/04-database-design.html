@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Payment Service | Learn System Design</title>
+  <meta name="description" content="Database Design for Payment Service system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Payment Service">
+  <meta property="og:description" content="Database Design for Payment Service system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/payment-service/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/payment-service/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Payment Service",
+    "description": "Database Design for Payment Service system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/payment-service/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Payment Service</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-ecommerce" class="gen-sidebar-back">← E-commerce, Payments & Logistics</a>
+        <h2 class="gen-sidebar-title">Payment Service</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/payment-service/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/payment-service/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/payment-service/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/payment-service/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/payment-service/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/payment-service/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/payment-service/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/payment-service/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/payment-service/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/payment-service/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/payment-service/">Payment Service</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 9 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Payment Service - Database Design</h1>
+<h2 id="section-0">Database Architecture Overview</h2>
+<h3 id="section-1">Multi-Database Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
+│                    Application Services                         │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+┌─────────────────────────────────────────────────────────────────┐
+│                    Data Access Layer                            │
+│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐│
+│  │ Transaction │ │    Cache    │ │   Search    │ │   <span class="hljs-built_in">Stream</span>    ││
+│  │    ORM      │ │   <span class="hljs-built_in">Client</span>    │ │   <span class="hljs-built_in">Client</span>    │ │   <span class="hljs-built_in">Client</span>    ││
+│  └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘│
+└─────────────────────────────────────────────────────────────────┘
+                              │
+┌─────────────────────────────────────────────────────────────────┐
+│                     Database Layer                              │
+│ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ │
+│ │ PostgreSQL  │ │    Redis    │ │Elasticsearch│ │    Kafka    │ │
+│ │(ACID Trans) │ │  (Cache)    │ │(Analytics)  │ │  (Events)   │ │
+│ └─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘ │
+└─────────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-2">Core Transaction Schema (PostgreSQL)</h2>
+<h3 id="section-3">Transactions Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Main transactions table with ACID compliance</span>
+<span class="hljs-keyword">CREATE TABLE</span> transactions (
+    id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    merchant_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    customer_id UUID,
+    
+    <span class="hljs-comment">-- Financial data</span>
+    amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (amount <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span>), <span class="hljs-comment">-- Amount in smallest currency unit</span>
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">NOT NULL</span>,
+    fee_amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    net_amount <span class="hljs-type">BIGINT</span> GENERATED ALWAYS <span class="hljs-keyword">AS</span> (amount <span class="hljs-operator">-</span> fee_amount) STORED,
+    
+    <span class="hljs-comment">-- Transaction metadata</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;pending&#x27;</span>,
+    payment_method_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,
+    payment_method_token <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    
+    <span class="hljs-comment">-- Gateway information</span>
+    gateway_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    gateway_transaction_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    gateway_response JSONB,
+    
+    <span class="hljs-comment">-- Risk and compliance</span>
+    fraud_score <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">5</span>,<span class="hljs-number">4</span>),
+    risk_level <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>),
+    compliance_status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;pending&#x27;</span>,
+    
+    <span class="hljs-comment">-- Audit trail</span>
+    description TEXT,
+    metadata JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-comment">-- Constraints</span>
+    <span class="hljs-keyword">CONSTRAINT</span> valid_status <span class="hljs-keyword">CHECK</span> (
+        status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;pending&#x27;</span>, <span class="hljs-string">&#x27;authorized&#x27;</span>, <span class="hljs-string">&#x27;captured&#x27;</span>, <span class="hljs-string">&#x27;succeeded&#x27;</span>, 
+                  <span class="hljs-string">&#x27;failed&#x27;</span>, <span class="hljs-string">&#x27;cancelled&#x27;</span>, <span class="hljs-string">&#x27;refunded&#x27;</span>, <span class="hljs-string">&#x27;disputed&#x27;</span>)
+    ),
+    <span class="hljs-keyword">CONSTRAINT</span> valid_risk_level <span class="hljs-keyword">CHECK</span> (
+        risk_level <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;low&#x27;</span>, <span class="hljs-string">&#x27;medium&#x27;</span>, <span class="hljs-string">&#x27;high&#x27;</span>) <span class="hljs-keyword">OR</span> risk_level <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NULL</span>
+    )
+);
+
+<span class="hljs-comment">-- Performance indexes</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_merchant_created <span class="hljs-keyword">ON</span> transactions(merchant_id, created_at <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_customer <span class="hljs-keyword">ON</span> transactions(customer_id) <span class="hljs-keyword">WHERE</span> customer_id <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span>;
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_status <span class="hljs-keyword">ON</span> transactions(status) <span class="hljs-keyword">WHERE</span> status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;pending&#x27;</span>, <span class="hljs-string">&#x27;failed&#x27;</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_gateway <span class="hljs-keyword">ON</span> transactions(gateway_name, gateway_transaction_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_amount_currency <span class="hljs-keyword">ON</span> transactions(currency, amount);
+
+<span class="hljs-comment">-- Partial index for high-risk transactions</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_transactions_high_risk <span class="hljs-keyword">ON</span> transactions(created_at <span class="hljs-keyword">DESC</span>) 
+<span class="hljs-keyword">WHERE</span> risk_level <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;high&#x27;</span> <span class="hljs-keyword">OR</span> fraud_score <span class="hljs-operator">&gt;</span> <span class="hljs-number">0.8</span>;</code></pre></div><h3 id="section-4">Payment Methods Vault</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Secure storage for tokenized payment methods</span>
+<span class="hljs-keyword">CREATE TABLE</span> payment_methods_vault (
+    token <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">PRIMARY KEY</span>,
+    customer_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    merchant_id UUID <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Encrypted payment data</span>
+    encrypted_data BYTEA <span class="hljs-keyword">NOT NULL</span>,
+    encryption_key_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Metadata for identification</span>
+    payment_method_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,
+    fingerprint <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">64</span>) <span class="hljs-keyword">NOT NULL</span>,
+    last_four <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">4</span>),
+    brand <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>), <span class="hljs-comment">-- Visa, Mastercard, etc.</span>
+    
+    <span class="hljs-comment">-- Expiration and lifecycle</span>
+    expires_at <span class="hljs-type">DATE</span>,
+    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    
+    <span class="hljs-comment">-- Audit</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    last_used_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    
+    <span class="hljs-comment">-- Unique constraint to prevent duplicates</span>
+    <span class="hljs-keyword">UNIQUE</span>(customer_id, fingerprint)
+);
+
+<span class="hljs-comment">-- Indexes for payment methods</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_payment_methods_customer <span class="hljs-keyword">ON</span> payment_methods_vault(customer_id, is_active);
+<span class="hljs-keyword">CREATE</span> INDEX idx_payment_methods_merchant <span class="hljs-keyword">ON</span> payment_methods_vault(merchant_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_payment_methods_expires <span class="hljs-keyword">ON</span> payment_methods_vault(expires_at) 
+<span class="hljs-keyword">WHERE</span> expires_at <span class="hljs-keyword">IS</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">AND</span> is_active <span class="hljs-operator">=</span> <span class="hljs-literal">true</span>;</code></pre></div><h3 id="section-5">Refunds and Disputes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Refunds table</span>
+<span class="hljs-keyword">CREATE TABLE</span> refunds (
+    id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    transaction_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> transactions(id),
+    
+    <span class="hljs-comment">-- Refund details</span>
+    amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (amount <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span>),
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">NOT NULL</span>,
+    reason <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    
+    <span class="hljs-comment">-- Processing information</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;pending&#x27;</span>,
+    gateway_refund_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    
+    <span class="hljs-comment">-- Audit</span>
+    requested_by UUID, <span class="hljs-comment">-- User who requested refund</span>
+    processed_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-keyword">CONSTRAINT</span> valid_refund_status <span class="hljs-keyword">CHECK</span> (
+        status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;pending&#x27;</span>, <span class="hljs-string">&#x27;succeeded&#x27;</span>, <span class="hljs-string">&#x27;failed&#x27;</span>, <span class="hljs-string">&#x27;cancelled&#x27;</span>)
+    )
+);
+
+<span class="hljs-comment">-- Disputes table</span>
+<span class="hljs-keyword">CREATE TABLE</span> disputes (
+    id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    transaction_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> transactions(id),
+    
+    <span class="hljs-comment">-- Dispute details</span>
+    dispute_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- chargeback, inquiry, etc.</span>
+    reason_code <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
+    amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Status and timeline</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;open&#x27;</span>,
+    due_date <span class="hljs-type">DATE</span>,
+    
+    <span class="hljs-comment">-- Evidence and documentation</span>
+    evidence JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    merchant_response TEXT,
+    
+    <span class="hljs-comment">-- Gateway information</span>
+    gateway_dispute_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    
+    <span class="hljs-comment">-- Audit</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    resolved_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    
+    <span class="hljs-keyword">CONSTRAINT</span> valid_dispute_status <span class="hljs-keyword">CHECK</span> (
+        status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;open&#x27;</span>, <span class="hljs-string">&#x27;under_review&#x27;</span>, <span class="hljs-string">&#x27;won&#x27;</span>, <span class="hljs-string">&#x27;lost&#x27;</span>, <span class="hljs-string">&#x27;warning_closed&#x27;</span>)
+    )
+);</code></pre></div><h2 id="section-6">Merchant and Customer Schema</h2>
+<h3 id="section-7">Merchants Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Merchant accounts</span>
+<span class="hljs-keyword">CREATE TABLE</span> merchants (
+    id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    
+    <span class="hljs-comment">-- Business information</span>
+    business_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">200</span>) <span class="hljs-keyword">NOT NULL</span>,
+    legal_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">200</span>),
+    business_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>), <span class="hljs-comment">-- corporation, llc, sole_proprietorship</span>
+    tax_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>),
+    
+    <span class="hljs-comment">-- Contact information</span>
+    email <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">UNIQUE</span>,
+    phone <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
+    website <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    
+    <span class="hljs-comment">-- Address</span>
+    address JSONB <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Account status</span>
+    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;pending&#x27;</span>,
+    verification_status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;unverified&#x27;</span>,
+    
+    <span class="hljs-comment">-- Processing configuration</span>
+    processing_config JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    fee_structure JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    
+    <span class="hljs-comment">-- Risk and limits</span>
+    risk_level <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;medium&#x27;</span>,
+    daily_limit <span class="hljs-type">BIGINT</span>,
+    monthly_limit <span class="hljs-type">BIGINT</span>,
+    
+    <span class="hljs-comment">-- Audit</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-keyword">CONSTRAINT</span> valid_merchant_status <span class="hljs-keyword">CHECK</span> (
+        status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;pending&#x27;</span>, <span class="hljs-string">&#x27;active&#x27;</span>, <span class="hljs-string">&#x27;suspended&#x27;</span>, <span class="hljs-string">&#x27;closed&#x27;</span>)
+    )
+);
+
+<span class="hljs-comment">-- API keys for merchant authentication</span>
+<span class="hljs-keyword">CREATE TABLE</span> merchant_api_keys (
+    id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    merchant_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> merchants(id) <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    
+    <span class="hljs-comment">-- Key information</span>
+    key_hash <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">128</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">UNIQUE</span>, <span class="hljs-comment">-- Hashed API key</span>
+    key_prefix <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>, <span class="hljs-comment">-- First few chars for identification</span>
+    
+    <span class="hljs-comment">-- Permissions and scope</span>
+    permissions TEXT[] <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    environment <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;live&#x27;</span>, <span class="hljs-comment">-- live, test</span>
+    
+    <span class="hljs-comment">-- Status and lifecycle</span>
+    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    expires_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    last_used_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    
+    <span class="hljs-comment">-- Audit</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    created_by UUID,
+    
+    <span class="hljs-keyword">CONSTRAINT</span> valid_environment <span class="hljs-keyword">CHECK</span> (environment <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;live&#x27;</span>, <span class="hljs-string">&#x27;test&#x27;</span>))
+);</code></pre></div><h3 id="section-8">Customers Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Customer records</span>
+<span class="hljs-keyword">CREATE TABLE</span> customers (
+    id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    merchant_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> merchants(id),
+    
+    <span class="hljs-comment">-- Customer identification</span>
+    external_customer_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>), <span class="hljs-comment">-- Merchant&#x27;s customer ID</span>
+    email <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    phone <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
+    
+    <span class="hljs-comment">-- Personal information (encrypted)</span>
+    encrypted_pii BYTEA,
+    encryption_key_id <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    
+    <span class="hljs-comment">-- Risk assessment</span>
+    risk_score <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">5</span>,<span class="hljs-number">4</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.0</span>,
+    risk_level <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;low&#x27;</span>,
+    
+    <span class="hljs-comment">-- Behavioral data</span>
+    total_transactions <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    total_amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    first_transaction_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    last_transaction_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE,
+    
+    <span class="hljs-comment">-- Status</span>
+    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    
+    <span class="hljs-comment">-- Audit</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-comment">-- Unique constraint per merchant</span>
+    <span class="hljs-keyword">UNIQUE</span>(merchant_id, external_customer_id)
+);</code></pre></div><h2 id="section-9">Analytics and Reporting Schema</h2>
+<h3 id="section-10">Transaction Analytics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Daily transaction summaries for reporting</span>
+<span class="hljs-keyword">CREATE TABLE</span> daily_transaction_summaries (
+    id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
+    merchant_id UUID <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> merchants(id),
+    
+    <span class="hljs-comment">-- Date and currency</span>
+    summary_date <span class="hljs-type">DATE</span> <span class="hljs-keyword">NOT NULL</span>,
+    currency <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">3</span>) <span class="hljs-keyword">NOT NULL</span>,
+    
+    <span class="hljs-comment">-- Volume metrics</span>
+    transaction_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    successful_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    failed_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    refunded_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    
+    <span class="hljs-comment">-- Amount metrics</span>
+    gross_amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    fee_amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    net_amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    refunded_amount <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    
+    <span class="hljs-comment">-- Performance metrics</span>
+    success_rate <span class="hljs-type">DECIMAL</span>(<span class="hljs-number">5</span>,<span class="hljs-number">4</span>) GENERATED ALWAYS <span class="hljs-keyword">AS</span> (
+        <span class="hljs-keyword">CASE</span> <span class="hljs-keyword">WHEN</span> transaction_count <span class="hljs-operator">&gt;</span> <span class="hljs-number">0</span> 
+        <span class="hljs-keyword">THEN</span> successful_count::<span class="hljs-type">DECIMAL</span> <span class="hljs-operator">/</span> transaction_count 
+        <span class="hljs-keyword">ELSE</span> <span class="hljs-number">0</span> <span class="hljs-keyword">END</span>
+    ) STORED,
+    
+    <span class="hljs-comment">-- Risk metrics</span>
+    high_risk_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    fraud_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    dispute_count <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    
+    <span class="hljs-comment">-- Timestamps</span>
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">WITH</span> <span class="hljs-type">TIME</span> ZONE <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    <span class="hljs-comment">-- Unique constraint</span>
+    <span class="hljs-keyword">UNIQUE</span>(merchant_id, summary_date, currency)
+);
+
+<span class="hljs-comment">-- Indexes for analytics queries</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_daily_summaries_merchant_date <span class="hljs-keyword">ON</span> daily_transaction_summaries(merchant_id, summary_date <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_daily_summaries_date <span class="hljs-keyword">ON</span> daily_transaction_summaries(summary_date <span class="hljs-keyword">DESC</span>);</code></pre></div><h2 id="section-11">Caching Strategy (Redis)</h2>
+<h3 id="section-12">Cache Key Patterns</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Redis cache key patterns and TTL strategy</span>
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentCacheKeys</span>:
+    <span class="hljs-comment"># Merchant data (1 hour TTL)</span>
+    MERCHANT_CONFIG = <span class="hljs-string">&quot;merchant:config:{merchant_id}&quot;</span>
+    MERCHANT_LIMITS = <span class="hljs-string">&quot;merchant:limits:{merchant_id}&quot;</span>
+    
+    <span class="hljs-comment"># Payment method tokens (24 hours TTL)</span>
+    PAYMENT_METHOD = <span class="hljs-string">&quot;pm:token:{token}&quot;</span>
+    CUSTOMER_PAYMENT_METHODS = <span class="hljs-string">&quot;customer:pm:{customer_id}&quot;</span>
+    
+    <span class="hljs-comment"># Fraud detection (15 minutes TTL)</span>
+    FRAUD_SCORE = <span class="hljs-string">&quot;fraud:score:{transaction_id}&quot;</span>
+    VELOCITY_CHECK = <span class="hljs-string">&quot;velocity:{customer_id}:{timeframe}&quot;</span>
+    
+    <span class="hljs-comment"># Gateway routing (30 minutes TTL)</span>
+    GATEWAY_HEALTH = <span class="hljs-string">&quot;gateway:health:{gateway_name}&quot;</span>
+    ROUTING_RULES = <span class="hljs-string">&quot;routing:rules:{merchant_id}&quot;</span>
+    
+    <span class="hljs-comment"># Rate limiting (1 hour sliding window)</span>
+    RATE_LIMIT = <span class="hljs-string">&quot;rate_limit:{api_key}:{endpoint}:{window}&quot;</span>
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentCache</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, redis_client</span>):
+        <span class="hljs-variable language_">self</span>.redis = redis_client
+        <span class="hljs-variable language_">self</span>.default_ttl = <span class="hljs-number">3600</span>  <span class="hljs-comment"># 1 hour</span>
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">cache_merchant_config</span>(<span class="hljs-params">self, merchant_id: <span class="hljs-built_in">str</span>, config: <span class="hljs-built_in">dict</span></span>):
+        <span class="hljs-string">&quot;&quot;&quot;Cache merchant configuration&quot;&quot;&quot;</span>
+        key = PaymentCacheKeys.MERCHANT_CONFIG.<span class="hljs-built_in">format</span>(merchant_id=merchant_id)
+        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.redis.setex(key, <span class="hljs-number">3600</span>, json.dumps(config))
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_merchant_config</span>(<span class="hljs-params">self, merchant_id: <span class="hljs-built_in">str</span></span>) -&gt; <span class="hljs-type">Optional</span>[<span class="hljs-built_in">dict</span>]:
+        <span class="hljs-string">&quot;&quot;&quot;Retrieve cached merchant configuration&quot;&quot;&quot;</span>
+        key = PaymentCacheKeys.MERCHANT_CONFIG.<span class="hljs-built_in">format</span>(merchant_id=merchant_id)
+        cached_data = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.redis.get(key)
+        <span class="hljs-keyword">return</span> json.loads(cached_data) <span class="hljs-keyword">if</span> cached_data <span class="hljs-keyword">else</span> <span class="hljs-literal">None</span>
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">cache_payment_method</span>(<span class="hljs-params">self, token: <span class="hljs-built_in">str</span>, payment_method: <span class="hljs-built_in">dict</span></span>):
+        <span class="hljs-string">&quot;&quot;&quot;Cache decrypted payment method data&quot;&quot;&quot;</span>
+        key = PaymentCacheKeys.PAYMENT_METHOD.<span class="hljs-built_in">format</span>(token=token)
+        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.redis.setex(key, <span class="hljs-number">86400</span>, json.dumps(payment_method))  <span class="hljs-comment"># 24 hours</span>
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">increment_velocity_counter</span>(<span class="hljs-params">
+        self, 
+        customer_id: <span class="hljs-built_in">str</span>, 
+        timeframe: <span class="hljs-built_in">str</span>, 
+        amount: <span class="hljs-built_in">int</span>
+    </span>):
+        <span class="hljs-string">&quot;&quot;&quot;Increment velocity counters for fraud detection&quot;&quot;&quot;</span>
+        count_key = <span class="hljs-string">f&quot;velocity:<span class="hljs-subst">{customer_id}</span>:<span class="hljs-subst">{timeframe}</span>:count&quot;</span>
+        amount_key = <span class="hljs-string">f&quot;velocity:<span class="hljs-subst">{customer_id}</span>:<span class="hljs-subst">{timeframe}</span>:amount&quot;</span>
+        
+        pipe = <span class="hljs-variable language_">self</span>.redis.pipeline()
+        pipe.incr(count_key)
+        pipe.incrbyfloat(amount_key, amount)
+        
+        <span class="hljs-comment"># Set expiration based on timeframe</span>
+        ttl = {<span class="hljs-string">&#x27;hour&#x27;</span>: <span class="hljs-number">3600</span>, <span class="hljs-string">&#x27;day&#x27;</span>: <span class="hljs-number">86400</span>, <span class="hljs-string">&#x27;week&#x27;</span>: <span class="hljs-number">604800</span>}.get(timeframe, <span class="hljs-number">3600</span>)
+        pipe.expire(count_key, ttl)
+        pipe.expire(amount_key, ttl)
+        
+        <span class="hljs-keyword">await</span> pipe.execute()</code></pre></div><h2 id="section-13">Database Optimization</h2>
+<h3 id="section-14">Partitioning Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Partition transactions table by month for better performance</span>
+<span class="hljs-keyword">CREATE TABLE</span> transactions_2024_01 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> transactions
+<span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-01-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>);
+
+<span class="hljs-keyword">CREATE TABLE</span> transactions_2024_02 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> transactions
+<span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-03-01&#x27;</span>);
+
+<span class="hljs-comment">-- Automated partition creation function</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">OR</span> REPLACE <span class="hljs-keyword">FUNCTION</span> create_monthly_partition(table_name TEXT, start_date <span class="hljs-type">DATE</span>)
+<span class="hljs-keyword">RETURNS</span> VOID <span class="hljs-keyword">AS</span> $$
+<span class="hljs-keyword">DECLARE</span>
+    partition_name TEXT;
+    end_date <span class="hljs-type">DATE</span>;
+<span class="hljs-keyword">BEGIN</span>
+    partition_name :<span class="hljs-operator">=</span> table_name <span class="hljs-operator">||</span> <span class="hljs-string">&#x27;_&#x27;</span> <span class="hljs-operator">||</span> to_char(start_date, <span class="hljs-string">&#x27;YYYY_MM&#x27;</span>);
+    end_date :<span class="hljs-operator">=</span> start_date <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;1 month&#x27;</span>;
+    
+    <span class="hljs-keyword">EXECUTE</span> format(<span class="hljs-string">&#x27;CREATE TABLE %I PARTITION OF %I FOR VALUES FROM (%L) TO (%L)&#x27;</span>,
+                   partition_name, table_name, start_date, end_date);
+    
+    <span class="hljs-comment">-- Create indexes on partition</span>
+    <span class="hljs-keyword">EXECUTE</span> format(<span class="hljs-string">&#x27;CREATE INDEX %I ON %I (merchant_id, created_at DESC)&#x27;</span>,
+                   <span class="hljs-string">&#x27;idx_&#x27;</span> <span class="hljs-operator">||</span> partition_name <span class="hljs-operator">||</span> <span class="hljs-string">&#x27;_merchant_created&#x27;</span>, partition_name);
+<span class="hljs-keyword">END</span>;
+$$ <span class="hljs-keyword">LANGUAGE</span> plpgsql;</code></pre></div><h3 id="section-15">Query Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Materialized view for merchant analytics</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> merchant_monthly_stats <span class="hljs-keyword">AS</span>
+<span class="hljs-keyword">SELECT</span> 
+    merchant_id,
+    DATE_TRUNC(<span class="hljs-string">&#x27;month&#x27;</span>, created_at) <span class="hljs-keyword">as</span> <span class="hljs-keyword">month</span>,
+    currency,
+    <span class="hljs-built_in">COUNT</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">as</span> transaction_count,
+    <span class="hljs-built_in">COUNT</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">FILTER</span> (<span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;succeeded&#x27;</span>) <span class="hljs-keyword">as</span> successful_count,
+    <span class="hljs-built_in">SUM</span>(amount) <span class="hljs-keyword">FILTER</span> (<span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;succeeded&#x27;</span>) <span class="hljs-keyword">as</span> total_amount,
+    <span class="hljs-built_in">AVG</span>(amount) <span class="hljs-keyword">FILTER</span> (<span class="hljs-keyword">WHERE</span> status <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;succeeded&#x27;</span>) <span class="hljs-keyword">as</span> avg_amount,
+    <span class="hljs-built_in">COUNT</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">FILTER</span> (<span class="hljs-keyword">WHERE</span> risk_level <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;high&#x27;</span>) <span class="hljs-keyword">as</span> high_risk_count
+<span class="hljs-keyword">FROM</span> transactions
+<span class="hljs-keyword">WHERE</span> created_at <span class="hljs-operator">&gt;=</span> <span class="hljs-built_in">CURRENT_DATE</span> <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-string">&#x27;2 years&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> merchant_id, DATE_TRUNC(<span class="hljs-string">&#x27;month&#x27;</span>, created_at), currency;
+
+<span class="hljs-comment">-- Refresh materialized view daily</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_merchant_monthly_stats <span class="hljs-keyword">ON</span> merchant_monthly_stats(merchant_id, <span class="hljs-keyword">month</span> <span class="hljs-keyword">DESC</span>);
+
+<span class="hljs-comment">-- Automated refresh job</span>
+<span class="hljs-keyword">SELECT</span> cron.schedule(<span class="hljs-string">&#x27;refresh-merchant-stats&#x27;</span>, <span class="hljs-string">&#x27;0 2 * * *&#x27;</span>, 
+    <span class="hljs-string">&#x27;REFRESH MATERIALIZED VIEW CONCURRENTLY merchant_monthly_stats;&#x27;</span>);</code></pre></div><h2 id="section-16">Data Consistency and ACID</h2>
+<h3 id="section-17">Transaction Isolation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> sqlalchemy <span class="hljs-keyword">import</span> create_engine, text
+<span class="hljs-keyword">from</span> sqlalchemy.orm <span class="hljs-keyword">import</span> sessionmaker
+<span class="hljs-keyword">from</span> contextlib <span class="hljs-keyword">import</span> asynccontextmanager
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">PaymentTransactionManager</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, connection_string: <span class="hljs-built_in">str</span></span>):
+        <span class="hljs-variable language_">self</span>.engine = create_engine(connection_string)
+        <span class="hljs-variable language_">self</span>.Session = sessionmaker(bind=<span class="hljs-variable language_">self</span>.engine)
+    
+<span class="hljs-meta">    @asynccontextmanager</span>
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">payment_transaction</span>(<span class="hljs-params">self, isolation_level=<span class="hljs-string">&#x27;READ_COMMITTED&#x27;</span></span>):
+        <span class="hljs-string">&quot;&quot;&quot;Context manager for payment transactions with proper isolation&quot;&quot;&quot;</span>
+        session = <span class="hljs-variable language_">self</span>.Session()
+        
+        <span class="hljs-keyword">try</span>:
+            <span class="hljs-comment"># Set isolation level</span>
+            <span class="hljs-keyword">await</span> session.execute(text(<span class="hljs-string">f&quot;SET TRANSACTION ISOLATION LEVEL <span class="hljs-subst">{isolation_level}</span>&quot;</span>))
+            
+            <span class="hljs-keyword">yield</span> session
+            <span class="hljs-keyword">await</span> session.commit()
+            
+        <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+            <span class="hljs-keyword">await</span> session.rollback()
+            <span class="hljs-keyword">raise</span> PaymentTransactionException(<span class="hljs-string">f&quot;Transaction failed: <span class="hljs-subst">{e}</span>&quot;</span>)
+        <span class="hljs-keyword">finally</span>:
+            session.close()
+    
+    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">process_payment_with_refund_protection</span>(<span class="hljs-params">
+        self,
+        transaction_data: <span class="hljs-built_in">dict</span>,
+        refund_data: <span class="hljs-type">Optional</span>[<span class="hljs-built_in">dict</span>] = <span class="hljs-literal">None</span>
+    </span>):
+        <span class="hljs-string">&quot;&quot;&quot;Process payment with atomic refund handling&quot;&quot;&quot;</span>
+        
+        <span class="hljs-keyword">async</span> <span class="hljs-keyword">with</span> <span class="hljs-variable language_">self</span>.payment_transaction(<span class="hljs-string">&#x27;SERIALIZABLE&#x27;</span>) <span class="hljs-keyword">as</span> session:
+            <span class="hljs-comment"># Create main transaction</span>
+            transaction = <span class="hljs-keyword">await</span> session.execute(
+                text(<span class="hljs-string">&quot;&quot;&quot;
+                    INSERT INTO transactions 
+                    (merchant_id, amount, currency, status, payment_method_token)
+                    VALUES (:merchant_id, :amount, :currency, &#x27;pending&#x27;, :token)
+                    RETURNING id
+                &quot;&quot;&quot;</span>),
+                transaction_data
+            )
+            
+            transaction_id = transaction.scalar()
+            
+            <span class="hljs-comment"># Process refund if provided</span>
+            <span class="hljs-keyword">if</span> refund_data:
+                <span class="hljs-keyword">await</span> session.execute(
+                    text(<span class="hljs-string">&quot;&quot;&quot;
+                        INSERT INTO refunds
+                        (transaction_id, amount, currency, reason, status)
+                        VALUES (:transaction_id, :amount, :currency, :reason, &#x27;pending&#x27;)
+                    &quot;&quot;&quot;</span>),
+                    {**refund_data, <span class="hljs-string">&#x27;transaction_id&#x27;</span>: transaction_id}
+                )
+            
+            <span class="hljs-comment"># Update merchant balance atomically</span>
+            <span class="hljs-keyword">await</span> session.execute(
+                text(<span class="hljs-string">&quot;&quot;&quot;
+                    UPDATE merchant_balances 
+                    SET available_balance = available_balance + :amount
+                    WHERE merchant_id = :merchant_id
+                &quot;&quot;&quot;</span>),
+                {
+                    <span class="hljs-string">&#x27;merchant_id&#x27;</span>: transaction_data[<span class="hljs-string">&#x27;merchant_id&#x27;</span>],
+                    <span class="hljs-string">&#x27;amount&#x27;</span>: transaction_data[<span class="hljs-string">&#x27;amount&#x27;</span>]
+                }
+            )
+            
+            <span class="hljs-keyword">return</span> transaction_id</code></pre></div><p><em>Reading Time: ~20 minutes</em></p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/payment-service/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/payment-service/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Database Architecture Overview</a>
+<a href="#section-1" class="toc-link toc-link--sub">Multi-Database Strategy</a>
+<a href="#section-2" class="toc-link ">Core Transaction Schema (PostgreSQL)</a>
+<a href="#section-3" class="toc-link toc-link--sub">Transactions Table</a>
+<a href="#section-4" class="toc-link toc-link--sub">Payment Methods Vault</a>
+<a href="#section-5" class="toc-link toc-link--sub">Refunds and Disputes</a>
+<a href="#section-6" class="toc-link ">Merchant and Customer Schema</a>
+<a href="#section-7" class="toc-link toc-link--sub">Merchants Table</a>
+<a href="#section-8" class="toc-link toc-link--sub">Customers Table</a>
+<a href="#section-9" class="toc-link ">Analytics and Reporting Schema</a>
+<a href="#section-10" class="toc-link toc-link--sub">Transaction Analytics</a>
+<a href="#section-11" class="toc-link ">Caching Strategy (Redis)</a>
+<a href="#section-12" class="toc-link toc-link--sub">Cache Key Patterns</a>
+<a href="#section-13" class="toc-link ">Database Optimization</a>
+<a href="#section-14" class="toc-link toc-link--sub">Partitioning Strategy</a>
+<a href="#section-15" class="toc-link toc-link--sub">Query Optimization</a>
+<a href="#section-16" class="toc-link ">Data Consistency and ACID</a>
+<a href="#section-17" class="toc-link toc-link--sub">Transaction Isolation</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

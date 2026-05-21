@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Design — Twitter | Learn System Design</title>
+  <meta name="description" content="Database Design for Twitter system design. Part 4 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Database Design — Twitter">
+  <meta property="og:description" content="Database Design for Twitter system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/twitter/04-database-design.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/twitter/04-database-design.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Database Design — Twitter",
+    "description": "Database Design for Twitter system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/twitter/04-database-design.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Twitter</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-social-feeds" class="gen-sidebar-back">← Social Feeds & Content Platforms</a>
+        <h2 class="gen-sidebar-title">Twitter</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/twitter/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/twitter/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/twitter/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/twitter/04-database-design.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Database Design</span></a>
+<a href="/problems/twitter/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>API Design</span></a>
+<a href="/problems/twitter/06-scaling-considerations.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Scaling Considerations</span></a>
+<a href="/problems/twitter/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/twitter/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/twitter/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/twitter/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/twitter/">Twitter</a> › Database Design
+        </nav>
+        <h1 class="gen-title">Database Design</h1>
+        <div class="gen-meta">
+          <span>📖 8 min read</span>
+          <span>📄 Part 4 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Design Twitter - Database Design</h1>
+<h2 id="section-0">Database Selection Strategy</h2>
+<h3 id="section-1">Polyglot Persistence Approach</h3>
+<p>Twitter requires multiple database types to handle different data patterns:</p>
+<ul>
+<li><strong>Cassandra</strong>: Tweet storage, timeline storage (high write throughput, time-series)</li>
+<li><strong>PostgreSQL</strong>: User data, account information (ACID compliance, relational)</li>
+<li><strong>Redis</strong>: Caching, social graph hot data (in-memory, fast lookups)</li>
+<li><strong>Elasticsearch</strong>: Full-text search, trending topics (distributed search)</li>
+<li><strong>S3</strong>: Media storage (object storage, durability)</li>
+</ul>
+<h2 id="section-2">Core Database Schemas</h2>
+<h3 id="section-3">1. User Database (PostgreSQL)</h3>
+<h4>Users Table</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> users (
+    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    username <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">15</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    email <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    phone <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">UNIQUE</span>,
+    password_hash <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
+    display_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">NOT NULL</span>,
+    bio TEXT,
+    location <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    website <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    profile_image_url <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    banner_image_url <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
+    verified <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    protected <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    last_login_at <span class="hljs-type">TIMESTAMP</span>,
+    
+    INDEX idx_username (username),
+    INDEX idx_email (email),
+    INDEX idx_created_at (created_at)
+);</code></pre></div><h4>User Stats Table</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> user_stats (
+    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">REFERENCES</span> users(user_id),
+    followers_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    following_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    tweets_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    likes_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    lists_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    
+    INDEX idx_followers_count (followers_count),
+    INDEX idx_tweets_count (tweets_count)
+);</code></pre></div><h4>User Settings Table</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> user_settings (
+    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">REFERENCES</span> users(user_id),
+    <span class="hljs-keyword">language</span> <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;en&#x27;</span>,
+    timezone <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;UTC&#x27;</span>,
+    private_account <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    allow_dms_from <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;following&#x27;</span>,
+    notification_preferences JSONB,
+    privacy_settings JSONB,
+    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);</code></pre></div><h3 id="section-4">2. Tweet Database (Cassandra)</h3>
+<h4>Tweets Table</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> tweets (
+    tweet_id <span class="hljs-type">BIGINT</span>,
+    user_id <span class="hljs-type">BIGINT</span>,
+    <span class="hljs-type">text</span> <span class="hljs-type">TEXT</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span>,
+    updated_at <span class="hljs-type">TIMESTAMP</span>,
+    reply_to_tweet_id <span class="hljs-type">BIGINT</span>,
+    reply_to_user_id <span class="hljs-type">BIGINT</span>,
+    retweet_of_tweet_id <span class="hljs-type">BIGINT</span>,
+    quote_tweet_id <span class="hljs-type">BIGINT</span>,
+    media_urls LIST&lt;<span class="hljs-type">TEXT</span>&gt;,
+    hashtags <span class="hljs-keyword">SET</span>&lt;<span class="hljs-type">TEXT</span>&gt;,
+    mentions <span class="hljs-keyword">SET</span>&lt;<span class="hljs-type">BIGINT</span>&gt;,
+    likes_count <span class="hljs-type">INT</span>,
+    retweets_count <span class="hljs-type">INT</span>,
+    replies_count <span class="hljs-type">INT</span>,
+    views_count <span class="hljs-type">INT</span>,
+    <span class="hljs-keyword">language</span> <span class="hljs-type">VARCHAR</span>,
+    source <span class="hljs-type">VARCHAR</span>,
+    is_deleted <span class="hljs-type">BOOLEAN</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (tweet_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (tweet_id <span class="hljs-keyword">DESC</span>);
+
+<span class="hljs-comment">-- Secondary index for user tweets</span>
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">INDEX</span> <span class="hljs-keyword">ON</span> tweets (user_id);
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">INDEX</span> <span class="hljs-keyword">ON</span> tweets (created_at);</code></pre></div><h4>User Timeline Table (Fan-out on Write)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> user_timeline (
+    user_id <span class="hljs-type">BIGINT</span>,
+    tweet_id <span class="hljs-type">BIGINT</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span>,
+    author_id <span class="hljs-type">BIGINT</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, created_at, tweet_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (created_at <span class="hljs-keyword">DESC</span>, tweet_id <span class="hljs-keyword">DESC</span>);
+
+<span class="hljs-comment">-- Stores pre-computed timeline for each user</span>
+<span class="hljs-comment">-- Optimized for fast reads</span>
+<span class="hljs-comment">-- Partition key: user_id (all tweets for a user in same partition)</span>
+<span class="hljs-comment">-- Clustering key: created_at, tweet_id (sorted by time)</span></code></pre></div><h4>Author Timeline Table</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> author_timeline (
+    author_id <span class="hljs-type">BIGINT</span>,
+    tweet_id <span class="hljs-type">BIGINT</span>,
+    created_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (author_id, created_at, tweet_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (created_at <span class="hljs-keyword">DESC</span>, tweet_id <span class="hljs-keyword">DESC</span>);
+
+<span class="hljs-comment">-- Stores all tweets by a specific author</span>
+<span class="hljs-comment">-- Used for user profile pages</span></code></pre></div><h3 id="section-5">3. Social Graph Database</h3>
+<h4>Followers Table (Cassandra)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> followers (
+    user_id <span class="hljs-type">BIGINT</span>,
+    follower_id <span class="hljs-type">BIGINT</span>,
+    followed_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, follower_id)
+);
+
+<span class="hljs-comment">-- Query: Get all followers of user X</span>
+<span class="hljs-comment">-- SELECT follower_id FROM followers WHERE user_id = X;</span></code></pre></div><h4>Following Table (Cassandra)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> <span class="hljs-keyword">following</span> (
+    user_id <span class="hljs-type">BIGINT</span>,
+    following_id <span class="hljs-type">BIGINT</span>,
+    followed_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, following_id)
+);
+
+<span class="hljs-comment">-- Query: Get all users that user X follows</span>
+<span class="hljs-comment">-- SELECT following_id FROM following WHERE user_id = X;</span></code></pre></div><h4>Social Graph Cache (Redis)</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Key:</span> followers:{user_id}
+<span class="hljs-symbol">Value:</span> <span class="hljs-keyword">Set</span> of follower user_ids
+<span class="hljs-symbol">TTL:</span> <span class="hljs-number">1</span> hour
+
+<span class="hljs-symbol">Key:</span> following:{user_id}
+<span class="hljs-symbol">Value:</span> <span class="hljs-keyword">Set</span> of following user_ids
+<span class="hljs-symbol">TTL:</span> <span class="hljs-number">1</span> hour
+
+<span class="hljs-symbol">Key:</span> follow_count:{user_id}
+<span class="hljs-symbol">Value:</span> Hash {followers: count, following: count}
+<span class="hljs-symbol">TTL:</span> <span class="hljs-number">5</span> minutes</code></pre></div><h3 id="section-6">4. Engagement Database (Cassandra)</h3>
+<h4>Likes Table</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> likes (
+    tweet_id <span class="hljs-type">BIGINT</span>,
+    user_id <span class="hljs-type">BIGINT</span>,
+    liked_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (tweet_id, user_id)
+);
+
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> user_likes (
+    user_id <span class="hljs-type">BIGINT</span>,
+    tweet_id <span class="hljs-type">BIGINT</span>,
+    liked_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, liked_at, tweet_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (liked_at <span class="hljs-keyword">DESC</span>, tweet_id <span class="hljs-keyword">DESC</span>);</code></pre></div><h4>Retweets Table</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> retweets (
+    tweet_id <span class="hljs-type">BIGINT</span>,
+    user_id <span class="hljs-type">BIGINT</span>,
+    retweeted_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (tweet_id, user_id)
+);
+
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> user_retweets (
+    user_id <span class="hljs-type">BIGINT</span>,
+    tweet_id <span class="hljs-type">BIGINT</span>,
+    retweeted_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, retweeted_at, tweet_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (retweeted_at <span class="hljs-keyword">DESC</span>, tweet_id <span class="hljs-keyword">DESC</span>);</code></pre></div><h2 id="section-7">Database Sharding Strategy</h2>
+<h3 id="section-8">Tweet Database Sharding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Sharding </span>Key: tweet_id
+Number of <span class="hljs-keyword">Shards: </span><span class="hljs-number">1000</span> <span class="hljs-keyword">shards
+</span><span class="hljs-keyword">Shard </span>Selection: tweet_id % <span class="hljs-number">1000</span>
+<span class="hljs-symbol">
+Benefits:</span>
+- Even <span class="hljs-keyword">distribution </span>of tweets across <span class="hljs-keyword">shards
+</span>- No hot <span class="hljs-keyword">shards </span>(tweets <span class="hljs-keyword">distributed </span>randomly)
+- Easy to <span class="hljs-keyword">add </span>more <span class="hljs-keyword">shards </span>(consistent hashing)
+<span class="hljs-symbol">
+Challenges:</span>
+- Range queries across <span class="hljs-keyword">shards </span><span class="hljs-keyword">difficult
+</span>- User timeline queries require <span class="hljs-keyword">scatter-gather</span></code></pre></div><h3 id="section-9">User Database Sharding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Sharding Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">user_id</span>
+<span class="hljs-attribute">Number of Shards</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100 shards</span>
+<span class="hljs-attribute">Shard Selection</span><span class="hljs-punctuation">:</span> <span class="hljs-string">user_id % 100</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All user data in single shard</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fast user profile queries</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Easy to maintain referential integrity</span>
+
+<span class="hljs-attribute">Challenges</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Celebrity users may create hot shards</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Uneven distribution if user_ids not random</span></code></pre></div><h3 id="section-10">Timeline Database Sharding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Sharding Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">user_id</span>
+<span class="hljs-attribute">Number of Shards</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1000 shards</span>
+<span class="hljs-attribute">Shard Selection</span><span class="hljs-punctuation">:</span> <span class="hljs-string">user_id % 1000</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All timeline data for user in single shard</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Fast timeline queries (no joins)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Easy pagination</span>
+
+<span class="hljs-attribute">Challenges</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Write amplification during fan-out</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Storage overhead for pre-computed timelines</span></code></pre></div><h2 id="section-11">Indexing Strategy</h2>
+<h3 id="section-12">Primary Indexes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- User lookups</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_users_username <span class="hljs-keyword">ON</span> users(username);
+<span class="hljs-keyword">CREATE</span> INDEX idx_users_email <span class="hljs-keyword">ON</span> users(email);
+
+<span class="hljs-comment">-- Tweet lookups</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_tweets_user_id <span class="hljs-keyword">ON</span> tweets(user_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_tweets_created_at <span class="hljs-keyword">ON</span> tweets(created_at);
+
+<span class="hljs-comment">-- Timeline queries</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_user_timeline_user_created <span class="hljs-keyword">ON</span> user_timeline(user_id, created_at);
+
+<span class="hljs-comment">-- Social graph</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_followers_user_id <span class="hljs-keyword">ON</span> followers(user_id);
+<span class="hljs-keyword">CREATE</span> INDEX idx_following_user_id <span class="hljs-keyword">ON</span> following(user_id);</code></pre></div><h3 id="section-13">Secondary Indexes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Search and discovery</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_tweets_hashtags <span class="hljs-keyword">ON</span> tweets <span class="hljs-keyword">USING</span> GIN(hashtags);
+<span class="hljs-keyword">CREATE</span> INDEX idx_tweets_mentions <span class="hljs-keyword">ON</span> tweets <span class="hljs-keyword">USING</span> GIN(mentions);
+
+<span class="hljs-comment">-- Analytics</span>
+<span class="hljs-keyword">CREATE</span> INDEX idx_tweets_likes_count <span class="hljs-keyword">ON</span> tweets(likes_count);
+<span class="hljs-keyword">CREATE</span> INDEX idx_tweets_retweets_count <span class="hljs-keyword">ON</span> tweets(retweets_count);</code></pre></div><h2 id="section-14">Caching Strategy</h2>
+<h3 id="section-15">Multi-Level Cache Architecture</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">L1 Cache (Application Memory)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Recent tweets (last 1000 tweets)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User sessions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 1 minute</span>
+
+<span class="hljs-attribute">L2 Cache (Redis Cluster)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User timelines (last 200 tweets)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">User profiles</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Tweet details</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Social graph (followers/following)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 5-60 minutes</span>
+
+<span class="hljs-attribute">L3 Cache (Database Query Cache)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Query result caching</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Materialized views</span></code></pre></div><h3 id="section-16">Cache Keys Design</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Tweet Cache</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">tweet:{tweet_id}</span>
+<span class="hljs-attribute">Value</span><span class="hljs-punctuation">:</span> <span class="hljs-string">JSON serialized tweet object</span>
+<span class="hljs-attribute">TTL</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1 hour</span>
+
+<span class="hljs-attribute">Timeline Cache</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">timeline:{user_id}:{page}</span>
+<span class="hljs-attribute">Value</span><span class="hljs-punctuation">:</span> <span class="hljs-string">List of tweet_ids</span>
+<span class="hljs-attribute">TTL</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5 minutes</span>
+
+<span class="hljs-attribute">User Cache</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">user:{user_id}</span>
+<span class="hljs-attribute">Value</span><span class="hljs-punctuation">:</span> <span class="hljs-string">JSON serialized user object</span>
+<span class="hljs-attribute">TTL</span><span class="hljs-punctuation">:</span> <span class="hljs-string">30 minutes</span>
+
+<span class="hljs-attribute">Social Graph Cache</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">Key</span><span class="hljs-punctuation">:</span> <span class="hljs-string">followers:{user_id}</span>
+<span class="hljs-attribute">Value</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Set of follower_ids</span>
+<span class="hljs-attribute">TTL</span><span class="hljs-punctuation">:</span> <span class="hljs-string">1 hour</span></code></pre></div><h3 id="section-17">Cache Invalidation Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Write-Through Cache</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Update database first</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Then update cache</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Ensures consistency</span>
+
+<span class="hljs-attribute">Cache-Aside Pattern</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Check cache first</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">If miss, query database</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Update cache with result</span>
+
+<span class="hljs-attribute">Time-Based Expiration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Set appropriate TTL based on data freshness requirements</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Shorter TTL for frequently changing data</span>
+
+<span class="hljs-attribute">Event-Based Invalidation</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Invalidate cache on write operations</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use pub/sub for cache invalidation across servers</span></code></pre></div><h2 id="section-18">Data Consistency Model</h2>
+<h3 id="section-19">Strong Consistency</h3>
+<ul>
+<li>User authentication and authorization</li>
+<li>Account balance and billing</li>
+<li>Follow/unfollow operations</li>
+<li>Tweet deletion</li>
+</ul>
+<h3 id="section-20">Eventual Consistency</h3>
+<ul>
+<li>Timeline delivery (acceptable delay: 5 seconds)</li>
+<li>Follower/following counts</li>
+<li>Like and retweet counts</li>
+<li>Trending topics</li>
+</ul>
+<h3 id="section-21">Conflict Resolution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Last-Write-Wins (LWW)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use timestamp to resolve conflicts</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Simple but may lose updates</span>
+
+<span class="hljs-attribute">Vector Clocks</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Track causality between updates</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complex but preserves all updates</span>
+
+<span class="hljs-attribute">Application-Level Resolution</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Custom logic based on business rules</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Example: Merge like counts by summing</span></code></pre></div><h2 id="section-22">Data Retention and Archival</h2>
+<h3 id="section-23">Hot Data (Active)</h3>
+<ul>
+<li><strong>Storage</strong>: NVMe SSD</li>
+<li><strong>Retention</strong>: Last 30 days</li>
+<li><strong>Access Pattern</strong>: High read/write</li>
+<li><strong>Cost</strong>: High</li>
+</ul>
+<h3 id="section-24">Warm Data (Recent)</h3>
+<ul>
+<li><strong>Storage</strong>: SATA SSD</li>
+<li><strong>Retention</strong>: 30 days - 1 year</li>
+<li><strong>Access Pattern</strong>: Medium read, low write</li>
+<li><strong>Cost</strong>: Medium</li>
+</ul>
+<h3 id="section-25">Cold Data (Archive)</h3>
+<ul>
+<li><strong>Storage</strong>: S3 Glacier</li>
+<li><strong>Retention</strong>: &gt;1 year</li>
+<li><strong>Access Pattern</strong>: Rare access</li>
+<li><strong>Cost</strong>: Low</li>
+</ul>
+<h3 id="section-26">Data Lifecycle Policy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Day</span> <span class="hljs-number">0</span><span class="hljs-number">-30</span>: Hot storage (NVMe SSD)
+<span class="hljs-keyword">Day</span> <span class="hljs-number">31</span><span class="hljs-number">-365</span>: Warm storage (SATA SSD)
+<span class="hljs-keyword">Day</span> <span class="hljs-number">366</span><span class="hljs-operator">+</span>: Cold storage (S3 Glacier)
+
+Deleted tweets: Soft <span class="hljs-keyword">delete</span> <span class="hljs-keyword">with</span> <span class="hljs-number">30</span><span class="hljs-operator">-</span><span class="hljs-keyword">day</span> grace <span class="hljs-keyword">period</span>
+<span class="hljs-keyword">User</span> data: Retain <span class="hljs-keyword">for</span> <span class="hljs-number">90</span> days after account deletion (compliance)</code></pre></div><h2 id="section-27">Backup and Disaster Recovery</h2>
+<h3 id="section-28">Backup Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Continuous Replication</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Real-time replication to secondary region</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">RPO: &lt;15 minutes</span>
+
+<span class="hljs-attribute">Snapshot Backups</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hourly snapshots for last 24 hours</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Daily snapshots for last 30 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Weekly snapshots for last 1 year</span>
+
+<span class="hljs-attribute">Point-in-Time Recovery</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Restore to any point in last 7 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Transaction log replay</span></code></pre></div><h3 id="section-29">Disaster Recovery Plan</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">RTO (Recovery <span class="hljs-type">Time</span> Objective): <span class="hljs-number">2</span> hours
+RPO (Recovery Point Objective): <span class="hljs-number">15</span> minutes
+
+Failover Process:
+<span class="hljs-number">1.</span> Detect <span class="hljs-keyword">primary</span> region failure (<span class="hljs-number">5</span> minutes)
+<span class="hljs-number">2.</span> Promote secondary region <span class="hljs-keyword">to</span> <span class="hljs-keyword">primary</span> (<span class="hljs-number">10</span> minutes)
+<span class="hljs-number">3.</span> <span class="hljs-keyword">Update</span> DNS <span class="hljs-keyword">to</span> point <span class="hljs-keyword">to</span> <span class="hljs-keyword">new</span> <span class="hljs-keyword">primary</span> (<span class="hljs-number">5</span> minutes)
+<span class="hljs-number">4.</span> Verify <span class="hljs-keyword">system</span> health (<span class="hljs-number">15</span> minutes)
+<span class="hljs-number">5.</span> Resume normal operations (<span class="hljs-number">1</span> <span class="hljs-keyword">hour</span>)</code></pre></div><p>This comprehensive database design provides the foundation for building a scalable, reliable, and performant data layer for Twitter, handling billions of tweets and timeline requests with high availability and consistency.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/twitter/03-architecture.html" class="gen-page-btn gen-page-prev">← Architecture</a>
+        <a href="/problems/twitter/05-api-design.html" class="gen-page-btn gen-page-next">API Design →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Database Selection Strategy</a>
+<a href="#section-1" class="toc-link toc-link--sub">Polyglot Persistence Approach</a>
+<a href="#section-2" class="toc-link ">Core Database Schemas</a>
+<a href="#section-3" class="toc-link toc-link--sub">1. User Database (PostgreSQL)</a>
+<a href="#section-4" class="toc-link toc-link--sub">2. Tweet Database (Cassandra)</a>
+<a href="#section-5" class="toc-link toc-link--sub">3. Social Graph Database</a>
+<a href="#section-6" class="toc-link toc-link--sub">4. Engagement Database (Cassandra)</a>
+<a href="#section-7" class="toc-link ">Database Sharding Strategy</a>
+<a href="#section-8" class="toc-link toc-link--sub">Tweet Database Sharding</a>
+<a href="#section-9" class="toc-link toc-link--sub">User Database Sharding</a>
+<a href="#section-10" class="toc-link toc-link--sub">Timeline Database Sharding</a>
+<a href="#section-11" class="toc-link ">Indexing Strategy</a>
+<a href="#section-12" class="toc-link toc-link--sub">Primary Indexes</a>
+<a href="#section-13" class="toc-link toc-link--sub">Secondary Indexes</a>
+<a href="#section-14" class="toc-link ">Caching Strategy</a>
+<a href="#section-15" class="toc-link toc-link--sub">Multi-Level Cache Architecture</a>
+<a href="#section-16" class="toc-link toc-link--sub">Cache Keys Design</a>
+<a href="#section-17" class="toc-link toc-link--sub">Cache Invalidation Strategy</a>
+<a href="#section-18" class="toc-link ">Data Consistency Model</a>
+<a href="#section-19" class="toc-link toc-link--sub">Strong Consistency</a>
+<a href="#section-20" class="toc-link toc-link--sub">Eventual Consistency</a>
+<a href="#section-21" class="toc-link toc-link--sub">Conflict Resolution</a>
+<a href="#section-22" class="toc-link ">Data Retention and Archival</a>
+<a href="#section-23" class="toc-link toc-link--sub">Hot Data (Active)</a>
+<a href="#section-24" class="toc-link toc-link--sub">Warm Data (Recent)</a>
+<a href="#section-25" class="toc-link toc-link--sub">Cold Data (Archive)</a>
+<a href="#section-26" class="toc-link toc-link--sub">Data Lifecycle Policy</a>
+<a href="#section-27" class="toc-link ">Backup and Disaster Recovery</a>
+<a href="#section-28" class="toc-link toc-link--sub">Backup Strategy</a>
+<a href="#section-29" class="toc-link toc-link--sub">Disaster Recovery Plan</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>

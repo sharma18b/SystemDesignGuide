@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scaling Considerations — Webhook Service | Learn System Design</title>
+  <meta name="description" content="Scaling Considerations for Webhook Service system design. Part 6 of 10. Covers architecture, scaling, databases, APIs, and interview tips.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Scaling Considerations — Webhook Service">
+  <meta property="og:description" content="Scaling Considerations for Webhook Service system design interview preparation.">
+  <meta property="og:url" content="https://learnsystemdesign.in/problems/webhook-service/06-scaling-considerations.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/problems/webhook-service/06-scaling-considerations.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Scaling Considerations — Webhook Service",
+    "description": "Scaling Considerations for Webhook Service system design.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design"},
+    "mainEntityOfPage": "https://learnsystemdesign.in/problems/webhook-service/06-scaling-considerations.html"
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="generated-page" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">Webhook Service</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout">
+    <!-- Sidebar -->
+    <aside class="gen-sidebar" id="gen-sidebar">
+      <div class="gen-sidebar-header">
+        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <h2 class="gen-sidebar-title">Webhook Service</h2>
+      </div>
+      <nav class="gen-sidebar-files">
+        <a href="/problems/webhook-service/01-problem-statement.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Problem Statement</span></a>
+<a href="/problems/webhook-service/02-scale-constraints.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Scale & Constraints</span></a>
+<a href="/problems/webhook-service/03-architecture.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Architecture</span></a>
+<a href="/problems/webhook-service/04-database-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>Database Design</span></a>
+<a href="/problems/webhook-service/05-api-design.html" class="sidebar-file "><span class="sidebar-file-icon">✓</span><span>API Design</span></a>
+<a href="/problems/webhook-service/06-scaling-considerations.html" class="sidebar-file active"><span class="sidebar-file-icon">◉</span><span>Scaling Considerations</span></a>
+<a href="/problems/webhook-service/07-tradeoffs-alternatives.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Trade-offs & Alternatives</span></a>
+<a href="/problems/webhook-service/08-variations-followups.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Variations & Follow-ups</span></a>
+<a href="/problems/webhook-service/09-security-privacy.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Security & Privacy</span></a>
+<a href="/problems/webhook-service/10-interview-tips.html" class="sidebar-file "><span class="sidebar-file-icon">○</span><span>Interview Tips</span></a>
+      </nav>
+    </aside>
+
+    <!-- Main -->
+    <main class="gen-main">
+      <header class="gen-header">
+        <nav class="gen-breadcrumb">
+          <a href="/">Home</a> › <a href="/problems/webhook-service/">Webhook Service</a> › Scaling Considerations
+        </nav>
+        <h1 class="gen-title">Scaling Considerations</h1>
+        <div class="gen-meta">
+          <span>📖 7 min read</span>
+          <span>📄 Part 6 of 10</span>
+        </div>
+      </header>
+
+      
+
+      <article class="gen-article markdown-content">
+        <h1>Webhook Notification Service - Scaling Considerations</h1>
+<h2 id="section-0">Horizontal Scaling</h2>
+<h3 id="section-1">Adding Dispatcher Instances</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Initial:</span> <span class="hljs-number">10</span> <span class="hljs-keyword">dispatchers
+</span>After <span class="hljs-keyword">scaling: </span><span class="hljs-number">20</span> <span class="hljs-keyword">dispatchers
+</span><span class="hljs-symbol">
+Benefits:</span>
+- <span class="hljs-number">2</span>x event processing capacity
+- <span class="hljs-keyword">Better </span>fault tolerance
+- Reduced latency
+<span class="hljs-symbol">
+Process:</span>
+<span class="hljs-number">1</span>. <span class="hljs-keyword">Add </span>new <span class="hljs-keyword">dispatcher </span><span class="hljs-keyword">instances
+</span><span class="hljs-number">2</span>. <span class="hljs-keyword">Subscribe </span>to Kafka partitions
+<span class="hljs-number">3</span>. Start processing events
+<span class="hljs-number">4</span>. Auto-rebalancing
+<span class="hljs-symbol">
+Downtime:</span> <span class="hljs-built_in">Zero</span></code></pre></div><h3 id="section-2">Adding Delivery Workers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Initial</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100 workers, 10K deliveries/second</span>
+<span class="hljs-attribute">After scaling</span><span class="hljs-punctuation">:</span> <span class="hljs-string">200 workers, 20K deliveries/second</span>
+
+<span class="hljs-attribute">Auto-Scaling Triggers</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue depth &gt; 10,000 → Scale up</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue depth &lt; 1,000 → Scale down</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Worker utilization &gt; 80% → Scale up</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Worker utilization &lt; 30% → Scale down</span>
+
+<span class="hljs-attribute">Scaling Strategy</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale up: Add 20% capacity</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale down: Remove 10% capacity</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cooldown: 5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Max workers: 10,000</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Linear scaling</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Handle traffic spikes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cost optimization</span></code></pre></div><h2 id="section-3">Performance Optimization</h2>
+<h3 id="section-4">Connection Pooling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">HTTP Connection Pool</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Min connections: 10 per worker</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Max connections: 100 per worker</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Idle timeout: 60 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Connection reuse: 1000 requests</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce connection overhead</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Faster request processing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower latency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better throughput</span>
+
+<span class="hljs-attribute">Configuration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">http_client</span><span class="hljs-punctuation">:</span>
+  <span class="hljs-attribute">connection_pool</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">max_connections</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100</span>
+    <span class="hljs-attribute">max_connections_per_host</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10</span>
+    <span class="hljs-attribute">idle_timeout</span><span class="hljs-punctuation">:</span> <span class="hljs-string">60</span>
+    <span class="hljs-attribute">connection_lifetime</span><span class="hljs-punctuation">:</span> <span class="hljs-string">300</span></code></pre></div><h3 id="section-5">Batch Processing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Event Batching</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Accumulate events for 100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch size: 100 events</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Single webhook call with array</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce overhead by 100x</span>
+
+<span class="hljs-attribute">Delivery Batching</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Group deliveries by endpoint</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Send multiple events together</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce network calls</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Higher throughput</span>
+
+<span class="hljs-attribute">Trade-off</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Latency: +100ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Throughput: +100x</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Complexity: +Medium</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Optional batching for high-volume webhooks</span></code></pre></div><h3 id="section-6">Caching Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Multi-Level Cache</span><span class="hljs-punctuation">:
+</span>
+<span class="hljs-attribute">L1 (In-Memory)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot webhooks (top 1%)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Size: 100 MB per dispatcher</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 60 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 80%</span>
+
+<span class="hljs-attribute">L2 (Redis)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm webhooks (top 10%)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Size: 10 GB cluster</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">TTL: 300 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 95%</span>
+
+<span class="hljs-attribute">L3 (Database)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All webhooks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Size: 10 GB</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No TTL</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hit rate: 100%</span>
+
+<span class="hljs-attribute">Cache Warming</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Pre-load popular webhooks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Refresh before expiration</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Predictive caching</span></code></pre></div><h2 id="section-7">Geographic Distribution</h2>
+<h3 id="section-8">Multi-Region Deployment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Regions</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">US-East (Primary)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">US-West (Secondary)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">EU-West (Primary)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Asia-Pacific (Primary)</span>
+
+<span class="hljs-attribute">Event Routing</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Events published to nearest region</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Webhooks delivered from nearest region</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cross-region replication for redundancy</span>
+
+<span class="hljs-attribute">Latency</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Same region: &lt;500ms</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cross-region: &lt;2 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Global: &lt;5 seconds</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower latency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better reliability</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compliance (data residency)</span></code></pre></div><h3 id="section-9">Cross-Region Replication</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Event Replication</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Async replication via Kafka MirrorMaker</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100-500ms lag acceptable</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Eventual consistency</span>
+
+<span class="hljs-attribute">Webhook Configuration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Sync replication (strong consistency)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">&lt;1 second propagation</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Raft consensus</span>
+
+<span class="hljs-attribute">Delivery Coordination</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Regional delivery workers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No cross-region coordination</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Independent operation</span></code></pre></div><h2 id="section-10">Load Balancing</h2>
+<h3 id="section-11">Request Distribution</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Round Robin</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Simple, even distribution</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No state required</span>
+
+<span class="hljs-attribute">Least Connections</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Route to least busy worker</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better load distribution</span>
+
+<span class="hljs-attribute">Weighted Distribution</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Larger workers get more load</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Proportional to capacity</span>
+
+<span class="hljs-attribute">Recommendation</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Least connections for workers</span></code></pre></div><h3 id="section-12">Queue Partitioning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Partition by Webhook ID</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">hash(webhook_id) % num_partitions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Same webhook → same partition</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Ordered delivery per webhook</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Parallel processing across webhooks</span>
+
+<span class="hljs-attribute">Partition by Priority</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">High priority → Dedicated partitions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Medium priority → Shared partitions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Low priority → Best effort partitions</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Isolation</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Priority enforcement</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scalability</span></code></pre></div><h2 id="section-13">Retry Optimization</h2>
+<h3 id="section-14">Intelligent Retry Scheduling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Adaptive Backoff</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monitor endpoint health</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Adjust retry delays dynamically</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Faster recovery for healthy endpoints</span>
+
+<span class="hljs-attribute">Endpoint Health Tracking</span><span class="hljs-punctuation">:</span>
+<span class="hljs-attribute">if endpoint.success_rate &gt; 0.95</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">retry_delay = base_delay * 0.5  // Faster retry
+elif endpoint.success_rate &lt; 0.5</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">retry_delay = base_delay * 2    // Slower retry
+else</span><span class="hljs-punctuation">:</span>
+    <span class="hljs-attribute">retry_delay = base_delay
+
+Circuit Breaker Integration</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Open: Stop retrying for 5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Half-Open: Try 10% of requests</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Closed: Normal operation</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Faster recovery</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduced load on failing endpoints</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Better resource utilization</span></code></pre></div><h3 id="section-15">Retry Queue Management</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Separate Queues by Delay</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">retry_queue_1s: Retry in 1 second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">retry_queue_2s: Retry in 2 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">retry_queue_4s: Retry in 4 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">retry_queue_8s: Retry in 8 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">retry_queue_16s: Retry in 16 seconds</span>
+
+<span class="hljs-attribute">Benefits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Efficient scheduling</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">No polling overhead</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Precise timing</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scalable</span></code></pre></div><h2 id="section-16">Capacity Planning</h2>
+<h3 id="section-17">Growth Projections</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Current (Year 1)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">1M webhooks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">100M events/day</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">2.5B deliveries/day</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">$144K/month</span>
+
+<span class="hljs-attribute">Year 2 (2x growth)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">2M webhooks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">200M events/day</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">5B deliveries/day</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">$288K/month</span>
+
+<span class="hljs-attribute">Year 3 (3x growth)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">3M webhooks</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">300M events/day</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">7.5B deliveries/day</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">$432K/month</span>
+
+Linear scaling with traffic</code></pre></div><h3 id="section-18">Resource Allocation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-number">1</span>K deliveries<span class="hljs-operator">/</span><span class="hljs-params">second:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Workers:</span> <span class="hljs-number">10</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Dispatchers:</span> <span class="hljs-number">1</span>
+<span class="hljs-operator">-</span> Queue <span class="hljs-params">brokers:</span> <span class="hljs-number">1</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Database:</span> <span class="hljs-number">100</span> GB
+<span class="hljs-operator">-</span> <span class="hljs-params">Cost:</span> $<span class="hljs-number">14</span>K<span class="hljs-symbol">/month</span>
+
+<span class="hljs-params">Breakdown:</span>
+<span class="hljs-operator">-</span> <span class="hljs-params">Workers:</span> <span class="hljs-number">85</span>% ($<span class="hljs-number">11.9</span>K)
+<span class="hljs-operator">-</span> <span class="hljs-params">Dispatchers:</span> <span class="hljs-number">5</span>% ($<span class="hljs-number">700</span>)
+<span class="hljs-operator">-</span> <span class="hljs-params">Queue:</span> <span class="hljs-number">5</span>% ($<span class="hljs-number">700</span>)
+<span class="hljs-operator">-</span> <span class="hljs-params">Database:</span> <span class="hljs-number">5</span>% ($<span class="hljs-number">700</span>)</code></pre></div><h2 id="section-19">Monitoring and Auto-Scaling</h2>
+<h3 id="section-20">Key Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Delivery Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Deliveries/second</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Success rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Response time (P50, P99)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Retry rate</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">DLQ size</span>
+
+<span class="hljs-attribute">Endpoint Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Response time per endpoint</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Success rate per endpoint</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Circuit breaker state</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rate limit hits</span>
+
+<span class="hljs-attribute">System Metrics</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue depth</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Worker utilization</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dispatcher lag</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Database performance</span></code></pre></div><h3 id="section-21">Auto-Scaling Rules</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Scale Up Workers</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue depth &gt; 10,000 for 5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Worker utilization &gt; 80% for 5 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delivery latency P99 &gt; 5s</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Failed deliveries &gt; 10%</span>
+
+<span class="hljs-attribute">Scale Down Workers</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Queue depth &lt; 1,000 for 15 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Worker utilization &lt; 30% for 15 minutes</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">All metrics healthy</span>
+
+<span class="hljs-attribute">Cooldown Periods</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale up: 60 seconds</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale down: 300 seconds</span>
+
+<span class="hljs-attribute">Max/Min Limits</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Min workers: 10</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Max workers: 10,000</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale increment: 20%</span></code></pre></div><h2 id="section-22">Cost Optimization</h2>
+<h3 id="section-23">Right-Sizing Workers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Over-Provisioned</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">200 workers × $100 = $20K</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">40% utilization</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Wasted: $12K</span>
+
+<span class="hljs-attribute">Right-Sized</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">120 workers × $100 = $12K</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">70% utilization</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Savings: $8K (40%)</span>
+
+<span class="hljs-attribute">Strategies</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monitor actual usage</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Scale down off-peak</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use spot instances (70% savings)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reserved instances (40% savings)</span></code></pre></div><h3 id="section-24">Delivery Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Fast Endpoints (&lt;1s)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use lightweight workers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Higher concurrency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower cost per delivery</span>
+
+<span class="hljs-attribute">Slow Endpoints (&gt;5s)</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use dedicated workers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Lower concurrency</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Prevent blocking</span>
+
+<span class="hljs-attribute">Batch Deliveries</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Group events by endpoint</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Single HTTP call</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Reduce cost by 10x</span></code></pre></div><h3 id="section-25">Storage Optimization</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot/Warm/Cold Tiering</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Hot (SSD): Last 7 days, $1K/month</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Warm (HDD): 8-90 days, $2K/month</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Cold (S3): &gt;90 days, $500/month</span>
+
+<span class="hljs-attribute">Retention Policies</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Delete successful deliveries after 30 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Keep failed deliveries for 90 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Archive to S3 after 90 days</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Compress historical data (10:1 ratio)</span>
+
+<span class="hljs-attribute">Savings</span><span class="hljs-punctuation">:</span> <span class="hljs-string">80% storage cost reduction</span></code></pre></div><h2 id="section-26">Bottleneck Analysis</h2>
+<h3 id="section-27">Primary Bottlenecks</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Slow Endpoints:
+<span class="hljs-bullet">   -</span> Response time &gt;5 seconds
+<span class="hljs-bullet">   -</span> Mitigation: Timeout, circuit breaker
+
+<span class="hljs-bullet">2.</span> Retry Storm:
+<span class="hljs-bullet">   -</span> Many webhooks retrying simultaneously
+<span class="hljs-bullet">   -</span> Mitigation: Jitter, rate limiting
+
+<span class="hljs-bullet">3.</span> Queue Throughput:
+<span class="hljs-bullet">   -</span> 100K events/s limit
+<span class="hljs-bullet">   -</span> Mitigation: More partitions, brokers
+
+<span class="hljs-bullet">4.</span> Database Writes:
+<span class="hljs-bullet">   -</span> 10K writes/s per shard
+<span class="hljs-bullet">   -</span> Mitigation: Batch writes, sharding
+
+<span class="hljs-bullet">5.</span> Network Bandwidth:
+<span class="hljs-bullet">   -</span> 10 Gbps per server
+<span class="hljs-bullet">   -</span> Mitigation: Compression, regional deployment</code></pre></div><h3 id="section-28">Mitigation Strategies</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Slow Endpoints</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Implement timeout (30s default)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use circuit breaker</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Dedicated worker pool</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Alert webhook owner</span>
+
+<span class="hljs-attribute">Retry Storm</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Add jitter to retry delays</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Rate limit retries per endpoint</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Gradual retry ramp-up</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Monitor retry rate</span>
+
+<span class="hljs-attribute">Queue Bottleneck</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Add Kafka partitions</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Add more brokers</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Increase replication factor</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Optimize consumer lag</span>
+
+<span class="hljs-attribute">Database Bottleneck</span><span class="hljs-punctuation">:</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Batch writes (100 per batch)</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Add read replicas</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Shard by webhook_id</span>
+<span class="hljs-bullet">-</span> <span class="hljs-string">Use time-series DB for metrics</span></code></pre></div><p>This comprehensive scaling strategy ensures the webhook service can handle massive growth while maintaining reliability and controlling costs.</p>
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/problems/webhook-service/05-api-design.html" class="gen-page-btn gen-page-prev">← API Design</a>
+        <a href="/problems/webhook-service/07-tradeoffs-alternatives.html" class="gen-page-btn gen-page-next">Trade-offs & Alternatives →</a>
+      </nav>
+    </main>
+
+    <!-- TOC -->
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
+<a href="#section-1" class="toc-link toc-link--sub">Adding Dispatcher Instances</a>
+<a href="#section-2" class="toc-link toc-link--sub">Adding Delivery Workers</a>
+<a href="#section-3" class="toc-link ">Performance Optimization</a>
+<a href="#section-4" class="toc-link toc-link--sub">Connection Pooling</a>
+<a href="#section-5" class="toc-link toc-link--sub">Batch Processing</a>
+<a href="#section-6" class="toc-link toc-link--sub">Caching Strategy</a>
+<a href="#section-7" class="toc-link ">Geographic Distribution</a>
+<a href="#section-8" class="toc-link toc-link--sub">Multi-Region Deployment</a>
+<a href="#section-9" class="toc-link toc-link--sub">Cross-Region Replication</a>
+<a href="#section-10" class="toc-link ">Load Balancing</a>
+<a href="#section-11" class="toc-link toc-link--sub">Request Distribution</a>
+<a href="#section-12" class="toc-link toc-link--sub">Queue Partitioning</a>
+<a href="#section-13" class="toc-link ">Retry Optimization</a>
+<a href="#section-14" class="toc-link toc-link--sub">Intelligent Retry Scheduling</a>
+<a href="#section-15" class="toc-link toc-link--sub">Retry Queue Management</a>
+<a href="#section-16" class="toc-link ">Capacity Planning</a>
+<a href="#section-17" class="toc-link toc-link--sub">Growth Projections</a>
+<a href="#section-18" class="toc-link toc-link--sub">Resource Allocation</a>
+<a href="#section-19" class="toc-link ">Monitoring and Auto-Scaling</a>
+<a href="#section-20" class="toc-link toc-link--sub">Key Metrics</a>
+<a href="#section-21" class="toc-link toc-link--sub">Auto-Scaling Rules</a>
+<a href="#section-22" class="toc-link ">Cost Optimization</a>
+<a href="#section-23" class="toc-link toc-link--sub">Right-Sizing Workers</a>
+<a href="#section-24" class="toc-link toc-link--sub">Delivery Optimization</a>
+<a href="#section-25" class="toc-link toc-link--sub">Storage Optimization</a>
+<a href="#section-26" class="toc-link ">Bottleneck Analysis</a>
+<a href="#section-27" class="toc-link toc-link--sub">Primary Bottlenecks</a>
+<a href="#section-28" class="toc-link toc-link--sub">Mitigation Strategies</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+</body>
+</html>
