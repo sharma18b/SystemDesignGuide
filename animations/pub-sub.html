@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Pub/Sub Message Flow</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 750px;
+  width: 100%;
+  height: 480px;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+.header { text-align: center; margin-bottom: 8px; }
+.header h2 { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
+.header h1 { font-size: 17px; color: #f1f5f9; margin-top: 2px; }
+.stats-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.stat-box {
+  background: #0f172a;
+  padding: 4px 10px;
+  border-radius: 6px;
+  text-align: center;
+}
+.stat-box .label { font-size: 9px; color: #64748b; text-transform: uppercase; }
+.stat-box .value { font-size: 14px; font-weight: 700; color: #f1f5f9; }
+.canvas-wrap {
+  flex: 1;
+  position: relative;
+}
+canvas { width: 100%; height: 100%; display: block; }
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+.ctrl-btn {
+  padding: 5px 14px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.ctrl-btn:hover { border-color: #6366f1; color: #a5b4fc; }
+.legend {
+  display: flex;
+  gap: 12px;
+  font-size: 10px;
+  color: #94a3b8;
+}
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Interactive Visualization</h2>
+    <h1>Pub/Sub — Topic-based Message Routing</h1>
+  </div>
+  <div class="stats-row">
+    <div class="stat-box"><div class="label">Published</div><div class="value" id="pubCount">0</div></div>
+    <div class="stat-box"><div class="label">Delivered</div><div class="value" id="delCount">0</div></div>
+    <div class="stat-box"><div class="label">In-Flight</div><div class="value" id="inflight">0</div></div>
+    <div class="stat-box"><div class="label">Topics</div><div class="value" id="topicCount">3</div></div>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="canvas"></canvas>
+  </div>
+  <div class="controls">
+    <button class="ctrl-btn" onclick="publish('orders')">📦 Publish Order</button>
+    <button class="ctrl-btn" onclick="publish('payments')">💳 Publish Payment</button>
+    <button class="ctrl-btn" onclick="publish('notifications')">🔔 Publish Notification</button>
+    <button class="ctrl-btn" onclick="publishAll()">⚡ Burst All</button>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#6366f1"></div>Orders</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#22c55e"></div>Payments</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div>Notifications</div>
+    </div>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  W = canvas.width = rect.width;
+  H = canvas.height = rect.height;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const TOPICS = {
+  orders: { color: '#6366f1', label: 'Orders', subscribers: ['Order Service', 'Analytics', 'Inventory'] },
+  payments: { color: '#22c55e', label: 'Payments', subscribers: ['Payment Proc', 'Fraud Check', 'Ledger'] },
+  notifications: { color: '#f59e0b', label: 'Notifications', subscribers: ['Email Svc', 'Push Svc', 'SMS Svc'] },
+};
+
+const PUBLISHERS = ['API Gateway', 'Web App', 'Mobile App'];
+
+let messages = [];
+let pubCount = 0;
+let delCount = 0;
+
+// Layout positions
+function getLayout() {
+  const pubX = W * 0.08;
+  const brokerX = W * 0.42;
+  const subX = W * 0.78;
+  const topicKeys = Object.keys(TOPICS);
+  
+  const pubs = PUBLISHERS.map((name, i) => ({
+    x: pubX, y: H * (0.2 + i * 0.3), name, radius: 20
+  }));
+  
+  const topics = topicKeys.map((key, i) => ({
+    x: brokerX, y: H * (0.2 + i * 0.3), key, ...TOPICS[key], radius: 24
+  }));
+  
+  const subs = [];
+  topicKeys.forEach((key, ti) => {
+    TOPICS[key].subscribers.forEach((name, si) => {
+      subs.push({
+        x: subX + si * 55, y: H * (0.2 + ti * 0.3), name, topic: key, radius: 18
+      });
+    });
+  });
+  
+  return { pubs, topics, subs };
+}
+
+function publish(topicKey) {
+  const layout = getLayout();
+  const pub = layout.pubs[Math.floor(Math.random() * layout.pubs.length)];
+  const topic = layout.topics.find(t => t.key === topicKey);
+  
+  // Message from publisher to topic
+  messages.push({
+    x: pub.x, y: pub.y,
+    targetX: topic.x, targetY: topic.y,
+    color: topic.color,
+    phase: 'to-topic',
+    topic: topicKey,
+    speed: 2 + Math.random(),
+    size: 6,
+  });
+  pubCount++;
+  document.getElementById('pubCount').textContent = pubCount;
+}
+
+function publishAll() {
+  Object.keys(TOPICS).forEach(t => { publish(t); publish(t); });
+}
+
+function fanOut(msg) {
+  const layout = getLayout();
+  const subs = layout.subs.filter(s => s.topic === msg.topic);
+  subs.forEach(sub => {
+    messages.push({
+      x: msg.x, y: msg.y,
+      targetX: sub.x, targetY: sub.y,
+      color: msg.color,
+      phase: 'to-sub',
+      speed: 2.5 + Math.random(),
+      size: 5,
+    });
+  });
+}
+
+function drawNode(x, y, radius, label, color, type) {
+  ctx.beginPath();
+  if (type === 'topic') {
+    // Hexagon for topics
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI / 3) * i - Math.PI / 6;
+      const px = x + radius * Math.cos(angle);
+      const py = y + radius * Math.sin(angle);
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else {
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = color + '20';
+  ctx.fill();
+  ctx.strokeStyle = color + '80';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '9px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x, y + radius + 12);
+}
+
+function drawConnections(layout) {
+  ctx.setLineDash([3, 3]);
+  ctx.lineWidth = 0.5;
+  
+  // Publishers to topics
+  layout.pubs.forEach(pub => {
+    layout.topics.forEach(topic => {
+      ctx.beginPath();
+      ctx.moveTo(pub.x + pub.radius, pub.y);
+      ctx.lineTo(topic.x - topic.radius, topic.y);
+      ctx.strokeStyle = '#334155';
+      ctx.stroke();
+    });
+  });
+  
+  // Topics to subscribers
+  layout.topics.forEach(topic => {
+    const subs = layout.subs.filter(s => s.topic === topic.key);
+    subs.forEach(sub => {
+      ctx.beginPath();
+      ctx.moveTo(topic.x + topic.radius, topic.y);
+      ctx.lineTo(sub.x - sub.radius, sub.y);
+      ctx.strokeStyle = topic.color + '30';
+      ctx.stroke();
+    });
+  });
+  
+  ctx.setLineDash([]);
+}
+
+function tick() {
+  ctx.clearRect(0, 0, W, H);
+  const layout = getLayout();
+  
+  // Draw connections
+  drawConnections(layout);
+  
+  // Draw labels
+  ctx.fillStyle = '#475569';
+  ctx.font = 'bold 10px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('PUBLISHERS', layout.pubs[0].x, H * 0.05);
+  ctx.fillText('TOPICS (BROKER)', layout.topics[0].x, H * 0.05);
+  ctx.fillText('SUBSCRIBERS', layout.subs[0].x, H * 0.05);
+  
+  // Draw nodes
+  layout.pubs.forEach(p => drawNode(p.x, p.y, p.radius, p.name, '#94a3b8', 'pub'));
+  layout.topics.forEach(t => drawNode(t.x, t.y, t.radius, t.label, t.color, 'topic'));
+  layout.subs.forEach(s => {
+    const topic = TOPICS[s.topic];
+    drawNode(s.x, s.y, s.radius, s.name, topic.color, 'sub');
+  });
+  
+  // Update and draw messages
+  let inflight = 0;
+  messages = messages.filter(msg => {
+    const dx = msg.targetX - msg.x;
+    const dy = msg.targetY - msg.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    
+    if (dist < 5) {
+      if (msg.phase === 'to-topic') {
+        fanOut(msg);
+      } else {
+        delCount++;
+        document.getElementById('delCount').textContent = delCount;
+      }
+      return false;
+    }
+    
+    msg.x += (dx / dist) * msg.speed;
+    msg.y += (dy / dist) * msg.speed;
+    
+    // Draw message particle
+    ctx.beginPath();
+    ctx.arc(msg.x, msg.y, msg.size, 0, Math.PI * 2);
+    ctx.fillStyle = msg.color;
+    ctx.fill();
+    
+    // Glow
+    ctx.beginPath();
+    ctx.arc(msg.x, msg.y, msg.size + 4, 0, Math.PI * 2);
+    ctx.fillStyle = msg.color + '30';
+    ctx.fill();
+    
+    inflight++;
+    return true;
+  });
+  
+  document.getElementById('inflight').textContent = inflight;
+  requestAnimationFrame(tick);
+}
+
+// Auto-publish periodically
+setInterval(() => {
+  const topics = Object.keys(TOPICS);
+  publish(topics[Math.floor(Math.random() * topics.length)]);
+}, 1200);
+
+tick();
+</script>
+</body>
+</html>

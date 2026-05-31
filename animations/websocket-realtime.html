@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>WebSocket — Real-time Messaging</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 750px;
+  width: 100%;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.header { text-align: center; }
+.header h2 { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
+.header h1 { font-size: 17px; color: #f1f5f9; margin-top: 2px; }
+.stats-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.stat-box { background: #0f172a; padding: 5px 10px; border-radius: 6px; text-align: center; }
+.stat-box .label { font-size: 9px; color: #64748b; text-transform: uppercase; }
+.stat-box .value { font-size: 14px; font-weight: 700; color: #f1f5f9; }
+.main-area { display: grid; grid-template-columns: 120px 1fr 120px; gap: 8px; min-height: 260px; align-items: stretch; }
+.clients-col { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.client-node {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 8px;
+  text-align: center;
+  font-size: 10px;
+  transition: all 0.3s;
+}
+.client-node.sending { border-color: #6366f1; box-shadow: 0 0 10px rgba(99,102,241,0.4); }
+.client-node.receiving { border-color: #22c55e; box-shadow: 0 0 10px rgba(34,197,94,0.4); }
+.client-icon { font-size: 20px; margin-bottom: 2px; }
+.client-name { font-weight: 600; color: #e2e8f0; }
+.client-status { font-size: 9px; color: #64748b; margin-top: 2px; }
+.server-col {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+}
+.server-title { font-size: 10px; color: #64748b; text-transform: uppercase; text-align: center; margin-bottom: 6px; }
+.msg-log { flex: 1; overflow-y: auto; }
+.msg-item {
+  font-size: 10px;
+  padding: 4px 6px;
+  margin-bottom: 3px;
+  border-radius: 4px;
+  animation: msgIn 0.3s ease;
+}
+@keyframes msgIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+.msg-item.sent { background: rgba(99,102,241,0.1); border-left: 2px solid #6366f1; }
+.msg-item.delivered { background: rgba(34,197,94,0.1); border-left: 2px solid #22c55e; }
+.msg-item.broadcast { background: rgba(234,179,8,0.1); border-left: 2px solid #eab308; }
+.msg-from { font-weight: 600; color: #a5b4fc; }
+.msg-text { color: #94a3b8; }
+.msg-time { color: #475569; font-size: 9px; float: right; }
+.conn-lines {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none;
+}
+.controls { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.ctrl-btn {
+  padding: 5px 12px; border-radius: 6px; border: 1px solid #334155;
+  background: #0f172a; color: #e2e8f0; font-size: 11px; cursor: pointer; transition: all 0.2s;
+}
+.ctrl-btn:hover { border-color: #6366f1; color: #a5b4fc; }
+.protocol-info {
+  display: flex; justify-content: center; gap: 16px; font-size: 10px; color: #64748b;
+}
+.protocol-item { display: flex; align-items: center; gap: 4px; }
+.proto-dot { width: 8px; height: 8px; border-radius: 50%; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Interactive Visualization</h2>
+    <h1>WebSocket — Bi-directional Real-time Communication</h1>
+  </div>
+  <div class="stats-row">
+    <div class="stat-box"><div class="label">Connections</div><div class="value" id="connCount">4</div></div>
+    <div class="stat-box"><div class="label">Messages Sent</div><div class="value" id="msgSent">0</div></div>
+    <div class="stat-box"><div class="label">Messages Delivered</div><div class="value" id="msgDel">0</div></div>
+    <div class="stat-box"><div class="label">Avg Latency</div><div class="value" id="avgLatency">0ms</div></div>
+    <div class="stat-box"><div class="label">Throughput</div><div class="value" id="throughput">0/s</div></div>
+  </div>
+  <div class="main-area">
+    <div class="clients-col" id="leftClients">
+      <div class="client-node" id="client-alice">
+        <div class="client-icon">👩</div>
+        <div class="client-name">Alice</div>
+        <div class="client-status">● Connected</div>
+      </div>
+      <div class="client-node" id="client-bob">
+        <div class="client-icon">👨</div>
+        <div class="client-name">Bob</div>
+        <div class="client-status">● Connected</div>
+      </div>
+    </div>
+    <div class="server-col">
+      <div class="server-title">🖥️ WebSocket Server (Message Broker)</div>
+      <div class="msg-log" id="msgLog"></div>
+    </div>
+    <div class="clients-col" id="rightClients">
+      <div class="client-node" id="client-carol">
+        <div class="client-icon">👩‍💻</div>
+        <div class="client-name">Carol</div>
+        <div class="client-status">● Connected</div>
+      </div>
+      <div class="client-node" id="client-dave">
+        <div class="client-icon">🧑‍💼</div>
+        <div class="client-name">Dave</div>
+        <div class="client-status">● Connected</div>
+      </div>
+    </div>
+  </div>
+  <div class="protocol-info">
+    <div class="protocol-item"><div class="proto-dot" style="background:#6366f1"></div>Send</div>
+    <div class="protocol-item"><div class="proto-dot" style="background:#22c55e"></div>Deliver</div>
+    <div class="protocol-item"><div class="proto-dot" style="background:#eab308"></div>Broadcast</div>
+  </div>
+  <div class="controls">
+    <button class="ctrl-btn" onclick="sendDM('alice','bob')">Alice → Bob</button>
+    <button class="ctrl-btn" onclick="sendDM('bob','carol')">Bob → Carol</button>
+    <button class="ctrl-btn" onclick="sendDM('carol','dave')">Carol → Dave</button>
+    <button class="ctrl-btn" onclick="broadcast('alice')">📢 Alice Broadcast</button>
+    <button class="ctrl-btn" onclick="simulateTyping('bob')">✍️ Bob Typing</button>
+  </div>
+</div>
+<script>
+const CLIENTS = ['alice', 'bob', 'carol', 'dave'];
+const MESSAGES = [
+  'Hey! How are you?', 'Meeting at 3pm?', 'Check this out 🔥',
+  'Sounds good!', 'On my way', 'lol 😂', 'Got it, thanks!',
+  'Can you review my PR?', 'Deployed to prod ✅', 'Bug found in auth',
+  'Let me check...', 'Fixed! 🎉', 'LGTM 👍'
+];
+
+let msgSent = 0, msgDelivered = 0;
+let latencies = [];
+let startTime = Date.now();
+let recentMsgs = 0;
+
+function getTime() {
+  return ((Date.now() - startTime) / 1000).toFixed(1);
+}
+
+function addLog(from, to, text, type) {
+  const log = document.getElementById('msgLog');
+  const el = document.createElement('div');
+  el.className = 'msg-item ' + type;
+  const timeStr = getTime() + 's';
+  if (type === 'broadcast') {
+    el.innerHTML = `<span class="msg-time">${timeStr}</span><span class="msg-from">${from}</span> → <span style="color:#eab308">ALL</span>: <span class="msg-text">${text}</span>`;
+  } else {
+    el.innerHTML = `<span class="msg-time">${timeStr}</span><span class="msg-from">${from}</span> → ${to}: <span class="msg-text">${text}</span>`;
+  }
+  log.prepend(el);
+  while (log.children.length > 20) log.removeChild(log.lastChild);
+}
+
+function highlightClient(id, type) {
+  const el = document.getElementById('client-' + id);
+  if (!el) return;
+  el.classList.add(type);
+  setTimeout(() => el.classList.remove(type), 600);
+}
+
+function sendDM(from, to) {
+  const text = MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
+  const latency = 5 + Math.floor(Math.random() * 30);
+  
+  highlightClient(from, 'sending');
+  msgSent++;
+  recentMsgs++;
+  addLog(capitalize(from), capitalize(to), text, 'sent');
+  
+  setTimeout(() => {
+    highlightClient(to, 'receiving');
+    msgDelivered++;
+    latencies.push(latency);
+    if (latencies.length > 50) latencies.shift();
+    addLog(capitalize(from), capitalize(to), text, 'delivered');
+    updateStats();
+  }, latency * 5);
+  
+  updateStats();
+}
+
+function broadcast(from) {
+  const text = MESSAGES[Math.floor(Math.random() * MESSAGES.length)];
+  highlightClient(from, 'sending');
+  msgSent++;
+  recentMsgs++;
+  addLog(capitalize(from), 'ALL', text, 'broadcast');
+  
+  const others = CLIENTS.filter(c => c !== from);
+  others.forEach((to, i) => {
+    const latency = 5 + Math.floor(Math.random() * 20);
+    setTimeout(() => {
+      highlightClient(to, 'receiving');
+      msgDelivered++;
+      latencies.push(latency);
+      updateStats();
+    }, (i + 1) * 80 + latency * 3);
+  });
+  updateStats();
+}
+
+function simulateTyping(user) {
+  const el = document.getElementById('client-' + user);
+  const status = el.querySelector('.client-status');
+  status.textContent = '✍️ Typing...';
+  status.style.color = '#a5b4fc';
+  highlightClient(user, 'sending');
+  
+  addLog(capitalize(user), 'Server', 'typing indicator', 'sent');
+  
+  setTimeout(() => {
+    status.textContent = '● Connected';
+    status.style.color = '#64748b';
+    // Send actual message after typing
+    const others = CLIENTS.filter(c => c !== user);
+    const to = others[Math.floor(Math.random() * others.length)];
+    sendDM(user, to);
+  }, 1500);
+}
+
+function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function updateStats() {
+  document.getElementById('msgSent').textContent = msgSent;
+  document.getElementById('msgDel').textContent = msgDelivered;
+  const avg = latencies.length > 0 ? Math.round(latencies.reduce((a,b) => a+b, 0) / latencies.length) : 0;
+  document.getElementById('avgLatency').textContent = avg + 'ms';
+}
+
+// Update throughput every second
+setInterval(() => {
+  document.getElementById('throughput').textContent = recentMsgs + '/s';
+  recentMsgs = 0;
+}, 1000);
+
+// Auto-generate traffic
+setInterval(() => {
+  const from = CLIENTS[Math.floor(Math.random() * CLIENTS.length)];
+  const others = CLIENTS.filter(c => c !== from);
+  const to = others[Math.floor(Math.random() * others.length)];
+  
+  if (Math.random() > 0.8) {
+    broadcast(from);
+  } else {
+    sendDM(from, to);
+  }
+}, 2000);
+</script>
+</body>
+</html>

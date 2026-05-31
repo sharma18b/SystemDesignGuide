@@ -52,7 +52,7 @@
     <!-- Sidebar -->
     <aside class="gen-sidebar" id="gen-sidebar">
       <div class="gen-sidebar-header">
-        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <a href="/problems/category-events-queues.html" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
         <h2 class="gen-sidebar-title">Webhook Service</h2>
       </div>
       <nav class="gen-sidebar-files">
@@ -84,53 +84,79 @@
 
       
 
+      <div class="gen-animation-embed"><iframe src="/animations/pub-sub.html" title="Interactive: Pub/Sub Message Routing" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
       <article class="gen-article markdown-content">
         <h1>Webhook Notification Service - System Architecture</h1>
 <h2 id="section-0">High-Level Architecture</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
-│              Application Services                       │
-│  (Generate events: payments, <span class="hljs-keyword">orders, </span>users)             │
-└────────────┬────────────────────────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────────────────┐
-│              Event Publisher                            │
-│  (Publish events to message queue)                      │
-└────────────┬────────────────────────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────────────────┐
-│              Event Queue (Kafka)                        │
-│  (Durable event storage <span class="hljs-keyword">and </span><span class="hljs-keyword">distribution) </span>              │
-└────────────┬────────────────────────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────────────────┐
-│           Webhook <span class="hljs-keyword">Dispatcher </span>Service                    │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
-│  │<span class="hljs-keyword">Dispatch </span><span class="hljs-number">1</span>│  │<span class="hljs-keyword">Dispatch </span><span class="hljs-number">2</span>│  │<span class="hljs-keyword">Dispatch </span><span class="hljs-number">3</span>│  ...         │
-│  └──────────┘  └──────────┘  └──────────┘              │
-└────────────┬────────────────────────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────────────────┐
-│           Delivery Queue (Redis)                        │
-│  (Pending webhook deliveries)                           │
-└────────────┬────────────────────────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────────────────┐
-│              Delivery Workers                           │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐              │
-│  │ Worker <span class="hljs-number">1</span> │  │ Worker <span class="hljs-number">2</span> │  │ Worker <span class="hljs-number">3</span> │  ...         │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘              │
-└───────┼────────────┼────────────┼────────────────────────┘
-        │            │            │
-        ▼            ▼            ▼
-┌─────────────────────────────────────────────────────────┐
-│           <span class="hljs-keyword">External </span>Webhook Endpoints                    │
-│  (Customer servers receiving webhooks)                  │
-└─────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-1">Event Flow</h2>
+<div class="arch-diagram"><svg viewBox="0 0 720 520" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
+  <!-- Event Sources -->
+  <rect x="180" y="10" width="360" height="44" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="30" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">📡 Application Services</text>
+  <text x="360" y="46" text-anchor="middle" fill="#64748b" font-size="9">Generate events: payments, orders, users</text>
+  <!-- Arrow -->
+  <line x1="360" y1="54" x2="360" y2="74" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Event Publisher -->
+  <rect x="200" y="76" width="320" height="40" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="360" y="100" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">📤 Event Publisher (Publish to Queue)</text>
+  <!-- Arrow -->
+  <line x1="360" y1="116" x2="360" y2="136" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Kafka -->
+  <rect x="180" y="138" width="360" height="44" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="360" y="158" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="600">📨 Event Queue (Kafka)</text>
+  <text x="360" y="174" text-anchor="middle" fill="#64748b" font-size="9">Durable event storage & distribution</text>
+  <!-- Arrow -->
+  <line x1="360" y1="182" x2="360" y2="202" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Dispatcher -->
+  <rect x="120" y="204" width="480" height="60" rx="10" fill="#ef444410" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="360" y="222" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">WEBHOOK DISPATCHER SERVICE</text>
+  <rect x="145" y="232" width="110" height="24" rx="5" fill="#ef444415" stroke="#ef4444" stroke-width="1"/>
+  <text x="200" y="248" text-anchor="middle" fill="#fca5a5" font-size="9">⚡ Dispatch 1</text>
+  <rect x="275" y="232" width="110" height="24" rx="5" fill="#ef444415" stroke="#ef4444" stroke-width="1"/>
+  <text x="330" y="248" text-anchor="middle" fill="#fca5a5" font-size="9">⚡ Dispatch 2</text>
+  <rect x="405" y="232" width="110" height="24" rx="5" fill="#ef444415" stroke="#ef4444" stroke-width="1"/>
+  <text x="460" y="248" text-anchor="middle" fill="#fca5a5" font-size="9">⚡ Dispatch 3</text>
+  <!-- Arrow -->
+  <line x1="360" y1="264" x2="360" y2="284" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Delivery Queue -->
+  <rect x="200" y="286" width="320" height="40" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="360" y="310" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">📋 Delivery Queue (Redis)</text>
+  <!-- Arrow -->
+  <line x1="360" y1="326" x2="360" y2="346" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- Workers -->
+  <rect x="120" y="348" width="480" height="60" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="366" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">DELIVERY WORKERS</text>
+  <rect x="145" y="374" width="110" height="24" rx="5" fill="#3b82f615" stroke="#3b82f6" stroke-width="1"/>
+  <text x="200" y="390" text-anchor="middle" fill="#93c5fd" font-size="9">🔧 Worker 1</text>
+  <rect x="275" y="374" width="110" height="24" rx="5" fill="#3b82f615" stroke="#3b82f6" stroke-width="1"/>
+  <text x="330" y="390" text-anchor="middle" fill="#93c5fd" font-size="9">🔧 Worker 2</text>
+  <rect x="405" y="374" width="110" height="24" rx="5" fill="#3b82f615" stroke="#3b82f6" stroke-width="1"/>
+  <text x="460" y="390" text-anchor="middle" fill="#93c5fd" font-size="9">🔧 Worker 3</text>
+  <!-- Arrows to endpoints -->
+  <line x1="360" y1="408" x2="360" y2="428" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- External Endpoints -->
+  <rect x="180" y="430" width="360" height="40" rx="8" fill="#64748b15" stroke="#64748b" stroke-width="1.5"/>
+  <text x="360" y="454" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">🌐 External Webhook Endpoints (Customer Servers)</text>
+  <!-- Retry path -->
+  <rect x="560" y="348" width="120" height="60" rx="8" fill="#ef444410" stroke="#ef4444" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="620" y="372" text-anchor="middle" fill="#fca5a5" font-size="9">🔄 Retry Queue</text>
+  <text x="620" y="388" text-anchor="middle" fill="#64748b" font-size="8">Exponential</text>
+  <text x="620" y="400" text-anchor="middle" fill="#64748b" font-size="8">Backoff</text>
+  <line x1="515" y1="390" x2="558" y2="378" stroke="#ef4444" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrow)"/>
+  <!-- Dead Letter -->
+  <rect x="560" y="430" width="120" height="40" rx="8" fill="#64748b15" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="620" y="448" text-anchor="middle" fill="#94a3b8" font-size="9">💀 Dead Letter</text>
+  <text x="620" y="462" text-anchor="middle" fill="#64748b" font-size="8">Queue</text>
+  <line x1="620" y1="408" x2="620" y2="428" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrow)"/>
+  <!-- Signature annotation -->
+  <rect x="40" y="348" width="70" height="60" rx="6" fill="#22c55e10" stroke="#22c55e" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="75" y="372" text-anchor="middle" fill="#4ade80" font-size="8">🔏 HMAC</text>
+  <text x="75" y="386" text-anchor="middle" fill="#4ade80" font-size="8">Signature</text>
+  <text x="75" y="400" text-anchor="middle" fill="#4ade80" font-size="8">Verify</text>
+  <line x1="110" y1="378" x2="143" y2="378" stroke="#22c55e" stroke-width="1" stroke-dasharray="3,3"/>
+  <!-- Legend -->
+  <text x="360" y="500" text-anchor="middle" fill="#64748b" font-size="9">Retry: 1s → 5s → 25s → 125s → 625s (Exponential Backoff, max 5 attempts)</text>
+</svg><div class="arch-diagram-caption">Webhook Service — Event-driven Delivery with Retry & Dead Letter Queue</div></div><h2 id="section-1">Event Flow</h2>
 <h3 id="section-2">Event to Webhook Flow</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. <span class="hljs-keyword">Event</span> Generated
    ├── <span class="hljs-keyword">Event</span> <span class="hljs-keyword">type</span>: payment.success

@@ -52,7 +52,7 @@
     <!-- Sidebar -->
     <aside class="gen-sidebar" id="gen-sidebar">
       <div class="gen-sidebar-header">
-        <a href="/problems/category-social-feeds" class="gen-sidebar-back">← Social Feeds & Content Platforms</a>
+        <a href="/problems/category-social-feeds.html" class="gen-sidebar-back">← Social Feeds & Content Platforms</a>
         <h2 class="gen-sidebar-title">Twitter</h2>
       </div>
       <nav class="gen-sidebar-files">
@@ -85,7 +85,6 @@
       
 
       <div class="gen-animation-embed"><iframe src="/animations/fan-out.html" title="Interactive: Fan-out Strategies" loading="lazy" sandbox="allow-scripts"></iframe></div>
-      <div class="gen-animation-embed"><iframe src="/animations/fan-out.html" title="Fan-out Strategies" loading="lazy" sandbox="allow-scripts"></iframe></div>
       <article class="gen-article markdown-content">
         <h1>Design Twitter - System Architecture</h1>
 <h2 id="section-0">High-Level Architecture Overview</h2>
@@ -99,55 +98,97 @@
 <li><strong>Read-Optimized</strong>: Heavy caching and denormalization for read performance</li>
 </ul>
 <h3 id="section-2">System Architecture Diagram</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
-│                        Client Layer                             │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐       │
-│  │   iOS    │  │ Android  │  │   Web    │  │  Desktop │       │
-│  │   <span class="hljs-keyword">App</span>    │  │   <span class="hljs-keyword">App</span>    │  │ Browser  │  │   <span class="hljs-keyword">App</span>    │       │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘       │
-└───────┼─────────────┼─────────────┼─────────────┼──────────────┘
-        │             │             │             │
-        └─────────────┴─────────────┴─────────────┘
-                      │
-        ┌─────────────┴─────────────┐
-        │   <span class="hljs-keyword">Global</span> Load Balancer    │
-        │   (GeoDNS + Anycast)      │
-        └─────────────┬─────────────┘
-                      │
-        ┌─────────────┴─────────────┐
-        │      API Gateway          │
-        │  (Auth, Rate Limit, SSL)  │
-        └─────────────┬─────────────┘
-                      │
-        ┌─────────────┴─────────────────────────────┐
-        │                                           │
-┌───────┴────────┐                    ┌─────────────┴──────────┐
-│  Write Path    │                    │     <span class="hljs-keyword">Read</span> Path          │
-│  (Tweet <span class="hljs-keyword">Post</span>)  │                    │  (Timeline Fetch)      │
-└───────┬────────┘                    └─────────────┬──────────┘
-        │                                           │
-┌───────┴────────┐                    ┌─────────────┴──────────┐
-│  Tweet Service │                    │  Timeline Service      │
-└───────┬────────┘                    └─────────────┬──────────┘
-        │                                           │
-┌───────┴────────┐                    ┌─────────────┴──────────┐
-│  Fan-<span class="hljs-keyword">out</span>       │                    │  Timeline Cache        │
-│  Service       │                    │  (Redis)               │
-└───────┬────────┘                    └─────────────┬──────────┘
-        │                                           │
-┌───────┴────────┐                    ┌─────────────┴──────────┐
-│  Message Queue │                    │  Timeline <span class="hljs-keyword">DB</span>           │
-│  (Kafka)       │                    │  (Cassandra)           │
-└───────┬────────┘                    └────────────────────────┘
-        │
-┌───────┴────────────────────────────────────────────┐
-│                 Data Layer                         │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐        │
-│  │  Tweet   │  │  User    │  │  Social  │        │
-│  │  <span class="hljs-keyword">DB</span>      │  │  <span class="hljs-keyword">DB</span>      │  │  <span class="hljs-keyword">Graph</span>   │        │
-│  │(Cassandra│  │(Postgres)│  │  <span class="hljs-keyword">DB</span>      │        │
-│  └──────────┘  └──────────┘  └──────────┘        │
-└────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-3">Core Services Architecture</h2>
+<div class="arch-diagram">
+<svg viewBox="0 0 720 580" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <!-- Client Layer -->
+  <rect x="60" y="10" width="600" height="70" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="30" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">CLIENT LAYER</text>
+  <rect x="90" y="40" width="100" height="30" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="140" y="59" text-anchor="middle" fill="#a5b4fc" font-size="10">📱 iOS</text>
+  <rect x="210" y="40" width="100" height="30" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="260" y="59" text-anchor="middle" fill="#a5b4fc" font-size="10">🤖 Android</text>
+  <rect x="330" y="40" width="100" height="30" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="380" y="59" text-anchor="middle" fill="#a5b4fc" font-size="10">🌐 Web</text>
+  <rect x="450" y="40" width="100" height="30" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="500" y="59" text-anchor="middle" fill="#a5b4fc" font-size="10">🖥️ Desktop</text>
+  
+  <!-- Arrow down -->
+  <line x1="360" y1="80" x2="360" y2="100" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  
+  <!-- Load Balancer -->
+  <rect x="220" y="100" width="280" height="40" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="360" y="124" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">🌍 Global Load Balancer (GeoDNS + Anycast)</text>
+  
+  <!-- Arrow down -->
+  <line x1="360" y1="140" x2="360" y2="160" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  
+  <!-- API Gateway -->
+  <rect x="220" y="160" width="280" height="40" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="360" y="184" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">🔐 API Gateway (Auth, Rate Limit, TLS)</text>
+  
+  <!-- Split arrows -->
+  <line x1="280" y1="200" x2="180" y2="230" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="440" y1="200" x2="540" y2="230" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  
+  <!-- Write Path -->
+  <rect x="80" y="230" width="200" height="35" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="180" y="252" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="600">✍️ Write Path (Tweet Post)</text>
+  
+  <!-- Read Path -->
+  <rect x="440" y="230" width="200" height="35" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="540" y="252" text-anchor="middle" fill="#86efac" font-size="11" font-weight="600">📖 Read Path (Timeline)</text>
+  
+  <!-- Write services -->
+  <line x1="180" y1="265" x2="180" y2="285" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <rect x="100" y="285" width="160" height="30" rx="6" fill="#1e293b" stroke="#ef4444" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="180" y="304" text-anchor="middle" fill="#e2e8f0" font-size="10">Tweet Service</text>
+  
+  <line x1="180" y1="315" x2="180" y2="335" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <rect x="100" y="335" width="160" height="30" rx="6" fill="#1e293b" stroke="#ef4444" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="180" y="354" text-anchor="middle" fill="#e2e8f0" font-size="10">Fan-out Service</text>
+  
+  <line x1="180" y1="365" x2="180" y2="385" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <rect x="100" y="385" width="160" height="30" rx="6" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1"/>
+  <text x="180" y="404" text-anchor="middle" fill="#c4b5fd" font-size="10">📨 Kafka (Message Queue)</text>
+  
+  <!-- Read services -->
+  <line x1="540" y1="265" x2="540" y2="285" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <rect x="460" y="285" width="160" height="30" rx="6" fill="#1e293b" stroke="#22c55e" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="540" y="304" text-anchor="middle" fill="#e2e8f0" font-size="10">Timeline Service</text>
+  
+  <line x1="540" y1="315" x2="540" y2="335" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <rect x="460" y="335" width="160" height="30" rx="6" fill="#ef444415" stroke="#ef4444" stroke-width="1"/>
+  <text x="540" y="354" text-anchor="middle" fill="#fca5a5" font-size="10">⚡ Redis (Timeline Cache)</text>
+  
+  <line x1="540" y1="365" x2="540" y2="385" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <rect x="460" y="385" width="160" height="30" rx="6" fill="#3b82f615" stroke="#3b82f6" stroke-width="1"/>
+  <text x="540" y="404" text-anchor="middle" fill="#93c5fd" font-size="10">📀 Cassandra (Timeline DB)</text>
+  
+  <!-- Data Layer -->
+  <rect x="80" y="440" width="560" height="90" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="460" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">DATA LAYER</text>
+  <rect x="120" y="470" width="140" height="45" rx="6" fill="#3b82f615" stroke="#3b82f6" stroke-width="1"/>
+  <text x="190" y="490" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">Tweet DB</text>
+  <text x="190" y="505" text-anchor="middle" fill="#64748b" font-size="9">Cassandra</text>
+  <rect x="290" y="470" width="140" height="45" rx="6" fill="#22c55e15" stroke="#22c55e" stroke-width="1"/>
+  <text x="360" y="490" text-anchor="middle" fill="#86efac" font-size="10" font-weight="600">User DB</text>
+  <text x="360" y="505" text-anchor="middle" fill="#64748b" font-size="9">PostgreSQL</text>
+  <rect x="460" y="470" width="140" height="45" rx="6" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1"/>
+  <text x="530" y="490" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">Social Graph</text>
+  <text x="530" y="505" text-anchor="middle" fill="#64748b" font-size="9">Neo4j / TAO</text>
+  
+  <!-- Connecting lines from Kafka to Data Layer -->
+  <line x1="180" y1="415" x2="180" y2="440" stroke="#475569" stroke-width="1" stroke-dasharray="3,3"/>
+  
+  <!-- Arrow marker definition -->
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#475569"/>
+    </marker>
+  </defs>
+</svg>
+<div class="arch-diagram-caption">Twitter high-level architecture — Write path (fan-out on write) vs Read path (pre-computed timelines)</div>
+</div><h2 id="section-3">Core Services Architecture</h2>
 <h3 id="section-4">1. Tweet Service</h3>
 <p><strong>Responsibilities</strong>:</p>
 <ul>
@@ -213,28 +254,52 @@ Timeline = Pre-computed timeline + Celebrity tweets (fetched <span class="hljs-k
 <li>Handle fan-out failures and retries</li>
 </ul>
 <p><strong>Fan-out Architecture</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐
-│  Tweet Posted   │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  Fan<span class="hljs-operator">-</span><span class="hljs-keyword">out</span> Worker │
-│  (Kafka Consumer)│
-└────────┬────────┘
-         │
-┌────────┴────────────────────────┐
-│  <span class="hljs-keyword">Get</span> Followers <span class="hljs-keyword">from</span> Social Graph│
-└────────┬────────────────────────┘
-         │
-┌────────┴────────┐
-│  Batch Writes   │
-│  (<span class="hljs-number">1000</span> <span class="hljs-keyword">per</span> batch)│
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  Timeline DB    │
-│  Write          │
-└─────────────────┘</code></pre></div><p><strong>Fan-out Optimization</strong>:</p>
+<div class="arch-diagram">
+<svg viewBox="0 0 400 420" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow-fanout" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <!-- Tweet Posted -->
+  <rect x="120" y="10" width="160" height="40" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="200" y="35" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="600">📝 Tweet Posted</text>
+
+  <!-- Arrow -->
+  <line x1="200" y1="50" x2="200" y2="80" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fanout)"/>
+
+  <!-- Fan-out Worker -->
+  <rect x="100" y="80" width="200" height="45" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="200" y="100" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="600">⚙️ Fan-out Worker</text>
+  <text x="200" y="115" text-anchor="middle" fill="#64748b" font-size="9">Kafka Consumer</text>
+
+  <!-- Arrow -->
+  <line x1="200" y1="125" x2="200" y2="155" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fanout)"/>
+
+  <!-- Get Followers -->
+  <rect x="65" y="155" width="270" height="45" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="200" y="175" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">🔗 Get Followers from Social Graph</text>
+  <text x="200" y="190" text-anchor="middle" fill="#64748b" font-size="9">Query follower list</text>
+
+  <!-- Arrow -->
+  <line x1="200" y1="200" x2="200" y2="230" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fanout)"/>
+
+  <!-- Batch Writes -->
+  <rect x="100" y="230" width="200" height="45" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="200" y="250" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">📦 Batch Writes</text>
+  <text x="200" y="265" text-anchor="middle" fill="#64748b" font-size="9">1000 per batch</text>
+
+  <!-- Arrow -->
+  <line x1="200" y1="275" x2="200" y2="305" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fanout)"/>
+
+  <!-- Timeline DB Write -->
+  <rect x="100" y="305" width="200" height="45" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="200" y="325" text-anchor="middle" fill="#86efac" font-size="11" font-weight="600">📀 Timeline DB Write</text>
+  <text x="200" y="340" text-anchor="middle" fill="#64748b" font-size="9">Cassandra</text>
+</svg>
+<div class="arch-diagram-caption">Fan-out service architecture — distributing tweets to follower timelines in batches</div>
+</div><p><strong>Fan-out Optimization</strong>:</p>
 <ul>
 <li>Batch writes: 1000 timeline inserts per batch</li>
 <li>Parallel processing: 100 workers processing fan-out</li>
@@ -306,43 +371,82 @@ GET    /api/v1/users/:<span class="hljs-built_in">id</span>/follows/:target_id -
 <li>Handle media deletion</li>
 </ul>
 <p><strong>Media Processing Pipeline</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐
-│  <span class="hljs-variable">Client</span> <span class="hljs-variable">Upload</span>  │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-variable">Upload</span> <span class="hljs-variable">Service</span> │
-│  <span class="hljs-punctuation">(</span><span class="hljs-variable">Pre</span><span class="hljs-operator">-</span><span class="hljs-variable">signed</span> <span class="hljs-built_in">URL</span><span class="hljs-punctuation">)</span>│
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-variable">S3</span> <span class="hljs-variable">Upload</span>      │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-variable">S3</span> <span class="hljs-variable">Event</span>       │
-│  <span class="hljs-built_in">Trigger</span>        │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-variable">Processing</span>     │
-│  <span class="hljs-variable">Lambda</span><span class="hljs-operator">/</span><span class="hljs-variable">Worker</span>  │
-└────────┬────────┘
-         │
-┌────────┴────────────────────┐
-│  <span class="hljs-built_in">Image</span><span class="hljs-operator">:</span> <span class="hljs-variable">Resize</span><span class="hljs-operator">,</span> <span class="hljs-built_in">Compress</span>    │
-│  <span class="hljs-built_in">Video</span><span class="hljs-operator">:</span> <span class="hljs-variable">Transcode</span><span class="hljs-operator">,</span> <span class="hljs-built_in">Thumbnail</span>│
-└────────┬────────────────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-variable">Store</span> <span class="hljs-variable">Processed</span>│
-│  <span class="hljs-variable">Media</span> <span class="hljs-variable">in</span> <span class="hljs-variable">S3</span>    │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-built_in">Update</span> <span class="hljs-variable">Media</span>   │
-│  <span class="hljs-variable">Metadata</span> <span class="hljs-variable">DB</span>    │
-└─────────────────┘</code></pre></div><h3 id="section-10">7. Search Service</h3>
+<div class="arch-diagram">
+<svg viewBox="0 0 440 620" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow-media" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <!-- Client Upload -->
+  <rect x="140" y="10" width="160" height="40" rx="8" fill="#6366f115" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="220" y="35" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="600">📱 Client Upload</text>
+
+  <!-- Arrow -->
+  <line x1="220" y1="50" x2="220" y2="80" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+
+  <!-- Upload Service -->
+  <rect x="120" y="80" width="200" height="45" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="220" y="100" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">🔐 Upload Service</text>
+  <text x="220" y="115" text-anchor="middle" fill="#64748b" font-size="9">Pre-signed URL</text>
+
+  <!-- Arrow -->
+  <line x1="220" y1="125" x2="220" y2="155" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+
+  <!-- S3 Upload -->
+  <rect x="140" y="155" width="160" height="40" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="220" y="180" text-anchor="middle" fill="#86efac" font-size="11" font-weight="600">☁️ S3 Upload</text>
+
+  <!-- Arrow -->
+  <line x1="220" y1="195" x2="220" y2="225" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+
+  <!-- S3 Event Trigger -->
+  <rect x="120" y="225" width="200" height="45" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="220" y="245" text-anchor="middle" fill="#86efac" font-size="11" font-weight="600">⚡ S3 Event Trigger</text>
+  <text x="220" y="260" text-anchor="middle" fill="#64748b" font-size="9">Object Created notification</text>
+
+  <!-- Arrow -->
+  <line x1="220" y1="270" x2="220" y2="300" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+
+  <!-- Processing Lambda/Worker -->
+  <rect x="110" y="300" width="220" height="45" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="220" y="320" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="600">⚙️ Processing Lambda/Worker</text>
+  <text x="220" y="335" text-anchor="middle" fill="#64748b" font-size="9">Media transformation</text>
+
+  <!-- Branch arrows -->
+  <line x1="160" y1="345" x2="110" y2="375" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+  <line x1="280" y1="345" x2="330" y2="375" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+
+  <!-- Image Processing -->
+  <rect x="20" y="375" width="180" height="45" rx="8" fill="#06b6d415" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="110" y="395" text-anchor="middle" fill="#67e8f9" font-size="10" font-weight="600">🖼️ Image Processing</text>
+  <text x="110" y="410" text-anchor="middle" fill="#64748b" font-size="9">Resize, Compress</text>
+
+  <!-- Video Processing -->
+  <rect x="240" y="375" width="180" height="45" rx="8" fill="#06b6d415" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="330" y="395" text-anchor="middle" fill="#67e8f9" font-size="10" font-weight="600">🎬 Video Processing</text>
+  <text x="330" y="410" text-anchor="middle" fill="#64748b" font-size="9">Transcode, Thumbnail</text>
+
+  <!-- Merge arrows -->
+  <line x1="110" y1="420" x2="170" y2="450" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+  <line x1="330" y1="420" x2="270" y2="450" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+
+  <!-- Store Processed Media -->
+  <rect x="110" y="450" width="220" height="45" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="220" y="470" text-anchor="middle" fill="#86efac" font-size="11" font-weight="600">☁️ Store Processed Media</text>
+  <text x="220" y="485" text-anchor="middle" fill="#64748b" font-size="9">S3 (multiple sizes/formats)</text>
+
+  <!-- Arrow -->
+  <line x1="220" y1="495" x2="220" y2="525" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-media)"/>
+
+  <!-- Update Media Metadata DB -->
+  <rect x="110" y="525" width="220" height="45" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="220" y="545" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">📀 Update Media Metadata DB</text>
+  <text x="220" y="560" text-anchor="middle" fill="#64748b" font-size="9">URLs, dimensions, status</text>
+</svg>
+<div class="arch-diagram-caption">Media processing pipeline — upload, transform, and store media assets with parallel image/video processing</div>
+</div><h3 id="section-10">7. Search Service</h3>
 <p><strong>Responsibilities</strong>:</p>
 <ul>
 <li>Index tweets for full-text search</li>
@@ -352,25 +456,47 @@ GET    /api/v1/users/:<span class="hljs-built_in">id</span>/follows/:target_id -
 <li>Real-time index updates</li>
 </ul>
 <p><strong>Search Architecture</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐
-│  Tweet Posted   │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  Kafka Stream   │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  Index Worker   │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  Elasticsearch  │
-│  <span class="hljs-keyword">Cluster</span>        │
-└─────────────────┘
+<div class="arch-diagram">
+<svg viewBox="0 0 400 350" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow-search" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#475569"/>
+    </marker>
+  </defs>
 
-<span class="hljs-keyword">Search</span> <span class="hljs-keyword">Query</span> Flow:
-Client → API Gateway → <span class="hljs-keyword">Search</span> Service → Elasticsearch → Results</code></pre></div><p><strong>Index Structure</strong>:</p>
+  <!-- Tweet Posted -->
+  <rect x="120" y="10" width="160" height="40" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="200" y="35" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="600">📝 Tweet Posted</text>
+
+  <!-- Arrow -->
+  <line x1="200" y1="50" x2="200" y2="80" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-search)"/>
+
+  <!-- Kafka Stream -->
+  <rect x="120" y="80" width="160" height="40" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="200" y="105" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="600">📨 Kafka Stream</text>
+
+  <!-- Arrow -->
+  <line x1="200" y1="120" x2="200" y2="150" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-search)"/>
+
+  <!-- Index Worker -->
+  <rect x="120" y="150" width="160" height="40" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="200" y="175" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">⚙️ Index Worker</text>
+
+  <!-- Arrow -->
+  <line x1="200" y1="190" x2="200" y2="220" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-search)"/>
+
+  <!-- Elasticsearch Cluster -->
+  <rect x="100" y="220" width="200" height="45" rx="8" fill="#06b6d415" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="200" y="240" text-anchor="middle" fill="#67e8f9" font-size="11" font-weight="600">🔍 Elasticsearch Cluster</text>
+  <text x="200" y="255" text-anchor="middle" fill="#64748b" font-size="9">Full-text search index</text>
+
+  <!-- Search Query Flow -->
+  <rect x="30" y="290" width="340" height="40" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="200" y="307" text-anchor="middle" fill="#64748b" font-size="9" font-weight="600">SEARCH QUERY FLOW</text>
+  <text x="200" y="322" text-anchor="middle" fill="#e2e8f0" font-size="9">Client → API Gateway → Search Service → Elasticsearch → Results</text>
+</svg>
+<div class="arch-diagram-caption">Search indexing pipeline — real-time tweet indexing via Kafka for full-text search</div>
+</div><p><strong>Index Structure</strong>:</p>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;tweet_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;123456789&quot;</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;user_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;987654321&quot;</span><span class="hljs-punctuation">,</span>

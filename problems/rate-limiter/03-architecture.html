@@ -52,7 +52,7 @@
     <!-- Sidebar -->
     <aside class="gen-sidebar" id="gen-sidebar">
       <div class="gen-sidebar-header">
-        <a href="/problems/category-events-queues" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
+        <a href="/problems/category-events-queues.html" class="gen-sidebar-back">← Events, Queues & Rate Limiting</a>
         <h2 class="gen-sidebar-title">Rate Limiter</h2>
       </div>
       <nav class="gen-sidebar-files">
@@ -97,60 +97,163 @@
 <li><strong>Fail-Safe Design</strong>: Configurable fail-open or fail-closed behavior</li>
 </ul>
 <h3 id="section-2">Core Architecture Components</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   API Clients   │    │   Web Apps      │    │   Mobile Apps   │
-│                 │    │                 │    │                 │
-└─────────┬───────┘    └─────────┬───────┘    └─────────┬───────┘
-          │                      │                      │
-          └──────────────────────┼──────────────────────┘
-                                 │
-                    ┌─────────────┴─────────────┐
-                    │     <span class="hljs-keyword">Load</span> Balancer         │
-                    │   (Geographic Routing)    │
-                    └─────────────┬─────────────┘
-                                 │
-                    ┌─────────────┴─────────────┐
-                    │   Rate Limiter Gateway    │
-                    │  (Request Interception)   │
-                    └─────────────┬─────────────┘
-                                 │
-        ┌────────────────────────┼────────────────────────┐
-        │                       │                        │
-┌───────┴────────┐    ┌─────────┴─────────┐    ┌────────┴────────┐
-│  Rate <span class="hljs-keyword">Limit</span>    │    │   <span class="hljs-keyword">Configuration</span>   │    │   Metrics &amp;     │
-│  Engine        │    │   Service         │    │   Analytics     │
-└───────┬────────┘    └─────────┬─────────┘    └────────┬────────┘
-        │                       │                       │
-        └───────────────────────┼───────────────────────┘
-                               │
-                    ┌──────────┴──────────┐
-                    │   Data Layer        │
-                    │ (Redis + <span class="hljs-keyword">Database</span>)  │
-                    └─────────────────────┘</code></pre></div><h2 id="section-3">Rate Limiting Gateway</h2>
+<div class="arch-diagram"><svg viewBox="0 0 720 520" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
+
+  <!-- Clients -->
+  <rect x="60" y="10" width="600" height="60" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="28" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">CLIENT LAYER</text>
+  <rect x="90" y="35" width="140" height="28" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="160" y="53" text-anchor="middle" fill="#a5b4fc" font-size="10">🖥️ API Clients</text>
+  <rect x="260" y="35" width="140" height="28" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="330" y="53" text-anchor="middle" fill="#a5b4fc" font-size="10">🌐 Web Apps</text>
+  <rect x="430" y="35" width="140" height="28" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="500" y="53" text-anchor="middle" fill="#a5b4fc" font-size="10">📱 Mobile Apps</text>
+
+  <!-- Arrow to LB -->
+  <line x1="360" y1="70" x2="360" y2="95" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Load Balancer -->
+  <rect x="200" y="95" width="320" height="40" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="360" y="119" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">🌍 Load Balancer (Geographic Routing)</text>
+
+  <!-- Arrow to API Gateway -->
+  <line x1="360" y1="135" x2="360" y2="160" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- API Gateway -->
+  <rect x="200" y="160" width="320" height="40" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="360" y="184" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">🔐 API Gateway (Auth + TLS)</text>
+
+  <!-- Arrow to Rate Limiter -->
+  <line x1="360" y1="200" x2="360" y2="225" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Rate Limiter Middleware -->
+  <rect x="160" y="225" width="400" height="45" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="360" y="245" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="600">🛡️ Rate Limiter Middleware</text>
+  <text x="360" y="261" text-anchor="middle" fill="#64748b" font-size="9">Token Bucket · Sliding Window · Fixed Window</text>
+
+  <!-- Arrows from Rate Limiter to services -->
+  <line x1="250" y1="270" x2="150" y2="310" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="360" y1="270" x2="360" y2="310" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="470" y1="270" x2="570" y2="310" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Rate Limit Engine -->
+  <rect x="70" y="310" width="160" height="45" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1"/>
+  <text x="150" y="330" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="600">⚡ Rate Limit Engine</text>
+  <text x="150" y="346" text-anchor="middle" fill="#64748b" font-size="9">Counter Check + Update</text>
+
+  <!-- Config Service -->
+  <rect x="270" y="310" width="180" height="45" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1"/>
+  <text x="360" y="330" text-anchor="middle" fill="#c4b5fd" font-size="10" font-weight="600">⚙️ Config Service</text>
+  <text x="360" y="346" text-anchor="middle" fill="#64748b" font-size="9">Rules & Policies</text>
+
+  <!-- Metrics -->
+  <rect x="490" y="310" width="160" height="45" rx="8" fill="#06b6d415" stroke="#06b6d4" stroke-width="1"/>
+  <text x="570" y="330" text-anchor="middle" fill="#67e8f9" font-size="10" font-weight="600">📊 Metrics & Analytics</text>
+  <text x="570" y="346" text-anchor="middle" fill="#64748b" font-size="9">Monitoring + Alerts</text>
+
+  <!-- Arrows to data layer -->
+  <line x1="150" y1="355" x2="150" y2="390" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="360" y1="355" x2="360" y2="390" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Redis -->
+  <rect x="70" y="390" width="160" height="45" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="150" y="410" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">🗄️ Redis Cluster</text>
+  <text x="150" y="426" text-anchor="middle" fill="#64748b" font-size="9">Token Bucket State</text>
+
+  <!-- Database -->
+  <rect x="280" y="390" width="160" height="45" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="360" y="410" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">🗃️ PostgreSQL</text>
+  <text x="360" y="426" text-anchor="middle" fill="#64748b" font-size="9">Rules + Audit Logs</text>
+
+  <!-- Distributed Sync -->
+  <rect x="200" y="460" width="320" height="40" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="360" y="484" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="600">🔄 Distributed Sync (Cross-Instance Coordination)</text>
+
+  <!-- Sync arrows -->
+  <line x1="150" y1="435" x2="280" y2="460" stroke="#8b5cf6" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+  <line x1="360" y1="435" x2="360" y2="460" stroke="#8b5cf6" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+  <!-- Backend arrow -->
+  <line x1="560" y1="270" x2="620" y2="270" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="680" y="274" text-anchor="middle" fill="#4ade80" font-size="9">→ Backend Services</text>
+</svg><div class="arch-diagram-caption">Rate Limiter System Architecture — Distributed rate limiting with multiple algorithms and Redis-backed state</div></div><h2 id="section-3">Rate Limiting Gateway</h2>
 <h3 id="section-4">Request Interception Flow</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client Request
-      │
-      ▼
-┌─────────────────┐
-│ Extract         │
-│ Identifiers     │  ← <span class="hljs-keyword">User</span> ID, IP, API Key, Endpoint
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│ <span class="hljs-keyword">Fetch</span> Rate      │
-│ <span class="hljs-keyword">Limit</span> Rules     │  ← <span class="hljs-keyword">Configuration</span> Service
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│ <span class="hljs-keyword">Check</span> Counter   │
-│ (Redis)         │  ← <span class="hljs-keyword">Current</span> <span class="hljs-keyword">usage</span>
-└────────┬────────┘
-         │
-         ├─── <span class="hljs-keyword">Within</span> <span class="hljs-keyword">Limit</span> ───→ Allow Request ───→ <span class="hljs-keyword">Increment</span> Counter
-         │
-         └─── Exceeded Limit ──→ Reject Request ──→ Return <span class="hljs-number">429</span></code></pre></div><h3 id="section-5">Gateway Components</h3>
+<div class="arch-diagram"><svg viewBox="0 0 680 520" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow-rl1" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker>
+    <marker id="arrow-rl1-green" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#22c55e"/></marker>
+    <marker id="arrow-rl1-red" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#ef4444"/></marker>
+  </defs>
+
+  <!-- Client Request -->
+  <rect x="240" y="15" width="200" height="40" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="340" y="40" text-anchor="middle" fill="#93c5fd" font-size="12" font-weight="600">📨 Client Request</text>
+
+  <!-- Arrow down -->
+  <line x1="340" y1="55" x2="340" y2="85" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl1)"/>
+
+  <!-- Extract Identifiers -->
+  <rect x="210" y="85" width="260" height="50" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="340" y="107" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="600">Extract Identifiers</text>
+  <text x="340" y="125" text-anchor="middle" fill="#64748b" font-size="9">User ID · IP Address · API Key · Endpoint</text>
+
+  <!-- Arrow down -->
+  <line x1="340" y1="135" x2="340" y2="165" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl1)"/>
+
+  <!-- Fetch Rate Limit Rules -->
+  <rect x="210" y="165" width="260" height="50" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="340" y="187" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">Fetch Rate Limit Rules</text>
+  <text x="340" y="205" text-anchor="middle" fill="#64748b" font-size="9">From Configuration Service</text>
+
+  <!-- Config Service annotation -->
+  <rect x="510" y="170" width="140" height="36" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="580" y="192" text-anchor="middle" fill="#64748b" font-size="9">⚙️ Config Service</text>
+  <line x1="470" y1="190" x2="510" y2="190" stroke="#334155" stroke-width="1" stroke-dasharray="4,3"/>
+
+  <!-- Arrow down -->
+  <line x1="340" y1="215" x2="340" y2="245" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl1)"/>
+
+  <!-- Check Counter -->
+  <rect x="210" y="245" width="260" height="50" rx="8" fill="#06b6d415" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="340" y="267" text-anchor="middle" fill="#67e8f9" font-size="11" font-weight="600">Check Counter (Redis)</text>
+  <text x="340" y="285" text-anchor="middle" fill="#64748b" font-size="9">Current usage vs. limit</text>
+
+  <!-- Redis annotation -->
+  <rect x="510" y="250" width="140" height="36" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="580" y="272" text-anchor="middle" fill="#64748b" font-size="9">🗄️ Redis Cluster</text>
+  <line x1="470" y1="270" x2="510" y2="270" stroke="#334155" stroke-width="1" stroke-dasharray="4,3"/>
+
+  <!-- Decision diamond -->
+  <polygon points="340,320 420,360 340,400 260,360" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="340" y="356" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">Within</text>
+  <text x="340" y="370" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">Limit?</text>
+
+  <!-- Arrow to decision -->
+  <line x1="340" y1="295" x2="340" y2="320" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl1)"/>
+
+  <!-- YES path - Allow -->
+  <line x1="420" y1="360" x2="490" y2="360" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arrow-rl1-green)"/>
+  <text x="455" y="352" text-anchor="middle" fill="#22c55e" font-size="9" font-weight="600">YES</text>
+
+  <rect x="490" y="340" width="160" height="40" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="570" y="357" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="600">✓ Allow Request</text>
+  <text x="570" y="372" text-anchor="middle" fill="#64748b" font-size="9">Increment Counter</text>
+
+  <!-- NO path - Reject -->
+  <line x1="340" y1="400" x2="340" y2="440" stroke="#ef4444" stroke-width="1.5" marker-end="url(#arrow-rl1-red)"/>
+  <text x="355" y="420" fill="#ef4444" font-size="9" font-weight="600">NO</text>
+
+  <rect x="240" y="440" width="200" height="50" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="340" y="462" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="600">✗ Reject Request</text>
+  <text x="340" y="480" text-anchor="middle" fill="#64748b" font-size="9">Return 429 + Retry-After Header</text>
+
+  <!-- Response headers box -->
+  <rect x="30" y="340" width="190" height="60" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="125" y="358" text-anchor="middle" fill="#64748b" font-size="9" font-weight="600">Response Headers:</text>
+  <text x="125" y="374" text-anchor="middle" fill="#e2e8f0" font-size="8">X-RateLimit-Remaining: 0</text>
+  <text x="125" y="388" text-anchor="middle" fill="#e2e8f0" font-size="8">X-RateLimit-Reset: 1704723660</text>
+</svg><div class="arch-diagram-caption">Request Interception Flow — Each request is evaluated against rate limit rules before reaching backend services</div></div><h3 id="section-5">Gateway Components</h3>
 <ul>
 <li><strong>Request Parser</strong>: Extract rate limiting identifiers from requests</li>
 <li><strong>Rule Matcher</strong>: Match request to applicable rate limiting rules</li>
@@ -161,215 +264,491 @@
 </ul>
 <h2 id="section-6">Rate Limiting Algorithms Implementation</h2>
 <h3 id="section-7">Token Bucket Algorithm</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
-│                    Token Bucket                         │
-├─────────────────────────────────────────────────────────┤
-│  <span class="hljs-params">Capacity:</span> <span class="hljs-number">100</span> tokens                                   │
-│  Refill <span class="hljs-params">Rate:</span> <span class="hljs-number">10</span> tokens<span class="hljs-symbol">/second</span>                          │
-│  Current <span class="hljs-params">Tokens:</span> <span class="hljs-number">75</span>                                     │
-│                                                         │
-│  <span class="hljs-params">Algorithm:</span>                                             │
-│  <span class="hljs-number">1</span>. Calculate tokens to add since last refill           │
-│  <span class="hljs-number">2</span>. Add tokens (up to capacity)                         │
-│  <span class="hljs-number">3</span>. Check <span class="hljs-keyword">if</span> enough tokens for request                  │
-│  <span class="hljs-number">4</span>. If <span class="hljs-params">yes:</span> consume tokens, allow request               │
-│  <span class="hljs-number">5</span>. If <span class="hljs-params">no:</span> reject request <span class="hljs-keyword">with</span> retry-after              │
-└─────────────────────────────────────────────────────────┘
+<div class="arch-diagram"><svg viewBox="0 0 700 480" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow-rl2" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker>
+    <marker id="arrow-rl2-green" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#22c55e"/></marker>
+  </defs>
 
-Redis Data <span class="hljs-params">Structure:</span>
-{
-  <span class="hljs-string">&quot;user:12345:tokens&quot;</span>: <span class="hljs-number">75</span>,
-  <span class="hljs-string">&quot;user:12345:last_refill&quot;</span>: <span class="hljs-number">1704723600</span>,
-  <span class="hljs-string">&quot;user:12345:capacity&quot;</span>: <span class="hljs-number">100</span>,
-  <span class="hljs-string">&quot;user:12345:refill_rate&quot;</span>: <span class="hljs-number">10</span>
-}</code></pre></div><h3 id="section-8">Sliding Window Counter Algorithm</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">┌─────────────────────────────────────────────────────────┐</span>
-<span class="hljs-string">│</span>              <span class="hljs-string">Sliding</span> <span class="hljs-string">Window</span> <span class="hljs-string">Counter</span>                     <span class="hljs-string">│</span>
-<span class="hljs-string">├─────────────────────────────────────────────────────────┤</span>
-<span class="hljs-string">│</span>  <span class="hljs-attr">Window Size:</span> <span class="hljs-number">1</span> <span class="hljs-string">hour</span>                                    <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>  <span class="hljs-attr">Limit:</span> <span class="hljs-number">1000 </span><span class="hljs-string">requests</span>                                   <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>                                                         <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>  <span class="hljs-attr">Previous Window (10:00-11:00):</span> <span class="hljs-number">800</span> <span class="hljs-string">requests</span>            <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>  <span class="hljs-attr">Current Window (11:00-12:00):</span> <span class="hljs-number">300</span> <span class="hljs-string">requests</span>             <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>  <span class="hljs-attr">Current Time:</span> <span class="hljs-number">11</span><span class="hljs-string">:30</span> <span class="hljs-string">(50%</span> <span class="hljs-string">into</span> <span class="hljs-string">current</span> <span class="hljs-string">window)</span>          <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>                                                         <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>  <span class="hljs-attr">Weighted Count:</span>                                        <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>  <span class="hljs-string">=</span> <span class="hljs-string">(Previous</span> <span class="hljs-string">×</span> <span class="hljs-string">(1</span> <span class="hljs-bullet">-</span> <span class="hljs-number">0.5</span><span class="hljs-string">))</span> <span class="hljs-string">+</span> <span class="hljs-string">Current</span>                     <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>  <span class="hljs-string">=</span> <span class="hljs-string">(800</span> <span class="hljs-string">×</span> <span class="hljs-number">0.5</span><span class="hljs-string">)</span> <span class="hljs-string">+</span> <span class="hljs-number">300</span> <span class="hljs-string">=</span> <span class="hljs-number">700</span> <span class="hljs-string">requests</span>                     <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>                                                         <span class="hljs-string">│</span>
-<span class="hljs-string">│</span>  <span class="hljs-attr">Decision:</span> <span class="hljs-number">700</span> <span class="hljs-string">&lt;</span> <span class="hljs-number">1000</span> <span class="hljs-string">→</span> <span class="hljs-string">Allow</span> <span class="hljs-string">Request</span>                   <span class="hljs-string">│</span>
-<span class="hljs-string">└─────────────────────────────────────────────────────────┘</span>
+  <!-- Title -->
+  <rect x="20" y="10" width="660" height="35" rx="8" fill="#22c55e10" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="350" y="33" text-anchor="middle" fill="#4ade80" font-size="14" font-weight="700">Token Bucket Algorithm</text>
 
-<span class="hljs-attr">Redis Data Structure:</span>
-{
-  <span class="hljs-attr">&quot;user:12345:window:current&quot;:</span> <span class="hljs-number">300</span>,
-  <span class="hljs-attr">&quot;user:12345:window:previous&quot;:</span> <span class="hljs-number">800</span>,
-  <span class="hljs-attr">&quot;user:12345:window:start&quot;:</span> <span class="hljs-number">1704722400</span>
-}</code></pre></div><h3 id="section-9">Fixed Window Counter Algorithm</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
-│               Fixed <span class="hljs-keyword">Window</span> Counter                      │
-├─────────────────────────────────────────────────────────┤
-│  <span class="hljs-keyword">Window</span>: 11:00:00 - 11:00:59 (1 minute)                 │
-│  Limit: 100 requests                                    │
-│  Current <span class="hljs-keyword">Count</span>: 87 requests                             │
-│                                                         │
-│  Algorithm:                                             │
-│  1. Calculate current <span class="hljs-keyword">window</span> (truncate timestamp)       │
-│  2. Increment counter <span class="hljs-keyword">for</span> current <span class="hljs-keyword">window</span>                │
-│  3. Check <span class="hljs-keyword">if</span> <span class="hljs-keyword">count</span> exceeds limit                        │
-│  4. <span class="hljs-keyword">If</span> yes: reject, <span class="hljs-keyword">if</span> <span class="hljs-keyword">no</span>: allow                        │
-│                                                         │
-│  Boundary Issue: Burst at <span class="hljs-keyword">window</span> edges                  │
-│  11:00:59 → 60 requests                                 │
-│  11:01:00 → 60 requests (new <span class="hljs-keyword">window</span>)                    │
-│  <span class="hljs-keyword">Total</span>: 120 requests <span class="hljs-keyword">in</span> 2 seconds (exceeds limit)       │
-└─────────────────────────────────────────────────────────┘
+  <!-- Bucket visualization -->
+  <rect x="40" y="65" width="300" height="200" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="190" y="88" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">🪣 Token Bucket</text>
 
-Redis Data Structure:
-{
-  <span class="hljs-string">&quot;user:12345:window:1704722400&quot;</span>: 87,
-  <span class="hljs-string">&quot;TTL&quot;</span>: 120  <span class="hljs-comment">// Auto-expire after 2 windows</span>
-}</code></pre></div><h3 id="section-10">Sliding Window Log Algorithm</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
-│              Sliding <span class="hljs-keyword">Window</span> Log                         │
-├─────────────────────────────────────────────────────────┤
-│  <span class="hljs-keyword">Window</span> Size: <span class="hljs-number">1</span> <span class="hljs-keyword">hour</span>                                    │
-│  Limit: <span class="hljs-number">1000</span> requests                                   │
-│                                                         │
-│  Request <span class="hljs-built_in">Log</span> (timestamps):                              │
-│  [<span class="hljs-number">1704720000</span>, <span class="hljs-number">1704720015</span>, <span class="hljs-number">1704720030</span>, ...]              │
-│                                                         │
-│  Algorithm:                                             │
-│  <span class="hljs-number">1.</span> Remove timestamps older than <span class="hljs-keyword">window</span>                 │
-│  <span class="hljs-number">2.</span> Count remaining timestamps                          │
-│  <span class="hljs-number">3.</span> <span class="hljs-keyword">Check</span> if count <span class="hljs-operator">&lt;</span> limit                              │
-│  <span class="hljs-number">4.</span> If yes: <span class="hljs-keyword">add</span> <span class="hljs-keyword">new</span> <span class="hljs-type">timestamp</span>, allow                    │
-│  <span class="hljs-number">5.</span> If <span class="hljs-keyword">no</span>: reject request                               │
-│                                                         │
-│  Pros: Most accurate, <span class="hljs-keyword">no</span> boundary issues                │
-│  Cons: High memory usage (store <span class="hljs-keyword">all</span> timestamps)         │
-└─────────────────────────────────────────────────────────┘
+  <!-- Bucket shape (visual) -->
+  <rect x="100" y="100" width="180" height="140" rx="4" fill="#1e293b" stroke="#22c55e" stroke-width="2"/>
+  <!-- Fill level (75%) -->
+  <rect x="102" y="137" width="176" height="101" rx="2" fill="#22c55e20"/>
+  <!-- Token dots -->
+  <circle cx="140" cy="200" r="6" fill="#22c55e" opacity="0.8"/><circle cx="160" cy="185" r="6" fill="#22c55e" opacity="0.8"/>
+  <circle cx="180" cy="210" r="6" fill="#22c55e" opacity="0.8"/><circle cx="200" cy="190" r="6" fill="#22c55e" opacity="0.8"/>
+  <circle cx="220" cy="205" r="6" fill="#22c55e" opacity="0.8"/><circle cx="150" cy="220" r="6" fill="#22c55e" opacity="0.8"/>
+  <circle cx="190" cy="225" r="6" fill="#22c55e" opacity="0.8"/><circle cx="230" cy="220" r="6" fill="#22c55e" opacity="0.8"/>
 
-Redis Data Structure (Sorted <span class="hljs-keyword">Set</span>):
-ZADD <span class="hljs-keyword">user</span>:<span class="hljs-number">12345</span>:requests <span class="hljs-number">1704720000</span> &quot;req1&quot;
-ZADD <span class="hljs-keyword">user</span>:<span class="hljs-number">12345</span>:requests <span class="hljs-number">1704720015</span> &quot;req2&quot;
-ZREMRANGEBYSCORE <span class="hljs-keyword">user</span>:<span class="hljs-number">12345</span>:requests <span class="hljs-number">0</span> (now <span class="hljs-operator">-</span> <span class="hljs-number">3600</span>)
-ZCARD <span class="hljs-keyword">user</span>:<span class="hljs-number">12345</span>:requests  <span class="hljs-operator">/</span><span class="hljs-operator">/</span> <span class="hljs-keyword">Get</span> count</code></pre></div><h2 id="section-11">Distributed Rate Limiting Architecture</h2>
+  <!-- Capacity label -->
+  <text x="295" y="108" fill="#64748b" font-size="9">← Capacity: 100</text>
+  <!-- Current level -->
+  <text x="295" y="145" fill="#22c55e" font-size="9">← Current: 75</text>
+
+  <!-- Refill arrow -->
+  <line x1="190" y1="60" x2="190" y2="98" stroke="#3b82f6" stroke-width="2" marker-end="url(#arrow-rl2)"/>
+  <text x="190" y="55" text-anchor="middle" fill="#93c5fd" font-size="9">+10 tokens/sec</text>
+
+  <!-- Parameters box -->
+  <rect x="370" y="65" width="300" height="100" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="520" y="88" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Parameters</text>
+  <text x="390" y="110" fill="#64748b" font-size="10">Capacity:</text><text x="520" y="110" fill="#e2e8f0" font-size="10">100 tokens (max burst)</text>
+  <text x="390" y="128" fill="#64748b" font-size="10">Refill Rate:</text><text x="520" y="128" fill="#e2e8f0" font-size="10">10 tokens/second</text>
+  <text x="390" y="146" fill="#64748b" font-size="10">Current:</text><text x="520" y="146" fill="#22c55e" font-size="10">75 tokens available</text>
+
+  <!-- Algorithm steps -->
+  <rect x="370" y="180" width="300" height="130" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="520" y="203" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Algorithm Steps</text>
+  <text x="390" y="223" fill="#e2e8f0" font-size="9">❶ Calculate tokens to add since last refill</text>
+  <text x="390" y="241" fill="#e2e8f0" font-size="9">❷ Add tokens (capped at capacity)</text>
+  <text x="390" y="259" fill="#e2e8f0" font-size="9">❸ Check if enough tokens for request</text>
+  <text x="390" y="277" fill="#22c55e" font-size="9">❹ Yes → consume token, allow request</text>
+  <text x="390" y="295" fill="#ef4444" font-size="9">❺ No → reject with retry-after header</text>
+
+  <!-- Redis Data Structure -->
+  <rect x="40" y="290" width="630" height="170" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="355" y="315" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">🗄️ Redis Data Structure</text>
+
+  <rect x="60" y="330" width="280" height="110" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="70" y="350" fill="#64748b" font-size="10" font-family="monospace">key: user:12345</text>
+  <text x="70" y="372" fill="#e2e8f0" font-size="10" font-family="monospace">"tokens": <tspan fill="#22c55e">75</tspan></text>
+  <text x="70" y="392" fill="#e2e8f0" font-size="10" font-family="monospace">"last_refill": <tspan fill="#f59e0b">1704723600</tspan></text>
+  <text x="70" y="412" fill="#e2e8f0" font-size="10" font-family="monospace">"capacity": <tspan fill="#3b82f6">100</tspan></text>
+  <text x="70" y="432" fill="#e2e8f0" font-size="10" font-family="monospace">"refill_rate": <tspan fill="#8b5cf6">10</tspan></text>
+
+  <!-- Atomic operation note -->
+  <rect x="370" y="330" width="280" height="110" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="510" y="352" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">⚡ Atomic Lua Script</text>
+  <text x="385" y="374" fill="#64748b" font-size="9">1. GET tokens + last_refill</text>
+  <text x="385" y="394" fill="#64748b" font-size="9">2. Calculate new token count</text>
+  <text x="385" y="414" fill="#64748b" font-size="9">3. SET tokens + last_refill</text>
+  <text x="385" y="434" fill="#64748b" font-size="9">4. Return allow/deny decision</text>
+</svg><div class="arch-diagram-caption">Token Bucket Algorithm — Tokens refill at a steady rate, allowing controlled bursts up to bucket capacity</div></div><h3 id="section-8">Sliding Window Counter Algorithm</h3>
+<div class="arch-diagram"><svg viewBox="0 0 700 460" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow-rl3" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker>
+  </defs>
+
+  <!-- Title -->
+  <rect x="20" y="10" width="660" height="35" rx="8" fill="#8b5cf610" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="350" y="33" text-anchor="middle" fill="#c4b5fd" font-size="14" font-weight="700">Sliding Window Counter Algorithm</text>
+
+  <!-- Timeline visualization -->
+  <rect x="40" y="60" width="620" height="140" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="350" y="82" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Time Window Visualization</text>
+
+  <!-- Previous window -->
+  <rect x="70" y="95" width="250" height="50" rx="6" fill="#64748b15" stroke="#64748b" stroke-width="1.5"/>
+  <text x="195" y="115" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="600">Previous Window (10:00–11:00)</text>
+  <text x="195" y="135" text-anchor="middle" fill="#f59e0b" font-size="12" font-weight="700">800 requests</text>
+
+  <!-- Current window -->
+  <rect x="330" y="95" width="250" height="50" rx="6" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="455" y="115" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">Current Window (11:00–12:00)</text>
+  <text x="455" y="135" text-anchor="middle" fill="#3b82f6" font-size="12" font-weight="700">300 requests</text>
+
+  <!-- Current time marker -->
+  <line x1="455" y1="90" x2="455" y2="150" stroke="#ef4444" stroke-width="2" stroke-dasharray="4,3"/>
+  <text x="455" y="170" text-anchor="middle" fill="#ef4444" font-size="9" font-weight="600">▲ Now: 11:30 (50% into window)</text>
+
+  <!-- Sliding window overlay -->
+  <rect x="195" y="155" width="390" height="6" rx="3" fill="#8b5cf640" stroke="#8b5cf6" stroke-width="1"/>
+  <text x="390" y="185" text-anchor="middle" fill="#c4b5fd" font-size="9">← Sliding Window (1 hour lookback) →</text>
+
+  <!-- Calculation box -->
+  <rect x="40" y="210" width="400" height="130" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="240" y="233" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">📐 Weighted Count Calculation</text>
+
+  <text x="60" y="258" fill="#64748b" font-size="10">Formula:</text>
+  <text x="60" y="278" fill="#e2e8f0" font-size="11">= Previous × (1 − overlap%) + Current</text>
+  <text x="60" y="303" fill="#64748b" font-size="10">Example:</text>
+  <text x="60" y="323" fill="#e2e8f0" font-size="11">= 800 × (1 − 0.5) + 300 = <tspan fill="#22c55e" font-weight="700">700</tspan></text>
+
+  <!-- Decision -->
+  <rect x="460" y="210" width="200" height="130" rx="8" fill="#22c55e10" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="560" y="235" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">✓ Decision</text>
+  <text x="560" y="262" text-anchor="middle" fill="#e2e8f0" font-size="10">700 &lt; 1000 (limit)</text>
+  <text x="560" y="285" text-anchor="middle" fill="#22c55e" font-size="13" font-weight="700">ALLOW</text>
+  <text x="560" y="310" text-anchor="middle" fill="#64748b" font-size="9">Remaining: 300 requests</text>
+  <text x="560" y="328" text-anchor="middle" fill="#64748b" font-size="9">Window: 1 hour · Limit: 1000</text>
+
+  <!-- Redis Data Structure -->
+  <rect x="40" y="355" width="620" height="90" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="350" y="378" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">🗄️ Redis Data Structure</text>
+
+  <text x="60" y="400" fill="#e2e8f0" font-size="10" font-family="monospace">"user:12345:window:current"  → <tspan fill="#3b82f6">300</tspan></text>
+  <text x="60" y="420" fill="#e2e8f0" font-size="10" font-family="monospace">"user:12345:window:previous" → <tspan fill="#f59e0b">800</tspan></text>
+  <text x="60" y="440" fill="#e2e8f0" font-size="10" font-family="monospace">"user:12345:window:start"    → <tspan fill="#64748b">1704722400</tspan></text>
+</svg><div class="arch-diagram-caption">Sliding Window Counter — Approximates a true sliding window by weighting the previous window's count based on overlap</div></div><h3 id="section-9">Fixed Window Counter Algorithm</h3>
+<div class="arch-diagram"><svg viewBox="0 0 700 500" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow-rl4" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker>
+  </defs>
+
+  <!-- Title -->
+  <rect x="20" y="10" width="660" height="35" rx="8" fill="#f59e0b10" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="350" y="33" text-anchor="middle" fill="#fbbf24" font-size="14" font-weight="700">Fixed Window Counter Algorithm</text>
+
+  <!-- Window visualization -->
+  <rect x="40" y="60" width="620" height="120" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="350" y="82" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Fixed Time Window (1 minute)</text>
+
+  <!-- Window bar -->
+  <rect x="70" y="95" width="560" height="40" rx="4" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <!-- Fill (87%) -->
+  <rect x="72" y="97" width="487" height="36" rx="3" fill="#f59e0b25"/>
+  <!-- Limit line -->
+  <line x1="630" y1="93" x2="630" y2="137" stroke="#ef4444" stroke-width="2" stroke-dasharray="4,3"/>
+  <text x="630" y="150" text-anchor="middle" fill="#ef4444" font-size="8">LIMIT: 100</text>
+
+  <!-- Counter text -->
+  <text x="350" y="120" text-anchor="middle" fill="#fbbf24" font-size="14" font-weight="700">87 / 100 requests</text>
+
+  <!-- Time labels -->
+  <text x="70" y="165" fill="#64748b" font-size="9">11:00:00</text>
+  <text x="630" y="165" text-anchor="end" fill="#64748b" font-size="9">11:00:59</text>
+
+  <!-- Algorithm steps -->
+  <rect x="40" y="190" width="290" height="120" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="185" y="213" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Algorithm Steps</text>
+  <text x="60" y="235" fill="#e2e8f0" font-size="9">❶ Truncate timestamp → window key</text>
+  <text x="60" y="255" fill="#e2e8f0" font-size="9">❷ INCR counter for current window</text>
+  <text x="60" y="275" fill="#e2e8f0" font-size="9">❸ Check if count exceeds limit</text>
+  <text x="60" y="295" fill="#22c55e" font-size="9">❹ count ≤ limit → Allow</text>
+
+  <!-- Pros/Cons -->
+  <rect x="350" y="190" width="310" height="120" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="505" y="213" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Characteristics</text>
+  <text x="370" y="235" fill="#22c55e" font-size="9">✓ Simple implementation</text>
+  <text x="370" y="255" fill="#22c55e" font-size="9">✓ Low memory (1 counter per window)</text>
+  <text x="370" y="275" fill="#22c55e" font-size="9">✓ O(1) time complexity</text>
+  <text x="370" y="295" fill="#ef4444" font-size="9">✗ Boundary burst problem (see below)</text>
+
+  <!-- Boundary Issue -->
+  <rect x="40" y="325" width="620" height="100" rx="8" fill="#ef444410" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="350" y="348" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="600">⚠️ Boundary Burst Problem</text>
+
+  <!-- Two windows showing burst -->
+  <rect x="70" y="360" width="250" height="30" rx="4" fill="#0f172a" stroke="#64748b" stroke-width="1"/>
+  <rect x="260" y="360" width="60" height="30" rx="0" fill="#ef444430"/>
+  <text x="195" y="380" text-anchor="middle" fill="#64748b" font-size="9">Window 1 (11:00–11:01)</text>
+
+  <rect x="330" y="360" width="250" height="30" rx="4" fill="#0f172a" stroke="#64748b" stroke-width="1"/>
+  <rect x="330" y="360" width="60" height="30" rx="0" fill="#ef444430"/>
+  <text x="455" y="380" text-anchor="middle" fill="#64748b" font-size="9">Window 2 (11:01–11:02)</text>
+
+  <!-- Burst annotation -->
+  <line x1="260" y1="395" x2="390" y2="395" stroke="#ef4444" stroke-width="2"/>
+  <text x="325" y="412" text-anchor="middle" fill="#fca5a5" font-size="9" font-weight="600">60 + 60 = 120 requests in ~2 seconds!</text>
+  <text x="325" y="418" text-anchor="middle" fill="#64748b" font-size="8">(exceeds 100/min limit at boundary)</text>
+
+  <!-- Redis Data Structure -->
+  <rect x="40" y="435" width="620" height="55" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="120" y="457" fill="#93c5fd" font-size="10" font-weight="600">🗄️ Redis:</text>
+  <text x="200" y="457" fill="#e2e8f0" font-size="10" font-family="monospace">"user:12345:window:1704722400" → <tspan fill="#f59e0b">87</tspan></text>
+  <text x="200" y="477" fill="#64748b" font-size="9" font-family="monospace">TTL: 120s (auto-expire after 2 windows)</text>
+</svg><div class="arch-diagram-caption">Fixed Window Counter — Simple and fast but vulnerable to burst traffic at window boundaries</div></div><h3 id="section-10">Sliding Window Log Algorithm</h3>
+<div class="arch-diagram"><svg viewBox="0 0 700 520" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow-rl5" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker>
+  </defs>
+
+  <!-- Title -->
+  <rect x="20" y="10" width="660" height="35" rx="8" fill="#06b6d410" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="350" y="33" text-anchor="middle" fill="#67e8f9" font-size="14" font-weight="700">Sliding Window Log Algorithm</text>
+
+  <!-- Parameters -->
+  <rect x="40" y="60" width="300" height="60" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="60" y="82" fill="#64748b" font-size="10">Window Size:</text><text x="160" y="82" fill="#e2e8f0" font-size="10" font-weight="600">1 hour</text>
+  <text x="60" y="102" fill="#64748b" font-size="10">Limit:</text><text x="160" y="102" fill="#e2e8f0" font-size="10" font-weight="600">1000 requests</text>
+
+  <!-- Accuracy badge -->
+  <rect x="370" y="60" width="290" height="60" rx="8" fill="#22c55e10" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="515" y="82" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">🎯 Most Accurate Algorithm</text>
+  <text x="515" y="102" text-anchor="middle" fill="#64748b" font-size="9">No boundary issues — true sliding window</text>
+
+  <!-- Timestamp log visualization -->
+  <rect x="40" y="135" width="620" height="140" rx="8" fill="#1e293b" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="350" y="158" text-anchor="middle" fill="#67e8f9" font-size="11" font-weight="600">📋 Request Log (Sorted Set of Timestamps)</text>
+
+  <!-- Timeline -->
+  <line x1="70" y1="200" x2="630" y2="200" stroke="#334155" stroke-width="2"/>
+
+  <!-- Expired timestamps (crossed out) -->
+  <circle cx="100" cy="200" r="6" fill="#ef444440" stroke="#ef4444" stroke-width="1"/>
+  <line x1="95" y1="195" x2="105" y2="205" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="100" y="220" text-anchor="middle" fill="#64748b" font-size="7">expired</text>
+
+  <circle cx="150" cy="200" r="6" fill="#ef444440" stroke="#ef4444" stroke-width="1"/>
+  <line x1="145" y1="195" x2="155" y2="205" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="150" y="220" text-anchor="middle" fill="#64748b" font-size="7">expired</text>
+
+  <!-- Valid timestamps -->
+  <circle cx="250" cy="200" r="6" fill="#06b6d4" stroke="#06b6d4" stroke-width="1"/>
+  <circle cx="310" cy="200" r="6" fill="#06b6d4" stroke="#06b6d4" stroke-width="1"/>
+  <circle cx="370" cy="200" r="6" fill="#06b6d4" stroke="#06b6d4" stroke-width="1"/>
+  <circle cx="430" cy="200" r="6" fill="#06b6d4" stroke="#06b6d4" stroke-width="1"/>
+  <circle cx="490" cy="200" r="6" fill="#06b6d4" stroke="#06b6d4" stroke-width="1"/>
+  <circle cx="550" cy="200" r="6" fill="#06b6d4" stroke="#06b6d4" stroke-width="1"/>
+  <text x="400" y="220" text-anchor="middle" fill="#67e8f9" font-size="8">... valid timestamps within window ...</text>
+
+  <!-- New request -->
+  <circle cx="610" cy="200" r="8" fill="#22c55e" stroke="#22c55e" stroke-width="2"/>
+  <text x="610" y="220" text-anchor="middle" fill="#22c55e" font-size="7" font-weight="600">NEW</text>
+
+  <!-- Window boundary markers -->
+  <line x1="200" y1="175" x2="200" y2="230" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="200" y="245" text-anchor="middle" fill="#f59e0b" font-size="8">now − 1hr</text>
+  <line x1="620" y1="175" x2="620" y2="230" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="620" y="245" text-anchor="middle" fill="#f59e0b" font-size="8">now</text>
+
+  <!-- Window bracket -->
+  <line x1="200" y1="255" x2="620" y2="255" stroke="#f59e0b" stroke-width="1"/>
+  <text x="410" y="268" text-anchor="middle" fill="#f59e0b" font-size="8">← Sliding Window (count these) →</text>
+
+  <!-- Algorithm steps -->
+  <rect x="40" y="285" width="310" height="120" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="195" y="308" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Algorithm Steps</text>
+  <text x="60" y="330" fill="#ef4444" font-size="9">❶ ZREMRANGEBYSCORE — remove expired entries</text>
+  <text x="60" y="350" fill="#e2e8f0" font-size="9">❷ ZCARD — count remaining timestamps</text>
+  <text x="60" y="370" fill="#e2e8f0" font-size="9">❸ Check if count &lt; limit</text>
+  <text x="60" y="390" fill="#22c55e" font-size="9">❹ Yes → ZADD new timestamp, allow</text>
+
+  <!-- Tradeoffs -->
+  <rect x="370" y="285" width="290" height="120" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="515" y="308" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">Trade-offs</text>
+  <text x="390" y="330" fill="#22c55e" font-size="9">✓ Perfect accuracy</text>
+  <text x="390" y="350" fill="#22c55e" font-size="9">✓ No boundary issues</text>
+  <text x="390" y="370" fill="#ef4444" font-size="9">✗ High memory (stores all timestamps)</text>
+  <text x="390" y="390" fill="#ef4444" font-size="9">✗ O(n) cleanup per request</text>
+
+  <!-- Redis Data Structure -->
+  <rect x="40" y="420" width="620" height="85" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="350" y="443" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">🗄️ Redis Sorted Set Commands</text>
+
+  <text x="60" y="465" fill="#06b6d4" font-size="9" font-family="monospace">ZADD user:12345:requests 1704720000 "req_abc"</text>
+  <text x="500" y="465" fill="#64748b" font-size="8">← Add entry</text>
+  <text x="60" y="483" fill="#ef4444" font-size="9" font-family="monospace">ZREMRANGEBYSCORE user:12345:requests 0 (now-3600)</text>
+  <text x="500" y="483" fill="#64748b" font-size="8">← Prune old</text>
+  <text x="60" y="501" fill="#22c55e" font-size="9" font-family="monospace">ZCARD user:12345:requests</text>
+  <text x="500" y="501" fill="#64748b" font-size="8">← Get count</text>
+</svg><div class="arch-diagram-caption">Sliding Window Log — Stores individual request timestamps for perfect accuracy at the cost of higher memory usage</div></div><h2 id="section-11">Distributed Rate Limiting Architecture</h2>
 <h3 id="section-12">Centralized Counter Approach</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│  Rate Limiter   │    │  Rate Limiter   │    │  Rate Limiter   │
-│   Server 1      │    │   Server 2      │    │   Server 3      │
-└────────┬────────┘    └────────┬────────┘    └────────┬────────┘
-         │                      │                      │
-         └──────────────────────┼──────────────────────┘
-                               │
-                    ┌──────────┴──────────┐
-                    │   Redis Cluster     │
-                    │  (Centralized       │
-                    │   Counters)         │
-                    └─────────────────────┘
+<div class="arch-diagram"><svg viewBox="0 0 720 420" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs><marker id="arrow-rl6" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
 
-<span class="hljs-attribute">Pros</span>:
-<span class="hljs-literal">-</span> Accurate counting across all servers
-<span class="hljs-literal">-</span> Simple implementation
-<span class="hljs-literal">-</span> Strong consistency
+  <!-- Rate Limiter Servers -->
+  <rect x="60" y="30" width="160" height="60" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="140" y="55" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">Rate Limiter</text>
+  <text x="140" y="75" text-anchor="middle" fill="#64748b" font-size="10">Server 1</text>
 
-<span class="hljs-attribute">Cons</span>:
-<span class="hljs-literal">-</span> Single point of failure (mitigated by Redis cluster)
-<span class="hljs-literal">-</span> Network latency for every request
-<span class="hljs-literal">-</span> Redis becomes bottleneck at high scale</code></pre></div><h3 id="section-13">Local Counter with Synchronization</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│  Rate Limiter 1 │    │  Rate Limiter 2 │    │  Rate Limiter 3 │
-│  Local Counter  │    │  Local Counter  │    │  Local Counter  │
-│  Quota</span><span class="hljs-punctuation">:</span> <span class="hljs-string">333/s   │    │  Quota: 333/s   │    │  Quota: 334/s   │</span>
-<span class="hljs-attribute">└────────┬────────┘    └────────┬────────┘    └────────┬────────┘
-         │                      │                      │
-         └──────────────────────┼──────────────────────┘
-                               │
-                    ┌──────────┴──────────┐
-                    │   Sync Service      │
-                    │  (Periodic Sync)    │
-                    └─────────────────────┘
+  <rect x="280" y="30" width="160" height="60" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="360" y="55" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">Rate Limiter</text>
+  <text x="360" y="75" text-anchor="middle" fill="#64748b" font-size="10">Server 2</text>
 
-Pros</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Low latency (local checks)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">No single point of failure</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Scales horizontally</span>
+  <rect x="500" y="30" width="160" height="60" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="580" y="55" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">Rate Limiter</text>
+  <text x="580" y="75" text-anchor="middle" fill="#64748b" font-size="10">Server 3</text>
 
-<span class="hljs-attribute">Cons</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Less accurate (eventual consistency)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Complex quota distribution</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Potential for over-limit requests during sync</span></code></pre></div><h3 id="section-14">Hybrid Approach (Recommended)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
-│                  Rate Limiter <span class="hljs-keyword">Server</span>                    │
-├─────────────────────────────────────────────────────────┤
-│  ┌──────────────┐         ┌──────────────┐             │
-│  │ <span class="hljs-keyword">Local</span> <span class="hljs-keyword">Cache</span>  │         │ Rate Limit   │             │
-│  │ (Hot Rules)  │◄────────┤ Engine       │             │
-│  └──────────────┘         └──────┬───────┘             │
-│                                  │                     │
-│  ┌──────────────┐                │                     │
-│  │ Local Counter│◄───────────────┘                     │
-│  │ (Fast Path)  │                                      │
-│  └──────┬───────┘                                      │
-│         │                                              │
-│         ▼                                              │
-│  ┌──────────────┐                                      │
-│  │ Sync Manager │──────────────────────┐               │
-│  │ (Background) │                      │               │
-│  └──────────────┘                      │               │
-└─────────────────────────────────────────┼───────────────┘
-                                         │
-                              ┌──────────┴──────────┐
-                              │   Redis Cluster     │
-                              │  (Global Counters)  │
-                              └─────────────────────┘
+  <!-- Arrows to Redis -->
+  <line x1="140" y1="90" x2="310" y2="150" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl6)"/>
+  <line x1="360" y1="90" x2="360" y2="150" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl6)"/>
+  <line x1="580" y1="90" x2="410" y2="150" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl6)"/>
 
-Strategy:
-<span class="hljs-number">1.</span> <span class="hljs-keyword">Check</span> <span class="hljs-keyword">local</span> counter first (fast <span class="hljs-type">path</span>)
-<span class="hljs-number">2.</span> <span class="hljs-keyword">If</span> approaching <span class="hljs-keyword">limit</span>, <span class="hljs-keyword">check</span> Redis (accurate)
-<span class="hljs-number">3.</span> Sync <span class="hljs-keyword">local</span> counters <span class="hljs-keyword">to</span> Redis every <span class="hljs-number">1</span> second
-<span class="hljs-number">4.</span> Use Redis <span class="hljs-keyword">for</span> <span class="hljs-keyword">cross</span>-<span class="hljs-keyword">server</span> coordination
-<span class="hljs-number">5.</span> Fail <span class="hljs-keyword">to</span> Redis <span class="hljs-keyword">on</span> <span class="hljs-keyword">local</span> <span class="hljs-keyword">cache</span> miss</code></pre></div><h2 id="section-15">Configuration Service Architecture</h2>
+  <!-- Redis Cluster -->
+  <rect x="250" y="150" width="220" height="70" rx="8" fill="#1e293b" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="360" y="178" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="600">🗄️ Redis Cluster</text>
+  <text x="360" y="198" text-anchor="middle" fill="#64748b" font-size="10">Centralized Counters</text>
+
+  <!-- Pros Section -->
+  <rect x="60" y="260" width="280" height="130" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1"/>
+  <text x="80" y="285" fill="#4ade80" font-size="11" font-weight="600">✓ Pros</text>
+  <text x="80" y="310" fill="#e2e8f0" font-size="10">• Accurate counting across all servers</text>
+  <text x="80" y="330" fill="#e2e8f0" font-size="10">• Simple implementation</text>
+  <text x="80" y="350" fill="#e2e8f0" font-size="10">• Strong consistency</text>
+  <text x="80" y="370" fill="#e2e8f0" font-size="10">• Single source of truth</text>
+
+  <!-- Cons Section -->
+  <rect x="380" y="260" width="280" height="130" rx="8" fill="#1e293b" stroke="#ef4444" stroke-width="1"/>
+  <text x="400" y="285" fill="#fca5a5" font-size="11" font-weight="600">✗ Cons</text>
+  <text x="400" y="310" fill="#e2e8f0" font-size="10">• Single point of failure (mitigated by cluster)</text>
+  <text x="400" y="330" fill="#e2e8f0" font-size="10">• Network latency for every request</text>
+  <text x="400" y="350" fill="#e2e8f0" font-size="10">• Redis becomes bottleneck at high scale</text>
+  <text x="400" y="370" fill="#e2e8f0" font-size="10">• Cross-region latency issues</text>
+</svg><div class="arch-diagram-caption">Centralized Counter Approach — All rate limiter servers share a single Redis cluster for accurate, consistent counting</div></div><h3 id="section-13">Local Counter with Synchronization</h3>
+<div class="arch-diagram"><svg viewBox="0 0 720 440" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs><marker id="arrow-rl7" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker><marker id="arrow-rl7-sync" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#8b5cf6"/></marker></defs>
+
+  <!-- Rate Limiter 1 -->
+  <rect x="40" y="20" width="180" height="90" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="130" y="45" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">Rate Limiter 1</text>
+  <rect x="60" y="55" width="140" height="22" rx="4" fill="#3b82f620" stroke="#3b82f6" stroke-width="1"/>
+  <text x="130" y="70" text-anchor="middle" fill="#93c5fd" font-size="9">Local Counter</text>
+  <text x="130" y="100" text-anchor="middle" fill="#f59e0b" font-size="10" font-weight="500">Quota: 333/s</text>
+
+  <!-- Rate Limiter 2 -->
+  <rect x="270" y="20" width="180" height="90" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="360" y="45" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">Rate Limiter 2</text>
+  <rect x="290" y="55" width="140" height="22" rx="4" fill="#3b82f620" stroke="#3b82f6" stroke-width="1"/>
+  <text x="360" y="70" text-anchor="middle" fill="#93c5fd" font-size="9">Local Counter</text>
+  <text x="360" y="100" text-anchor="middle" fill="#f59e0b" font-size="10" font-weight="500">Quota: 333/s</text>
+
+  <!-- Rate Limiter 3 -->
+  <rect x="500" y="20" width="180" height="90" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="590" y="45" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">Rate Limiter 3</text>
+  <rect x="520" y="55" width="140" height="22" rx="4" fill="#3b82f620" stroke="#3b82f6" stroke-width="1"/>
+  <text x="590" y="70" text-anchor="middle" fill="#93c5fd" font-size="9">Local Counter</text>
+  <text x="590" y="100" text-anchor="middle" fill="#f59e0b" font-size="10" font-weight="500">Quota: 334/s</text>
+
+  <!-- Sync arrows (dashed) -->
+  <line x1="130" y1="110" x2="310" y2="165" stroke="#8b5cf6" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-rl7-sync)"/>
+  <line x1="360" y1="110" x2="360" y2="165" stroke="#8b5cf6" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-rl7-sync)"/>
+  <line x1="590" y1="110" x2="410" y2="165" stroke="#8b5cf6" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-rl7-sync)"/>
+
+  <!-- Sync Service -->
+  <rect x="250" y="165" width="220" height="60" rx="8" fill="#1e293b" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="360" y="190" text-anchor="middle" fill="#c4b5fd" font-size="12" font-weight="600">🔄 Sync Service</text>
+  <text x="360" y="210" text-anchor="middle" fill="#64748b" font-size="10">Periodic Synchronization</text>
+
+  <!-- Pros Section -->
+  <rect x="60" y="270" width="280" height="130" rx="8" fill="#1e293b" stroke="#22c55e" stroke-width="1"/>
+  <text x="80" y="295" fill="#4ade80" font-size="11" font-weight="600">✓ Pros</text>
+  <text x="80" y="320" fill="#e2e8f0" font-size="10">• Low latency (local checks)</text>
+  <text x="80" y="340" fill="#e2e8f0" font-size="10">• No single point of failure</text>
+  <text x="80" y="360" fill="#e2e8f0" font-size="10">• Scales horizontally</text>
+  <text x="80" y="380" fill="#e2e8f0" font-size="10">• Resilient to network partitions</text>
+
+  <!-- Cons Section -->
+  <rect x="380" y="270" width="280" height="130" rx="8" fill="#1e293b" stroke="#ef4444" stroke-width="1"/>
+  <text x="400" y="295" fill="#fca5a5" font-size="11" font-weight="600">✗ Cons</text>
+  <text x="400" y="320" fill="#e2e8f0" font-size="10">• Less accurate (eventual consistency)</text>
+  <text x="400" y="340" fill="#e2e8f0" font-size="10">• Complex quota distribution</text>
+  <text x="400" y="360" fill="#e2e8f0" font-size="10">• Potential over-limit during sync</text>
+  <text x="400" y="380" fill="#e2e8f0" font-size="10">• Rebalancing on server add/remove</text>
+</svg><div class="arch-diagram-caption">Local Counter with Synchronization — Each server maintains local counters with periodic sync for low-latency decisions</div></div><h3 id="section-14">Hybrid Approach (Recommended)</h3>
+<div class="arch-diagram"><svg viewBox="0 0 720 480" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs><marker id="arrow-rl8" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker><marker id="arrow-rl8-blue" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#3b82f6"/></marker></defs>
+
+  <!-- Rate Limiter Server Box -->
+  <rect x="40" y="20" width="500" height="320" rx="10" fill="#1e293b" stroke="#22c55e" stroke-width="2"/>
+  <text x="290" y="48" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="600">Rate Limiter Server</text>
+
+  <!-- Local Cache -->
+  <rect x="70" y="70" width="160" height="55" rx="6" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="150" y="93" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">📋 Local Cache</text>
+  <text x="150" y="112" text-anchor="middle" fill="#64748b" font-size="9">Hot Rules</text>
+
+  <!-- Rate Limit Engine -->
+  <rect x="290" y="70" width="220" height="55" rx="6" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="400" y="93" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="600">⚡ Rate Limit Engine</text>
+  <text x="400" y="112" text-anchor="middle" fill="#64748b" font-size="9">Algorithm Selection + Evaluation</text>
+
+  <!-- Arrow from Cache to Engine -->
+  <line x1="230" y1="97" x2="288" y2="97" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl8)"/>
+
+  <!-- Local Counter -->
+  <rect x="70" y="160" width="160" height="55" rx="6" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="150" y="183" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">🔢 Local Counter</text>
+  <text x="150" y="202" text-anchor="middle" fill="#64748b" font-size="9">Fast Path</text>
+
+  <!-- Arrow from Engine to Local Counter -->
+  <line x1="400" y1="125" x2="200" y2="158" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl8)"/>
+
+  <!-- Sync Manager -->
+  <rect x="70" y="250" width="160" height="55" rx="6" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="150" y="273" text-anchor="middle" fill="#c4b5fd" font-size="10" font-weight="600">🔄 Sync Manager</text>
+  <text x="150" y="292" text-anchor="middle" fill="#64748b" font-size="9">Background Sync</text>
+
+  <!-- Arrow from Local Counter to Sync Manager -->
+  <line x1="150" y1="215" x2="150" y2="248" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl8)"/>
+
+  <!-- Strategy Box -->
+  <rect x="290" y="155" width="220" height="160" rx="6" fill="#06b6d410" stroke="#06b6d4" stroke-width="1"/>
+  <text x="400" y="178" text-anchor="middle" fill="#67e8f9" font-size="10" font-weight="600">Strategy</text>
+  <text x="310" y="200" fill="#e2e8f0" font-size="9">1. Check local counter (fast)</text>
+  <text x="310" y="220" fill="#e2e8f0" font-size="9">2. If near limit → check Redis</text>
+  <text x="310" y="240" fill="#e2e8f0" font-size="9">3. Sync to Redis every 1s</text>
+  <text x="310" y="260" fill="#e2e8f0" font-size="9">4. Redis for cross-server coord</text>
+  <text x="310" y="280" fill="#e2e8f0" font-size="9">5. Fail to Redis on cache miss</text>
+
+  <!-- Arrow from Sync Manager to Redis -->
+  <line x1="150" y1="305" x2="150" y2="340" stroke="#8b5cf6" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <line x1="150" y1="340" x2="360" y2="400" stroke="#8b5cf6" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-rl8-blue)"/>
+
+  <!-- Redis Cluster -->
+  <rect x="280" y="380" width="240" height="70" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="400" y="410" text-anchor="middle" fill="#93c5fd" font-size="12" font-weight="600">🗄️ Redis Cluster</text>
+  <text x="400" y="432" text-anchor="middle" fill="#64748b" font-size="10">Global Counters</text>
+
+  <!-- Recommended badge -->
+  <rect x="570" y="20" width="120" height="28" rx="14" fill="#22c55e30" stroke="#22c55e" stroke-width="1"/>
+  <text x="630" y="38" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="600">★ Recommended</text>
+</svg><div class="arch-diagram-caption">Hybrid Approach (Recommended) — Combines local counters for speed with Redis for accuracy, syncing in the background</div></div><h2 id="section-15">Configuration Service Architecture</h2>
 <h3 id="section-16">Rule Management System</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
-│              Configuration Service                      │
-├─────────────────────────────────────────────────────────┤
-│                                                         │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────┐  │
-│  │ <span class="hljs-keyword">Rule</span> Engine  │    │ <span class="hljs-keyword">Rule</span> Store   │    │ <span class="hljs-keyword">Rule</span>     │  │
-│  │              │◄───┤ (Database)   │◄───┤ Validator│  │
-│  └──────┬───────┘    └──────────────┘    └──────────┘  │
-│         │                                               │
-│         ▼                                               │
-│  ┌──────────────┐    ┌──────────────┐                  │
-│  │ <span class="hljs-keyword">Rule</span> Cache   │    │ Change       │                  │
-│  │ (Redis)      │◄───┤ Propagation  │                  │
-│  └──────────────┘    └──────────────┘                  │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
+<div class="arch-diagram"><svg viewBox="0 0 720 400" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs><marker id="arrow-rl9" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
 
-<span class="hljs-keyword">Rule</span> Structure:
-{
-  <span class="hljs-string">&quot;rule_id&quot;</span>: <span class="hljs-string">&quot;rl_user_api_v1&quot;</span>,
-  <span class="hljs-string">&quot;priority&quot;</span>: <span class="hljs-number">100</span>,
-  <span class="hljs-string">&quot;conditions&quot;</span>: {
-    <span class="hljs-string">&quot;user_tier&quot;</span>: <span class="hljs-string">&quot;free&quot;</span>,
-    <span class="hljs-string">&quot;endpoint_pattern&quot;</span>: <span class="hljs-string">&quot;/api/v1/*&quot;</span>
-  },
-  <span class="hljs-string">&quot;limits&quot;</span>: {
-    <span class="hljs-string">&quot;requests_per_second&quot;</span>: <span class="hljs-number">10</span>,
-    <span class="hljs-string">&quot;requests_per_hour&quot;</span>: <span class="hljs-number">1000</span>,
-    <span class="hljs-string">&quot;burst_size&quot;</span>: <span class="hljs-number">20</span>
-  },
-  <span class="hljs-string">&quot;algorithm&quot;</span>: <span class="hljs-string">&quot;token_bucket&quot;</span>,
-  <span class="hljs-string">&quot;action&quot;</span>: <span class="hljs-string">&quot;throttle&quot;</span>,
-  <span class="hljs-string">&quot;response&quot;</span>: {
-    <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-number">429</span>,
-    <span class="hljs-string">&quot;message&quot;</span>: <span class="hljs-string">&quot;Rate limit exceeded&quot;</span>,
-    <span class="hljs-string">&quot;retry_after&quot;</span>: <span class="hljs-number">60</span>
-  }
-}</code></pre></div><h3 id="section-17">Rule Matching and Priority</h3>
+  <!-- Configuration Service Box -->
+  <rect x="60" y="20" width="600" height="280" rx="10" fill="#1e293b" stroke="#8b5cf6" stroke-width="2"/>
+  <text x="360" y="50" text-anchor="middle" fill="#c4b5fd" font-size="14" font-weight="600">⚙️ Configuration Service</text>
+
+  <!-- Rule Validator -->
+  <rect x="440" y="75" width="180" height="55" rx="6" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="530" y="98" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="600">✓ Rule Validator</text>
+  <text x="530" y="117" text-anchor="middle" fill="#64748b" font-size="9">Schema + Logic Checks</text>
+
+  <!-- Rule Store -->
+  <rect x="250" y="75" width="160" height="55" rx="6" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="330" y="98" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">🗃️ Rule Store</text>
+  <text x="330" y="117" text-anchor="middle" fill="#64748b" font-size="9">Database (PostgreSQL)</text>
+
+  <!-- Arrow from Validator to Store -->
+  <line x1="440" y1="102" x2="412" y2="102" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl9)"/>
+
+  <!-- Rule Engine -->
+  <rect x="90" y="75" width="130" height="55" rx="6" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="155" y="98" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="600">🧠 Rule Engine</text>
+  <text x="155" y="117" text-anchor="middle" fill="#64748b" font-size="9">Matching + Priority</text>
+
+  <!-- Arrow from Store to Engine -->
+  <line x1="250" y1="102" x2="222" y2="102" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl9)"/>
+
+  <!-- Rule Cache -->
+  <rect x="90" y="170" width="180" height="55" rx="6" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="180" y="193" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">⚡ Rule Cache (Redis)</text>
+  <text x="180" y="212" text-anchor="middle" fill="#64748b" font-size="9">Hot Rules + TTL Expiry</text>
+
+  <!-- Arrow from Engine to Cache -->
+  <line x1="155" y1="130" x2="170" y2="168" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl9)"/>
+
+  <!-- Change Propagation -->
+  <rect x="340" y="170" width="280" height="55" rx="6" fill="#06b6d415" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="480" y="193" text-anchor="middle" fill="#67e8f9" font-size="10" font-weight="600">📡 Change Propagation</text>
+  <text x="480" y="212" text-anchor="middle" fill="#64748b" font-size="9">Pub/Sub Notifications to All Instances</text>
+
+  <!-- Arrow from Store to Change Propagation -->
+  <line x1="330" y1="130" x2="430" y2="168" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-rl9)"/>
+
+  <!-- Arrow from Cache to Change Propagation -->
+  <line x1="270" y1="197" x2="338" y2="197" stroke="#06b6d4" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-rl9)"/>
+
+  <!-- Output arrows -->
+  <rect x="180" y="260" width="360" height="28" rx="6" fill="#22c55e10" stroke="#22c55e" stroke-width="1"/>
+  <text x="360" y="278" text-anchor="middle" fill="#4ade80" font-size="10">→ Distributes rules to all Rate Limiter instances</text>
+
+  <!-- Rule Structure Example -->
+  <rect x="60" y="320" width="600" height="60" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="80" y="342" fill="#64748b" font-size="9" font-weight="600">RULE EXAMPLE:</text>
+  <text x="80" y="362" fill="#e2e8f0" font-size="9">rule_id: "rl_user_api_v1" | priority: 100 | user_tier: "free" | endpoint: "/api/v1/*" | limit: 10 req/s | algo: token_bucket</text>
+</svg><div class="arch-diagram-caption">Configuration Service Architecture — Manages rate limiting rules with validation, caching, and real-time propagation</div></div><h3 id="section-17">Rule Matching and Priority</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Request: GET /api/v1/users?<span class="hljs-attr">user_id=</span><span class="hljs-number">12345</span>&amp;<span class="hljs-attr">api_key=</span>abc123
 
 <span class="hljs-keyword">Rule</span> Matching Process:
@@ -393,32 +772,61 @@ Strategy:
 <span class="hljs-number">6</span>. IP specific (priority <span class="hljs-number">500</span>)
 <span class="hljs-number">7</span>. Global limits (priority <span class="hljs-number">100</span>)</code></pre></div><h2 id="section-18">Metrics and Analytics Architecture</h2>
 <h3 id="section-19">Real-time Metrics Pipeline</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐
-│ Rate Limiter    │
-│ Decisions       │
-└────────┬────────┘
-<span class="hljs-code">         │
-         ▼
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│ Metrics         │    │ Stream          │    │ Time-Series     │
-│ Collector       │───→│ Processor       │───→│ Database        │
-│                 │    │ (Kafka)         │    │ (InfluxDB)      │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-                                                       │
-                                                       ▼
-                                              ┌─────────────────┐
-                                              │ Analytics       │
-                                              │ Dashboard       │
-                                              │ (Grafana)       │
-                                              └─────────────────┘
-</span>
-Metrics Collected:
-<span class="hljs-bullet">-</span> Requests per second (by user, endpoint, region)
-<span class="hljs-bullet">-</span> Throttled requests (by reason, rule)
-<span class="hljs-bullet">-</span> Latency (P50, P95, P99)
-<span class="hljs-bullet">-</span> Cache hit rate
-<span class="hljs-bullet">-</span> Counter accuracy
-<span class="hljs-bullet">-</span> Rule evaluation time</code></pre></div><h3 id="section-20">Alerting and Monitoring</h3>
+<div class="arch-diagram"><svg viewBox="0 0 720 360" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs><marker id="arrow-rl10" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker><marker id="arrow-rl10-green" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#22c55e"/></marker></defs>
+
+  <!-- Rate Limiter Decisions -->
+  <rect x="40" y="60" width="140" height="70" rx="8" fill="#1e293b" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="110" y="88" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="600">🛡️ Rate Limiter</text>
+  <text x="110" y="108" text-anchor="middle" fill="#64748b" font-size="9">Decisions</text>
+
+  <!-- Arrow -->
+  <line x1="180" y1="95" x2="220" y2="95" stroke="#22c55e" stroke-width="2" marker-end="url(#arrow-rl10-green)"/>
+
+  <!-- Metrics Collector -->
+  <rect x="222" y="60" width="140" height="70" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="292" y="88" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">📊 Metrics</text>
+  <text x="292" y="108" text-anchor="middle" fill="#64748b" font-size="9">Collector</text>
+
+  <!-- Arrow -->
+  <line x1="362" y1="95" x2="402" y2="95" stroke="#22c55e" stroke-width="2" marker-end="url(#arrow-rl10-green)"/>
+
+  <!-- Stream Processor -->
+  <rect x="404" y="60" width="140" height="70" rx="8" fill="#1e293b" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="474" y="85" text-anchor="middle" fill="#c4b5fd" font-size="10" font-weight="600">⚡ Stream</text>
+  <text x="474" y="102" text-anchor="middle" fill="#c4b5fd" font-size="10" font-weight="600">Processor</text>
+  <text x="474" y="120" text-anchor="middle" fill="#64748b" font-size="9">(Kafka)</text>
+
+  <!-- Arrow -->
+  <line x1="544" y1="95" x2="584" y2="95" stroke="#22c55e" stroke-width="2" marker-end="url(#arrow-rl10-green)"/>
+
+  <!-- Time-Series DB -->
+  <rect x="586" y="60" width="110" height="70" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="641" y="85" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">🗄️ Time-Series</text>
+  <text x="641" y="102" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">DB</text>
+  <text x="641" y="120" text-anchor="middle" fill="#64748b" font-size="9">(InfluxDB)</text>
+
+  <!-- Arrow down to Dashboard -->
+  <line x1="641" y1="130" x2="641" y2="170" stroke="#22c55e" stroke-width="2" marker-end="url(#arrow-rl10-green)"/>
+
+  <!-- Analytics Dashboard -->
+  <rect x="536" y="170" width="210" height="60" rx="8" fill="#1e293b" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="641" y="195" text-anchor="middle" fill="#67e8f9" font-size="11" font-weight="600">📈 Analytics Dashboard</text>
+  <text x="641" y="215" text-anchor="middle" fill="#64748b" font-size="10">(Grafana)</text>
+
+  <!-- Metrics Collected Box -->
+  <rect x="40" y="170" width="460" height="160" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="60" y="195" fill="#e2e8f0" font-size="11" font-weight="600">Metrics Collected:</text>
+  <text x="60" y="218" fill="#64748b" font-size="10">•</text><text x="75" y="218" fill="#e2e8f0" font-size="10">Requests per second (by user, endpoint, region)</text>
+  <text x="60" y="238" fill="#64748b" font-size="10">•</text><text x="75" y="238" fill="#e2e8f0" font-size="10">Throttled requests (by reason, rule)</text>
+  <text x="60" y="258" fill="#64748b" font-size="10">•</text><text x="75" y="258" fill="#e2e8f0" font-size="10">Latency percentiles (P50, P95, P99)</text>
+  <text x="60" y="278" fill="#64748b" font-size="10">•</text><text x="75" y="278" fill="#e2e8f0" font-size="10">Cache hit rate</text>
+  <text x="60" y="298" fill="#64748b" font-size="10">•</text><text x="75" y="298" fill="#e2e8f0" font-size="10">Counter accuracy &amp; Rule evaluation time</text>
+
+  <!-- Flow label -->
+  <rect x="220" y="15" width="280" height="24" rx="12" fill="#22c55e15" stroke="#22c55e" stroke-width="1"/>
+  <text x="360" y="31" text-anchor="middle" fill="#4ade80" font-size="10" font-weight="500">Data Flow: Decisions → Collection → Processing → Storage → Visualization</text>
+</svg><div class="arch-diagram-caption">Real-time Metrics Pipeline — Rate limiter decisions flow through Kafka to InfluxDB for Grafana dashboards</div></div><h3 id="section-20">Alerting and Monitoring</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Alerts:
 <span class="hljs-bullet">1.</span> High throttle rate (&gt;10% of requests)
 <span class="hljs-bullet">2.</span> Latency spike (P99 &gt;10ms)
@@ -434,22 +842,75 @@ Monitoring Dashboards:
 <span class="hljs-bullet">4.</span> System health metrics
 <span class="hljs-bullet">5.</span> Cost and capacity planning</code></pre></div><h2 id="section-21">Security and Abuse Prevention</h2>
 <h3 id="section-22">Multi-Layer Defense</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">┌─────────────────────────────────────────────────────────┐
-│                  Security Layers                        │
-├─────────────────────────────────────────────────────────┤
-│  Layer 1</span><span class="hljs-punctuation">:</span> <span class="hljs-string">IP Blocklist (DDoS protection)                │</span>
-<span class="hljs-attribute">│  Layer 2</span><span class="hljs-punctuation">:</span> <span class="hljs-string">API Key Validation                            │</span>
-<span class="hljs-attribute">│  Layer 3</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Rate Limiting (this system)                   │</span>
-<span class="hljs-attribute">│  Layer 4</span><span class="hljs-punctuation">:</span> <span class="hljs-string">WAF Rules (SQL injection, XSS)                │</span>
-<span class="hljs-attribute">│  Layer 5</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Behavioral Analysis (ML-based)                │</span>
-<span class="hljs-attribute">└─────────────────────────────────────────────────────────┘
+<div class="arch-diagram"><svg viewBox="0 0 720 420" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="mld-arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+  </defs>
+  <!-- Background -->
+  <rect x="0" y="0" width="720" height="420" rx="12" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="28" text-anchor="middle" fill="#e2e8f0" font-size="14" font-weight="700">Multi-Layer Security Defense</text>
+  <text x="360" y="46" text-anchor="middle" fill="#64748b" font-size="10">Defense-in-Depth — Requests pass through each layer sequentially</text>
 
-Abuse Detection</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Rapid requests from single IP</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Distributed attack patterns</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Credential stuffing attempts</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">API key sharing detection</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Unusual geographic patterns</span></code></pre></div><p>This architecture provides a robust, scalable, and accurate rate limiting system that can handle massive traffic while maintaining low latency and high availability.</p>
+  <!-- Incoming arrow -->
+  <line x1="360" y1="58" x2="360" y2="72" stroke="#ef4444" stroke-width="2" marker-end="url(#mld-arrow)"/>
+  <text x="360" y="68" text-anchor="middle" fill="#ef4444" font-size="9" font-weight="600">Incoming Request</text>
+
+  <!-- Layer 1: IP Blocklist -->
+  <rect x="80" y="76" width="560" height="52" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <rect x="90" y="82" width="8" height="40" rx="4" fill="#ef4444"/>
+  <text x="120" y="98" fill="#fca5a5" font-size="12" font-weight="700">Layer 1</text>
+  <text x="200" y="98" fill="#e2e8f0" font-size="11" font-weight="600">IP Blocklist</text>
+  <text x="120" y="118" fill="#64748b" font-size="10">DDoS protection — Block known malicious IPs and botnets at the edge</text>
+  <text x="580" y="105" text-anchor="middle" fill="#ef4444" font-size="20">🛑</text>
+
+  <!-- Arrow -->
+  <line x1="360" y1="128" x2="360" y2="140" stroke="#475569" stroke-width="1.5" marker-end="url(#mld-arrow)"/>
+
+  <!-- Layer 2: API Key Validation -->
+  <rect x="80" y="142" width="560" height="52" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <rect x="90" y="148" width="8" height="40" rx="4" fill="#f59e0b"/>
+  <text x="120" y="164" fill="#fbbf24" font-size="12" font-weight="700">Layer 2</text>
+  <text x="200" y="164" fill="#e2e8f0" font-size="11" font-weight="600">API Key Validation</text>
+  <text x="120" y="184" fill="#64748b" font-size="10">Authentication — Verify API keys, tokens, and client identity</text>
+  <text x="580" y="171" text-anchor="middle" fill="#f59e0b" font-size="20">🔑</text>
+
+  <!-- Arrow -->
+  <line x1="360" y1="194" x2="360" y2="206" stroke="#475569" stroke-width="1.5" marker-end="url(#mld-arrow)"/>
+
+  <!-- Layer 3: Rate Limiting -->
+  <rect x="80" y="208" width="560" height="52" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="2"/>
+  <rect x="90" y="214" width="8" height="40" rx="4" fill="#8b5cf6"/>
+  <text x="120" y="230" fill="#c4b5fd" font-size="12" font-weight="700">Layer 3</text>
+  <text x="200" y="230" fill="#e2e8f0" font-size="11" font-weight="600">Rate Limiting (this system)</text>
+  <text x="120" y="250" fill="#64748b" font-size="10">Throttling — Enforce request quotas per user, IP, or API key</text>
+  <text x="580" y="237" text-anchor="middle" fill="#8b5cf6" font-size="20">⚡</text>
+
+  <!-- Arrow -->
+  <line x1="360" y1="260" x2="360" y2="272" stroke="#475569" stroke-width="1.5" marker-end="url(#mld-arrow)"/>
+
+  <!-- Layer 4: WAF Rules -->
+  <rect x="80" y="274" width="560" height="52" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <rect x="90" y="280" width="8" height="40" rx="4" fill="#3b82f6"/>
+  <text x="120" y="296" fill="#93c5fd" font-size="12" font-weight="700">Layer 4</text>
+  <text x="200" y="296" fill="#e2e8f0" font-size="11" font-weight="600">WAF Rules</text>
+  <text x="120" y="316" fill="#64748b" font-size="10">Input filtering — Block SQL injection, XSS, and malformed payloads</text>
+  <text x="580" y="303" text-anchor="middle" fill="#3b82f6" font-size="20">🛡️</text>
+
+  <!-- Arrow -->
+  <line x1="360" y1="326" x2="360" y2="338" stroke="#475569" stroke-width="1.5" marker-end="url(#mld-arrow)"/>
+
+  <!-- Layer 5: Behavioral Analysis -->
+  <rect x="80" y="340" width="560" height="52" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <rect x="90" y="346" width="8" height="40" rx="4" fill="#22c55e"/>
+  <text x="120" y="362" fill="#4ade80" font-size="12" font-weight="700">Layer 5</text>
+  <text x="200" y="362" fill="#e2e8f0" font-size="11" font-weight="600">Behavioral Analysis (ML-based)</text>
+  <text x="120" y="382" fill="#64748b" font-size="10">Anomaly detection — Identify credential stuffing, unusual patterns, distributed attacks</text>
+  <text x="580" y="369" text-anchor="middle" fill="#22c55e" font-size="20">🧠</text>
+
+  <!-- Outgoing arrow -->
+  <line x1="360" y1="392" x2="360" y2="412" stroke="#22c55e" stroke-width="2" marker-end="url(#mld-arrow)"/>
+  <text x="360" y="418" text-anchor="middle" fill="#22c55e" font-size="9" font-weight="600">✓ Allowed → Backend Services</text>
+</svg><div class="arch-diagram-caption">Multi-Layer Security Defense — Five stacked security layers providing defense-in-depth from network edge to application</div></div><p>This architecture provides a robust, scalable, and accurate rate limiting system that can handle massive traffic while maintaining low latency and high availability.</p>
 
       </article>
 

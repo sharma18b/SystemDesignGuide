@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Top-K Heavy Hitters — Streaming Algorithm</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 750px;
+  width: 100%;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.header { text-align: center; }
+.header h2 { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
+.header h1 { font-size: 17px; color: #f1f5f9; margin-top: 2px; }
+.stats-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.stat-box {
+  background: #0f172a;
+  padding: 5px 10px;
+  border-radius: 6px;
+  text-align: center;
+}
+.stat-box .label { font-size: 9px; color: #64748b; text-transform: uppercase; }
+.stat-box .value { font-size: 15px; font-weight: 700; color: #f1f5f9; }
+.main-area {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  flex: 1;
+}
+.panel {
+  background: #0f172a;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+}
+.panel-title {
+  font-size: 11px;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+  text-align: center;
+}
+.stream-area {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+.event-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  margin-bottom: 3px;
+  border-radius: 4px;
+  font-size: 11px;
+  animation: slideIn 0.3s ease;
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+}
+@keyframes slideIn {
+  from { transform: translateX(-20px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.event-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.leaderboard-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  transition: all 0.4s ease;
+}
+.lb-rank {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  width: 18px;
+  text-align: center;
+}
+.lb-bar-wrap {
+  flex: 1;
+  height: 22px;
+  background: rgba(30, 41, 59, 0.8);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+.lb-bar {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s ease;
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+}
+.lb-name {
+  font-size: 10px;
+  font-weight: 600;
+  color: #f1f5f9;
+  white-space: nowrap;
+}
+.lb-count {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-left: auto;
+  padding-right: 6px;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.ctrl-btn {
+  padding: 5px 14px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.ctrl-btn:hover { border-color: #6366f1; color: #a5b4fc; }
+.ctrl-btn.active { background: rgba(99,102,241,0.2); border-color: #6366f1; color: #a5b4fc; }
+.slider-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.slider-group input[type="range"] { width: 80px; accent-color: #6366f1; }
+.slider-group .val { color: #f1f5f9; font-weight: 700; min-width: 24px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Interactive Visualization</h2>
+    <h1>Top-K Heavy Hitters — Space-Saving Algorithm</h1>
+  </div>
+  <div class="stats-row">
+    <div class="stat-box"><div class="label">Events Processed</div><div class="value" id="totalEvents">0</div></div>
+    <div class="stat-box"><div class="label">Unique Items</div><div class="value" id="uniqueItems">0</div></div>
+    <div class="stat-box"><div class="label">Events/sec</div><div class="value" id="eventsPerSec">0</div></div>
+    <div class="stat-box"><div class="label">Memory Used</div><div class="value" id="memUsed">0 B</div></div>
+  </div>
+  <div class="main-area">
+    <div class="panel">
+      <div class="panel-title">📥 Incoming Event Stream</div>
+      <div class="stream-area" id="streamArea"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">🏆 Live Top-K Leaderboard</div>
+      <div id="leaderboard"></div>
+    </div>
+  </div>
+  <div class="controls">
+    <button class="ctrl-btn" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+    <button class="ctrl-btn" id="burstBtn" onclick="triggerBurst()">⚡ Burst</button>
+    <div class="slider-group">
+      <span>Speed:</span>
+      <input type="range" min="1" max="20" value="8" id="speedSlider" oninput="updateSpeed()">
+      <span class="val" id="speedVal">8</span>
+    </div>
+    <div class="slider-group">
+      <span>K:</span>
+      <input type="range" min="3" max="10" value="7" id="kSlider" oninput="updateK()">
+      <span class="val" id="kVal">7</span>
+    </div>
+  </div>
+</div>
+<script>
+const ITEMS = [
+  { name: '/home', color: '#6366f1' },
+  { name: '/products', color: '#8b5cf6' },
+  { name: '/api/users', color: '#a855f7' },
+  { name: '/checkout', color: '#ec4899' },
+  { name: '/search', color: '#f43f5e' },
+  { name: '/login', color: '#f97316' },
+  { name: '/about', color: '#eab308' },
+  { name: '/blog', color: '#22c55e' },
+  { name: '/docs', color: '#14b8a6' },
+  { name: '/pricing', color: '#06b6d4' },
+  { name: '/contact', color: '#3b82f6' },
+  { name: '/settings', color: '#64748b' },
+  { name: '/dashboard', color: '#84cc16' },
+  { name: '/profile', color: '#d946ef' },
+  { name: '/cart', color: '#fb923c' },
+];
+
+// Zipf-like distribution weights
+const WEIGHTS = [30, 22, 18, 14, 10, 8, 6, 5, 4, 3, 2, 2, 1, 1, 1];
+
+let counts = {};
+let totalEvents = 0;
+let paused = false;
+let speed = 8;
+let K = 7;
+let intervalId = null;
+let lastSecondCount = 0;
+let lastSecondTime = Date.now();
+
+function weightedRandom() {
+  const totalWeight = WEIGHTS.reduce((a, b) => a + b, 0);
+  let r = Math.random() * totalWeight;
+  for (let i = 0; i < WEIGHTS.length; i++) {
+    r -= WEIGHTS[i];
+    if (r <= 0) return i;
+  }
+  return WEIGHTS.length - 1;
+}
+
+function processEvent() {
+  if (paused) return;
+  const idx = weightedRandom();
+  const item = ITEMS[idx];
+  counts[item.name] = (counts[item.name] || 0) + 1;
+  totalEvents++;
+  lastSecondCount++;
+
+  addStreamEvent(item);
+  updateStats();
+  updateLeaderboard();
+}
+
+function addStreamEvent(item) {
+  const area = document.getElementById('streamArea');
+  const el = document.createElement('div');
+  el.className = 'event-item';
+  el.innerHTML = `<span class="event-dot" style="background:${item.color}"></span><span>${item.name}</span><span style="margin-left:auto;color:#64748b;font-size:10px">+1</span>`;
+  area.prepend(el);
+  // Keep max 12 visible
+  while (area.children.length > 12) area.removeChild(area.lastChild);
+}
+
+function updateStats() {
+  document.getElementById('totalEvents').textContent = totalEvents.toLocaleString();
+  document.getElementById('uniqueItems').textContent = Object.keys(counts).length;
+  
+  const now = Date.now();
+  if (now - lastSecondTime >= 1000) {
+    document.getElementById('eventsPerSec').textContent = lastSecondCount;
+    lastSecondCount = 0;
+    lastSecondTime = now;
+  }
+  
+  // Simulated memory: 64 bytes per tracked item
+  const mem = Object.keys(counts).length * 64;
+  document.getElementById('memUsed').textContent = mem < 1024 ? mem + ' B' : (mem / 1024).toFixed(1) + ' KB';
+}
+
+function updateLeaderboard() {
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, K);
+  const maxCount = sorted.length > 0 ? sorted[0][1] : 1;
+  const lb = document.getElementById('leaderboard');
+  
+  lb.innerHTML = sorted.map(([name, count], i) => {
+    const item = ITEMS.find(it => it.name === name) || { color: '#6366f1' };
+    const pct = (count / maxCount) * 100;
+    return `<div class="leaderboard-item">
+      <span class="lb-rank">#${i + 1}</span>
+      <div class="lb-bar-wrap">
+        <div class="lb-bar" style="width:${pct}%;background:${item.color}20;border-left:3px solid ${item.color}">
+          <span class="lb-name">${name}</span>
+        </div>
+        <span class="lb-count" style="position:absolute;right:6px;top:50%;transform:translateY(-50%)">${count.toLocaleString()}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
+  document.getElementById('pauseBtn').classList.toggle('active', paused);
+}
+
+function triggerBurst() {
+  // Burst: rapidly send 50 events for a random item
+  const burstIdx = Math.floor(Math.random() * 5); // top-5 items get bursts
+  const item = ITEMS[burstIdx];
+  for (let i = 0; i < 50; i++) {
+    counts[item.name] = (counts[item.name] || 0) + 1;
+    totalEvents++;
+    lastSecondCount++;
+  }
+  addStreamEvent({ ...item, name: item.name + ' ×50 BURST!' });
+  updateStats();
+  updateLeaderboard();
+}
+
+function updateSpeed() {
+  speed = parseInt(document.getElementById('speedSlider').value);
+  document.getElementById('speedVal').textContent = speed;
+  clearInterval(intervalId);
+  intervalId = setInterval(processEvent, 1000 / speed);
+}
+
+function updateK() {
+  K = parseInt(document.getElementById('kSlider').value);
+  document.getElementById('kVal').textContent = K;
+  updateLeaderboard();
+}
+
+// Start
+intervalId = setInterval(processEvent, 1000 / speed);
+</script>
+</body>
+</html>

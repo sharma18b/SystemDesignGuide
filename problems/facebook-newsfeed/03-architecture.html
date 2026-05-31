@@ -52,7 +52,7 @@
     <!-- Sidebar -->
     <aside class="gen-sidebar" id="gen-sidebar">
       <div class="gen-sidebar-header">
-        <a href="/problems/category-social-feeds" class="gen-sidebar-back">← Social Feeds & Content Platforms</a>
+        <a href="/problems/category-social-feeds.html" class="gen-sidebar-back">← Social Feeds & Content Platforms</a>
         <h2 class="gen-sidebar-title">Facebook Newsfeed</h2>
       </div>
       <nav class="gen-sidebar-files">
@@ -98,55 +98,96 @@
 <li><strong>Real-time Updates</strong>: WebSocket connections for live feed updates</li>
 </ul>
 <h3 id="section-2">System Architecture Diagram</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────────┐
-│                        Client Layer                             │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐                     │
-│  │   iOS    │  │ Android  │  │   Web    │                     │
-│  │   <span class="hljs-keyword">App</span>    │  │   <span class="hljs-keyword">App</span>    │  │ Browser  │                     │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘                     │
-└───────┼─────────────┼─────────────┼──────────────────────────────┘
-        │             │             │
-        └─────────────┴─────────────┘
-                      │
-        ┌─────────────┴─────────────┐
-        │   <span class="hljs-keyword">Global</span> Load Balancer    │
-        │   (GeoDNS + Anycast)      │
-        └─────────────┬─────────────┘
-                      │
-        ┌─────────────┴─────────────┐
-        │      API Gateway          │
-        │  (Auth, Rate Limit, SSL)  │
-        └─────────────┬─────────────┘
-                      │
-        ┌─────────────┴──────────────────────────────┐
-        │                                            │
-┌───────┴────────┐                    ┌──────────────┴──────────┐
-│  Write Path    │                    │     <span class="hljs-keyword">Read</span> Path           │
-│  (<span class="hljs-keyword">Post</span> Create) │                    │  (Feed Fetch)           │
-└───────┬────────┘                    └──────────────┬──────────┘
-        │                                           │
-┌───────┴────────┐                    ┌──────────────┴──────────┐
-│  <span class="hljs-keyword">Post</span> Service  │                    │  Feed Service           │
-└───────┬────────┘                    └──────────────┬──────────┘
-        │                                           │
-┌───────┴────────┐                    ┌──────────────┴──────────┐
-│  Fan-<span class="hljs-keyword">out</span>       │                    │  Ranking Service        │
-│  Service       │                    │  (<span class="hljs-keyword">ML</span> Models)            │
-└───────┬────────┘                    └──────────────┬──────────┘
-        │                                           │
-┌───────┴────────┐                    ┌──────────────┴──────────┐
-│  Message Queue │                    │  Feed Cache             │
-│  (Kafka)       │                    │  (Redis)                │
-└───────┬────────┘                    └──────────────┬──────────┘
-        │                                           │
-┌───────┴────────────────────────────────────────────┴──────────┐
-│                     Data Layer                                 │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐     │
-│  │  <span class="hljs-keyword">Post</span>    │  │  User    │  │  Social  │  │  Feed    │     │
-│  │  <span class="hljs-keyword">DB</span>      │  │  <span class="hljs-keyword">DB</span>      │  │  <span class="hljs-keyword">Graph</span>   │  │  <span class="hljs-keyword">DB</span>      │     │
-│  │(Cassandra│  │(MySQL)   │  │  (TAO)   │  │(Cassandra│     │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘     │
-└────────────────────────────────────────────────────────────────┘</code></pre></div><h2 id="section-3">Core Services Architecture</h2>
+<div class="arch-diagram">
+<svg viewBox="0 0 720 600" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrowFb" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#475569"/>
+    </marker>
+  </defs>
+  
+  <!-- Client Layer -->
+  <rect x="100" y="10" width="520" height="65" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="28" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">CLIENT LAYER</text>
+  <rect x="140" y="38" width="110" height="28" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="195" y="56" text-anchor="middle" fill="#a5b4fc" font-size="10">📱 iOS App</text>
+  <rect x="270" y="38" width="110" height="28" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="325" y="56" text-anchor="middle" fill="#a5b4fc" font-size="10">🤖 Android</text>
+  <rect x="400" y="38" width="110" height="28" rx="6" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="455" y="56" text-anchor="middle" fill="#a5b4fc" font-size="10">🌐 Web</text>
+  
+  <!-- Load Balancer -->
+  <line x1="360" y1="75" x2="360" y2="95" stroke="#475569" stroke-width="1.5" marker-end="url(#arrowFb)"/>
+  <rect x="200" y="95" width="320" height="36" rx="8" fill="#22c55e12" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="360" y="117" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">🌍 Global Load Balancer (GeoDNS)</text>
+  
+  <!-- API Gateway -->
+  <line x1="360" y1="131" x2="360" y2="148" stroke="#475569" stroke-width="1.5" marker-end="url(#arrowFb)"/>
+  <rect x="200" y="148" width="320" height="36" rx="8" fill="#f59e0b12" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="360" y="170" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">🔐 API Gateway (Auth, Rate Limit)</text>
+  
+  <!-- Split to Write/Read -->
+  <line x1="260" y1="184" x2="170" y2="210" stroke="#ef4444" stroke-width="1.2" marker-end="url(#arrowFb)"/>
+  <line x1="460" y1="184" x2="550" y2="210" stroke="#22c55e" stroke-width="1.2" marker-end="url(#arrowFb)"/>
+  
+  <!-- Write Path -->
+  <rect x="70" y="210" width="200" height="32" rx="8" fill="#ef444412" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="170" y="230" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="600">✍️ Write Path (Post Create)</text>
+  
+  <line x1="170" y1="242" x2="170" y2="260" stroke="#475569" stroke-width="1" marker-end="url(#arrowFb)"/>
+  <rect x="90" y="260" width="160" height="28" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+  <text x="170" y="278" text-anchor="middle" fill="#e2e8f0" font-size="10">Post Service</text>
+  
+  <line x1="170" y1="288" x2="170" y2="306" stroke="#475569" stroke-width="1" marker-end="url(#arrowFb)"/>
+  <rect x="90" y="306" width="160" height="28" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+  <text x="170" y="324" text-anchor="middle" fill="#e2e8f0" font-size="10">Fan-out Service</text>
+  
+  <line x1="170" y1="334" x2="170" y2="352" stroke="#475569" stroke-width="1" marker-end="url(#arrowFb)"/>
+  <rect x="90" y="352" width="160" height="28" rx="6" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="170" y="370" text-anchor="middle" fill="#c4b5fd" font-size="10">📨 Kafka (Events)</text>
+  
+  <!-- Read Path -->
+  <rect x="450" y="210" width="200" height="32" rx="8" fill="#22c55e12" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="550" y="230" text-anchor="middle" fill="#86efac" font-size="11" font-weight="600">📖 Read Path (Feed Fetch)</text>
+  
+  <line x1="550" y1="242" x2="550" y2="260" stroke="#475569" stroke-width="1" marker-end="url(#arrowFb)"/>
+  <rect x="470" y="260" width="160" height="28" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+  <text x="550" y="278" text-anchor="middle" fill="#e2e8f0" font-size="10">Feed Service</text>
+  
+  <line x1="550" y1="288" x2="550" y2="306" stroke="#475569" stroke-width="1" marker-end="url(#arrowFb)"/>
+  <rect x="470" y="306" width="160" height="28" rx="6" fill="#ec489912" stroke="#ec4899" stroke-width="1.5"/>
+  <text x="550" y="324" text-anchor="middle" fill="#f9a8d4" font-size="10">🧠 ML Ranking Service</text>
+  
+  <line x1="550" y1="334" x2="550" y2="352" stroke="#475569" stroke-width="1" marker-end="url(#arrowFb)"/>
+  <rect x="470" y="352" width="160" height="28" rx="6" fill="#ef444412" stroke="#ef4444" stroke-width="1"/>
+  <text x="550" y="370" text-anchor="middle" fill="#fca5a5" font-size="10">⚡ Redis (Feed Cache)</text>
+  
+  <!-- Data Layer -->
+  <rect x="70" y="420" width="580" height="100" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="440" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">DATA LAYER</text>
+  
+  <rect x="100" y="452" width="120" height="50" rx="6" fill="#3b82f612" stroke="#3b82f6" stroke-width="1"/>
+  <text x="160" y="474" text-anchor="middle" fill="#93c5fd" font-size="10" font-weight="600">Post DB</text>
+  <text x="160" y="490" text-anchor="middle" fill="#64748b" font-size="9">Cassandra</text>
+  
+  <rect x="240" y="452" width="120" height="50" rx="6" fill="#22c55e12" stroke="#22c55e" stroke-width="1"/>
+  <text x="300" y="474" text-anchor="middle" fill="#86efac" font-size="10" font-weight="600">User DB</text>
+  <text x="300" y="490" text-anchor="middle" fill="#64748b" font-size="9">MySQL</text>
+  
+  <rect x="380" y="452" width="120" height="50" rx="6" fill="#f59e0b12" stroke="#f59e0b" stroke-width="1"/>
+  <text x="440" y="474" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">Social Graph</text>
+  <text x="440" y="490" text-anchor="middle" fill="#64748b" font-size="9">TAO</text>
+  
+  <rect x="520" y="452" width="120" height="50" rx="6" fill="#8b5cf612" stroke="#8b5cf6" stroke-width="1"/>
+  <text x="580" y="474" text-anchor="middle" fill="#c4b5fd" font-size="10" font-weight="600">Feed DB</text>
+  <text x="580" y="490" text-anchor="middle" fill="#64748b" font-size="9">Cassandra</text>
+  
+  <!-- Connecting lines to data layer -->
+  <line x1="170" y1="380" x2="170" y2="420" stroke="#475569" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="550" y1="380" x2="550" y2="420" stroke="#475569" stroke-width="1" stroke-dasharray="3,3"/>
+</svg>
+<div class="arch-diagram-caption">Facebook Newsfeed — ML-ranked feed with fan-out on write and pull-based read path</div>
+</div><h2 id="section-3">Core Services Architecture</h2>
 <h3 id="section-4">1. Post Service</h3>
 <p><strong>Responsibilities</strong>:</p>
 <ul>
@@ -237,26 +278,47 @@
 <li>Handle fan-out failures and retries</li>
 </ul>
 <p><strong>Fan-out Architecture</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────┐
-│  <span class="hljs-variable">Post</span> <span class="hljs-variable">Created</span>   │
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-variable">Kafka</span> <span class="hljs-variable">Consumer</span> │
-└────────┬────────┘
-         │
-┌────────┴────────────────────────┐
-│  <span class="hljs-built_in">Get</span> <span class="hljs-variable">Friends</span> <span class="hljs-variable">from</span> <span class="hljs-variable">Social</span> <span class="hljs-built_in">Graph</span>  │
-└────────┬────────────────────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-variable">Batch</span> <span class="hljs-variable">Writes</span>   │
-│  <span class="hljs-punctuation">(</span><span class="hljs-number">1000</span> <span class="hljs-variable">per</span> <span class="hljs-variable">batch</span><span class="hljs-punctuation">)</span>│
-└────────┬────────┘
-         │
-┌────────┴────────┐
-│  <span class="hljs-variable">Feed</span> <span class="hljs-variable">DB</span> <span class="hljs-built_in">Write</span>  │
-└─────────────────┘</code></pre></div><p><strong>Fan-out Optimization</strong>:</p>
+<div class="arch-diagram"><svg viewBox="0 0 420 520" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:420px;height:auto;">
+  <defs>
+    <marker id="arrow-fanout" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
+    </marker>
+  </defs>
+  <!-- Background -->
+  <rect width="420" height="520" rx="12" fill="#1e293b"/>
+  <!-- Post Created -->
+  <rect x="120" y="30" width="180" height="50" rx="8" fill="none" stroke="#22c55e" stroke-width="2"/>
+  <text x="210" y="60" text-anchor="middle" fill="#22c55e" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600">Post Created</text>
+  <!-- Arrow 1 -->
+  <line x1="210" y1="80" x2="210" y2="120" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-fanout)"/>
+  <!-- Kafka Consumer -->
+  <rect x="120" y="120" width="180" height="50" rx="8" fill="none" stroke="#f59e0b" stroke-width="2"/>
+  <text x="210" y="150" text-anchor="middle" fill="#f59e0b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600">Kafka Consumer</text>
+  <!-- Arrow 2 -->
+  <line x1="210" y1="170" x2="210" y2="210" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-fanout)"/>
+  <!-- Get Friends from Social Graph -->
+  <rect x="70" y="210" width="280" height="50" rx="8" fill="none" stroke="#3b82f6" stroke-width="2"/>
+  <text x="210" y="240" text-anchor="middle" fill="#3b82f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600">Get Friends from Social Graph</text>
+  <!-- Arrow 3 -->
+  <line x1="210" y1="260" x2="210" y2="300" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-fanout)"/>
+  <!-- Batch Writes -->
+  <rect x="120" y="300" width="180" height="60" rx="8" fill="none" stroke="#8b5cf6" stroke-width="2"/>
+  <text x="210" y="325" text-anchor="middle" fill="#8b5cf6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600">Batch Writes</text>
+  <text x="210" y="345" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12">(1000 per batch)</text>
+  <!-- Arrow 4 -->
+  <line x1="210" y1="360" x2="210" y2="400" stroke="#64748b" stroke-width="2" marker-end="url(#arrow-fanout)"/>
+  <!-- Feed DB Write -->
+  <rect x="120" y="400" width="180" height="50" rx="8" fill="none" stroke="#ef4444" stroke-width="2"/>
+  <text x="210" y="430" text-anchor="middle" fill="#ef4444" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600">Feed DB Write</text>
+  <!-- Step labels -->
+  <text x="35" y="60" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11">1</text>
+  <text x="35" y="150" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11">2</text>
+  <text x="35" y="240" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11">3</text>
+  <text x="35" y="335" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11">4</text>
+  <text x="35" y="430" text-anchor="middle" fill="#64748b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11">5</text>
+  <!-- Title -->
+  <text x="210" y="500" text-anchor="middle" fill="#e2e8f0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-style="italic">Fan-out write path from post creation to feed storage</text>
+</svg><div class="arch-diagram-caption">Fan-out Service Architecture</div></div><p><strong>Fan-out Optimization</strong>:</p>
 <ul>
 <li>Batch writes: 1,000 feed inserts per batch</li>
 <li>Parallel processing: 500 workers</li>

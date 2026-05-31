@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>CDN — Global Content Delivery</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 16px;
+}
+.container {
+  max-width: 750px;
+  width: 100%;
+  background: #1e293b;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.header { text-align: center; }
+.header h2 { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 1px; }
+.header h1 { font-size: 17px; color: #f1f5f9; margin-top: 2px; }
+.stats-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.stat-box { background: #0f172a; padding: 5px 10px; border-radius: 6px; text-align: center; }
+.stat-box .label { font-size: 9px; color: #64748b; text-transform: uppercase; }
+.stat-box .value { font-size: 14px; font-weight: 700; color: #f1f5f9; }
+.stat-box .value.green { color: #22c55e; }
+.stat-box .value.red { color: #ef4444; }
+.canvas-wrap { flex: 1; min-height: 280px; position: relative; }
+canvas { width: 100%; height: 100%; display: block; }
+.controls { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.ctrl-btn {
+  padding: 5px 12px; border-radius: 6px; border: 1px solid #334155;
+  background: #0f172a; color: #e2e8f0; font-size: 11px; cursor: pointer; transition: all 0.2s;
+}
+.ctrl-btn:hover { border-color: #6366f1; color: #a5b4fc; }
+.legend { display: flex; gap: 12px; font-size: 10px; color: #94a3b8; justify-content: center; }
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Interactive Visualization</h2>
+    <h1>CDN — Edge Cache Hit vs Origin Fetch</h1>
+  </div>
+  <div class="stats-row">
+    <div class="stat-box"><div class="label">Requests</div><div class="value" id="totalReqs">0</div></div>
+    <div class="stat-box"><div class="label">Cache Hits</div><div class="value green" id="cacheHits">0</div></div>
+    <div class="stat-box"><div class="label">Cache Misses</div><div class="value red" id="cacheMisses">0</div></div>
+    <div class="stat-box"><div class="label">Hit Rate</div><div class="value" id="hitRate">0%</div></div>
+    <div class="stat-box"><div class="label">Avg Latency</div><div class="value" id="avgLatency">0ms</div></div>
+    <div class="stat-box"><div class="label">Bandwidth Saved</div><div class="value green" id="bwSaved">0%</div></div>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="canvas"></canvas>
+  </div>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#22c55e"></div>Cache Hit (fast)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div>Cache Miss (slow)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#6366f1"></div>Origin Fetch</div>
+  </div>
+  <div class="controls">
+    <button class="ctrl-btn" onclick="sendRequest()">📄 Request Content</button>
+    <button class="ctrl-btn" onclick="sendBurst()">⚡ Burst (10 requests)</button>
+    <button class="ctrl-btn" onclick="invalidateCache()">🗑️ Invalidate Cache</button>
+    <button class="ctrl-btn" onclick="resetStats()">🔄 Reset</button>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  W = canvas.width = rect.width;
+  H = canvas.height = rect.height;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// CDN topology
+const EDGE_NODES = ['US-East', 'US-West', 'EU-West', 'AP-South'];
+const CONTENT = ['/video.mp4', '/image.jpg', '/style.css', '/app.js', '/index.html', '/api/data'];
+
+let edgeCaches = {};
+EDGE_NODES.forEach(n => { edgeCaches[n] = new Set(); });
+
+// Pre-populate some cache
+edgeCaches['US-East'].add('/style.css');
+edgeCaches['US-East'].add('/app.js');
+edgeCaches['US-West'].add('/style.css');
+edgeCaches['EU-West'].add('/index.html');
+
+let particles = [];
+let totalReqs = 0, cacheHits = 0, cacheMisses = 0;
+let latencies = [];
+
+function getPositions() {
+  const userY = H * 0.85;
+  const edgeY = H * 0.5;
+  const originY = H * 0.12;
+  const originX = W * 0.5;
+  
+  const edges = EDGE_NODES.map((name, i) => ({
+    x: W * (0.15 + i * 0.23),
+    y: edgeY,
+    name,
+    cache: edgeCaches[name]
+  }));
+  
+  return { userY, edges, origin: { x: originX, y: originY } };
+}
+
+function sendRequest() {
+  const pos = getPositions();
+  const edgeIdx = Math.floor(Math.random() * EDGE_NODES.length);
+  const edge = pos.edges[edgeIdx];
+  const content = CONTENT[Math.floor(Math.random() * CONTENT.length)];
+  const isHit = edge.cache.has(content);
+  
+  totalReqs++;
+  
+  const userX = edge.x + (Math.random() - 0.5) * 40;
+  
+  // Request particle: user -> edge
+  particles.push({
+    x: userX, y: pos.userY,
+    targetX: edge.x, targetY: edge.y,
+    speed: 3,
+    color: '#94a3b8',
+    size: 4,
+    phase: 'to-edge',
+    edgeIdx, content, isHit
+  });
+}
+
+function sendBurst() {
+  for (let i = 0; i < 10; i++) {
+    setTimeout(sendRequest, i * 150);
+  }
+}
+
+function invalidateCache() {
+  EDGE_NODES.forEach(n => { edgeCaches[n] = new Set(); });
+  particles.push({ type: 'flash', time: 20 });
+}
+
+function resetStats() {
+  totalReqs = 0; cacheHits = 0; cacheMisses = 0; latencies = [];
+  EDGE_NODES.forEach(n => { edgeCaches[n] = new Set(); });
+  edgeCaches['US-East'].add('/style.css');
+  edgeCaches['US-East'].add('/app.js');
+  updateStats();
+}
+
+function updateStats() {
+  document.getElementById('totalReqs').textContent = totalReqs;
+  document.getElementById('cacheHits').textContent = cacheHits;
+  document.getElementById('cacheMisses').textContent = cacheMisses;
+  const rate = totalReqs > 0 ? ((cacheHits / totalReqs) * 100).toFixed(0) : '0';
+  document.getElementById('hitRate').textContent = rate + '%';
+  const avg = latencies.length > 0 ? Math.round(latencies.reduce((a,b)=>a+b,0)/latencies.length) : 0;
+  document.getElementById('avgLatency').textContent = avg + 'ms';
+  document.getElementById('bwSaved').textContent = rate + '%';
+}
+
+function drawNode(x, y, radius, label, color, cacheSize) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color + '15';
+  ctx.fill();
+  ctx.strokeStyle = color + '60';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '10px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x, y + radius + 14);
+  
+  if (cacheSize !== undefined) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = '9px -apple-system, sans-serif';
+    ctx.fillText(cacheSize + ' cached', x, y + radius + 26);
+  }
+}
+
+function tick() {
+  ctx.clearRect(0, 0, W, H);
+  const pos = getPositions();
+  
+  // Draw connections (dashed)
+  ctx.setLineDash([3, 4]);
+  ctx.lineWidth = 0.5;
+  ctx.strokeStyle = '#334155';
+  pos.edges.forEach(edge => {
+    // User area to edge
+    ctx.beginPath();
+    ctx.moveTo(edge.x, pos.userY - 20);
+    ctx.lineTo(edge.x, edge.y + 22);
+    ctx.stroke();
+    // Edge to origin
+    ctx.beginPath();
+    ctx.moveTo(edge.x, edge.y - 22);
+    ctx.lineTo(pos.origin.x, pos.origin.y + 22);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  
+  // Draw origin
+  drawNode(pos.origin.x, pos.origin.y, 22, '🏢 Origin Server', '#6366f1');
+  
+  // Draw edge nodes
+  pos.edges.forEach(edge => {
+    drawNode(edge.x, edge.y, 18, '📡 ' + edge.name, '#22c55e', edge.cache.size);
+  });
+  
+  // Draw user zone label
+  ctx.fillStyle = '#475569';
+  ctx.font = '10px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('👥 Users', W * 0.5, pos.userY + 10);
+  
+  // Update particles
+  particles = particles.filter(p => {
+    if (p.type === 'flash') {
+      p.time--;
+      ctx.fillStyle = `rgba(239, 68, 68, ${p.time / 20 * 0.1})`;
+      ctx.fillRect(0, 0, W, H);
+      return p.time > 0;
+    }
+    
+    const dx = p.targetX - p.x;
+    const dy = p.targetY - p.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    
+    if (dist < 5) {
+      if (p.phase === 'to-edge') {
+        if (p.isHit) {
+          // Cache hit — respond immediately
+          cacheHits++;
+          latencies.push(15 + Math.floor(Math.random() * 10));
+          particles.push({
+            x: p.targetX, y: p.targetY,
+            targetX: p.x, targetY: pos.userY,
+            speed: 4, color: '#22c55e', size: 5, phase: 'response'
+          });
+        } else {
+          // Cache miss — fetch from origin
+          cacheMisses++;
+          particles.push({
+            x: p.targetX, y: p.targetY,
+            targetX: pos.origin.x, targetY: pos.origin.y,
+            speed: 2, color: '#ef4444', size: 4, phase: 'to-origin',
+            edgeIdx: p.edgeIdx, content: p.content, returnX: p.x, returnY: pos.userY
+          });
+        }
+        updateStats();
+      } else if (p.phase === 'to-origin') {
+        // Origin responds, cache at edge
+        const edge = EDGE_NODES[p.edgeIdx];
+        edgeCaches[edge].add(p.content);
+        latencies.push(80 + Math.floor(Math.random() * 40));
+        updateStats();
+        particles.push({
+          x: pos.origin.x, y: pos.origin.y,
+          targetX: pos.edges[p.edgeIdx].x, targetY: pos.edges[p.edgeIdx].y,
+          speed: 2.5, color: '#6366f1', size: 5, phase: 'origin-to-edge',
+          returnX: p.returnX, returnY: p.returnY
+        });
+      } else if (p.phase === 'origin-to-edge') {
+        particles.push({
+          x: p.targetX, y: p.targetY,
+          targetX: p.returnX, targetY: p.returnY,
+          speed: 4, color: '#22c55e', size: 5, phase: 'response'
+        });
+      }
+      return false;
+    }
+    
+    p.x += (dx / dist) * p.speed;
+    p.y += (dy / dist) * p.speed;
+    
+    // Draw particle
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size + 3, 0, Math.PI * 2);
+    ctx.fillStyle = p.color + '25';
+    ctx.fill();
+    
+    return true;
+  });
+  
+  requestAnimationFrame(tick);
+}
+
+// Auto-generate requests
+setInterval(sendRequest, 1200);
+tick();
+</script>
+</body>
+</html>

@@ -101,9 +101,9 @@
       this.h = this.w * (0.28 + Math.random() * 0.22);
       this.speed = 0.12 + Math.random() * 0.22;
       // Dark stormy cloud colours — very dark and dense
-      const lightness = 5 + Math.random() * 8;
-      const alpha = 0.45 + Math.random() * 0.35;
-      this.color = `rgba(${lightness + 3}, ${lightness + 5}, ${lightness + 15}, ${alpha})`;
+      const lightness = 2 + Math.random() * 5;
+      const alpha = 0.55 + Math.random() * 0.35;
+      this.color = `rgba(${lightness + 2}, ${lightness + 3}, ${lightness + 10}, ${alpha})`;
       this.puffs = this._buildPuffs();
     }
     _buildPuffs() {

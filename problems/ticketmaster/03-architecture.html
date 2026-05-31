@@ -52,7 +52,7 @@
     <!-- Sidebar -->
     <aside class="gen-sidebar" id="gen-sidebar">
       <div class="gen-sidebar-header">
-        <a href="/problems/category-advanced" class="gen-sidebar-back">← Boss Fight Level Problems</a>
+        <a href="/problems/category-advanced.html" class="gen-sidebar-back">← Boss Fight Level Problems</a>
         <h2 class="gen-sidebar-title">Ticketmaster</h2>
       </div>
       <nav class="gen-sidebar-files">
@@ -84,53 +84,120 @@
 
       
 
+      <div class="gen-animation-embed"><iframe src="/animations/rate-limiter.html" title="Interactive: Rate Limiting for Ticket Sales" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
       <article class="gen-article markdown-content">
         <h1>Ticketmaster - System Architecture</h1>
 <h2 id="section-0">High-Level Architecture</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
-│                    <span class="hljs-built_in"> Client </span>Layer                            │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐  │
-│  │   Web    │  │  Mobile  │  │  Resale  │  │  Venue   │  │
-│  │   App    │  │   Apps   │  │  Portal  │  │  Scanner │  │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘  │
-└───────┼─────────────┼─────────────┼─────────────┼─────────┘
-        │             │             │             │
-        └─────────────┼─────────────┼─────────────┘
-                      │             │
-        ┌─────────────┴─────────────┴─────────────┐
-        │         CDN + WAF                        │
-        │    (DDoS Protection, Bot Filtering)      │
-        └─────────────┬─────────────┬──────────────┘
-                      │             │
-        ┌─────────────┴─────────────┴──────────────┐
-        │      Virtual Waiting Room                 │
-        │   (Queue<span class="hljs-built_in"> System </span><span class="hljs-keyword">for</span> Traffic Control)      │
-        └─────────────┬─────────────┬──────────────┘
-                      │             │
-        ┌─────────────┴─────────────┴──────────────┐
-        │         API Gateway                       │
-        │  (Auth, Rate Limit, Bot Detection)        │
-        └─────────────┬─────────────┬──────────────┘
-                      │             │
-    ┌─────────────────┼─────────────┼─────────────────┐
-    │                 │             │                 │
-┌───┴────┐    ┌───────┴──────┐    ┌┴────────┐    ┌──┴──────┐
-│ Event  │    │  Inventory   │    │ Payment │    │ <span class="hljs-built_in"> Queue </span> │
-│Service │    │  <span class="hljs-built_in"> Service </span>   │    │<span class="hljs-built_in"> Service </span>│    │<span class="hljs-built_in"> Service </span>│
-└───┬────┘    └───────┬──────┘    └┬────────┘    └──┬──────┘
-    │                 │             │                │
-    └─────────────────┼─────────────┼────────────────┘
-                      │             │
-        ┌─────────────┴─────────────┴──────────────┐
-        │      Message<span class="hljs-built_in"> Queue </span>(Kafka)                │
-        └─────────────┬─────────────┬──────────────┘
-                      │             │
-    ┌─────────────────┼─────────────┼─────────────────┐
-    │                 │             │                 │
-┌───┴────┐    ┌───────┴──────┐    ┌┴────────┐    ┌──┴──────┐
-│ Notif  │    │  Analytics   │    │  Fraud  │    │  Resale │
-│Service │    │  <span class="hljs-built_in"> Service </span>   │    │<span class="hljs-built_in"> Service </span>│    │<span class="hljs-built_in"> Service </span>│
-└────────┘    └──────────────┘    └─────────┘    └─────────┘</code></pre></div><h2 id="section-1">Core Services</h2>
+<div class="arch-diagram"><svg viewBox="0 0 720 620" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+  <defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
+
+  <!-- Client Layer -->
+  <rect x="100" y="10" width="520" height="55" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="27" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">CLIENT LAYER</text>
+  <rect x="120" y="33" width="100" height="24" rx="5" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="170" y="49" text-anchor="middle" fill="#a5b4fc" font-size="9">🌐 Web App</text>
+  <rect x="235" y="33" width="100" height="24" rx="5" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="285" y="49" text-anchor="middle" fill="#a5b4fc" font-size="9">📱 Mobile</text>
+  <rect x="350" y="33" width="100" height="24" rx="5" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="400" y="49" text-anchor="middle" fill="#a5b4fc" font-size="9">🔄 Resale</text>
+  <rect x="465" y="33" width="120" height="24" rx="5" fill="#6366f120" stroke="#6366f1" stroke-width="1"/>
+  <text x="525" y="49" text-anchor="middle" fill="#a5b4fc" font-size="9">📷 Venue Scanner</text>
+
+  <!-- Arrow to CDN -->
+  <line x1="360" y1="65" x2="360" y2="85" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- CDN + WAF -->
+  <rect x="160" y="85" width="400" height="40" rx="8" fill="#06b6d415" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="360" y="109" text-anchor="middle" fill="#67e8f9" font-size="11" font-weight="600">🛡️ CDN + WAF (DDoS Protection, Bot Filtering)</text>
+
+  <!-- Arrow to Waiting Room -->
+  <line x1="360" y1="125" x2="360" y2="145" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Virtual Waiting Room -->
+  <rect x="160" y="145" width="400" height="45" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="360" y="165" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="600">⏳ Virtual Waiting Room</text>
+  <text x="360" y="181" text-anchor="middle" fill="#64748b" font-size="9">Queue System for Traffic Control · Fair Access</text>
+
+  <!-- Arrow to API Gateway -->
+  <line x1="360" y1="190" x2="360" y2="210" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- API Gateway -->
+  <rect x="160" y="210" width="400" height="40" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="360" y="234" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">🔐 API Gateway (Auth, Rate Limit, Bot Detection)</text>
+
+  <!-- Arrows to core services -->
+  <line x1="200" y1="250" x2="130" y2="285" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="300" y1="250" x2="290" y2="285" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="420" y1="250" x2="430" y2="285" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="520" y1="250" x2="580" y2="285" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Core Services -->
+  <rect x="60" y="285" width="140" height="50" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1"/>
+  <text x="130" y="305" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="600">🎫 Event Service</text>
+  <text x="130" y="322" text-anchor="middle" fill="#64748b" font-size="8">Listings & Search</text>
+
+  <rect x="220" y="285" width="140" height="50" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="290" y="305" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="600">📦 Inventory Service</text>
+  <text x="290" y="322" text-anchor="middle" fill="#64748b" font-size="8">Seat Availability</text>
+
+  <rect x="380" y="285" width="140" height="50" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1"/>
+  <text x="450" y="305" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="600">💳 Payment Service</text>
+  <text x="450" y="322" text-anchor="middle" fill="#64748b" font-size="8">Transactions</text>
+
+  <rect x="540" y="285" width="130" height="50" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1"/>
+  <text x="605" y="305" text-anchor="middle" fill="#c4b5fd" font-size="10" font-weight="600">🚦 Queue Service</text>
+  <text x="605" y="322" text-anchor="middle" fill="#64748b" font-size="8">Flow Control</text>
+
+  <!-- Arrows to Kafka -->
+  <line x1="130" y1="335" x2="130" y2="370" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="290" y1="335" x2="290" y2="370" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="450" y1="335" x2="450" y2="370" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="605" y1="335" x2="605" y2="370" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+
+  <!-- Kafka -->
+  <rect x="80" y="370" width="560" height="40" rx="8" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1.5"/>
+  <text x="360" y="394" text-anchor="middle" fill="#c4b5fd" font-size="11" font-weight="600">📨 Message Queue (Kafka) — Event-Driven Architecture</text>
+
+  <!-- Arrows to downstream services -->
+  <line x1="160" y1="410" x2="130" y2="440" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="300" y1="410" x2="290" y2="440" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="420" y1="410" x2="450" y2="440" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="560" y1="410" x2="590" y2="440" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+
+  <!-- Downstream Services -->
+  <rect x="60" y="440" width="140" height="40" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="130" y="464" text-anchor="middle" fill="#e2e8f0" font-size="9">🔔 Notification Service</text>
+
+  <rect x="220" y="440" width="140" height="40" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="290" y="464" text-anchor="middle" fill="#e2e8f0" font-size="9">📊 Analytics Service</text>
+
+  <rect x="380" y="440" width="140" height="40" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="450" y="464" text-anchor="middle" fill="#e2e8f0" font-size="9">🚨 Fraud Detection</text>
+
+  <rect x="540" y="440" width="130" height="40" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+  <text x="605" y="464" text-anchor="middle" fill="#e2e8f0" font-size="9">🔄 Resale Service</text>
+
+  <!-- Data Layer -->
+  <rect x="80" y="510" width="560" height="90" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="360" y="528" text-anchor="middle" fill="#64748b" font-size="10" font-weight="600">DATA LAYER</text>
+
+  <rect x="100" y="540" width="120" height="40" rx="6" fill="#3b82f615" stroke="#3b82f6" stroke-width="1"/>
+  <text x="160" y="557" text-anchor="middle" fill="#93c5fd" font-size="9" font-weight="600">🐘 PostgreSQL</text>
+  <text x="160" y="572" text-anchor="middle" fill="#64748b" font-size="8">Bookings & Events</text>
+
+  <rect x="235" y="540" width="120" height="40" rx="6" fill="#22c55e15" stroke="#22c55e" stroke-width="1"/>
+  <text x="295" y="557" text-anchor="middle" fill="#4ade80" font-size="9" font-weight="600">⚡ Redis</text>
+  <text x="295" y="572" text-anchor="middle" fill="#64748b" font-size="8">Seat Locks & Sessions</text>
+
+  <rect x="370" y="540" width="120" height="40" rx="6" fill="#8b5cf615" stroke="#8b5cf6" stroke-width="1"/>
+  <text x="430" y="557" text-anchor="middle" fill="#c4b5fd" font-size="9" font-weight="600">📨 Kafka</text>
+  <text x="430" y="572" text-anchor="middle" fill="#64748b" font-size="8">Event Streaming</text>
+
+  <rect x="505" y="540" width="120" height="40" rx="6" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1"/>
+  <text x="565" y="557" text-anchor="middle" fill="#fbbf24" font-size="9" font-weight="600">🔍 Elasticsearch</text>
+  <text x="565" y="572" text-anchor="middle" fill="#64748b" font-size="8">Event Search</text>
+</svg><div class="arch-diagram-caption">Ticketmaster System Architecture — Virtual waiting room, inventory management, and event-driven booking pipeline</div></div><h2 id="section-1">Core Services</h2>
 <h3 id="section-2">1. Virtual Waiting Room (Queue System)</h3>
 <p><strong>Purpose</strong>: Manage traffic spikes and ensure fair access</p>
 <p><strong>Components</strong>:</p>
@@ -174,15 +241,28 @@
 <span class="hljs-bullet">-</span> <span class="hljs-string">10M total capacity</span></code></pre></div><h3 id="section-3">2. Inventory Service</h3>
 <p><strong>Purpose</strong>: Manage seat availability and reservations</p>
 <p><strong>Seat States</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">AVAILABLE → RESERVED → PURCHASED
-<span class="hljs-code">         ↓
-      RELEASED (if payment fails)
-</span>
-State Transitions:
-<span class="hljs-bullet">-</span> AVAILABLE: Seat can be purchased
-<span class="hljs-bullet">-</span> RESERVED: Held for 10 minutes during checkout
-<span class="hljs-bullet">-</span> PURCHASED: Payment completed, seat sold
-<span class="hljs-bullet">-</span> RELEASED: Reservation expired, back to available</code></pre></div><p><strong>Concurrency Control</strong>:</p>
+<div class="arch-diagram"><svg viewBox="0 0 520 200" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="tm-arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
+  <!-- Main flow: AVAILABLE → RESERVED → PURCHASED -->
+  <rect x="30" y="30" width="130" height="44" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="95" y="56" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">🟢 AVAILABLE</text>
+  <line x1="160" y1="52" x2="195" y2="52" stroke="#475569" stroke-width="1.5" marker-end="url(#tm-arrow)"/>
+  <rect x="197" y="30" width="130" height="44" rx="8" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="262" y="56" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">⏳ RESERVED</text>
+  <line x1="327" y1="52" x2="362" y2="52" stroke="#475569" stroke-width="1.5" marker-end="url(#tm-arrow)"/>
+  <rect x="364" y="30" width="130" height="44" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="429" y="56" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">✅ PURCHASED</text>
+  <!-- Arrow down from RESERVED to RELEASED -->
+  <line x1="262" y1="74" x2="262" y2="115" stroke="#ef4444" stroke-width="1.5" marker-end="url(#tm-arrow)"/>
+  <rect x="197" y="117" width="130" height="44" rx="8" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="262" y="143" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="600">🔄 RELEASED</text>
+  <!-- Label on the down arrow -->
+  <text x="290" y="98" fill="#64748b" font-size="8" font-style="italic">payment fails</text>
+  <!-- Descriptions -->
+  <text x="95" y="88" text-anchor="middle" fill="#64748b" font-size="8">Seat can be purchased</text>
+  <text x="262" y="88" text-anchor="middle" fill="#64748b" font-size="8">Held for 10 min</text>
+  <text x="429" y="88" text-anchor="middle" fill="#64748b" font-size="8">Payment completed</text>
+  <text x="262" y="173" text-anchor="middle" fill="#64748b" font-size="8">Back to available</text>
+</svg><div class="arch-diagram-caption">Seat State Machine — Reservation lifecycle with timeout</div></div><p><strong>Concurrency Control</strong>:</p>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Optimistic Locking:
 1. Read seat with version number
 2.<span class="hljs-built_in"> User </span>selects seat
