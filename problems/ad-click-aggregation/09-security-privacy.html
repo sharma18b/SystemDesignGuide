@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -86,81 +86,254 @@
 
       <article class="gen-article markdown-content">
         <h1>Ad Click Aggregation - Security and Privacy</h1>
-<h2 id="section-0">Data Security</h2>
-<h3 id="section-1">Encryption</h3>
-<ul>
-<li>TLS 1.3 for click tracking</li>
-<li>Encryption at rest (AES-256)</li>
-<li>Secure key management</li>
-<li>Certificate rotation</li>
+<h2 id="section-0">Threat Model</h2>
+<p>An ad click system handles two sensitive things at the same time: <strong>money</strong> (every click is a charge to an advertiser) and <strong>behavioral data</strong> (which person clicked on what). The main threats are:</p>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Actor</th>
+<th>Impact</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Click fraud / invalid traffic</td>
+<td>Dishonest publishers, competitors, botnets</td>
+<td>Advertisers overcharged, trust lost</td>
+</tr>
+<tr>
+<td>Forged or replayed click URLs</td>
+<td>Attackers</td>
+<td>Fake billable events</td>
+</tr>
+<tr>
+<td>Cross-tenant data access</td>
+<td>Malicious or compromised advertiser account</td>
+<td>Competitor campaign data leaked</td>
+</tr>
+<tr>
+<td>Re-identification of users</td>
+<td>Insiders, data consumers</td>
+<td>Privacy violation, regulatory fines</td>
+</tr>
+<tr>
+<td>Billing tampering</td>
+<td>Insiders</td>
+<td>Financial fraud</td>
+</tr>
+<tr>
+<td>Open redirect abuse</td>
+<td>Phishers</td>
+<td>Users sent to malicious sites under a trusted domain</td>
+</tr>
+<tr>
+<td>Volumetric attacks</td>
+<td>Botnets</td>
+<td>Ingestion outage, lost billable clicks</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Click Integrity</h2>
+<h3 id="section-2">Signed Click URLs</h3>
+<p>Every click URL carries an HMAC-SHA256 signature over its payload:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">payload</span>   <span class="hljs-operator">=</span> base64url({ad_id, campaign_id, impression_id, publisher_id, issued_at, dest})
+<span class="hljs-attr">signature</span> <span class="hljs-operator">=</span> HMAC_SHA256(key[kid], payload)
+<span class="hljs-attr">url</span>       <span class="hljs-operator">=</span> https://clk.example-ads.com/c?d<span class="hljs-operator">=</span>&lt;payload&gt;&amp;s<span class="hljs-operator">=</span>&lt;signature&gt;&amp;k<span class="hljs-operator">=</span>&lt;kid&gt;</code></pre></div><ul>
+<li>Keys live in a KMS-backed secret store and rotate every 30 days. The <code>kid</code> (key ID) parameter lets the edge verify signatures from the previous key during the overlap window.</li>
+<li><code>issued_at</code> bounds the URL lifetime. Clicks more than 24 hours after impression time are marked invalid, which limits <strong>replay</strong> of harvested URLs.</li>
+<li><code>impression_id</code> ties the click to an impression that was actually served. A click without a matching impression is a strong fraud signal.</li>
+<li>The destination URL is inside the signed payload, so the redirector can only send users to advertiser-approved destinations. This removes the open-redirect risk.</li>
 </ul>
-<h3 id="section-2">Authentication</h3>
+<h3 id="section-3">Deduplication as a Security Control</h3>
+<p>Deterministic click IDs and exactly-once aggregation are not only correctness features. They also stop the simplest form of fraud, which is replaying the same click many times.</p>
+<h2 id="section-4">Invalid Traffic (IVT) Detection</h2>
+<p>Industry practice distinguishes <strong>General IVT</strong> (easily identified, such as known bots or data-center IPs) from <strong>Sophisticated IVT</strong> (needs behavioral analysis).</p>
+<h3 id="section-5">Layered Defenses</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Layer <span class="hljs-number">1</span> (edge, &lt; <span class="hljs-number">1</span> ms):      signature check, IP/ASN denylist, known-bot user agents
+Layer <span class="hljs-number">2</span> (stream, &lt; <span class="hljs-number">100</span> ms):  rate <span class="hljs-variable">rules</span>: clicks per user/IP/publisher per minute
+Layer <span class="hljs-number">3</span> (stream ML):         <span class="hljs-variable">features</span>: CTR anomaly, click-to-impression time,
+                             device fingerprint entropy, geo mismatch
+Layer <span class="hljs-number">4</span> (batch, hours):      graph <span class="hljs-variable">analysis</span>: clusters of IPs/devices clicking the
+                             same ads; publisher-level anomaly detection</code></pre></div><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Why it indicates fraud</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Click less than 200 ms after impression render</td>
+<td>Humans cannot react that fast</td>
+</tr>
+<tr>
+<td>CTR far above publisher baseline</td>
+<td>Incentivized or forced clicks</td>
+</tr>
+<tr>
+<td>Many clicks, no landing-page engagement</td>
+<td>Bots do not scroll or convert</td>
+</tr>
+<tr>
+<td>Thousands of devices with identical fingerprints</td>
+<td>Emulator farms</td>
+</tr>
+<tr>
+<td>Data-center ASN</td>
+<td>Real users rarely browse from cloud servers</td>
+</tr>
+</tbody></table>
+<h3 id="section-6">Handling Verdicts</h3>
 <ul>
-<li>API key authentication</li>
-<li>OAuth for dashboard access</li>
-<li>Service account tokens</li>
-<li>Rate limiting per key</li>
+<li>Clicks are <strong>tagged</strong> (<code>is_valid</code>, <code>fraud_score</code>, <code>reason_code</code>) instead of deleted, so analytics and audits can see the full picture.</li>
+<li>Late verdicts from Layer 4 create <strong>negative ledger entries</strong> (credits), never silent edits.</li>
+<li>Publishers that are repeatedly flagged have their earnings held for review and their traffic routed to stricter scoring.</li>
+<li>The exact thresholds and features are kept confidential. Publishing them would let fraudsters tune their bots to stay under them.</li>
 </ul>
-<h3 id="section-3">Authorization</h3>
+<h2 id="section-7">Data Security</h2>
+<h3 id="section-8">Encryption</h3>
 <ul>
-<li>Advertiser-level isolation</li>
-<li>Role-based access control</li>
-<li>Query filtering by advertiser</li>
-<li>Audit logging</li>
+<li>TLS 1.3 on all external endpoints, with HSTS on the click domain. Mutual TLS between internal services.</li>
+<li>Encryption at rest for Kafka, ClickHouse volumes and S3 (AES-256, KMS-managed keys, per-environment keys).</li>
+<li>Billing ledger backups are encrypted with a separate key that only the finance-ops role can use.</li>
 </ul>
-<h2 id="section-4">Privacy Compliance</h2>
-<h3 id="section-5">User Privacy</h3>
+<h3 id="section-9">Authentication and Authorization</h3>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>Mechanism</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Advertiser users</td>
+<td>OAuth 2.0 / OIDC with MFA, short-lived access tokens</td>
+</tr>
+<tr>
+<td>Advertiser integrations</td>
+<td>Scoped API keys, rotatable, IP allowlist optional</td>
+</tr>
+<tr>
+<td>Internal services</td>
+<td>Workload identity (mTLS certificates), no shared secrets</td>
+</tr>
+<tr>
+<td>Billing consumers</td>
+<td>Dedicated service principals with <code>billing.read</code> scope</td>
+</tr>
+</tbody></table>
+<h3 id="section-10">Tenant Isolation</h3>
+<p>Cross-advertiser leakage is the most damaging analytics bug, because it exposes competitors&#39; spend and performance. Defenses work at several levels:</p>
+<ol>
+<li>The API gateway resolves the caller&#39;s permitted advertiser IDs from the token.</li>
+<li>The query service <strong>injects</strong> <code>advertiser_id IN (:permitted)</code> into every query. Clients cannot supply raw SQL.</li>
+<li>ClickHouse row policies enforce the same filter at the database level as a second line of defense:</li>
+</ol>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE</span> <span class="hljs-type">ROW</span> POLICY advertiser_isolation <span class="hljs-keyword">ON</span> clicks_agg_hour
+<span class="hljs-keyword">FOR</span> <span class="hljs-keyword">SELECT</span> <span class="hljs-keyword">USING</span> advertiser_id <span class="hljs-keyword">IN</span> (<span class="hljs-keyword">SELECT</span> advertiser_id <span class="hljs-keyword">FROM</span> caller_scope)
+<span class="hljs-keyword">TO</span> analytics_api_role;</code></pre></div><ol start="4">
+<li>Integration tests try to read another tenant&#39;s data on every release, and the release fails if any query succeeds.</li>
+</ol>
+<h3 id="section-11">Protecting the Billing Path</h3>
 <ul>
-<li>No PII in click data</li>
-<li>IP anonymization option</li>
-<li>Cookie consent compliance</li>
-<li>User opt-out mechanism</li>
+<li>The billing ledger is append-only. Application roles have <code>INSERT</code> and <code>SELECT</code> but no <code>UPDATE</code> or <code>DELETE</code>.</li>
+<li>Manual adjustments require two-person approval and a reason code, and are written as ledger rows with the approver identities.</li>
+<li>Nightly reconciliation compares stream totals with an independent batch recomputation. An unexplained difference is treated as a security incident as well as a bug.</li>
 </ul>
-<h3 id="section-6">GDPR/CCPA</h3>
+<h2 id="section-12">Privacy</h2>
+<h3 id="section-13">Data Minimization</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Treatment</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>IP address</td>
+<td>Used for geo and fraud in-stream, then truncated (/24 IPv4, /48 IPv6) before storage</td>
+</tr>
+<tr>
+<td>Cookie / device ID</td>
+<td>Salted hash; salt rotated quarterly for analytics tables</td>
+</tr>
+<tr>
+<td>User agent</td>
+<td>Parsed into device/OS/browser, raw string dropped after 7 days</td>
+</tr>
+<tr>
+<td>Precise location</td>
+<td>Never collected; country/region only</td>
+</tr>
+<tr>
+<td>Landing-page URL</td>
+<td>Query strings stripped except for allowlisted campaign parameters</td>
+</tr>
+</tbody></table>
+<h3 id="section-14">Consent and Regulation</h3>
 <ul>
-<li>Data minimization</li>
-<li>Right to deletion</li>
-<li>Data retention policies</li>
-<li>Privacy by design</li>
+<li><strong>GDPR / ePrivacy (EU, UK)</strong>: clicks from users without consent for personalized ads are processed for billing and fraud prevention only, under legitimate interest, with no user-level profiling. Consent signals (for example IAB TCF strings) travel with the impression and click payload.</li>
+<li><strong>CCPA / CPRA (California)</strong>: honor &quot;Do Not Sell or Share&quot; and Global Privacy Control signals. Those users&#39; clicks are excluded from cross-context audience building.</li>
+<li><strong>Right to erasure</strong>: user-level data is keyed by hashed ID. Deletion requests are applied to raw tables within 30 days. Aggregates contain no user-level data, and HLL sketches cannot be reversed into identities.</li>
+<li><strong>Children&#39;s data</strong>: inventory flagged as child-directed (COPPA) disables user-level IDs entirely.</li>
 </ul>
-<h3 id="section-7">Data Retention</h3>
+<h3 id="section-15">Aggregate Privacy</h3>
+<p>Small aggregates can identify individuals. For example, &quot;1 click from city X on device Y&quot; may reveal one person. Mitigations:</p>
 <ul>
-<li>Raw clicks: 90 days</li>
-<li>Aggregates: 2 years</li>
-<li>Billing data: 7 years</li>
-<li>Automatic deletion</li>
+<li>Minimum threshold: rows with fewer than <em>k</em> unique users (for example <em>k</em> = 10) are suppressed or merged into &quot;Other&quot; in reports.</li>
+<li>Unique-user counts are approximate (HLL), which also adds natural noise.</li>
+<li>Differential privacy noise can be added for third-party data clean-room exports.</li>
 </ul>
-<h2 id="section-8">Fraud Prevention</h2>
-<h3 id="section-9">Click Fraud</h3>
+<h2 id="section-16">Data Retention</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Retention</th>
+<th>Basis</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Raw clicks (pseudonymized)</td>
+<td>90 days hot, 13 months archive</td>
+<td>Disputes, fraud investigation</td>
+</tr>
+<tr>
+<td>Aggregates</td>
+<td>2 years</td>
+<td>Advertiser reporting</td>
+</tr>
+<tr>
+<td>Billing ledger and invoices</td>
+<td>7 years</td>
+<td>Financial record-keeping laws</td>
+</tr>
+<tr>
+<td>Access and audit logs</td>
+<td>1–2 years</td>
+<td>Security investigations</td>
+</tr>
+</tbody></table>
+<p>Retention is enforced by partition TTLs and S3 lifecycle rules, not by manual cleanup jobs.</p>
+<h2 id="section-17">Availability as Security</h2>
+<p>Losing clicks during an attack directly loses revenue. Mitigations:</p>
 <ul>
-<li>Rate limiting per user/IP</li>
-<li>Bot detection</li>
-<li>IP reputation checking</li>
-<li>Behavioral analysis</li>
+<li>Anycast and an edge DDoS mitigation service absorb volumetric floods.</li>
+<li>Per-IP and per-publisher rate limits at the edge. Over-limit clicks still redirect the user, but are marked invalid and skipped by the expensive scoring stages.</li>
+<li>Kafka buffers several days of traffic, so a downstream slowdown during an attack never forces ingestion to drop events.</li>
 </ul>
-<h3 id="section-10">Security Monitoring</h3>
+<h2 id="section-18">Audit and Monitoring</h2>
 <ul>
-<li>Anomaly detection</li>
-<li>Traffic pattern analysis</li>
-<li>Alert on suspicious activity</li>
-<li>Incident response</li>
+<li>Immutable audit log of every dashboard query (who, which advertiser, which time range), every export and every billing adjustment.</li>
+<li>Alerts on: sudden invalid-traffic spikes per publisher, cross-tenant access-denied bursts, reconciliation drift above 0.01%, and signature-failure spikes, which may mean a leaked or misconfigured key.</li>
+<li>Regular third-party audits of click measurement (for example MRC accreditation) to give advertisers independent assurance.</li>
 </ul>
-<h2 id="section-11">Compliance</h2>
-<h3 id="section-12">Audit Logging</h3>
+<h2 id="section-19">Interview Talking Points</h2>
 <ul>
-<li>Click tracking logs</li>
-<li>Access logs</li>
-<li>Configuration changes</li>
-<li>Billing adjustments</li>
+<li>Signed, time-bounded click URLs solve forgery, replay and open redirect at once.</li>
+<li>Fraud verdicts become credits in an append-only ledger. History is never rewritten.</li>
+<li>Tenant isolation needs defense in depth: query injection plus database row policies plus automated tests.</li>
+<li>Privacy by design: truncate IPs, hash IDs, suppress small aggregates, and enforce retention with TTLs.</li>
 </ul>
-<h3 id="section-13">Data Governance</h3>
-<ul>
-<li>Data classification</li>
-<li>Access controls</li>
-<li>Encryption policies</li>
-<li>Retention policies</li>
-</ul>
-<p>This security approach protects click data while ensuring accurate billing and compliance.</p>
+
 
       </article>
 
@@ -174,24 +347,43 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Data Security</a>
-<a href="#section-1" class="toc-link toc-link--sub">Encryption</a>
-<a href="#section-2" class="toc-link toc-link--sub">Authentication</a>
-<a href="#section-3" class="toc-link toc-link--sub">Authorization</a>
-<a href="#section-4" class="toc-link ">Privacy Compliance</a>
-<a href="#section-5" class="toc-link toc-link--sub">User Privacy</a>
-<a href="#section-6" class="toc-link toc-link--sub">GDPR/CCPA</a>
-<a href="#section-7" class="toc-link toc-link--sub">Data Retention</a>
-<a href="#section-8" class="toc-link ">Fraud Prevention</a>
-<a href="#section-9" class="toc-link toc-link--sub">Click Fraud</a>
-<a href="#section-10" class="toc-link toc-link--sub">Security Monitoring</a>
-<a href="#section-11" class="toc-link ">Compliance</a>
-<a href="#section-12" class="toc-link toc-link--sub">Audit Logging</a>
-<a href="#section-13" class="toc-link toc-link--sub">Data Governance</a>
+        <a href="#section-0" class="toc-link ">Threat Model</a>
+<a href="#section-1" class="toc-link ">Click Integrity</a>
+<a href="#section-2" class="toc-link toc-link--sub">Signed Click URLs</a>
+<a href="#section-3" class="toc-link toc-link--sub">Deduplication as a Security Control</a>
+<a href="#section-4" class="toc-link ">Invalid Traffic (IVT) Detection</a>
+<a href="#section-5" class="toc-link toc-link--sub">Layered Defenses</a>
+<a href="#section-6" class="toc-link toc-link--sub">Handling Verdicts</a>
+<a href="#section-7" class="toc-link ">Data Security</a>
+<a href="#section-8" class="toc-link toc-link--sub">Encryption</a>
+<a href="#section-9" class="toc-link toc-link--sub">Authentication and Authorization</a>
+<a href="#section-10" class="toc-link toc-link--sub">Tenant Isolation</a>
+<a href="#section-11" class="toc-link toc-link--sub">Protecting the Billing Path</a>
+<a href="#section-12" class="toc-link ">Privacy</a>
+<a href="#section-13" class="toc-link toc-link--sub">Data Minimization</a>
+<a href="#section-14" class="toc-link toc-link--sub">Consent and Regulation</a>
+<a href="#section-15" class="toc-link toc-link--sub">Aggregate Privacy</a>
+<a href="#section-16" class="toc-link ">Data Retention</a>
+<a href="#section-17" class="toc-link ">Availability as Security</a>
+<a href="#section-18" class="toc-link ">Audit and Monitoring</a>
+<a href="#section-19" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Database Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 4 of 10</span>
         </div>
       </header>
@@ -86,58 +86,201 @@
 
       <article class="gen-article markdown-content">
         <h1>Database Batch Auditing Service - Database Design</h1>
-<h2 id="section-0">ClickHouse Schema</h2>
-<h3 id="section-1">Audit Log Table</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> audit_log (
-    audit_id UUID <span class="hljs-keyword">DEFAULT</span> generateUUIDv4(),
-    <span class="hljs-type">timestamp</span> DateTime64(<span class="hljs-number">3</span>),
-    database_name String,
-    table_name String,
-    operation_type Enum8(<span class="hljs-string">&#x27;INSERT&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;UPDATE&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;DELETE&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>, <span class="hljs-string">&#x27;DDL&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">4</span>),
-    primary_key String,
-    before_value String,
-    after_value String,
-    user_name String,
-    application_name String,
-    ip_address String,
-    transaction_id String,
-    change_size UInt32
-) ENGINE <span class="hljs-operator">=</span> MergeTree()
+<h2 id="section-0">Storage Choices</h2>
+<p>Audit data is append-only, written in large batches, and read mostly by filtering on database, table, record key, user, and time range. That pattern fits a columnar analytical store. The design uses three stores, each matched to one job:</p>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Holds</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ClickHouse</td>
+<td>1 year of audit records, anomalies, compliance events</td>
+<td>Fast columnar scans, high insert rate, 5-10x compression</td>
+</tr>
+<tr>
+<td>PostgreSQL (small)</td>
+<td>Configuration: monitored sources, policies, users, report jobs, seals</td>
+<td>Transactional metadata, strong constraints</td>
+</tr>
+<tr>
+<td>Object storage (WORM)</td>
+<td>7-year Parquet archive and seal ledger copies</td>
+<td>Cheap, durable, legally immutable</td>
+</tr>
+</tbody></table>
+<p>A row store such as PostgreSQL for the audit records themselves would need about 1B index updates per day and far more disk. A document store would make range scans and aggregations slow. ClickHouse handles 100K+ inserts per second per node when writes are batched.</p>
+<h2 id="section-1">ClickHouse Schema</h2>
+<h3 id="section-2">Audit Log Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> audit_log_local <span class="hljs-keyword">ON</span> CLUSTER audit
+(
+    audit_id          UUID <span class="hljs-keyword">DEFAULT</span> generateUUIDv4(),
+    <span class="hljs-type">timestamp</span>         DateTime64(<span class="hljs-number">3</span>, <span class="hljs-string">&#x27;UTC&#x27;</span>),        <span class="hljs-comment">-- source commit time</span>
+    ingested_at       DateTime64(<span class="hljs-number">3</span>, <span class="hljs-string">&#x27;UTC&#x27;</span>) <span class="hljs-keyword">DEFAULT</span> now64(<span class="hljs-number">3</span>),
+    database_name     LowCardinality(String),
+    table_name        LowCardinality(String),
+    operation_type    Enum8(<span class="hljs-string">&#x27;INSERT&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;UPDATE&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;DELETE&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>, <span class="hljs-string">&#x27;DDL&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">4</span>, <span class="hljs-string">&#x27;TRUNCATE&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">5</span>),
+    primary_key       String,
+    changed_columns   <span class="hljs-keyword">Array</span>(LowCardinality(String)),
+    before_value      String CODEC(ZSTD(<span class="hljs-number">3</span>)),       <span class="hljs-comment">-- JSON, masked</span>
+    after_value       String CODEC(ZSTD(<span class="hljs-number">3</span>)),       <span class="hljs-comment">-- JSON, masked</span>
+    user_name         LowCardinality(String),
+    application_name  LowCardinality(String),
+    ip_address        IPv6,
+    transaction_id    String,
+    commit_lsn        UInt64,                      <span class="hljs-comment">-- ordering within a database</span>
+    change_size       UInt32,
+    classification    Enum8(<span class="hljs-string">&#x27;PUBLIC&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;INTERNAL&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;CONFIDENTIAL&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>, <span class="hljs-string">&#x27;RESTRICTED&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">4</span>),
+    content_hash      FixedString(<span class="hljs-number">32</span>),             <span class="hljs-comment">-- SHA-256 of canonical record</span>
+    seal_id           UInt64 <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+
+    INDEX idx_pk   primary_key TYPE bloom_filter(<span class="hljs-number">0.01</span>) GRANULARITY <span class="hljs-number">4</span>,
+    INDEX idx_user user_name   TYPE <span class="hljs-keyword">set</span>(<span class="hljs-number">1000</span>)          GRANULARITY <span class="hljs-number">4</span>,
+    INDEX idx_txn  transaction_id TYPE bloom_filter(<span class="hljs-number">0.01</span>) GRANULARITY <span class="hljs-number">4</span>
+)
+ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/{shard}/audit_log&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
-<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (database_name, table_name, <span class="hljs-type">timestamp</span>)
-SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;</code></pre></div><h3 id="section-2">Compliance Tracking</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> compliance_events (
-    event_id UUID,
-    <span class="hljs-type">timestamp</span> DateTime,
-    compliance_type Enum8(<span class="hljs-string">&#x27;GDPR&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;SOX&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;HIPAA&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>, <span class="hljs-string">&#x27;PCI&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">4</span>),
-    database_name String,
-    table_name String,
-    record_id String,
-    event_type String,
-    user_name String,
-    status Enum8(<span class="hljs-string">&#x27;COMPLIANT&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;VIOLATION&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;PENDING&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>)
-) ENGINE <span class="hljs-operator">=</span> MergeTree()
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (database_name, table_name, <span class="hljs-type">timestamp</span>, primary_key)
+TTL toDateTime(<span class="hljs-type">timestamp</span>) <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">30</span> <span class="hljs-keyword">DAY</span> <span class="hljs-keyword">TO</span> VOLUME <span class="hljs-string">&#x27;warm&#x27;</span>,
+    toDateTime(<span class="hljs-type">timestamp</span>) <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">400</span> <span class="hljs-keyword">DAY</span> <span class="hljs-keyword">DELETE</span>
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>, storage_policy <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;hot_warm&#x27;</span>;
+
+<span class="hljs-keyword">CREATE TABLE</span> audit_log <span class="hljs-keyword">ON</span> CLUSTER audit <span class="hljs-keyword">AS</span> audit_log_local
+ENGINE <span class="hljs-operator">=</span> Distributed(audit, <span class="hljs-keyword">default</span>, audit_log_local, cityHash64(database_name, table_name));</code></pre></div><p><strong>Design notes</strong></p>
+<ul>
+<li><code>ORDER BY (database_name, table_name, timestamp, primary_key)</code> makes the most common query — &quot;history of this table in this time range&quot; — read only a contiguous slice of each part.</li>
+<li>The <strong>bloom filter on <code>primary_key</code></strong> handles &quot;everything that ever happened to user_123&quot; without a full scan.</li>
+<li><code>LowCardinality</code> on names cuts memory and disk for columns with fewer than ~10K distinct values.</li>
+<li><code>commit_lsn</code> is the true order within a database. Wall-clock timestamps can tie or go backwards across replicas.</li>
+<li>The TTL deletes rows from ClickHouse only after <strong>400 days</strong>. By then the nightly export has already copied them to the archive, and a verification job has confirmed the row counts and hashes match.</li>
+<li>There are <strong>no <code>ALTER ... UPDATE/DELETE</code> grants</strong> on this table for any role. Immutability is enforced by permissions, and backed up by the hash chain.</li>
+</ul>
+<h3 id="section-3">Sharding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Shard <span class="hljs-keyword">key</span>: cityHash64<span class="hljs-punctuation">(</span>database_name, table_name<span class="hljs-punctuation">)</span>
+- <span class="hljs-number">6</span> shards × <span class="hljs-number">2</span> replicas
+- Keeps one table&#x27;s history on one shard → local range scans
+- Hot tables <span class="hljs-punctuation">(</span>top <span class="hljs-number">1</span>%<span class="hljs-punctuation">)</span> can be split further by adding toYYYYMMDD<span class="hljs-punctuation">(</span>timestamp<span class="hljs-punctuation">)</span>
+  to the shard <span class="hljs-keyword">key</span> if <span class="hljs-keyword">a</span> single shard saturates</code></pre></div><h3 id="section-4">Compliance Tracking</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> compliance_events
+(
+    event_id         UUID,
+    <span class="hljs-type">timestamp</span>        DateTime64(<span class="hljs-number">3</span>, <span class="hljs-string">&#x27;UTC&#x27;</span>),
+    compliance_type  Enum8(<span class="hljs-string">&#x27;GDPR&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;SOX&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;HIPAA&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>, <span class="hljs-string">&#x27;PCI&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">4</span>),
+    database_name    LowCardinality(String),
+    table_name       LowCardinality(String),
+    record_id        String,
+    event_type       LowCardinality(String),   <span class="hljs-comment">-- ERASURE_REQUEST, ERASURE_VERIFIED, PRIV_GRANT ...</span>
+    user_name        LowCardinality(String),
+    related_audit_ids <span class="hljs-keyword">Array</span>(UUID),
+    status           Enum8(<span class="hljs-string">&#x27;COMPLIANT&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;VIOLATION&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;PENDING&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>)
+) ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/{shard}/compliance_events&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
-<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (compliance_type, <span class="hljs-type">timestamp</span>);</code></pre></div><h3 id="section-3">Anomaly Detection</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> anomalies (
-    anomaly_id UUID,
-    detected_at DateTime,
-    database_name String,
-    table_name String,
-    anomaly_type String,
-    severity Enum8(<span class="hljs-string">&#x27;LOW&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;MEDIUM&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;HIGH&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>, <span class="hljs-string">&#x27;CRITICAL&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">4</span>),
-    description String,
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (compliance_type, <span class="hljs-type">timestamp</span>);</code></pre></div><p>Status changes are <strong>appended as new events</strong>, never updated in place. The current status of an erasure request is the latest event for its <code>record_id</code>, which can be computed with <code>argMax(status, timestamp)</code>.</p>
+<h3 id="section-5">Anomaly Detection</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> anomalies
+(
+    anomaly_id       UUID,
+    detected_at      DateTime64(<span class="hljs-number">3</span>, <span class="hljs-string">&#x27;UTC&#x27;</span>),
+    database_name    LowCardinality(String),
+    table_name       LowCardinality(String),
+    anomaly_type     LowCardinality(String),   <span class="hljs-comment">-- MASS_DELETE, OFF_HOURS_DDL, PRIV_ESCALATION</span>
+    rule_id          String,
+    severity         Enum8(<span class="hljs-string">&#x27;LOW&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">1</span>, <span class="hljs-string">&#x27;MEDIUM&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">2</span>, <span class="hljs-string">&#x27;HIGH&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">3</span>, <span class="hljs-string">&#x27;CRITICAL&#x27;</span><span class="hljs-operator">=</span><span class="hljs-number">4</span>),
+    description      String,
     affected_records UInt32,
-    user_name String
-) ENGINE <span class="hljs-operator">=</span> MergeTree()
-<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (detected_at, severity);</code></pre></div><h2 id="section-4">S3 Archive Structure</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">s3:<span class="hljs-operator">//</span>audit-archive<span class="hljs-symbol">/</span>
-  <span class="hljs-attr">year</span><span class="hljs-operator">=</span><span class="hljs-number">2024</span><span class="hljs-symbol">/</span>
-    <span class="hljs-attr">month</span><span class="hljs-operator">=</span><span class="hljs-number">01</span><span class="hljs-symbol">/</span>
-      <span class="hljs-attr">day</span><span class="hljs-operator">=</span><span class="hljs-number">03</span><span class="hljs-symbol">/</span>
-        <span class="hljs-attr">database</span><span class="hljs-operator">=</span>prod_db<span class="hljs-symbol">/</span>
-          <span class="hljs-attr">table</span><span class="hljs-operator">=</span>users<span class="hljs-symbol">/</span>
-            audit_20240103_000000.parquet.gz</code></pre></div><p>This database design enables efficient audit storage and fast compliance queries.</p>
+    sample_audit_ids <span class="hljs-keyword">Array</span>(UUID),
+    user_name        LowCardinality(String)
+) ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/{shard}/anomalies&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (detected_at, severity);</code></pre></div><h3 id="section-6">Pre-Aggregated Views</h3>
+<p>Dashboards should not scan raw audit rows. A materialized view keeps hourly counts as records arrive:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> audit_hourly_mv
+ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-keyword">hour</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (database_name, table_name, user_name, operation_type, <span class="hljs-keyword">hour</span>)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    database_name, table_name, user_name, operation_type,
+    toStartOfHour(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">AS</span> <span class="hljs-keyword">hour</span>,
+    <span class="hljs-built_in">count</span>() <span class="hljs-keyword">AS</span> changes,
+    <span class="hljs-built_in">sum</span>(change_size) <span class="hljs-keyword">AS</span> bytes
+<span class="hljs-keyword">FROM</span> audit_log_local
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> database_name, table_name, user_name, operation_type, <span class="hljs-keyword">hour</span>;</code></pre></div><p>This view also feeds the anomaly baseline: &quot;user X normally deletes 50 rows an hour on this table, and today deleted 2 million.&quot;</p>
+<h2 id="section-7">Metadata Schema (PostgreSQL)</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> monitored_sources (
+    source_id        BIGSERIAL <span class="hljs-keyword">PRIMARY KEY</span>,
+    database_name    TEXT <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    engine           TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (engine <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;postgres&#x27;</span>,<span class="hljs-string">&#x27;mysql&#x27;</span>,<span class="hljs-string">&#x27;oracle&#x27;</span>,<span class="hljs-string">&#x27;sqlserver&#x27;</span>)),
+    owner_team       TEXT <span class="hljs-keyword">NOT NULL</span>,
+    cdc_status       TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;PENDING&#x27;</span>,
+    last_offset      TEXT,
+    onboarded_at     TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now()
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> column_classifications (
+    source_id        <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">REFERENCES</span> monitored_sources,
+    table_name       TEXT <span class="hljs-keyword">NOT NULL</span>,
+    column_name      TEXT <span class="hljs-keyword">NOT NULL</span>,
+    classification   TEXT <span class="hljs-keyword">NOT NULL</span>,            <span class="hljs-comment">-- PII_EMAIL, PII_SSN, PAN, PHI ...</span>
+    masking_rule     TEXT <span class="hljs-keyword">NOT NULL</span>,            <span class="hljs-comment">-- TOKENIZE, LAST4, HASH, DROP</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> (source_id, table_name, column_name)
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> integrity_seals (
+    seal_id          BIGSERIAL <span class="hljs-keyword">PRIMARY KEY</span>,
+    database_name    TEXT <span class="hljs-keyword">NOT NULL</span>,
+    window_start     TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>,
+    window_end       TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>,
+    record_count     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    merkle_root      BYTEA <span class="hljs-keyword">NOT NULL</span>,
+    prev_seal_hash   BYTEA <span class="hljs-keyword">NOT NULL</span>,
+    seal_hash        BYTEA <span class="hljs-keyword">NOT NULL</span>,
+    <span class="hljs-keyword">UNIQUE</span> (database_name, window_start)
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> report_jobs (
+    report_id        UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    requested_by     TEXT <span class="hljs-keyword">NOT NULL</span>,
+    compliance_type  TEXT <span class="hljs-keyword">NOT NULL</span>,
+    params           JSONB <span class="hljs-keyword">NOT NULL</span>,
+    status           TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;QUEUED&#x27;</span>,
+    result_uri       TEXT,
+    seal_range       INT8RANGE,
+    created_at       TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now()
+);</code></pre></div><h2 id="section-8">S3 Archive Structure</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">s3</span>:<span class="hljs-comment">//audit-archive/                          (Object Lock: COMPLIANCE, 7 years)</span>
+  year=<span class="hljs-number">2024</span>/
+    month=<span class="hljs-number">01</span>/
+      day=<span class="hljs-number">03</span>/
+        database=prod_db/
+          table=users/
+            audit_20240103_000000.<span class="hljs-title function_ invoke__">parquet</span>    (ZSTD, ~<span class="hljs-number">128</span>MB files)
+            _manifest.<span class="hljs-title function_ invoke__">json</span>                   (row count, <span class="hljs-title function_">min</span>/<span class="hljs-title function_">max</span> lsn, sha256)
+  seals/
+    year=<span class="hljs-number">2024</span>/month=<span class="hljs-number">01</span>/day=<span class="hljs-number">03</span>/seals.<span class="hljs-property">jsonl</span></code></pre></div><p>Hive-style partition paths let Athena or Trino prune by date and table, so a 7-year-old investigation still costs only the bytes it touches. Files are sized around 128MB. Much smaller files make query planning slow, and much larger ones waste reads.</p>
+<h2 id="section-9">Example Queries</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Full history of one record</span>
+<span class="hljs-keyword">SELECT</span> <span class="hljs-type">timestamp</span>, operation_type, changed_columns, user_name
+<span class="hljs-keyword">FROM</span> audit_log
+<span class="hljs-keyword">WHERE</span> database_name <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;prod_db&#x27;</span> <span class="hljs-keyword">AND</span> table_name <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;users&#x27;</span>
+  <span class="hljs-keyword">AND</span> primary_key <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;user_123&#x27;</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> commit_lsn;
+
+<span class="hljs-comment">-- Who deleted the most rows from financial tables last month?</span>
+<span class="hljs-keyword">SELECT</span> user_name, <span class="hljs-built_in">count</span>() <span class="hljs-keyword">AS</span> deletes
+<span class="hljs-keyword">FROM</span> audit_log
+<span class="hljs-keyword">WHERE</span> database_name <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;ledger&#x27;</span> <span class="hljs-keyword">AND</span> operation_type <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;DELETE&#x27;</span>
+  <span class="hljs-keyword">AND</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&gt;=</span> toStartOfMonth(now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">MONTH</span>)
+  <span class="hljs-keyword">AND</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&lt;</span>  toStartOfMonth(now())
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> user_name <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> deletes <span class="hljs-keyword">DESC</span> LIMIT <span class="hljs-number">20</span>;</code></pre></div><h2 id="section-10">Interview Talking Points</h2>
+<ul>
+<li><strong>Pick the sort key from the queries</strong>, then add skip indexes for secondary lookups.</li>
+<li><strong>Status is derived, not mutated.</strong> Append new events and compute the latest state.</li>
+<li><strong>The TTL delete only runs after archive verification</strong>, so retention jobs can never cause data loss.</li>
+<li><strong>Keep metadata in a transactional store</strong>: classifications and seals need constraints and joins, not columnar scans.</li>
+</ul>
+
 
       </article>
 
@@ -151,15 +294,34 @@ SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hlj
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">ClickHouse Schema</a>
-<a href="#section-1" class="toc-link toc-link--sub">Audit Log Table</a>
-<a href="#section-2" class="toc-link toc-link--sub">Compliance Tracking</a>
-<a href="#section-3" class="toc-link toc-link--sub">Anomaly Detection</a>
-<a href="#section-4" class="toc-link ">S3 Archive Structure</a>
+        <a href="#section-0" class="toc-link ">Storage Choices</a>
+<a href="#section-1" class="toc-link ">ClickHouse Schema</a>
+<a href="#section-2" class="toc-link toc-link--sub">Audit Log Table</a>
+<a href="#section-3" class="toc-link toc-link--sub">Sharding</a>
+<a href="#section-4" class="toc-link toc-link--sub">Compliance Tracking</a>
+<a href="#section-5" class="toc-link toc-link--sub">Anomaly Detection</a>
+<a href="#section-6" class="toc-link toc-link--sub">Pre-Aggregated Views</a>
+<a href="#section-7" class="toc-link ">Metadata Schema (PostgreSQL)</a>
+<a href="#section-8" class="toc-link ">S3 Archive Structure</a>
+<a href="#section-9" class="toc-link ">Example Queries</a>
+<a href="#section-10" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

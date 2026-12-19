@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -86,59 +86,220 @@
 
       <article class="gen-article markdown-content">
         <h1>Database Batch Auditing Service - Security and Privacy</h1>
-<h2 id="section-0">Data Privacy</h2>
-<h3 id="section-1">PII Handling</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Sensitive Data:
-<span class="hljs-bullet">-</span> Automatically detect PII
-<span class="hljs-bullet">-</span> Mask before storage
-<span class="hljs-bullet">-</span> Tokenize identifiers
-<span class="hljs-bullet">-</span> Encrypt at rest
+<h2 id="section-0">Threat Model</h2>
+<p>An audit system is a high-value target for two reasons. It holds a copy of sensitive changes from every database, and it is the evidence an attacker or a malicious insider wants to erase. Design against these threats explicitly:</p>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Actor</th>
+<th>Goal</th>
+<th>Primary control</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Evidence tampering</td>
+<td>Insider with DB or audit admin rights</td>
+<td>Hide a fraudulent change</td>
+<td>Hash chain, WORM storage, separation of duties</td>
+</tr>
+<tr>
+<td>Data exfiltration</td>
+<td>External attacker, curious employee</td>
+<td>Steal PII from audit history</td>
+<td>Masking before storage, RBAC, access auditing</td>
+</tr>
+<tr>
+<td>Capture suppression</td>
+<td>Attacker on a source database</td>
+<td>Disable CDC before acting</td>
+<td>&quot;Audit disabled&quot; alerts, gap detection</td>
+</tr>
+<tr>
+<td>Over-retention</td>
+<td>The organisation itself</td>
+<td>Keeping PII longer than allowed</td>
+<td>Crypto-shredding, classification-driven retention</td>
+</tr>
+<tr>
+<td>Supply chain / pipeline compromise</td>
+<td>Attacker in processors</td>
+<td>Alter records in flight</td>
+<td>Signed records at capture, mTLS, minimal privileges</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Data Privacy</h2>
+<h3 id="section-2">PII Handling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Sensitive <span class="hljs-variable">Data</span>:
+- Automatically detect PII at <span class="hljs-title function_ invoke__">onboarding</span> (column names + value sampling)
+- Mask before <span class="hljs-title function_ invoke__">storage</span> (processor), never after
+- Tokenize identifiers <span class="hljs-title function_ invoke__">deterministically</span> (searchable)
+- Encrypt at <span class="hljs-title function_ invoke__">rest</span> (AES-<span class="hljs-number">256</span>), <span class="hljs-keyword">with</span> per-tenant / per-subject keys <span class="hljs-keyword">for</span> PHI
 
-Masking Rules:
-<span class="hljs-bullet">-</span> SSN: <span class="hljs-strong">**<span class="hljs-emphasis">*-*</span><span class="hljs-emphasis">*-1234
-- Email: u*</span>**</span>@example.com
-<span class="hljs-bullet">-</span> Credit Card: <span class="hljs-strong">****</span>-<span class="hljs-strong">****</span>-<span class="hljs-strong">****</span>-1234</code></pre></div><h3 id="section-2">GDPR Compliance</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Right to Erasure</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Track data subject IDs</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Audit deletion requests</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Verify complete removal</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Generate compliance reports</span>
+Masking <span class="hljs-variable">Rules</span>:
+- <span class="hljs-variable">SSN</span>: ***-**-<span class="hljs-number">1234</span>
+- <span class="hljs-variable">Email</span>: u***@example.<span class="hljs-title function_ invoke__">com</span> (display) + deterministic <span class="hljs-title function_ invoke__">token</span> (search)
+- Credit <span class="hljs-variable">Card</span>: ****-****-****-<span class="hljs-number">1234</span> (full PAN never stored)</code></pre></div><p>Keeping full card numbers out of the audit store keeps the whole audit platform out of <strong>PCI DSS cardholder-data scope</strong>. That is a large reduction in compliance burden for one design choice.</p>
+<h3 id="section-3">Tokenization Vault</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Processor ──<span class="hljs-punctuation">(</span>value, classification<span class="hljs-punctuation">)</span>──► Vault ──► token
+Investigator ──<span class="hljs-punctuation">(</span>token, reason, approval<span class="hljs-punctuation">)</span>──► Vault ──► value   <span class="hljs-punctuation">(</span>logged<span class="hljs-punctuation">)</span>
 
-<span class="hljs-attribute">Data Minimization</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Store only necessary fields</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Automatic data expiry</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Anonymization</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Pseudonymization</span></code></pre></div><h2 id="section-3">Access Control</h2>
-<h3 id="section-4">Role-Based Access</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Roles</span>:
-<span class="hljs-literal">-</span> Auditor: Read audit logs
-<span class="hljs-literal">-</span> Compliance Officer: Generate reports
-<span class="hljs-literal">-</span> Admin: Full access
-<span class="hljs-literal">-</span> Database Owner: Own database audits
+- Vault backed by an HSM-protected KMS
+- Token = HMAC<span class="hljs-punctuation">(</span>key_subject, value<span class="hljs-punctuation">)</span> for determinism
+- Reveal requires pii:reveal permission + reason + <span class="hljs-punctuation">(</span>for RESTRICTED<span class="hljs-punctuation">)</span> second approver
+- Every reveal writes <span class="hljs-keyword">a</span> compliance_events row</code></pre></div><h3 id="section-4">GDPR Compliance</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Right to <span class="hljs-variable">Erasure</span>:
+- Track data subject IDs → their token keys
+- On <span class="hljs-variable">request</span>: destroy the subject&#x27;s <span class="hljs-title function_ invoke__">key</span> (crypto-shredding)
+- Audit records remain intact, tokens become irreversible
+- Generate an erasure <span class="hljs-title function_ invoke__">certificate</span> (subject, time, keys destroyed, seal ids)
 
-<span class="hljs-attribute">Permissions</span>:
-<span class="hljs-literal">-</span> View audits
-<span class="hljs-literal">-</span> Generate reports
-<span class="hljs-literal">-</span> Configure retention
-<span class="hljs-literal">-</span> Manage users</code></pre></div><h3 id="section-5">Audit Trail Protection</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Security Measures</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Immutable storage</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Cryptographic signing</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Access logging</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Tamper detection</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Encryption (AES-256)</span></code></pre></div><h2 id="section-6">Compliance</h2>
-<h3 id="section-7">Regulatory Requirements</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">SOX Compliance</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Financial data auditing</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Change tracking</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Access controls</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Retention (7 years)</span>
+Data <span class="hljs-variable">Minimization</span>:
+- Store only changed columns, <span class="hljs-keyword">not</span> full rows
+- Drop free-text columns unless explicitly allowlisted
+- Retention driven by <span class="hljs-title function_ invoke__">classification</span> (e.<span class="hljs-property">g</span>., <span class="hljs-number">7</span> years <span class="hljs-keyword">for</span> financial, <span class="hljs-number">1</span> year <span class="hljs-keyword">for</span> logs)
+- Pseudonymization by <span class="hljs-keyword">default</span> <span class="hljs-keyword">for</span> <span class="hljs-literal">all</span> identifiers</code></pre></div><p>There is a tension between GDPR erasure and SOX/financial retention. Crypto-shredding resolves it. The <em>fact</em> that an account balance changed, by whom and when, survives for SOX. The <em>identity</em> of the person the data was about becomes unrecoverable once their key is destroyed.</p>
+<h3 id="section-5">Data Residency</h3>
+<p>Audit records inherit the residency of their source. EU database changes are captured, processed, and stored by an EU pipeline. Global reports federate queries and return aggregates, not raw records, across borders.</p>
+<h2 id="section-6">Access Control</h2>
+<h3 id="section-7">Role-Based Access</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Roles</span>:
+- <span class="hljs-variable">Auditor</span>:            Read audit <span class="hljs-title function_ invoke__">logs</span> (masked), run verification
+- Compliance <span class="hljs-variable">Officer</span>: Generate <span class="hljs-keyword">and</span> download reports
+- Database <span class="hljs-variable">Owner</span>:     Read audits <span class="hljs-keyword">for</span> owned databases only
+- Security <span class="hljs-variable">Analyst</span>:   Read alerts <span class="hljs-keyword">and</span> anomalies across databases, request reveals
+- Platform <span class="hljs-variable">Admin</span>:     Operate the pipeline; NO read access to audit content
 
-<span class="hljs-attribute">HIPAA Compliance</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Healthcare data tracking</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Access logging</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Encryption</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Breach notification</span></code></pre></div><p>This security guide ensures compliant, secure database auditing.</p>
+<span class="hljs-variable">Permissions</span>:
+- <span class="hljs-variable">audit</span>:<span class="hljs-variable">read</span>:{database}
+- <span class="hljs-variable">report</span>:<span class="hljs-variable">generate</span>:{compliance_type}
+- <span class="hljs-variable">pii</span>:<span class="hljs-title function_ invoke__">reveal</span> (time-boxed, approved)
+- <span class="hljs-variable">retention</span>:<span class="hljs-title function_ invoke__">configure</span> (two-person approval)
+- <span class="hljs-variable">user</span>:manage</code></pre></div><h3 id="section-8">Separation of Duties</h3>
+<p>The most important rule is that <strong>nobody who can change a source database can also change its audit trail</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Person</th>
+<th>Source DB access</th>
+<th>Audit system access</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Application DBA</td>
+<td>Admin</td>
+<td>Read own DB audits only</td>
+</tr>
+<tr>
+<td>Audit platform SRE</td>
+<td>None</td>
+<td>Operate infrastructure, cannot query content</td>
+</tr>
+<tr>
+<td>Security / compliance</td>
+<td>None</td>
+<td>Read, report, verify</td>
+</tr>
+</tbody></table>
+<p>Platform admins can restart clusters and resize volumes, but row-level policies and the absence of <code>ALTER ... DELETE</code> grants stop them from editing records. A break-glass role exists for emergencies. Using it pages the security team and is itself audited.</p>
+<h3 id="section-9">Authentication</h3>
+<ul>
+<li>Humans: SSO (OIDC/SAML) with MFA. Sessions are short-lived (1 hour) for audit UI access.</li>
+<li>Services: mTLS with workload identity, or signed requests. No long-lived static API keys.</li>
+<li>CDC agents: dedicated replication users with only the privileges needed to read logs (the <code>REPLICATION</code> attribute in PostgreSQL, binlog replication and <code>REPLICATION CLIENT</code> privileges in MySQL). They never get write access to the source.</li>
+</ul>
+<h2 id="section-10">Audit Trail Protection</h2>
+<h3 id="section-11">Integrity Controls</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Security Measures:
+- Immutable storage <span class="hljs-punctuation">(</span>no UPDATE/DELETE grants, WORM archive<span class="hljs-punctuation">)</span>
+- Cryptographic signing:
+    - content_hash = SHA-<span class="hljs-number">256</span><span class="hljs-punctuation">(</span>canonical JSON of record<span class="hljs-punctuation">)</span>
+    - per-minute Merkle root, hash-chained seals
+    - daily root signed with <span class="hljs-keyword">a</span> KMS <span class="hljs-keyword">key</span> and anchored externally
+- Access logging <span class="hljs-punctuation">(</span>every query and download is itself audited<span class="hljs-punctuation">)</span>
+- Tamper detection <span class="hljs-punctuation">(</span>scheduled re-verification of random windows<span class="hljs-punctuation">)</span>
+- Encryption <span class="hljs-punctuation">(</span>AES-<span class="hljs-number">256</span> at rest, TLS <span class="hljs-number">1</span>.<span class="hljs-number">2</span>+ <span class="hljs-type">in</span> transit<span class="hljs-punctuation">)</span></code></pre></div><h3 id="section-12">Verification Walkthrough</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Auditor wants <span class="hljs-selector-tag">to</span> verify January for prod_db:
+<span class="hljs-number">1</span>. Download seals for Jan <span class="hljs-number">1</span>-<span class="hljs-number">31</span> (<span class="hljs-number">44</span>,<span class="hljs-number">640</span> one-minute windows)
+<span class="hljs-number">2</span>. Check chain: seal_n.prev_seal_hash == <span class="hljs-built_in">hash</span>(seal_{n-<span class="hljs-number">1</span>}) for <span class="hljs-attribute">all</span> n
+<span class="hljs-number">3</span>. Check anchor: daily roots match externally timestamped values
+<span class="hljs-number">4</span>. Sample <span class="hljs-number">500</span> windows; recompute Merkle roots <span class="hljs-selector-tag">from</span> archived records
+<span class="hljs-number">5</span>. Any mismatch → incident; the first failing window bounds the tampering</code></pre></div><p>Verification does not require trusting the operators of the audit system. That is the property that makes the evidence credible in a regulatory or legal setting.</p>
+<h3 id="section-13">Protecting the Pipeline</h3>
+<ul>
+<li>Kafka topics use ACLs: only CDC agents can produce to <code>audit.changes</code>, and only processors can consume from it.</li>
+<li>Encryption in transit between all hops. Kafka and ClickHouse require TLS and client auth.</li>
+<li>Processors run with read-only filesystems and minimal IAM. They can write to ClickHouse, but not delete.</li>
+<li>Changes to masking rules, retention, or alert rules go through code review and are themselves recorded as audit events.</li>
+</ul>
+<h2 id="section-14">Compliance</h2>
+<h3 id="section-15">Regulatory Requirements</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">SOX <span class="hljs-title class_">Compliance</span>:
+- <span class="hljs-title class_">Financial</span> data change tracking <span class="hljs-keyword">with</span> who/what/<span class="hljs-keyword">when</span>
+- <span class="hljs-title class_">Evidence</span> of access controls and separation of duties
+- <span class="hljs-title class_">Retention</span> (<span class="hljs-number">7</span> years)
+- <span class="hljs-title class_">Quarterly</span> change reports signed off by control owners
+
+HIPAA <span class="hljs-title class_">Compliance</span>:
+- <span class="hljs-title class_">Healthcare</span> data access AND change logging
+- <span class="hljs-title class_">Encryption</span> of PHI
+- <span class="hljs-title class_">Minimum</span> necessary access
+- <span class="hljs-title class_">Breach</span> notification support (who accessed which records, <span class="hljs-keyword">when</span>)
+- <span class="hljs-title class_">Retention</span> of audit documentation (<span class="hljs-number">6</span> years)
+
+PCI DSS:
+- <span class="hljs-title class_">Track</span> all access to cardholder data environment
+- <span class="hljs-title class_">Daily</span> log review (automated via anomaly rules)
+- <span class="hljs-title class_">Retain</span> audit history ≥ <span class="hljs-number">1</span> year, <span class="hljs-number">3</span> months immediately available
+
+GDPR:
+- <span class="hljs-title class_">Lawful</span> basis and minimisation <span class="hljs-keyword">for</span> stored personal data
+- <span class="hljs-title class_">Erasure</span> via crypto-shredding
+- <span class="hljs-title class_">Records</span> of processing and data subject requests</code></pre></div><h3 id="section-16">Mapping Controls to Evidence</h3>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Evidence the system produces</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Changes to financial tables are authorised</td>
+<td>Change report joined with ticket IDs</td>
+</tr>
+<tr>
+<td>Audit logs cannot be altered</td>
+<td>Seal verification report</td>
+</tr>
+<tr>
+<td>Access to PII is restricted</td>
+<td>Reveal log with approvals</td>
+</tr>
+<tr>
+<td>Retention is enforced</td>
+<td>Tier transition and expiry logs</td>
+</tr>
+<tr>
+<td>Capture is complete</td>
+<td>Nightly reconciliation results</td>
+</tr>
+</tbody></table>
+<h2 id="section-17">Incident Response</h2>
+<ol>
+<li><strong>Detection</strong>: seal mismatch, capture gap, or anomaly alert.</li>
+<li><strong>Containment</strong>: freeze affected credentials, snapshot the current state, and preserve Kafka retention by extending it for affected topics.</li>
+<li><strong>Investigation</strong>: use the audit system itself, with records verified against seals before relying on them.</li>
+<li><strong>Recovery</strong>: re-capture any gap from source logs or snapshots, and annotate the window as reconstructed.</li>
+<li><strong>Reporting</strong>: export a verifiable incident timeline for regulators.</li>
+</ol>
+<h2 id="section-18">Interview Talking Points</h2>
+<ul>
+<li>The audit system is a <strong>target</strong>, so start with the threat model.</li>
+<li><strong>Mask before storage</strong>, and keep PANs out entirely to shrink PCI scope.</li>
+<li><strong>Separation of duties</strong>: source admins cannot alter audits, and audit admins cannot read content.</li>
+<li><strong>Verification without trusting operators</strong>: hash chains plus external anchoring.</li>
+</ul>
+
 
       </article>
 
@@ -152,18 +313,42 @@ Masking Rules:
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Data Privacy</a>
-<a href="#section-1" class="toc-link toc-link--sub">PII Handling</a>
-<a href="#section-2" class="toc-link toc-link--sub">GDPR Compliance</a>
-<a href="#section-3" class="toc-link ">Access Control</a>
-<a href="#section-4" class="toc-link toc-link--sub">Role-Based Access</a>
-<a href="#section-5" class="toc-link toc-link--sub">Audit Trail Protection</a>
-<a href="#section-6" class="toc-link ">Compliance</a>
-<a href="#section-7" class="toc-link toc-link--sub">Regulatory Requirements</a>
+        <a href="#section-0" class="toc-link ">Threat Model</a>
+<a href="#section-1" class="toc-link ">Data Privacy</a>
+<a href="#section-2" class="toc-link toc-link--sub">PII Handling</a>
+<a href="#section-3" class="toc-link toc-link--sub">Tokenization Vault</a>
+<a href="#section-4" class="toc-link toc-link--sub">GDPR Compliance</a>
+<a href="#section-5" class="toc-link toc-link--sub">Data Residency</a>
+<a href="#section-6" class="toc-link ">Access Control</a>
+<a href="#section-7" class="toc-link toc-link--sub">Role-Based Access</a>
+<a href="#section-8" class="toc-link toc-link--sub">Separation of Duties</a>
+<a href="#section-9" class="toc-link toc-link--sub">Authentication</a>
+<a href="#section-10" class="toc-link ">Audit Trail Protection</a>
+<a href="#section-11" class="toc-link toc-link--sub">Integrity Controls</a>
+<a href="#section-12" class="toc-link toc-link--sub">Verification Walkthrough</a>
+<a href="#section-13" class="toc-link toc-link--sub">Protecting the Pipeline</a>
+<a href="#section-14" class="toc-link ">Compliance</a>
+<a href="#section-15" class="toc-link toc-link--sub">Regulatory Requirements</a>
+<a href="#section-16" class="toc-link toc-link--sub">Mapping Controls to Evidence</a>
+<a href="#section-17" class="toc-link ">Incident Response</a>
+<a href="#section-18" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

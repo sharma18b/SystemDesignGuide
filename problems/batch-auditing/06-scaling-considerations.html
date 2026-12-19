@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -86,50 +86,196 @@
 
       <article class="gen-article markdown-content">
         <h1>Database Batch Auditing Service - Scaling Considerations</h1>
-<h2 id="section-0">Ingestion Scaling</h2>
-<h3 id="section-1">CDC Agent Scaling</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Horizontal Scaling</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">1 agent per database</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Independent scaling</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">No coordination needed</span>
+<h2 id="section-0">Where the Bottlenecks Are</h2>
+<p>Each stage of the pipeline scales differently, and the bottleneck moves as the system grows:</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Scales by</th>
+<th>First bottleneck you hit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDC capture</td>
+<td>Adding connector tasks (1 per database)</td>
+<td>One very hot database exceeds a single task</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>Partitions and brokers</td>
+<td>Hot partition from a skewed key</td>
+</tr>
+<tr>
+<td>Processors</td>
+<td>Consumer instances (≤ partitions)</td>
+<td>PII masking CPU, identity lookups</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>Shards and replicas</td>
+<td>Too many small parts from tiny inserts</td>
+</tr>
+<tr>
+<td>Queries</td>
+<td>Replicas, pre-aggregation</td>
+<td>Large unbounded reports competing with dashboards</td>
+</tr>
+<tr>
+<td>Archive</td>
+<td>Object storage (practically unlimited)</td>
+<td>Small-file problem and query planning</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Ingestion Scaling</h2>
+<h3 id="section-2">CDC Agent Scaling</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Horizontal <span class="hljs-variable">Scaling</span>:
+- <span class="hljs-number">1</span> connector per database
+- Independent scaling, no coordination between connectors
+- Kafka Connect rebalances tasks across workers on failure
 
-<span class="hljs-attribute">Capacity</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">1 agent: 10K changes/sec</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">1,000 agents: 10M changes/sec</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Linear scaling</span></code></pre></div><h3 id="section-2">Kafka Partitioning</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Partitioning Strategy</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Partition by database</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">100 partitions</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Parallel processing</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Load balancing</span>
+<span class="hljs-variable">Capacity</span>:
+- <span class="hljs-number">1</span> <span class="hljs-variable">task</span>: ~<span class="hljs-number">10</span>K changes/<span class="hljs-title function_ invoke__">sec</span> (bounded by log decoding, single-threaded)
+- <span class="hljs-number">1</span>,<span class="hljs-number">000</span> <span class="hljs-variable">tasks</span>: ~<span class="hljs-number">10</span>M changes/sec theoretical aggregate
+- Real limit is per-database, <span class="hljs-keyword">not</span> aggregate</code></pre></div><p>Log decoding for a single database is <strong>inherently sequential</strong>, because the log is one ordered stream. If one database produces 50K changes/sec, a single Debezium task can fall behind. The options, in order of preference:</p>
+<ol>
+<li><strong>Tune the connector</strong>: larger <code>max.batch.size</code>, bigger <code>max.queue.size</code>, faster serialization (Avro instead of JSON).</li>
+<li><strong>Filter at source</strong>: exclude tables that don&#39;t need auditing, such as caches and session tables, with <code>table.include.list</code>.</li>
+<li><strong>Split by publication</strong> (PostgreSQL): use several logical replication slots, each covering a subset of tables. Ordering is preserved per table, which is all auditing needs.</li>
+<li><strong>Read from a replica</strong>: run CDC against a read replica (MySQL binlog, or PG 16+ logical decoding on standbys) to keep load off the primary.</li>
+</ol>
+<h3 id="section-3">Handling Bulk Operations</h3>
+<p>A single <code>UPDATE orders SET status = &#39;archived&#39; WHERE created_at &lt; &#39;2020-01-01&#39;</code> can emit 50 million row events in a few minutes. That is roughly 4 hours of normal traffic.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Strategies:
+<span class="hljs-operator">-</span> Kafka absorbs the burst (<span class="hljs-number">7</span><span class="hljs-operator">-</span><span class="hljs-keyword">day</span> retention, sized <span class="hljs-keyword">for</span> it)
+<span class="hljs-operator">-</span> Processors autoscale <span class="hljs-keyword">on</span> consumer <span class="hljs-built_in">lag</span> (KEDA <span class="hljs-operator">/</span> HPA <span class="hljs-keyword">on</span> lag metric)
+<span class="hljs-operator">-</span> Optional &quot;bulk summary&quot; mode <span class="hljs-keyword">for</span> allowlisted maintenance jobs:
+    store <span class="hljs-keyword">one</span> summary record (statement, <span class="hljs-type">row</span> count, predicate, sample <span class="hljs-keyword">rows</span>)
+    plus <span class="hljs-keyword">full</span> <span class="hljs-type">row</span> images <span class="hljs-keyword">in</span> the cheap archive tier <span class="hljs-keyword">only</span>
+<span class="hljs-operator">-</span> Anomaly rules treat bulk changes <span class="hljs-keyword">from</span> unexpected users <span class="hljs-keyword">as</span> CRITICAL</code></pre></div><h3 id="section-4">Kafka Partitioning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Partitioning Strategy:
+- Key = <span class="hljs-built_in">hash</span>(database_name, table_name)
+- <span class="hljs-number">100</span> partitions initially; grow <span class="hljs-selector-tag">to</span> <span class="hljs-number">300</span> as databases are added
+- Ordering preserved per <span class="hljs-selector-tag">table</span> (sufficient for audit semantics)
 
-<span class="hljs-attribute">Throughput</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">100K changes/sec per partition</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10M changes/sec total</span></code></pre></div><h2 id="section-3">Storage Scaling</h2>
-<h3 id="section-4">ClickHouse Scaling</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Horizontal Scaling</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Add nodes to cluster</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Distributed tables</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Parallel queries</span>
+Throughput:
+- ~<span class="hljs-number">10</span>-<span class="hljs-number">50</span>MB/sec per partition comfortably
+- <span class="hljs-number">100</span> partitions → several GB/sec aggregate, far above needs</code></pre></div><p><strong>Hot partition problem.</strong> Keying by database alone would put a 50K/sec database onto one partition and one consumer. Keying by <code>(database, table)</code> spreads that load. If a single table is hot, add the primary-key hash to the key. That loses cross-row ordering within the table, but keeps per-row ordering, which is what reconstructing a row&#39;s history needs.</p>
+<p>Increasing the partition count later changes key-to-partition mapping. Plan partition counts with 2-3x headroom up front, or create a new topic and migrate consumers during a quiet window.</p>
+<h2 id="section-5">Processing Scaling</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per-processor cost <span class="hljs-title function_ invoke__">breakdown</span> (per <span class="hljs-number">10</span>K records):
+- <span class="hljs-title function_ invoke__">Deserialization</span> (Avro):        ~<span class="hljs-number">15</span>ms
+- Identity <span class="hljs-title function_ invoke__">enrichment</span> (cached):  ~<span class="hljs-number">20</span>ms
+- PII masking / <span class="hljs-variable">tokenization</span>:    ~<span class="hljs-number">150</span>ms   ← dominant
+- Rule <span class="hljs-variable">evaluation</span>:               ~<span class="hljs-number">40</span>ms
+- Batch serialize <span class="hljs-keyword">for</span> <span class="hljs-variable">insert</span>:    ~<span class="hljs-number">25</span>ms</code></pre></div><ul>
+<li><strong>Tokenization is the hot spot.</strong> Cache tokens for recently seen values in an LRU cache. A vault round trip per value would cap throughput at a few thousand records per second.</li>
+<li><strong>Batch identity lookups.</strong> Resolve all distinct users in a batch with one call instead of one per record.</li>
+<li><strong>Scale out to the partition count.</strong> More consumers than partitions sit idle. That is another reason to over-provision partitions.</li>
+<li><strong>Autoscale on lag, not CPU.</strong> Lag measures what matters: how stale the audit trail is.</li>
+</ul>
+<h2 id="section-6">Storage Scaling</h2>
+<h3 id="section-7">ClickHouse Write Path</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Horizontal <span class="hljs-variable">Scaling</span>:
+- Add shards; Distributed table routes by <span class="hljs-title function_ invoke__">hash</span>(db, table)
+- Each shard <span class="hljs-number">2</span> replicas via ReplicatedMergeTree + Keeper
 
-<span class="hljs-attribute">Capacity</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">1 node: 100K inserts/sec</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10 nodes: 1M inserts/sec</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">3x replication</span></code></pre></div><h3 id="section-5">Tiered Storage</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot Tier (30 days)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">ClickHouse on SSD</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Fast queries</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">5TB storage</span>
+<span class="hljs-variable">Capacity</span>:
+- <span class="hljs-number">1</span> <span class="hljs-variable">node</span>: ~<span class="hljs-number">100</span>K-<span class="hljs-number">500</span>K rows/sec <span class="hljs-keyword">with</span> large batches
+- <span class="hljs-number">6</span> <span class="hljs-variable">shards</span>: comfortably <span class="hljs-number">1</span>M rows/sec
+- Replication doubles disk, <span class="hljs-keyword">not</span> CPU <span class="hljs-keyword">for</span> queries</code></pre></div><p>The classic ClickHouse failure mode is <strong>too many parts</strong>. Each insert creates a part, and background merges combine them. Thousands of tiny inserts per second outpace merging, and inserts start failing with &quot;Too many parts&quot;.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Mitigations:
+<span class="hljs-operator">-</span> <span class="hljs-keyword">Insert</span> <span class="hljs-keyword">in</span> batches <span class="hljs-keyword">of</span> ≥ <span class="hljs-number">10</span>K <span class="hljs-keyword">rows</span> <span class="hljs-keyword">or</span> ≥ <span class="hljs-number">1</span> <span class="hljs-keyword">second</span>
+<span class="hljs-operator">-</span> Use async_insert<span class="hljs-operator">=</span><span class="hljs-number">1</span> <span class="hljs-keyword">with</span> wait_for_async_insert<span class="hljs-operator">=</span><span class="hljs-number">1</span> <span class="hljs-keyword">for</span> small producers
+<span class="hljs-operator">-</span> Limit partitions <span class="hljs-keyword">per</span> <span class="hljs-keyword">insert</span> (<span class="hljs-keyword">all</span> <span class="hljs-keyword">rows</span> <span class="hljs-keyword">in</span> <span class="hljs-keyword">one</span> batch → <span class="hljs-keyword">one</span> <span class="hljs-keyword">month</span> <span class="hljs-keyword">partition</span>)
+<span class="hljs-operator">-</span> Monitor: system.parts active count <span class="hljs-keyword">per</span> <span class="hljs-keyword">partition</span>, <span class="hljs-keyword">merge</span> queue length</code></pre></div><h3 id="section-8">Resharding</h3>
+<p>Adding shards does not move existing data. New data spreads across all shards, and old data stays put. For an append-only, time-partitioned audit table this is usually fine, because old partitions are cold and eventually expire. If balance matters, copy old partitions with <code>INSERT INTO ... SELECT</code> into a new cluster layout, then switch the Distributed table.</p>
+<h3 id="section-9">Tiered Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Hot</span> <span class="hljs-title class_">Tier</span> (<span class="hljs-number">30</span> days):
+- <span class="hljs-title class_">ClickHouse</span> <span class="hljs-keyword">on</span> <span class="hljs-title class_">NVMe</span> SSD
+- <span class="hljs-title class_">Sub</span>-second point lookups
+- ~5TB compressed (×<span class="hljs-number">2</span> replicas)
 
-<span class="hljs-attribute">Warm Tier (1 year)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">ClickHouse on HDD</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Slower queries</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">60TB storage</span>
+<span class="hljs-title class_">Warm</span> <span class="hljs-title class_">Tier</span> (<span class="hljs-number">1</span> year):
+- <span class="hljs-title class_">ClickHouse</span> volumes <span class="hljs-keyword">on</span> HDD or <span class="hljs-title class_">S3</span>-backed disks
+- <span class="hljs-title class_">Seconds</span> <span class="hljs-keyword">for</span> lookups, minutes <span class="hljs-keyword">for</span> large scans
+- ~60TB compressed
 
-<span class="hljs-attribute">Cold Tier (7 years)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">S3 Glacier</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Archive only</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">100TB storage</span></code></pre></div><p>This scaling guide ensures the auditing system handles growing data volumes efficiently.</p>
+<span class="hljs-title class_">Cold</span> <span class="hljs-title class_">Tier</span> (<span class="hljs-number">7</span> years):
+- <span class="hljs-title class_">Parquet</span> <span class="hljs-keyword">in</span> object storage <span class="hljs-keyword">with</span> <span class="hljs-title class_">Object</span> <span class="hljs-title class_">Lock</span>
+- <span class="hljs-title class_">Queried</span> via <span class="hljs-title class_">Trino</span>/<span class="hljs-title class_">Athena</span> <span class="hljs-keyword">on</span> demand
+- ~100TB, archive storage <span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">after</span> <span class="hljs-title">year</span> 1</span></code></pre></div><p>Data moves between tiers with ClickHouse <code>TTL ... TO VOLUME</code> rules and a nightly export job. Because records are immutable, tiering never races with updates.</p>
+<h2 id="section-10">Query Scaling</h2>
+<ul>
+<li><strong>Materialized views</strong> for dashboards: hourly counts per table, user, and operation cut a 1B-row scan to a few thousand rows.</li>
+<li><strong>Separate replicas for reports.</strong> Route long-running report workers to one replica per shard, and keep the other replica for interactive queries. Use ClickHouse <code>max_threads</code>, <code>max_memory_usage</code>, and per-user quotas.</li>
+<li><strong>Query admission control.</strong> Reject or queue queries that are estimated to scan more than 50GB synchronously, and turn them into async jobs.</li>
+<li><strong>Result caching</strong> for compliance reports. A completed Q1 report never changes, so cache it permanently with its seal range.</li>
+</ul>
+<h2 id="section-11">Multi-Region Considerations</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Option</span> A: <span class="hljs-title class_">Regional</span> pipelines, regional storage
+  + <span class="hljs-title class_">Data</span> residency (EU audit data stays <span class="hljs-keyword">in</span> EU)
+  + <span class="hljs-title class_">No</span> cross-region latency <span class="hljs-keyword">on</span> ingest
+  - <span class="hljs-title class_">Global</span> reports need federation across regions
+
+<span class="hljs-title class_">Option</span> B: <span class="hljs-title class_">Regional</span> capture, central storage
+  + <span class="hljs-title class_">Single</span> query surface
+  - <span class="hljs-title class_">Cross</span>-region bandwidth cost
+  - <span class="hljs-title class_">May</span> violate residency rules</code></pre></div><p>Most regulated organisations choose <strong>Option A</strong>. Residency requirements usually outweigh query convenience. A thin federation layer fans out report queries and merges the results.</p>
+<h2 id="section-12">Monitoring the Pipeline</h2>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Alert threshold</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDC source lag (time)</td>
+<td>&gt; 60s for 5 min</td>
+<td>Audit trail falling behind</td>
+</tr>
+<tr>
+<td>PG replication slot retained WAL</td>
+<td>&gt; 10GB</td>
+<td>Risk to production disk</td>
+</tr>
+<tr>
+<td>Kafka consumer lag</td>
+<td>&gt; 5 min of data</td>
+<td>Processors under-provisioned</td>
+</tr>
+<tr>
+<td>DLQ rate</td>
+<td>&gt; 0.01% of records</td>
+<td>Schema drift or bugs</td>
+</tr>
+<tr>
+<td>ClickHouse active parts per partition</td>
+<td>&gt; 300</td>
+<td>Insert batching broken</td>
+</tr>
+<tr>
+<td>Seal gaps</td>
+<td>Any missing window</td>
+<td>Possible loss or tampering</td>
+</tr>
+<tr>
+<td>Capture completeness</td>
+<td>Source row-count delta ≠ audit count</td>
+<td>Silent loss</td>
+</tr>
+</tbody></table>
+<p>The last check is the most important. A nightly <strong>reconciliation job</strong> compares per-table change counts from the source against audit counts for the same LSN range. It is the only way to <em>prove</em> a 100% capture rate rather than assume it.</p>
+<h2 id="section-13">Interview Talking Points</h2>
+<ul>
+<li><strong>Per-database log decoding is sequential.</strong> Scale by filtering tables, splitting publications, or reading replicas.</li>
+<li><strong>Partition by (database, table)</strong> to avoid hot partitions while keeping the ordering audits need.</li>
+<li><strong>Batch inserts into ClickHouse</strong>, or &quot;too many parts&quot; will take the cluster down.</li>
+<li><strong>Reconciliation proves completeness</strong>, and the monitoring section should end with it.</li>
+</ul>
+
 
       </article>
 
@@ -143,16 +289,37 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Ingestion Scaling</a>
-<a href="#section-1" class="toc-link toc-link--sub">CDC Agent Scaling</a>
-<a href="#section-2" class="toc-link toc-link--sub">Kafka Partitioning</a>
-<a href="#section-3" class="toc-link ">Storage Scaling</a>
-<a href="#section-4" class="toc-link toc-link--sub">ClickHouse Scaling</a>
-<a href="#section-5" class="toc-link toc-link--sub">Tiered Storage</a>
+        <a href="#section-0" class="toc-link ">Where the Bottlenecks Are</a>
+<a href="#section-1" class="toc-link ">Ingestion Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">CDC Agent Scaling</a>
+<a href="#section-3" class="toc-link toc-link--sub">Handling Bulk Operations</a>
+<a href="#section-4" class="toc-link toc-link--sub">Kafka Partitioning</a>
+<a href="#section-5" class="toc-link ">Processing Scaling</a>
+<a href="#section-6" class="toc-link ">Storage Scaling</a>
+<a href="#section-7" class="toc-link toc-link--sub">ClickHouse Write Path</a>
+<a href="#section-8" class="toc-link toc-link--sub">Resharding</a>
+<a href="#section-9" class="toc-link toc-link--sub">Tiered Storage</a>
+<a href="#section-10" class="toc-link ">Query Scaling</a>
+<a href="#section-11" class="toc-link ">Multi-Region Considerations</a>
+<a href="#section-12" class="toc-link ">Monitoring the Pipeline</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

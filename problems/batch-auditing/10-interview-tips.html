@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -86,49 +86,195 @@
 
       <article class="gen-article markdown-content">
         <h1>Database Batch Auditing Service - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
-<h3 id="section-1">Problem Clarification</h3>
+<h2 id="section-0">What the Interviewer Is Testing</h2>
+<p>This problem looks like &quot;move data from A to B&quot; but is really about <strong>guarantees</strong>. Strong candidates show they understand:</p>
+<ul>
+<li><strong>Completeness</strong>: how you know nothing was missed.</li>
+<li><strong>Integrity</strong>: how you prove nothing was changed.</li>
+<li><strong>Low source impact</strong>: why auditing must not slow down production.</li>
+<li><strong>Privacy vs. retention</strong>: how to keep 7 years of history without hoarding PII.</li>
+</ul>
+<p>Weak answers draw Kafka and a database and stop there. Strong answers explain what happens when each box fails, and how an external auditor would trust the output.</p>
+<h2 id="section-1">Suggested 45-Minute Structure</h2>
+<table>
+<thead>
+<tr>
+<th>Time</th>
+<th>Phase</th>
+<th>Goal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0-5 min</td>
+<td>Clarify</td>
+<td>Sources, volume, compliance regimes, real-time vs. batch</td>
+</tr>
+<tr>
+<td>5-10 min</td>
+<td>Estimate</td>
+<td>Changes/sec, bytes/day, 7-year storage</td>
+</tr>
+<tr>
+<td>10-25 min</td>
+<td>High-level design</td>
+<td>CDC → Kafka → processors → tiered storage → API</td>
+</tr>
+<tr>
+<td>25-35 min</td>
+<td>Deep dive</td>
+<td>Pick 1-2: integrity, completeness, PII, or ClickHouse schema</td>
+</tr>
+<tr>
+<td>35-42 min</td>
+<td>Failure modes and scaling</td>
+<td>Lag, gaps, bulk updates, hot tables</td>
+</tr>
+<tr>
+<td>42-45 min</td>
+<td>Wrap up</td>
+<td>Trade-offs, what you would build next</td>
+</tr>
+</tbody></table>
+<h2 id="section-2">Interview Approach</h2>
+<h3 id="section-3">Problem Clarification</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">Key</span> <span class="hljs-type">Questions</span>:
-- <span class="hljs-comment">&quot;How many databases need auditing?&quot;</span>
-- <span class="hljs-comment">&quot;What&#x27;s the change rate per database?&quot;</span>
-- <span class="hljs-comment">&quot;What compliance requirements exist?&quot;</span>
+- <span class="hljs-comment">&quot;How many databases need auditing, and which engines?&quot;</span>
+- <span class="hljs-comment">&quot;What&#x27;s the change rate per database, and how skewed is it?&quot;</span>
+- <span class="hljs-comment">&quot;What compliance requirements exist — SOX, HIPAA, PCI, GDPR?&quot;</span>
 - <span class="hljs-comment">&quot;How long should we retain audit data?&quot;</span>
-- <span class="hljs-comment">&quot;Do we need real-time or batch auditing?&quot;</span></code></pre></div><h3 id="section-2">High-Level Design</h3>
+- <span class="hljs-comment">&quot;Do we need real-time alerting or only batch reports?&quot;</span>
+- <span class="hljs-comment">&quot;Do we need to audit reads (who viewed) or only writes?&quot;</span>
+- <span class="hljs-comment">&quot;Is there a requirement to roll back unauthorized changes?&quot;</span>
+- <span class="hljs-comment">&quot;Do applications use per-user DB accounts or shared service accounts?&quot;</span></code></pre></div><p>The last question surprises interviewers in a good way. It shows you know transaction logs record the DB user, not the human, and that attribution is a real design problem.</p>
+<h3 id="section-4">Back-of-Envelope</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">10</span>K changes/sec × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> = ~<span class="hljs-number">864</span>M/<span class="hljs-title function_ invoke__">day</span> (<span class="hljs-title function_">round</span> to <span class="hljs-number">1</span>B)
+× <span class="hljs-number">1</span>KB = ~<span class="hljs-number">1</span>TB/day raw → ~<span class="hljs-number">170</span>GB/day compressed
+× <span class="hljs-number">365</span> × <span class="hljs-number">7</span> = ~<span class="hljs-number">440</span>TB compressed → ~<span class="hljs-number">100</span>TB in archive format
+Peak <span class="hljs-number">5</span><span class="hljs-variable language_">x</span> → <span class="hljs-number">50</span>K/sec; bulk bursts <span class="hljs-number">200</span>K/sec <span class="hljs-keyword">for</span> minutes</code></pre></div><p>State the conclusion: <em>&quot;Ingest is modest, but retention is large. Tiered storage and compression matter more than raw throughput.&quot;</em></p>
+<h3 id="section-5">High-Level Design</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">&quot;I&#x27;ll design a database auditing system with</span><span class="hljs-punctuation">:
 </span>
 <span class="hljs-attribute">1. Components</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">CDC agents (change capture)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Kafka (message queue)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Processors (enrichment)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">ClickHouse (storage)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Query API (reporting)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">CDC agents reading transaction logs (no triggers)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Kafka as a durable 7-day buffer and replay source</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Stateless processors: enrich identity, mask PII, detect anomalies</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">ClickHouse for 1 year of queryable history</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">WORM object storage for the 7-year archive</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Integrity sealer producing hash-chained Merkle roots</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Query API (sync) and report workers (async)</span>
 
 <span class="hljs-attribute">2. Data Flow</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Databases → CDC → Kafka → Processors → Storage</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Databases → CDC → Kafka → Processors → ClickHouse → Archive</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Processors → Alerting for real-time anomalies</span>
 
 <span class="hljs-attribute">3. Key Features</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">&lt;10ms overhead per operation</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">100K changes/sec throughput</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">7-year retention</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Compliance reporting</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Anomaly detection&quot;</span></code></pre></div><h3 id="section-3">Key Points to Emphasize</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">✓ Low database <span class="hljs-title function_">overhead</span> <span class="hljs-params">(&lt;10ms)</span>
-✓ No data <span class="hljs-title function_">loss</span> <span class="hljs-params">(<span class="hljs-number">100</span>% capture)</span>
-✓ Compliance <span class="hljs-title function_">ready</span> <span class="hljs-params">(GDPR, SOX, HIPAA)</span>
-✓ Scalable <span class="hljs-title function_">ingestion</span> <span class="hljs-params">(100K+ changes/sec)</span>
-✓ Fast <span class="hljs-title function_">queries</span> <span class="hljs-params">(&lt;<span class="hljs-number">5</span> seconds)</span>
-✓ Cost-effective storage</code></pre></div><h2 id="section-4">Common Mistakes</h2>
-<h3 id="section-5">❌ Don&#39;t Say:</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-comment">&quot;We&#x27;ll use database triggers for everything&quot;</span>
-→ <span class="hljs-type">Too</span> much overhead
+   <span class="hljs-bullet">-</span> <span class="hljs-string">&lt;10ms overhead per operation (log-based, out of band)</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">100K changes/sec throughput with headroom</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">7-year retention, tiered hot/warm/cold</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Verifiable integrity and completeness</span>
+   <span class="hljs-bullet">-</span> <span class="hljs-string">Compliance reporting and anomaly detection&quot;</span></code></pre></div><h3 id="section-6">Deep-Dive Options</h3>
+<p>Pick the one the interviewer leans toward, and have all four ready:</p>
+<p><strong>1. Integrity (most impressive)</strong></p>
+<ul>
+<li>Per-record SHA-256 → per-minute Merkle root → hash-chained seal → daily external anchor.</li>
+<li>Explain the verification an outside auditor performs without trusting you.</li>
+</ul>
+<p><strong>2. Completeness</strong></p>
+<ul>
+<li>At-least-once delivery: commit offsets after the write, deduplicate on <code>(db, lsn, pk)</code>.</li>
+<li>A nightly reconciliation of source counts against audit counts per LSN range.</li>
+<li>Alerts on CDC lag, replication slot growth, and the audit pipeline being disabled.</li>
+</ul>
+<p><strong>3. PII and GDPR</strong></p>
+<ul>
+<li>Mask in the processor, before storage. Deterministic tokens keep data searchable.</li>
+<li>Crypto-shredding for erasure, keeping records and seals intact.</li>
+</ul>
+<p><strong>4. Storage schema</strong></p>
+<ul>
+<li>ClickHouse <code>ORDER BY (db, table, timestamp, pk)</code>, bloom filter on pk, monthly partitions.</li>
+<li>Materialized hourly aggregates for dashboards and anomaly baselines.</li>
+</ul>
+<h3 id="section-7">Key Points to Emphasize</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">✓ Low database overhead <span class="hljs-punctuation">(</span>&lt;<span class="hljs-number">10m</span>s<span class="hljs-punctuation">)</span> via log-based CDC
+✓ No data loss <span class="hljs-punctuation">(</span>at-least-once + dedup + reconciliation<span class="hljs-punctuation">)</span>
+✓ Compliance ready <span class="hljs-punctuation">(</span>GDPR, SOX, HIPAA, PCI<span class="hljs-punctuation">)</span> with evidence, not claims
+✓ Scalable ingestion <span class="hljs-punctuation">(</span><span class="hljs-number">100</span>K+ changes/sec, partitioned by db+table<span class="hljs-punctuation">)</span>
+✓ Fast queries <span class="hljs-punctuation">(</span>&lt;<span class="hljs-number">5</span> seconds<span class="hljs-punctuation">)</span> via sort keys and pre-aggregation
+✓ Cost-effective storage <span class="hljs-punctuation">(</span>tiering + Parquet archive<span class="hljs-punctuation">)</span>
+✓ Tamper-evident <span class="hljs-punctuation">(</span>hash chain<span class="hljs-punctuation">)</span> and tamper-resistant <span class="hljs-punctuation">(</span>WORM<span class="hljs-punctuation">)</span></code></pre></div><h2 id="section-8">Common Mistakes</h2>
+<h3 id="section-9">❌ Don&#39;t Say:</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">&quot;We&#x27;ll use database triggers for everything&quot;
+→ Too much overhead, <span class="hljs-keyword">and</span> anyone <span class="hljs-keyword">with</span> DDL rights can disable them
 
-<span class="hljs-comment">&quot;Audit data doesn&#x27;t need encryption&quot;</span>
-→ <span class="hljs-type">Compliance</span> violation</code></pre></div><h3 id="section-6">✅ Do Say:</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">&quot;Log-based CDC minimizes database overhead&quot;</span>
-→ <span class="hljs-keyword">Shows </span>production awareness
+&quot;Audit data doesn&#x27;t need encryption&quot;
+→ Compliance violation; the audit store holds copies <span class="hljs-keyword">of</span> <span class="hljs-keyword">sensitive</span> data
 
-<span class="hljs-string">&quot;Immutable audit storage ensures integrity&quot;</span>
-→ Demonstrates compliance knowledge</code></pre></div><p>This guide prepares you for database auditing system interviews.</p>
+&quot;We&#x27;ll store the full row as-is, including card numbers&quot;
+→ Pulls the audit platform <span class="hljs-keyword">into</span> PCI <span class="hljs-keyword">scope</span> <span class="hljs-keyword">and</span> breaks GDPR minimisation
+
+&quot;Kafka guarantees exactly-once so we&#x27;re done&quot;
+→ <span class="hljs-keyword">End</span><span class="hljs-operator">-</span><span class="hljs-keyword">to</span><span class="hljs-operator">-</span><span class="hljs-keyword">end</span> exactly<span class="hljs-operator">-</span>once needs idempotent writes <span class="hljs-keyword">and</span> <span class="hljs-keyword">offset</span> discipline
+
+&quot;Admins can fix bad audit records&quot;
+→ Audit records <span class="hljs-keyword">are</span> never edited; corrections <span class="hljs-keyword">are</span> <span class="hljs-keyword">new</span> records
+
+&quot;We&#x27;ll delete old records with a cron job&quot;
+→ Deletion must be gated <span class="hljs-keyword">on</span> verified archival <span class="hljs-keyword">and</span> legal retention</code></pre></div><h3 id="section-10">✅ Do Say:</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">&quot;Log-based CDC minimizes database overhead&quot;
+→ Shows production awareness
+
+&quot;Immutable audit storage ensures integrity, and hash chains let us prove it&quot;
+→ Demonstrates compliance knowledge
+
+&quot;We reconcile source change counts against audit counts nightly&quot;
+→ Shows you verify guarantees <span class="hljs-keyword">instead</span> <span class="hljs-keyword">of</span> assuming them
+
+&quot;Crypto-shredding lets us honour erasure without breaking the chain&quot;
+→ Resolves the GDPR vs. retention <span class="hljs-keyword">conflict</span></code></pre></div><h2 id="section-11">Handling Curveballs</h2>
+<table>
+<thead>
+<tr>
+<th>Interviewer asks</th>
+<th>Strong response</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;One table does 100K updates/sec.&quot;</td>
+<td>Dedicated connector or split publication; partition by pk hash; dedicated processors</td>
+</tr>
+<tr>
+<td>&quot;The CDC agent was down for 3 days.&quot;</td>
+<td>Check log retention; if exceeded, re-snapshot and mark the window as reconstructed; alert earlier next time</td>
+</tr>
+<tr>
+<td>&quot;An auditor says a record was altered.&quot;</td>
+<td>Recompute the Merkle root for that window and compare with the chained seal and external anchor</td>
+</tr>
+<tr>
+<td>&quot;Make it 10x cheaper.&quot;</td>
+<td>Diff-only images, shorter hot tier, batch-only for low-risk databases, archive tier sooner</td>
+</tr>
+<tr>
+<td>&quot;We need to audit reads too.&quot;</td>
+<td>Native audit logs scoped to restricted tables; expect 10-100x volume; sample the rest</td>
+</tr>
+<tr>
+<td>&quot;Roll back a malicious transaction.&quot;</td>
+<td>Generate compensating SQL with optimistic guards, dry-run, two-person approval</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Level Expectations</h2>
+<ul>
+<li><strong>Mid-level</strong>: a correct pipeline, sensible storage, basic retention and RBAC.</li>
+<li><strong>Senior</strong>: log CDC vs. triggers trade-offs, exactly-once reasoning, schema evolution, tiering, PII masking.</li>
+<li><strong>Staff+</strong>: verifiable integrity, completeness proofs, separation of duties, residency, cost modelling, and an operating model for onboarding 1,000 databases.</li>
+</ul>
+<h2 id="section-13">Closing Summary Template</h2>
+<blockquote>
+<p>&quot;Changes are captured from transaction logs, so production pays almost nothing. Kafka gives us a replayable buffer. Processors mask PII and attribute changes to humans before anything is stored. ClickHouse serves a year of fast queries, and a WORM archive keeps seven years. Every minute of data is sealed in a hash chain, and we reconcile against the sources nightly. That way we can <em>prove</em> the trail is complete and untampered, not just claim it.&quot;</p>
+</blockquote>
+
 
       </article>
 
@@ -142,17 +288,37 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Interview Approach</a>
-<a href="#section-1" class="toc-link toc-link--sub">Problem Clarification</a>
-<a href="#section-2" class="toc-link toc-link--sub">High-Level Design</a>
-<a href="#section-3" class="toc-link toc-link--sub">Key Points to Emphasize</a>
-<a href="#section-4" class="toc-link ">Common Mistakes</a>
-<a href="#section-5" class="toc-link toc-link--sub">❌ Don&#39;t Say:</a>
-<a href="#section-6" class="toc-link toc-link--sub">✅ Do Say:</a>
+        <a href="#section-0" class="toc-link ">What the Interviewer Is Testing</a>
+<a href="#section-1" class="toc-link ">Suggested 45-Minute Structure</a>
+<a href="#section-2" class="toc-link ">Interview Approach</a>
+<a href="#section-3" class="toc-link toc-link--sub">Problem Clarification</a>
+<a href="#section-4" class="toc-link toc-link--sub">Back-of-Envelope</a>
+<a href="#section-5" class="toc-link toc-link--sub">High-Level Design</a>
+<a href="#section-6" class="toc-link toc-link--sub">Deep-Dive Options</a>
+<a href="#section-7" class="toc-link toc-link--sub">Key Points to Emphasize</a>
+<a href="#section-8" class="toc-link ">Common Mistakes</a>
+<a href="#section-9" class="toc-link toc-link--sub">❌ Don&#39;t Say:</a>
+<a href="#section-10" class="toc-link toc-link--sub">✅ Do Say:</a>
+<a href="#section-11" class="toc-link ">Handling Curveballs</a>
+<a href="#section-12" class="toc-link ">Level Expectations</a>
+<a href="#section-13" class="toc-link ">Closing Summary Template</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

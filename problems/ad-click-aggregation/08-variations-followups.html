@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -86,82 +86,196 @@
 
       <article class="gen-article markdown-content">
         <h1>Ad Click Aggregation - Variations and Follow-ups</h1>
+<p>After the core pipeline (click endpoint → Kafka → Flink → ClickHouse, with batch reconciliation) is on the board, interviewers typically extend the problem to other ad events or probe failure scenarios. Base numbers: 10M clicks/sec peak, 500B clicks/day, 1-minute tumbling windows, ~100K aggregate updates/sec.</p>
 <h2 id="section-0">Common Variations</h2>
-<h3 id="section-1">1. Impression Tracking</h3>
+<h3 id="section-1">1. Impression Tracking and CTR</h3>
+<p>Impressions are 50–100x more frequent than clicks, so supporting them changes the scale more than the design.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Clicks</th>
+<th>Impressions</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Volume</td>
+<td>10M/sec peak</td>
+<td>500M–1B/sec peak</td>
+</tr>
+<tr>
+<td>Per-event value</td>
+<td>High (billed per click, CPC)</td>
+<td>Low (billed per 1,000, CPM)</td>
+</tr>
+<tr>
+<td>Exactness required</td>
+<td>Per event</td>
+<td>Statistical accuracy is often acceptable</td>
+</tr>
+</tbody></table>
+<p><strong>Design changes:</strong></p>
 <ul>
-<li>Track ad impressions (views)</li>
-<li>Calculate CTR (click-through rate)</li>
-<li>Viewability tracking</li>
-<li>Frequency capping</li>
+<li><strong>Aggregate at the edge</strong>: ad servers count impressions locally per <code>(ad_id, minute)</code> and ship counters every few seconds instead of raw events. This cuts volume ~1,000x.</li>
+<li>Keep raw impression logs only in object storage for audits and attribution.</li>
+<li><strong>CTR</strong> = clicks / impressions, computed at query time from the two aggregate tables joined on <code>(ad_id, window)</code>, never stored precomputed.</li>
+<li><strong>Viewability</strong> (MRC standard: 50% of pixels in view for 1 second, 2 seconds for video) requires client-side measurement events and its own counter.</li>
 </ul>
 <h3 id="section-2">2. Conversion Attribution</h3>
-<ul>
-<li>Track post-click conversions</li>
-<li>Multi-touch attribution</li>
-<li>Attribution windows</li>
-<li>Revenue tracking</li>
+<p>&quot;Which ad click led to this purchase?&quot;</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">click (t0, click_id=abc) ──► user browses ──► purchase (t0 + 3 days)
+                                                    │
+                     join on user/device ID within the attribution window</code></pre></div><ul>
+<li><strong>Attribution window</strong>: typically 7 days after click, 1 day after view. The join needs state for every click within the window: 500B/day × 7 days is far too much for stream state, so store clicks keyed by user in a KV store (Cassandra/Bigtable) with a TTL.</li>
+<li><strong>Models</strong>: last-click (simple), first-click, linear, time-decay, data-driven. Each changes how revenue is split, so store the touchpoints and compute the model at query time.</li>
+<li><strong>Privacy</strong>: iOS ATT and cookie deprecation limit cross-site joins. Aggregated, privacy-preserving reporting (e.g. SKAdNetwork-style delayed postbacks) reduces precision and adds delay.</li>
 </ul>
-<h3 id="section-3">3. Real-time Bidding (RTB)</h3>
+<h3 id="section-3">3. Real-Time Budget Pacing</h3>
+<p>Advertisers set daily budgets; overspending is refunded at the platform&#39;s cost.</p>
 <ul>
-<li>Bid request aggregation</li>
-<li>Win rate calculation</li>
-<li>Bid optimization</li>
-<li>Budget pacing</li>
+<li>Pacing needs <strong>spend per campaign within seconds</strong>, at-least-once and approximate. It&#39;s the real-time path, not the billing path.</li>
+<li>Flink emits per-campaign spend every 5–10 seconds to a low-latency store (Redis), which ad servers read before bidding.</li>
+<li><strong>Overspend risk</strong> is clicks in flight. Stop serving at ~98% of budget, or throttle the serving probability as spend approaches the cap.</li>
 </ul>
-<h3 id="section-4">4. Video Ad Analytics</h3>
+<h3 id="section-4">4. Real-Time Bidding (RTB) Analytics</h3>
 <ul>
-<li>Video start/complete tracking</li>
-<li>Watch time aggregation</li>
-<li>Quality metrics</li>
-<li>Engagement tracking</li>
+<li>Events: bid request, bid response, win notice, loss notice, impression, click.</li>
+<li>Metrics: win rate, bid shading effectiveness, average clearing price.</li>
+<li>Volume is dominated by bid requests (millions/sec per exchange), so sample bid requests (1%) for analytics, but count wins and spend exactly.</li>
 </ul>
-<h2 id="section-5">Follow-up Questions</h2>
-<p><strong>Q: How do you ensure exactly-once semantics?</strong>
-A: Flink checkpointing, idempotent writes, transactional sinks, deduplication with Redis, reconciliation jobs.</p>
-<p><strong>Q: How do you detect click fraud?</strong>
-A: Rate limiting per user/IP, bot detection (user-agent, behavior), IP reputation, ML models, pattern analysis.</p>
-<p><strong>Q: How do you handle late-arriving clicks?</strong>
-A: Watermarks with grace period, late data side output, batch reconciliation, allowed lateness configuration.</p>
-<p><strong>Q: How do you deduplicate clicks?</strong>
-A: Redis cache with click_id (5 min TTL), Bloom filter for pre-check, database unique constraints.</p>
-<p><strong>Q: How do you handle high cardinality?</strong>
-A: Pre-aggregation, dimension reduction, sampling for analytics, separate billing pipeline.</p>
-<p><strong>Q: How do you ensure billing accuracy?</strong>
-A: Exactly-once processing, reconciliation jobs, audit trails, idempotent operations, transaction logs.</p>
-<p><strong>Q: How do you optimize for cost?</strong>
-A: Compression (10:1), tiered storage, sampling for analytics, spot instances, retention policies.</p>
-<p><strong>Q: How do you handle traffic spikes?</strong>
-A: Auto-scaling, Kafka buffering, backpressure, rate limiting, circuit breakers.</p>
-<h2 id="section-6">Edge Cases</h2>
-<h3 id="section-7">Duplicate Clicks</h3>
+<h3 id="section-5">5. Video Ad Analytics</h3>
 <ul>
-<li>Network retries</li>
-<li>Browser back button</li>
-<li>Malicious duplication</li>
-<li><strong>Handling</strong>: Deduplication with Redis, click_id tracking</li>
+<li>Quartile events (start, 25%, 50%, 75%, complete), plus mute, skip and fullscreen.</li>
+<li>Metrics: completion rate, average watch time, cost per completed view.</li>
+<li>Same pipeline with a different event schema; the main extra problem is that a &quot;complete&quot; without a &quot;start&quot; signals a tracking bug or fraud.</li>
 </ul>
-<h3 id="section-8">Clock Skew</h3>
+<h2 id="section-6">Follow-up Questions</h2>
+<h3 id="section-7">Q: How do you guarantee each click is billed exactly once?</h3>
+<p>Walk through each layer:</p>
+<ol>
+<li><strong>Unique <code>click_id</code></strong>, generated server-side when the ad is served and signed (HMAC), so it can&#39;t be forged or replayed.</li>
+<li><strong>Durable ingest</strong>: the click endpoint returns success only after Kafka acknowledges (<code>acks=all</code>).</li>
+<li><strong>Dedup</strong> on <code>click_id</code> in Flink keyed state (10-minute TTL).</li>
+<li><strong>Exactly-once state</strong> through Flink checkpoints, with transactional or idempotent sinks (upsert by <code>(ad_id, window_start)</code>).</li>
+<li><strong>Daily batch recompute</strong> from raw clicks with global dedup, reconciled against stream output; the batch result is what&#39;s invoiced.</li>
+</ol>
+<h3 id="section-8">Q: How do you detect click fraud?</h3>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Example</th>
+<th>Layer</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Rate per IP / device</td>
+<td>&gt;20 clicks/min from one device</td>
+<td>Inline</td>
+</tr>
+<tr>
+<td>Click with no matching impression</td>
+<td>Forged or replayed click</td>
+<td>Inline (signature check)</td>
+</tr>
+<tr>
+<td>Time-to-click</td>
+<td>&lt;100 ms after render (bot)</td>
+<td>Inline</td>
+</tr>
+<tr>
+<td>Data-center IP ranges</td>
+<td>Clicks from cloud provider ASNs</td>
+<td>Inline</td>
+</tr>
+<tr>
+<td>Publisher CTR anomaly</td>
+<td>Publisher CTR jumps from 1% to 15%</td>
+<td>Stream</td>
+</tr>
+<tr>
+<td>Coordinated device graphs</td>
+<td>Same devices clicking the same ads across publishers</td>
+<td>Batch ML</td>
+</tr>
+</tbody></table>
+<p>Invalid clicks are <strong>flagged with a reason code</strong>, excluded from billing, and kept for audit and model training.</p>
+<h3 id="section-9">Q: How do you handle late-arriving clicks?</h3>
 <ul>
-<li>Client time incorrect</li>
-<li>Server time differences</li>
-<li>Timezone issues</li>
-<li><strong>Handling</strong>: Server-side timestamps, NTP sync, validation</li>
+<li>Event-time windows with a watermark (max event time − 30s) and 5 minutes of allowed lateness.</li>
+<li>Clicks later than that go to a <strong>late side output</strong> and are counted in the next batch reconciliation.</li>
+<li>Clicks more than 24 hours late are billed in a separate adjustment line, so closed invoices don&#39;t change silently.</li>
 </ul>
-<h3 id="section-9">Fraud Patterns</h3>
+<h3 id="section-10">Q: How do you handle a hot ad, e.g. a Super Bowl campaign at 500K clicks/sec?</h3>
+<p>A single Flink key would bottleneck one task slot.</p>
 <ul>
-<li>Click farms</li>
-<li>Bot networks</li>
-<li>Competitor clicks</li>
-<li><strong>Handling</strong>: ML models, IP reputation, behavior analysis, rate limiting</li>
+<li><strong>Two-stage aggregation</strong>: key first by <code>(ad_id, hash(click_id) % 64)</code>, pre-aggregate, then combine the 64 partial sums by <code>ad_id</code>.</li>
+<li>Kafka partitioning by <code>click_id</code>, not <code>ad_id</code>, so ingest load spreads evenly.</li>
+<li>The same trick applies to hot publishers and hot countries.</li>
 </ul>
-<h3 id="section-10">System Failures</h3>
+<h3 id="section-11">Q: How do you handle high-cardinality dimensions?</h3>
+<p><code>(ad_id × country × device × os × placement × hour)</code> can reach billions of combinations.</p>
 <ul>
-<li>Kafka outage</li>
-<li>Flink job failure</li>
-<li>Database unavailable</li>
-<li><strong>Handling</strong>: Checkpointing, replay from Kafka, graceful degradation</li>
+<li>Pre-aggregate only the dimension sets used by known reports (roughly 10–20 &quot;cubes&quot;).</li>
+<li>Serve rare drill-downs from raw clicks (ClickHouse or Parquet), more slowly.</li>
+<li>Approximate distinct counts (unique users) with HyperLogLog sketches that merge across windows.</li>
 </ul>
-<p>These variations demonstrate comprehensive understanding of ad click aggregation systems.</p>
+<h3 id="section-12">Q: What happens if Flink is down for 30 minutes?</h3>
+<ul>
+<li>Kafka holds the clicks (7-day retention), so nothing is lost.</li>
+<li>On restart, Flink resumes from the last checkpoint and processes the backlog. At 2x normal speed, a 30-minute outage takes ~30 minutes to catch up.</li>
+<li>Dashboards show a &quot;data delayed&quot; banner driven by consumer lag.</li>
+<li>Pacing falls back to conservative throttling, because spend data is stale.</li>
+</ul>
+<h3 id="section-13">Q: How do you reduce cost?</h3>
+<table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Saving</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Edge pre-aggregation of impressions</td>
+<td>~1,000x impression volume</td>
+<td>No per-event stream processing</td>
+</tr>
+<tr>
+<td>Raw clicks to Parquet after 7 days</td>
+<td>40–60% of storage</td>
+<td>Slower investigations</td>
+</tr>
+<tr>
+<td>Rollups (minute → hour → day) with TTLs</td>
+<td>Most aggregate storage</td>
+<td>Less granular history</td>
+</tr>
+<tr>
+<td>Spot instances for batch reconciliation</td>
+<td>60–70% of batch compute</td>
+<td>Retries on preemption</td>
+</tr>
+</tbody></table>
+<h2 id="section-14">Edge Cases</h2>
+<h3 id="section-15">Duplicate Clicks</h3>
+<p>Double taps, network retries and the back button all produce duplicates. Dedup by <code>click_id</code> in the stream; the batch job applies a global exact dedup.</p>
+<h3 id="section-16">Clock Skew</h3>
+<p>Client timestamps are untrusted. Use the <strong>server receive time</strong> for billing windows and keep the client time only as a fraud signal (large skew is suspicious).</p>
+<h3 id="section-17">Reprocessing After a Bug</h3>
+<p>A bug in the country-mapping code mislabels clicks for 6 hours. Fix the job, replay that range from Kafka or Parquet into a shadow table, compare, then swap the corrected partitions in atomically. Advertisers see corrected reports, with an audit record of the change.</p>
+<h3 id="section-18">Currency and Time Zones</h3>
+<p>Advertisers bill in their own currency and time zone. Store UTC minute aggregates in micro-units of the original currency; convert and bucket at query time using the advertiser&#39;s settings and the exchange rate locked at billing time.</p>
+<h2 id="section-19">Interview Talking Points</h2>
+<ul>
+<li>Most variations reuse the same pipeline; impressions mainly change scale, which edge pre-aggregation solves.</li>
+<li>Exactly-once billing is a chain: signed <code>click_id</code>, durable ingest, dedup, exactly-once state, idempotent sink, batch reconciliation.</li>
+<li>Fight hot keys with two-stage aggregation.</li>
+<li>Late data goes to an allowed-lateness window, then a side output, then batch adjustment lines.</li>
+<li>Fraud is layered by latency; flag, don&#39;t delete.</li>
+<li>Kafka retention is the replay budget for outages and bug fixes.</li>
+</ul>
+
 
       </article>
 
@@ -176,20 +290,42 @@ A: Auto-scaling, Kafka buffering, backpressure, rate limiting, circuit breakers.
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Common Variations</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Impression Tracking</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. Impression Tracking and CTR</a>
 <a href="#section-2" class="toc-link toc-link--sub">2. Conversion Attribution</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Real-time Bidding (RTB)</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Video Ad Analytics</a>
-<a href="#section-5" class="toc-link ">Follow-up Questions</a>
-<a href="#section-6" class="toc-link ">Edge Cases</a>
-<a href="#section-7" class="toc-link toc-link--sub">Duplicate Clicks</a>
-<a href="#section-8" class="toc-link toc-link--sub">Clock Skew</a>
-<a href="#section-9" class="toc-link toc-link--sub">Fraud Patterns</a>
-<a href="#section-10" class="toc-link toc-link--sub">System Failures</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. Real-Time Budget Pacing</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Real-Time Bidding (RTB) Analytics</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Video Ad Analytics</a>
+<a href="#section-6" class="toc-link ">Follow-up Questions</a>
+<a href="#section-7" class="toc-link toc-link--sub">Q: How do you guarantee each click is billed exactly once?</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q: How do you detect click fraud?</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q: How do you handle late-arriving clicks?</a>
+<a href="#section-10" class="toc-link toc-link--sub">Q: How do you handle a hot ad, e.g. a Super Bowl campaign at 500K clicks/sec?</a>
+<a href="#section-11" class="toc-link toc-link--sub">Q: How do you handle high-cardinality dimensions?</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q: What happens if Flink is down for 30 minutes?</a>
+<a href="#section-13" class="toc-link toc-link--sub">Q: How do you reduce cost?</a>
+<a href="#section-14" class="toc-link ">Edge Cases</a>
+<a href="#section-15" class="toc-link toc-link--sub">Duplicate Clicks</a>
+<a href="#section-16" class="toc-link toc-link--sub">Clock Skew</a>
+<a href="#section-17" class="toc-link toc-link--sub">Reprocessing After a Bug</a>
+<a href="#section-18" class="toc-link toc-link--sub">Currency and Time Zones</a>
+<a href="#section-19" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

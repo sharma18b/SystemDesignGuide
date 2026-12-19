@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -86,88 +86,211 @@
 
       <article class="gen-article markdown-content">
         <h1>Ad Click Aggregation - Scaling Considerations</h1>
-<h2 id="section-0">Horizontal Scaling</h2>
-<h3 id="section-1">Ingestion Scaling</h3>
+<h2 id="section-0">Where the System Breaks First</h2>
+<p>At 10 million clicks per second, average throughput is rarely the problem: adding stateless ingestion nodes or Kafka partitions is routine. The things that actually break are:</p>
+<ol>
+<li><strong>Hot keys</strong>: one advertiser or one viral ad receiving a disproportionate share of traffic.</li>
+<li><strong>State size</strong>: dedup and window state growing faster than memory and checkpoint bandwidth.</li>
+<li><strong>Sink write amplification</strong>: the aggregate store receiving too many small writes.</li>
+<li><strong>Query fan-out</strong>: dashboards scanning far more data than they need.</li>
+<li><strong>Recovery time</strong>: how long a restart or a replay takes, because a backlog grows while you recover.</li>
+</ol>
+<h2 id="section-1">Ingestion Scaling</h2>
+<h3 id="section-2">Stateless Edge</h3>
 <ul>
-<li>Load balancer distribution</li>
-<li>Auto-scaling ingestion nodes</li>
-<li>Kafka partitioning (10K partitions)</li>
-<li>Geographic distribution</li>
+<li>Anycast DNS routes clicks to the nearest PoP; L4 load balancers spread them across ingestion nodes.</li>
+<li>Ingestion nodes hold no state, so autoscaling triggers on CPU and on request queue depth. Pre-warmed capacity is scheduled ahead of known events (Black Friday, major sports finals).</li>
+<li>Each node batches Kafka produces with <code>linger.ms=5</code> and <code>batch.size=256KB</code> plus <code>lz4</code> compression. Batching cuts per-message overhead by roughly 10x compared with one request per click.</li>
 </ul>
-<h3 id="section-2">Processing Scaling</h3>
+<h3 id="section-3">Kafka Partitioning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">raw-<span class="hljs-variable">clicks</span>:     <span class="hljs-number">10</span>,<span class="hljs-number">000</span> partitions, key = ad_id
+Per <span class="hljs-variable">partition</span>:  ~<span class="hljs-number">1</span>,<span class="hljs-number">000</span> clicks/s average, ~<span class="hljs-number">200</span> KB/s compressed</code></pre></div><p>Rules of thumb:</p>
 <ul>
-<li>Flink parallelism (10K tasks)</li>
-<li>State partitioning</li>
-<li>Incremental checkpoints</li>
-<li>Resource isolation</li>
+<li>Target fewer than 4,000 partitions per broker and keep each under ~10 MB/s, so recovery after a broker failure stays fast.</li>
+<li>Choose the partition count up front, with 2–3x growth headroom. Increasing the count later changes the key → partition mapping and breaks per-key ordering.</li>
 </ul>
-<h3 id="section-3">Storage Scaling</h3>
+<h2 id="section-4">Hot Key Handling</h2>
+<p>Assume one viral campaign receives 500K clicks/second, which is 5% of global traffic on a single key.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Without <span class="hljs-variable">mitigation</span>:
+  <span class="hljs-title function_ invoke__">keyBy</span>(campaign_id) → one Flink subtask → <span class="hljs-number">500</span>K events/s → backpressure → whole job slows
+
+With two-<span class="hljs-title function_ invoke__">stage</span> (salted) <span class="hljs-variable">aggregation</span>:
+  Stage <span class="hljs-number">1</span>: <span class="hljs-title function_ invoke__">keyBy</span>(campaign_id, <span class="hljs-title function_ invoke__">hash</span>(click_id) % <span class="hljs-number">32</span>)  → <span class="hljs-number">32</span> subtasks, ~<span class="hljs-number">16</span>K/s each
+           pre-aggregate per minute
+  Stage <span class="hljs-number">2</span>: <span class="hljs-title function_ invoke__">keyBy</span>(campaign_id)                       → merges <span class="hljs-number">32</span> partial sums</code></pre></div><table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>Use when</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Salting + two-stage aggregation</td>
+<td>Known or detected hot keys</td>
+<td>Extra shuffle, small latency</td>
+</tr>
+<tr>
+<td>Local pre-aggregation (mini-batch in each task)</td>
+<td>Uniformly high volume</td>
+<td>Slightly higher latency</td>
+</tr>
+<tr>
+<td>Dedicated topic and job for top advertisers</td>
+<td>Contractual SLAs for very large accounts</td>
+<td>Operational overhead</td>
+</tr>
+</tbody></table>
+<p>Hot keys are detected dynamically: a sampler counts per-key rates every 10 seconds and publishes the top 1,000 keys to broadcast state, where they get salted automatically.</p>
+<h2 id="section-5">Stream Processing Scaling</h2>
+<h3 id="section-6">Parallelism and Resources</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Fraud <span class="hljs-variable">job</span>:        parallelism <span class="hljs-number">4</span>,<span class="hljs-number">000</span>   (CPU-heavy model inference)
+Aggregation <span class="hljs-variable">job</span>:  parallelism <span class="hljs-number">4</span>,<span class="hljs-number">000</span>   (state-heavy)
+Rollup <span class="hljs-variable">jobs</span>:      parallelism   <span class="hljs-number">500</span>
+Task <span class="hljs-variable">slots</span>:       <span class="hljs-number">500</span> nodes × <span class="hljs-number">16</span> slots = <span class="hljs-number">8</span>,<span class="hljs-number">000</span></code></pre></div><p>Running fraud scoring and aggregation as separate jobs connected by Kafka costs an extra hop, but it lets each be scaled, deployed and restarted independently. A bad fraud model deploy should not reset billing state.</p>
+<h3 id="section-7">State Management</h3>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Size</th>
+<th>Strategy</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Exact dedup keys (1 hour)</td>
+<td>~1.5 TB</td>
+<td>RocksDB, TTL compaction filter</td>
+</tr>
+<tr>
+<td>Bloom filters (23 hours)</td>
+<td>~600 GB</td>
+<td>Per-hour buckets, drop the oldest bucket hourly</td>
+</tr>
+<tr>
+<td>Window accumulators</td>
+<td>~2 TB</td>
+<td>Released when the window fires plus allowed lateness</td>
+</tr>
+<tr>
+<td>Fraud features</td>
+<td>~10 TB</td>
+<td>Sliding counters with TTL</td>
+</tr>
+</tbody></table>
 <ul>
-<li>ClickHouse sharding by advertiser_id</li>
-<li>Replication factor 3</li>
-<li>Add nodes for capacity</li>
-<li>Query node pools</li>
+<li><strong>Incremental checkpoints</strong>: only RocksDB SST files that changed since the last checkpoint are uploaded. Full 50 TB snapshots every minute would be impossible; incremental uploads are around 1–3% of state per checkpoint.</li>
+<li><strong>Local recovery</strong>: task managers keep a local copy of their last state, so a process restart does not need to download state from S3.</li>
+<li><strong>Unaligned checkpoints</strong>: under backpressure, aligned checkpoints can take minutes. Unaligned checkpoints keep checkpoint duration bounded, at the cost of storing in-flight buffers.</li>
 </ul>
-<h2 id="section-4">Performance Optimization</h2>
-<h3 id="section-5">Ingestion</h3>
+<h3 id="section-8">Recovery Time Budget</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Failure <span class="hljs-variable">detected</span>:            ~<span class="hljs-number">10</span> s
+State <span class="hljs-title function_ invoke__">restore</span> (local):       ~<span class="hljs-number">30</span> <span class="hljs-title function_ invoke__">s</span>     (from <span class="hljs-variable">S3</span>: <span class="hljs-number">3</span>–<span class="hljs-number">5</span> <span class="hljs-title function_">min</span>)
+Replay since <span class="hljs-variable">checkpoint</span>:     ≤ <span class="hljs-number">60</span> s of data = <span class="hljs-number">600</span>M clicks
+Catch-up at <span class="hljs-number">2</span><span class="hljs-variable language_">x</span> <span class="hljs-variable">capacity</span>:     ~<span class="hljs-number">60</span> s
+Total <span class="hljs-variable">RTO</span>:                   ~<span class="hljs-number">2</span>–<span class="hljs-number">3</span> <span class="hljs-title function_">min</span>, <span class="hljs-keyword">with</span> dashboards delayed but no data lost</code></pre></div><p>That is why the cluster is provisioned at about <strong>2x peak throughput</strong>. Without spare capacity, a job that restarts during peak traffic may never catch up.</p>
+<h2 id="section-9">Storage Scaling</h2>
+<h3 id="section-10">ClickHouse Write Path</h3>
 <ul>
-<li>Batch processing</li>
-<li>Async validation</li>
-<li>Redis deduplication</li>
-<li>Connection pooling</li>
+<li>Never insert one row at a time. The Flink sink buffers to <strong>at least 100K rows or 1 second</strong> per insert, so each shard receives a few large inserts per second instead of thousands of tiny ones. Too many small inserts cause the &quot;too many parts&quot; failure mode, where background merges cannot keep up.</li>
+<li>Aggregates arrive at about 100K rows/s in total, which is easy. Raw clicks at 10M rows/s are spread over 100 shards, or ~100K rows/s per shard, which ClickHouse handles comfortably with batched inserts.</li>
 </ul>
-<h3 id="section-6">Aggregation</h3>
+<h3 id="section-11">Read Path</h3>
 <ul>
-<li>Pre-aggregation in Flink</li>
-<li>Tumbling windows</li>
-<li>State backend optimization</li>
-<li>Exactly-once semantics</li>
+<li><strong>Partition pruning</strong>: queries filter on <code>event_time</code>, so only the relevant daily partitions are read.</li>
+<li><strong>Primary key skipping</strong>: the <code>advertiser_id</code> prefix means one advertiser&#39;s query touches a small fraction of granules.</li>
+<li><strong>Projections and materialized views</strong> for common group-bys (by country, by device) avoid scanning the widest table.</li>
+<li><strong>Separate replica pools</strong>: interactive dashboards, billing jobs and exports read from different replicas so a heavy export cannot raise dashboard latency.</li>
 </ul>
-<h3 id="section-7">Storage</h3>
+<h3 id="section-12">Tiered Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title function_ invoke__">NVMe</span> (hot):    last <span class="hljs-number">7</span> days of raw clicks, <span class="hljs-literal">all</span> minute aggregates
+<span class="hljs-title function_ invoke__">HDD</span> (warm):    raw clicks <span class="hljs-number">8</span>–<span class="hljs-number">90</span> <span class="hljs-title function_ invoke__">days</span> (ClickHouse storage policy, automatic move)
+<span class="hljs-title function_ invoke__">S3</span> (cold):     Parquet archive, <span class="hljs-number">13</span> months; queried <span class="hljs-keyword">with</span> Spark/Trino</code></pre></div><h2 id="section-13">Query Scaling</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Technique</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>API</td>
+<td>Per-advertiser result cache (5–60 s TTL by granularity)</td>
+<td>60–80% cache hit on dashboards</td>
+</tr>
+<tr>
+<td>API</td>
+<td>Query cost estimator rejects or reroutes unbounded queries</td>
+<td>Protects the cluster</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td><code>max_execution_time</code>, <code>max_memory_usage</code> per user</td>
+<td>Prevents runaway queries</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>Pre-aggregated hour/day tables chosen by time range</td>
+<td>Up to 1000x fewer rows scanned</td>
+</tr>
+</tbody></table>
+<p>Range-based table selection: queries spanning more than 3 days read hour aggregates, and queries over 90 days read day aggregates. The API makes this choice, so clients never need to know which table is used.</p>
+<h2 id="section-14">Multi-Region Scaling</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Region</span> US        <span class="hljs-title class_">Region</span> EU        <span class="hljs-title class_">Region</span> APAC
+ edge+ingest      edge+ingest      edge+ingest
+ <span class="hljs-title class_">Kafka</span> (local)    <span class="hljs-title class_">Kafka</span> (local)    <span class="hljs-title class_">Kafka</span> (local)
+      │                │                │
+      └──── <span class="hljs-title class_">MirrorMaker</span> <span class="hljs-number">2</span> / cluster linking ────┘
+                       │
+             <span class="hljs-title class_">Aggregation</span> home region per advertiser shard</code></pre></div><ul>
+<li>Clicks are ingested locally so the redirect stays fast and regional outages do not drop clicks.</li>
+<li>Billing aggregation for a given advertiser happens in a single <strong>home region</strong>, so there is exactly one authoritative counter. Cross-region replication lag (usually a few seconds) only delays the dashboard.</li>
+<li>If a home region fails, the advertiser shard is promoted in another region from replicated Kafka and the latest checkpoint. Dedup on <code>click_id</code> makes the overlap safe.</li>
+</ul>
+<h2 id="section-15">Cost Optimization</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Technique</th>
+<th>Saving</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Compute</td>
+<td>Spot/preemptible nodes for analytics-only jobs</td>
+<td>~60%</td>
+</tr>
+<tr>
+<td>Compute</td>
+<td>Separate billing (on-demand) and analytics (spot) clusters</td>
+<td>Isolates risk</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Drop raw user-agent after enrichment</td>
+<td>~30% raw size</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>ZSTD level 3 on cold partitions</td>
+<td>~25% more than LZ4</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Compress at the edge, keep processing in-region</td>
+<td>Cuts cross-region egress</td>
+</tr>
+</tbody></table>
+<h2 id="section-16">Interview Talking Points</h2>
 <ul>
-<li>Columnar storage</li>
-<li>Compression (10:1)</li>
-<li>Materialized views</li>
-<li>Partition pruning</li>
+<li>Bring up hot keys and two-stage aggregation without being asked.</li>
+<li>Explain why provisioning at 2x peak is about <strong>recovery</strong>, not steady-state load.</li>
+<li>Say how state size is controlled: exact dedup for recent data, Bloom filters for older data, and TTLs everywhere.</li>
+<li>Note the ClickHouse &quot;too many parts&quot; pitfall and why inserts must be batched.</li>
 </ul>
-<h2 id="section-8">Bottleneck Mitigation</h2>
-<h3 id="section-9">High Click Rate</h3>
-<ul>
-<li>Horizontal scaling</li>
-<li>Kafka partitioning</li>
-<li>Backpressure handling</li>
-<li>Rate limiting</li>
-</ul>
-<h3 id="section-10">Fraud Detection</h3>
-<ul>
-<li>Async processing</li>
-<li>Bloom filters</li>
-<li>ML model optimization</li>
-<li>Caching</li>
-</ul>
-<h3 id="section-11">Query Load</h3>
-<ul>
-<li>Query result caching</li>
-<li>Pre-aggregated data</li>
-<li>Read replicas</li>
-<li>Connection pooling</li>
-</ul>
-<h2 id="section-12">Cost Optimization</h2>
-<h3 id="section-13">Compute</h3>
-<ul>
-<li>Spot instances for processing</li>
-<li>Right-sizing</li>
-<li>Auto-scaling</li>
-<li>Reserved capacity</li>
-</ul>
-<h3 id="section-14">Storage</h3>
-<ul>
-<li>Compression</li>
-<li>Retention policies</li>
-<li>Tiered storage</li>
-<li>Lifecycle management</li>
-</ul>
-<p>This scaling strategy ensures accurate click aggregation at massive scale.</p>
+
 
       </article>
 
@@ -181,25 +304,40 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
-<a href="#section-1" class="toc-link toc-link--sub">Ingestion Scaling</a>
-<a href="#section-2" class="toc-link toc-link--sub">Processing Scaling</a>
-<a href="#section-3" class="toc-link toc-link--sub">Storage Scaling</a>
-<a href="#section-4" class="toc-link ">Performance Optimization</a>
-<a href="#section-5" class="toc-link toc-link--sub">Ingestion</a>
-<a href="#section-6" class="toc-link toc-link--sub">Aggregation</a>
-<a href="#section-7" class="toc-link toc-link--sub">Storage</a>
-<a href="#section-8" class="toc-link ">Bottleneck Mitigation</a>
-<a href="#section-9" class="toc-link toc-link--sub">High Click Rate</a>
-<a href="#section-10" class="toc-link toc-link--sub">Fraud Detection</a>
-<a href="#section-11" class="toc-link toc-link--sub">Query Load</a>
-<a href="#section-12" class="toc-link ">Cost Optimization</a>
-<a href="#section-13" class="toc-link toc-link--sub">Compute</a>
-<a href="#section-14" class="toc-link toc-link--sub">Storage</a>
+        <a href="#section-0" class="toc-link ">Where the System Breaks First</a>
+<a href="#section-1" class="toc-link ">Ingestion Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Stateless Edge</a>
+<a href="#section-3" class="toc-link toc-link--sub">Kafka Partitioning</a>
+<a href="#section-4" class="toc-link ">Hot Key Handling</a>
+<a href="#section-5" class="toc-link ">Stream Processing Scaling</a>
+<a href="#section-6" class="toc-link toc-link--sub">Parallelism and Resources</a>
+<a href="#section-7" class="toc-link toc-link--sub">State Management</a>
+<a href="#section-8" class="toc-link toc-link--sub">Recovery Time Budget</a>
+<a href="#section-9" class="toc-link ">Storage Scaling</a>
+<a href="#section-10" class="toc-link toc-link--sub">ClickHouse Write Path</a>
+<a href="#section-11" class="toc-link toc-link--sub">Read Path</a>
+<a href="#section-12" class="toc-link toc-link--sub">Tiered Storage</a>
+<a href="#section-13" class="toc-link ">Query Scaling</a>
+<a href="#section-14" class="toc-link ">Multi-Region Scaling</a>
+<a href="#section-15" class="toc-link ">Cost Optimization</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

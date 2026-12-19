@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -88,66 +88,150 @@
         <h1>Database Batch Auditing Service - Variations and Follow-ups</h1>
 <h2 id="section-0">Common Variations</h2>
 <h3 id="section-1">1. Real-Time Alerting</h3>
-<p><strong>Enhancement</strong>: Alert on suspicious changes</p>
+<p><strong>Enhancement</strong>: Alert on suspicious changes within a minute of commit.</p>
 <p><strong>Implementation</strong>:</p>
 <ul>
-<li>Stream processing (Flink)</li>
-<li>Rule engine</li>
-<li>Anomaly detection ML</li>
-<li>Instant notifications</li>
+<li>Stream processing (Flink or Kafka Streams) consuming <code>audit.changes</code></li>
+<li>Rule engine for deterministic policies</li>
+<li>Statistical / ML baselines for behavioural anomalies</li>
+<li>Notifications to on-call, SIEM, and ticketing</li>
 </ul>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Example <span class="hljs-variable">rules</span>:
+- <span class="hljs-variable">MASS_DELETE</span>:      &gt; <span class="hljs-number">10</span>,<span class="hljs-number">000</span> DELETEs on one table by one user in <span class="hljs-number">5</span> minutes
+- <span class="hljs-variable">OFF_HOURS_DDL</span>:    DDL on a production database outside change windows
+- <span class="hljs-variable">PRIV_ESCALATION</span>:  GRANT of admin/superuser roles
+- <span class="hljs-variable">SENSITIVE_UPDATE</span>: UPDATE of salary/balance columns by a non-service account
+- <span class="hljs-variable">AUDIT_DISABLED</span>:   CDC connector paused, slot dropped, <span class="hljs-keyword">or</span> pgaudit turned off</code></pre></div><p>Baselines come from the hourly materialized view: per (user, table, operation), track a rolling mean and standard deviation by hour of week. Alert when the z-score is above 4 <em>and</em> the absolute count is above a floor. The floor stops a jump from 1 to 5 changes from paging anyone. Alerting on the audit system itself being disabled is the rule most designs forget, and the one attackers rely on.</p>
 <h3 id="section-2">2. Data Masking</h3>
-<p><strong>Enhancement</strong>: Mask sensitive data in audits</p>
+<p><strong>Enhancement</strong>: Mask sensitive data in audits.</p>
 <p><strong>Implementation</strong>:</p>
 <ul>
-<li>PII detection</li>
-<li>Automatic masking</li>
-<li>Tokenization</li>
-<li>Encryption</li>
+<li>PII detection: column-name heuristics + regex/ML scanning of sample values at onboarding</li>
+<li>Classification stored per column; owners confirm or override</li>
+<li>Masking at the processor, before anything is written</li>
 </ul>
+<table>
+<thead>
+<tr>
+<th>Data type</th>
+<th>Rule</th>
+<th>Stored as</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Email</td>
+<td>Deterministic tokenization</td>
+<td><code>tok_9f2c...</code> (same email → same token, so you can still search)</td>
+</tr>
+<tr>
+<td>SSN / national ID</td>
+<td>Last 4 + token</td>
+<td><code>***-**-1234</code> + token</td>
+</tr>
+<tr>
+<td>Card number (PAN)</td>
+<td>Never stored</td>
+<td><code>****-****-****-1234</code> (PCI scope avoidance)</td>
+</tr>
+<tr>
+<td>Free text</td>
+<td>Drop or hash</td>
+<td><code>sha256:...</code></td>
+</tr>
+<tr>
+<td>Health data (PHI)</td>
+<td>Encrypt with per-tenant key</td>
+<td>ciphertext</td>
+</tr>
+</tbody></table>
+<p>Deterministic tokens keep audits <em>useful</em>. An investigator can still ask &quot;show every change to the record with this email&quot; without ever seeing the email.</p>
 <h3 id="section-3">3. Rollback Capability</h3>
-<p><strong>Enhancement</strong>: Revert unauthorized changes</p>
+<p><strong>Enhancement</strong>: Revert unauthorized changes.</p>
 <p><strong>Implementation</strong>:</p>
 <ul>
-<li>Store before/after values</li>
-<li>Generate rollback SQL</li>
-<li>Transaction replay</li>
-<li>Approval workflow</li>
+<li>Store before/after values (already captured)</li>
+<li>Generate compensating SQL in reverse LSN order</li>
+<li>Dry-run against a snapshot or replica first</li>
+<li>Approval workflow (two-person rule) before execution against production</li>
 </ul>
-<h2 id="section-4">Follow-Up Questions</h2>
-<h3 id="section-5">Q: &quot;How do you handle schema changes?&quot;</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Generated compensation for txn_77821 (2 rows)</span>
+<span class="hljs-keyword">BEGIN</span>;
+<span class="hljs-keyword">UPDATE</span> users <span class="hljs-keyword">SET</span> email <span class="hljs-operator">=</span> :before_email_123 <span class="hljs-keyword">WHERE</span> id <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;user_123&#x27;</span> <span class="hljs-keyword">AND</span> email <span class="hljs-operator">=</span> :after_email_123;
+<span class="hljs-keyword">INSERT INTO</span> orders (id, amount, status) <span class="hljs-keyword">VALUES</span> (<span class="hljs-string">&#x27;ord_9&#x27;</span>, <span class="hljs-number">120.00</span>, <span class="hljs-string">&#x27;paid&#x27;</span>);  <span class="hljs-comment">-- undo DELETE</span>
+<span class="hljs-keyword">COMMIT</span>;</code></pre></div><p>The <code>AND email = :after_email</code> guard is optimistic concurrency. If the row changed again after the bad transaction, the compensation affects 0 rows and is flagged for manual review instead of clobbering newer, legitimate data. Masked columns need the vault to recover the original values. That is one reason rollback is a privileged, audited action.</p>
+<h3 id="section-4">4. Read Auditing (Who Viewed What)</h3>
+<p>HIPAA and many internal policies require logging <em>access</em>, not just changes. Row-change CDC cannot see SELECTs.</p>
+<ul>
+<li>Enable native audit logging only for <strong>restricted tables</strong> (pgaudit object-level logging, SQL Server Audit specifications).</li>
+<li>Or capture at the application/data-access layer, which knows the human user and the purpose.</li>
+<li>Expect volumes 10-100x larger than change data. Sample or aggregate for non-restricted tables.</li>
+</ul>
+<h3 id="section-5">5. Multi-Tenant SaaS Auditing</h3>
+<p>When auditing on behalf of customers (for example &quot;audit log&quot; features in a SaaS product):</p>
+<ul>
+<li>Partition and encrypt per tenant. Tenant ID becomes the leading sort key.</li>
+<li>Expose a tenant-scoped API and export (CSV/JSON, SIEM webhooks).</li>
+<li>Apply per-tenant retention settings, within legal minimums.</li>
+<li>Strictly prevent cross-tenant queries by enforcing tenant predicates at the API layer, not in the client.</li>
+</ul>
+<h3 id="section-6">6. Batch-Only, Low-Budget Variant</h3>
+<p>For a startup with 20 databases and SOX on the horizon:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Nightly</span>:
+- <span class="hljs-title class_">Dump</span> binlog/WAL-derived changes <span class="hljs-keyword">with</span> a scheduled CDC job (or DMS)
+- <span class="hljs-title class_">Write</span> <span class="hljs-title class_">Parquet</span> to object storage <span class="hljs-keyword">with</span> <span class="hljs-title class_">Object</span> <span class="hljs-title class_">Lock</span>
+- <span class="hljs-title class_">Query</span> <span class="hljs-keyword">with</span> <span class="hljs-title class_">Athena</span> / <span class="hljs-title class_">DuckDB</span>
+<span class="hljs-title class_">Weekly</span>:
+- <span class="hljs-title class_">Reconciliation</span> and report generation</code></pre></div><p>This loses real-time alerting but costs a tiny fraction and is easy to upgrade later. The archive format is the same as the full design&#39;s cold tier.</p>
+<h2 id="section-7">Follow-Up Questions</h2>
+<h3 id="section-8">Q: &quot;How do you handle schema changes?&quot;</h3>
 <p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Schema Evolution</span><span class="hljs-punctuation">:</span>
-<span class="hljs-attribute">1. Detection</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Monitor DDL operations</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Track schema versions</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Capture ALTER statements</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Schema</span> <span class="hljs-title class_">Evolution</span>:
+<span class="hljs-number">1</span>. <span class="hljs-title class_">Detection</span>:
+   - <span class="hljs-title class_">Monitor</span> DDL operations (CDC schema-change events, audit.ddl topic)
+   - <span class="hljs-title class_">Track</span> schema versions <span class="hljs-keyword">in</span> a schema registry
+   - <span class="hljs-title class_">Capture</span> the ALTER statement text and who ran it
 
-<span class="hljs-attribute">2. Adaptation</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Update CDC configuration</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Migrate audit schema</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Maintain compatibility</span>
+<span class="hljs-number">2</span>. <span class="hljs-title class_">Adaptation</span>:
+   - <span class="hljs-title class_">Before</span>/after images stored <span class="hljs-keyword">as</span> JSON → <span class="hljs-keyword">new</span> columns need no audit DDL
+   - <span class="hljs-title class_">Registry</span> compatibility mode BACKWARD so old consumers keep working
+   - <span class="hljs-title class_">New</span> columns <span class="hljs-keyword">default</span> to <span class="hljs-string">&quot;unclassified&quot;</span> → masked <span class="hljs-keyword">as</span> RESTRICTED until reviewed
 
-<span class="hljs-attribute">3. Versioning</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Schema version tracking</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Backward compatibility</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Migration scripts</span></code></pre></div><h3 id="section-6">Q: &quot;How do you ensure audit data integrity?&quot;</h3>
+<span class="hljs-number">3</span>. <span class="hljs-title class_">Versioning</span>:
+   - <span class="hljs-title class_">Each</span> audit record stores schema_version
+   - <span class="hljs-title class_">Reports</span> render <span class="hljs-keyword">with</span> the schema <span class="hljs-keyword">in</span> effect at the time of the change
+   - <span class="hljs-title class_">Renamed</span> columns mapped via registry aliases</code></pre></div><p>Defaulting unknown columns to the strictest masking is the key point. A developer adding <code>ssn</code> to a table should not leak it into 7 years of audit data before anyone reviews it.</p>
+<h3 id="section-9">Q: &quot;How do you ensure audit data integrity?&quot;</h3>
 <p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Integrity Measures</span><span class="hljs-punctuation">:</span>
-<span class="hljs-attribute">1. Immutability</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Append-only storage</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">No updates/deletes</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Cryptographic hashing</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Integrity</span> <span class="hljs-title class_">Measures</span>:
+<span class="hljs-number">1</span>. <span class="hljs-title class_">Immutability</span>:
+   - <span class="hljs-title class_">Append</span>-only storage, no UPDATE/DELETE grants
+   - WORM object storage <span class="hljs-keyword">for</span> the archive
 
-<span class="hljs-attribute">2. Verification</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Checksum validation</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Merkle trees</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Periodic audits</span>
+<span class="hljs-number">2</span>. <span class="hljs-title class_">Verification</span>:
+   - SHA-<span class="hljs-number">256</span> content hash per record
+   - <span class="hljs-title class_">Per</span>-minute <span class="hljs-title class_">Merkle</span> trees, hash-chained seals
+   - <span class="hljs-title class_">Daily</span> root anchored externally
+   - <span class="hljs-title class_">Scheduled</span> re-verification of random windows
 
-<span class="hljs-attribute">3. Protection</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Access control</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Encryption at rest</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Tamper detection</span></code></pre></div><p>This guide covers advanced auditing scenarios and common questions.</p>
+<span class="hljs-number">3</span>. <span class="hljs-title class_">Protection</span>:
+   - <span class="hljs-title class_">Separation</span> of duties: <span class="hljs-title class_">DBAs</span> of source systems have no admin <span class="hljs-keyword">on</span> the audit system
+   - <span class="hljs-title class_">Encryption</span> at rest and <span class="hljs-keyword">in</span> transit
+   - <span class="hljs-title class_">Alerts</span> <span class="hljs-keyword">on</span> any seal mismatch or gap</code></pre></div><h3 id="section-10">Q: &quot;How do you prove you captured 100% of changes?&quot;</h3>
+<p>Reconcile independently of the pipeline. For each table and LSN range, compare counts from the source (for example <code>pg_stat_user_tables</code> deltas, or binlog event counts from a separate reader) against audit counts. Any mismatch opens an incident, and the window is re-captured from the log or snapshot. Also alert on <em>gaps</em> in the per-database LSN sequence and in seals.</p>
+<h3 id="section-11">Q: &quot;What happens during a GDPR erasure request if audit data is immutable?&quot;</h3>
+<p>Use <strong>crypto-shredding</strong>. Personal values in audit records are tokenized or encrypted with a per-data-subject key. To erase, delete the key and the vault entries. The audit records remain, and so does the integrity chain, but they now contain only meaningless tokens. Record the erasure itself as a compliance event, because regulators want proof that it happened.</p>
+<h3 id="section-12">Q: &quot;How would you audit changes made directly by DBAs?&quot;</h3>
+<p>Log-based CDC already catches their row changes, because it reads the log regardless of who connected. Add native session auditing for DBA roles, require named accounts (no shared <code>root</code>), and route DBA access through a bastion that tags sessions with the ticket number. The anomaly engine treats any change outside a ticketed window as HIGH severity.</p>
+<h3 id="section-13">Q: &quot;How do you onboard a new database with 5 years of existing data?&quot;</h3>
+<p>Take a consistent snapshot first. Debezium&#39;s snapshot mode emits each existing row as an <code>INSERT</code> with <code>snapshot=true</code>, at a known LSN, and then streams from that LSN. The audit trail starts at onboarding time, and the snapshot serves as the baseline for point-in-time reconstruction. History before onboarding is not recoverable. Say that clearly in compliance reports.</p>
+<h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>Offer the <strong>alerting variation with a rule for &quot;audit disabled&quot;</strong>.</li>
+<li>Use <strong>deterministic tokenization</strong> so masked audits stay searchable.</li>
+<li>Rollback needs <strong>optimistic guards and human approval</strong>, not blind replay.</li>
+<li>Use <strong>crypto-shredding</strong> to reconcile GDPR erasure with immutable logs.</li>
+</ul>
+
 
       </article>
 
@@ -165,13 +249,34 @@
 <a href="#section-1" class="toc-link toc-link--sub">1. Real-Time Alerting</a>
 <a href="#section-2" class="toc-link toc-link--sub">2. Data Masking</a>
 <a href="#section-3" class="toc-link toc-link--sub">3. Rollback Capability</a>
-<a href="#section-4" class="toc-link ">Follow-Up Questions</a>
-<a href="#section-5" class="toc-link toc-link--sub">Q: &quot;How do you handle schema changes?&quot;</a>
-<a href="#section-6" class="toc-link toc-link--sub">Q: &quot;How do you ensure audit data integrity?&quot;</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Read Auditing (Who Viewed What)</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Multi-Tenant SaaS Auditing</a>
+<a href="#section-6" class="toc-link toc-link--sub">6. Batch-Only, Low-Budget Variant</a>
+<a href="#section-7" class="toc-link ">Follow-Up Questions</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q: &quot;How do you handle schema changes?&quot;</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q: &quot;How do you ensure audit data integrity?&quot;</a>
+<a href="#section-10" class="toc-link toc-link--sub">Q: &quot;How do you prove you captured 100% of changes?&quot;</a>
+<a href="#section-11" class="toc-link toc-link--sub">Q: &quot;What happens during a GDPR erasure request if audit data is immutable?&quot;</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q: &quot;How would you audit changes made directly by DBAs?&quot;</a>
+<a href="#section-13" class="toc-link toc-link--sub">Q: &quot;How do you onboard a new database with 5 years of existing data?&quot;</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

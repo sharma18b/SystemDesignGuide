@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -88,7 +88,15 @@
 
       <article class="gen-article markdown-content">
         <h1>Ad Click Aggregation - Architecture</h1>
-<h2 id="section-0">High-Level Architecture</h2>
+<h2 id="section-0">Design Goals That Shape the Architecture</h2>
+<ol>
+<li><strong>Never lose a billable click</strong>, and never count one twice.</li>
+<li><strong>Never slow down the user</strong>: the click redirect is on the critical path of someone&#39;s browsing session.</li>
+<li><strong>Separate correctness from freshness</strong>: real-time dashboards can be approximate for a few seconds; invoices cannot.</li>
+<li><strong>Reprocessability</strong>: any aggregate must be recomputable from immutable raw events.</li>
+</ol>
+<p>These goals lead to a <strong>Kappa-style streaming architecture with a batch reconciliation safety net</strong>. Kafka is the durable log, Flink is the single streaming engine, and a nightly batch job audits the stream output.</p>
+<h2 id="section-1">High-Level Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 520" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
   <!-- Ad Servers -->
   <rect x="220" y="10" width="280" height="45" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
@@ -138,51 +146,155 @@
   <!-- Dashboard -->
   <rect x="260" y="455" width="280" height="45" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
   <text x="400" y="483" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">📈 Dashboard &amp; API</text>
-</svg><div class="arch-diagram-caption">Ad Click Aggregation — Real-time Pipeline Architecture</div></div><h2 id="section-1">Components</h2>
-<h3 id="section-2">1. Click Ingestion</h3>
+</svg><div class="arch-diagram-caption">Ad Click Aggregation — Real-time Pipeline Architecture</div></div><h2 id="section-2">Components</h2>
+<h3 id="section-3">1. Edge Click Redirector</h3>
+<p>The click URL embedded in an ad looks like:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">https://clk.example-ads.com/c?d=<span class="hljs-tag">&lt;<span class="hljs-name">base64</span> <span class="hljs-attr">payload</span>&gt;</span>&amp;s=<span class="hljs-tag">&lt;<span class="hljs-name">HMAC</span> <span class="hljs-attr">signature</span>&gt;</span></code></pre></div><p>The payload contains <code>ad_id</code>, <code>campaign_id</code>, <code>impression_id</code>, a timestamp, and the destination URL. The redirector:</p>
 <ul>
-<li>Receive clicks via tracking pixel</li>
-<li>Validate click data</li>
-<li>Deduplicate within window</li>
-<li>Enrich with metadata</li>
+<li>Verifies the HMAC so clicks cannot be forged by editing query parameters.</li>
+<li>Issues a <code>302</code> to the landing page immediately.</li>
+<li>Writes the click event to a local buffer and ships it to ingestion asynchronously. If the region&#39;s ingestion tier is down, events spill to local disk and are retried, which preserves at-least-once delivery.</li>
 </ul>
-<h3 id="section-3">2. Fraud Detection</h3>
+<p><strong>Why a redirect rather than a JavaScript beacon?</strong> The redirect is guaranteed to pass through our servers before the user reaches the advertiser, so it cannot be skipped by ad blockers mid-flight or by pages that navigate away before a beacon fires.</p>
+<h3 id="section-4">2. Click Ingestion Service</h3>
+<p>Stateless service, horizontally scaled:</p>
 <ul>
-<li>Real-time fraud scoring</li>
-<li>Bot detection</li>
-<li>IP reputation check</li>
-<li>Pattern analysis</li>
+<li>Schema validation and rejection of malformed events.</li>
+<li><strong>Deterministic click_id</strong>: derived from <code>hash(impression_id, ad_id, click_timestamp_bucket)</code> so that client retries produce the same ID and can be deduplicated downstream.</li>
+<li>Enrichment: IP → geo (MaxMind-style database loaded in memory), user agent → device/OS/browser.</li>
+<li>Produces to Kafka with <code>acks=all</code> and idempotent producers enabled. Only after Kafka acknowledges is the edge buffer entry released.</li>
 </ul>
-<h3 id="section-4">3. Stream Processing</h3>
+<h3 id="section-5">3. Kafka Topics</h3>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Key</th>
+<th>Partitions</th>
+<th>Retention</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>raw-clicks</td>
+<td>ad_id</td>
+<td>10,000</td>
+<td>7 days</td>
+<td>Source of truth for replay</td>
+</tr>
+<tr>
+<td>scored-clicks</td>
+<td>advertiser_id</td>
+<td>4,000</td>
+<td>3 days</td>
+<td>Input to aggregation</td>
+</tr>
+<tr>
+<td>agg-minute</td>
+<td>advertiser_id</td>
+<td>1,000</td>
+<td>3 days</td>
+<td>Fan-out to sinks</td>
+</tr>
+<tr>
+<td>fraud-feedback</td>
+<td>user_id</td>
+<td>500</td>
+<td>30 days</td>
+<td>Late fraud verdicts</td>
+</tr>
+</tbody></table>
+<p>Keying <code>scored-clicks</code> by <code>advertiser_id</code> keeps all of an advertiser&#39;s clicks on the same Flink subtask, which makes per-advertiser budget enforcement and dedup local operations.</p>
+<h3 id="section-6">4. Fraud Scoring</h3>
+<p>Two tiers:</p>
 <ul>
-<li>Flink for aggregation</li>
-<li>Tumbling windows (1min, 1hour)</li>
-<li>Exactly-once semantics</li>
-<li>State management</li>
+<li><strong>Synchronous rules (&lt; 100 ms)</strong>: IP on a denylist, known data-center ASN, impossible click rates (more than N clicks per user per ad per minute), missing or invalid signatures.</li>
+<li><strong>Streaming ML features</strong>: Flink keeps per-user, per-IP and per-publisher sliding-window counters and feeds a gradient-boosted model. Clicks are tagged with <code>fraud_score</code>, and are not dropped, so analytics can still see invalid traffic.</li>
 </ul>
-<h3 id="section-5">4. Storage</h3>
+<p>Some fraud is only detectable hours later (for example, a click farm pattern emerging across thousands of IPs). Those verdicts are published to <code>fraud-feedback</code> and trigger <strong>billing adjustments</strong> rather than rewriting history in place.</p>
+<h3 id="section-7">5. Aggregation Job</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">scored-clicks
+   │
+   ├─► <span class="hljs-title function_ invoke__">keyBy</span>(click_id) ─► <span class="hljs-title function_ invoke__">dedup</span> (RocksDB state, TTL <span class="hljs-number">24</span>h)
+   │
+   ├─► <span class="hljs-title function_ invoke__">filter</span>(is_valid) <span class="hljs-keyword">for</span> billing branch
+   │
+   ├─► <span class="hljs-title function_ invoke__">keyBy</span>(advertiser, campaign, ad)
+   │     └─► tumbling <span class="hljs-number">1</span>-<span class="hljs-title function_">min</span> event-time windows
+   │           watermark = max_event_time - <span class="hljs-number">10</span>s
+   │           allowedLateness = <span class="hljs-number">5</span> <span class="hljs-title function_">min</span>
+   │
+   └─► TwoPhaseCommitSink → ClickHouse / ledger</code></pre></div><p>Hour and day aggregates are rolled up from minute aggregates rather than recomputed from raw clicks, which keeps them consistent with each other by construction.</p>
+<h3 id="section-8">6. Storage</h3>
 <ul>
-<li>Raw clicks in ClickHouse</li>
-<li>Aggregates in ClickHouse</li>
-<li>Fast queries</li>
-<li>Time-based partitioning</li>
+<li><strong>ClickHouse</strong>: raw clicks (90 days) and aggregates. Columnar compression and <code>SummingMergeTree</code> make sum-by-dimension queries fast.</li>
+<li><strong>Billing ledger</strong>: an append-only table of <code>(advertiser_id, window, clicks, cost, version)</code> rows. Corrections are new rows with a higher version, never updates. That gives an auditable trail.</li>
+<li><strong>S3 + Parquet</strong>: long-term raw archive used for reconciliation and backfills.</li>
 </ul>
-<h3 id="section-6">5. Query Layer</h3>
+<h3 id="section-9">7. Query Layer</h3>
 <ul>
-<li>Real-time dashboards</li>
-<li>Billing reports</li>
-<li>Analytics API</li>
-<li>Historical queries</li>
+<li>Dashboard API reads minute/hour aggregates and caches hot queries for 10 seconds.</li>
+<li>Billing API reads only the ledger, never real-time aggregates.</li>
+<li>Strict tenant isolation: every query is rewritten to include <code>advertiser_id = :caller</code>.</li>
 </ul>
-<h2 id="section-7">Data Flow</h2>
-<h3 id="section-8">Click Processing</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Click arrives at CDN
-<span class="hljs-bullet">2.</span> Ingestion service validates
-<span class="hljs-bullet">3.</span> Deduplicate in Redis
-<span class="hljs-bullet">4.</span> Send to Kafka
-<span class="hljs-bullet">5.</span> Fraud detection
-<span class="hljs-bullet">6.</span> Flink aggregation
-<span class="hljs-bullet">7.</span> Store in ClickHouse</code></pre></div><p>This architecture provides accurate, real-time ad click aggregation at massive scale.</p>
+<h2 id="section-10">Data Flow</h2>
+<h3 id="section-11">Happy Path</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> User clicks ad → edge verifies signature, <span class="hljs-number">302</span> redirect
+<span class="hljs-number">2.</span> Edge ships event → ingestion validates, enriches, assigns click_id
+<span class="hljs-number">3.</span> Ingestion produces to raw-<span class="hljs-title function_ invoke__">clicks</span> (acks=<span class="hljs-literal">all</span>)
+<span class="hljs-number">4.</span> Fraud job scores the click → scored-clicks
+<span class="hljs-number">5.</span> Aggregation job deduplicates on click_id
+<span class="hljs-number">6.</span> Click lands in its <span class="hljs-number">1</span>-minute window
+<span class="hljs-number">7.</span> Window closes at watermark → <span class="hljs-number">2</span>PC commit to ClickHouse + ledger
+<span class="hljs-number">8.</span> Dashboard shows the click within ~<span class="hljs-number">5</span> <span class="hljs-title function_ invoke__">s</span> (sliding view) / ~<span class="hljs-number">65</span> <span class="hljs-title function_ invoke__">s</span> (closed minute)</code></pre></div><h3 id="section-12">Late Click Path</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Click arrives <span class="hljs-number">3</span> minutes late
+  → still <span class="hljs-keyword">within</span> allowedLateness
+  → window re-fires <span class="hljs-keyword">with</span> <span class="hljs-keyword">an</span> updated count
+  → sink writes <span class="hljs-keyword">a</span> <span class="hljs-built_in">new</span> <span class="hljs-built_in">version</span> <span class="hljs-keyword">of</span> that minute row
+Click arrives <span class="hljs-number">2</span> hours late
+  → routed <span class="hljs-built_in">to</span> <span class="hljs-keyword">a</span> side output → late-clicks table
+  → nightly reconciliation includes <span class="hljs-keyword">it</span> <span class="hljs-keyword">in</span> <span class="hljs-keyword">the</span> final daily invoice</code></pre></div><h3 id="section-13">Reconciliation Path</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Nightly</span> (T+<span class="hljs-number">1</span>):
+  <span class="hljs-title class_">Spark</span> reads raw-clicks archive <span class="hljs-keyword">for</span> day D
+  <span class="hljs-title class_">Recomputes</span> billing aggregates <span class="hljs-keyword">with</span> the same dedup + fraud rules
+  <span class="hljs-title class_">Compares</span> <span class="hljs-keyword">with</span> ledger totals per advertiser
+  |diff| &gt; <span class="hljs-number">0.01</span>% → alert + adjustment entry</code></pre></div><h2 id="section-14">Failure Handling</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ingestion node crash</td>
+<td>Edge retries to another node; deterministic click_id prevents double count</td>
+</tr>
+<tr>
+<td>Kafka broker loss</td>
+<td>Replicas take over; <code>min.insync.replicas=2</code> prevents silent data loss</td>
+</tr>
+<tr>
+<td>Flink task failure</td>
+<td>Restore from last checkpoint (≤ 1 min old), replay Kafka offsets</td>
+</tr>
+<tr>
+<td>ClickHouse shard down</td>
+<td>2PC sink stalls and backpressures; Kafka absorbs the backlog</td>
+</tr>
+<tr>
+<td>Bad deploy corrupts counts</td>
+<td>Roll back the job, reset offsets to before the deploy, recompute</td>
+</tr>
+</tbody></table>
+<h2 id="section-15">Interview Talking Points</h2>
+<ul>
+<li>Explain <em>why</em> the click goes through a redirect and why logging is asynchronous.</li>
+<li>Show where exactly-once is achieved: idempotent producer + deterministic click_id + Flink checkpoints + transactional sink. No single component gives it on its own.</li>
+<li>Mention the batch reconciliation layer. &quot;Trust but verify&quot; is how real billing systems work.</li>
+<li>Distinguish real-time fraud rules from delayed ML verdicts, and explain that delayed verdicts create adjustments, not mutations.</li>
+</ul>
+
 
       </article>
 
@@ -196,19 +308,39 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
-<a href="#section-1" class="toc-link ">Components</a>
-<a href="#section-2" class="toc-link toc-link--sub">1. Click Ingestion</a>
-<a href="#section-3" class="toc-link toc-link--sub">2. Fraud Detection</a>
-<a href="#section-4" class="toc-link toc-link--sub">3. Stream Processing</a>
-<a href="#section-5" class="toc-link toc-link--sub">4. Storage</a>
-<a href="#section-6" class="toc-link toc-link--sub">5. Query Layer</a>
-<a href="#section-7" class="toc-link ">Data Flow</a>
-<a href="#section-8" class="toc-link toc-link--sub">Click Processing</a>
+        <a href="#section-0" class="toc-link ">Design Goals That Shape the Architecture</a>
+<a href="#section-1" class="toc-link ">High-Level Architecture</a>
+<a href="#section-2" class="toc-link ">Components</a>
+<a href="#section-3" class="toc-link toc-link--sub">1. Edge Click Redirector</a>
+<a href="#section-4" class="toc-link toc-link--sub">2. Click Ingestion Service</a>
+<a href="#section-5" class="toc-link toc-link--sub">3. Kafka Topics</a>
+<a href="#section-6" class="toc-link toc-link--sub">4. Fraud Scoring</a>
+<a href="#section-7" class="toc-link toc-link--sub">5. Aggregation Job</a>
+<a href="#section-8" class="toc-link toc-link--sub">6. Storage</a>
+<a href="#section-9" class="toc-link toc-link--sub">7. Query Layer</a>
+<a href="#section-10" class="toc-link ">Data Flow</a>
+<a href="#section-11" class="toc-link toc-link--sub">Happy Path</a>
+<a href="#section-12" class="toc-link toc-link--sub">Late Click Path</a>
+<a href="#section-13" class="toc-link toc-link--sub">Reconciliation Path</a>
+<a href="#section-14" class="toc-link ">Failure Handling</a>
+<a href="#section-15" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

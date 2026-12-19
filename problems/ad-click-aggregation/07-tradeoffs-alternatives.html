@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -86,94 +86,348 @@
 
       <article class="gen-article markdown-content">
         <h1>Ad Click Aggregation - Tradeoffs and Alternatives</h1>
-<h2 id="section-0">Processing Model Tradeoffs</h2>
-<h3 id="section-1">Exactly-Once vs At-Least-Once</h3>
-<p><strong>Exactly-Once (Billing)</strong></p>
+<p>Ad click aggregation has two consumers with conflicting needs. <strong>Billing</strong> needs every click counted exactly once, even if numbers arrive minutes late. <strong>Dashboards and budget pacing</strong> need numbers within seconds, even if they are slightly off. Most design decisions in this system come from that tension.</p>
+<p>Base numbers: 10M clicks/sec peak (<del>5.8M/sec average), 500B clicks/day, 20 TB/day compressed, ~100K aggregate updates/sec after pre-aggregation, 90 days of raw clicks (</del>1.8 PB) and 7 years of daily billing aggregates.</p>
+<h2 id="section-0">Processing Model Trade-offs</h2>
+<h3 id="section-1">Exactly-Once vs. At-Least-Once</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Exactly-once</th>
+<th>At-least-once</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Mechanism</td>
+<td>Flink checkpoints + transactional or idempotent sinks</td>
+<td>Retry on failure, no coordination</td>
+</tr>
+<tr>
+<td>Latency added</td>
+<td>Checkpoint interval (e.g. 10–60s) before results are committed</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Throughput cost</td>
+<td>~10–20% (barrier alignment, two-phase commit)</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Failure behavior</td>
+<td>Replays from the last checkpoint, no double counting</td>
+<td>Replays can double count</td>
+</tr>
+<tr>
+<td>Use for</td>
+<td>Billing, invoices, advertiser reports</td>
+<td>Real-time dashboards, pacing signals</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: exactly-once for the billing path, at-least-once for the real-time path. Billing outputs are also written idempotently, keyed by <code>(ad_id, window_start)</code> with an upsert, so even a duplicated commit doesn&#39;t change the result.</p>
+<p>Note that &quot;exactly-once&quot; in Flink means <strong>exactly-once state updates</strong>. End-to-end exactly-once also needs deduplication of clicks the client sent twice; that is a separate problem (see deduplication below).</p>
+<h3 id="section-2">Real-Time Stream vs. Batch Aggregation</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Stream (Flink)</th>
+<th>Batch (Spark on the raw click log)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Freshness</td>
+<td>Seconds</td>
+<td>Hours</td>
+</tr>
+<tr>
+<td>Late data</td>
+<td>Bounded by allowed lateness</td>
+<td>Includes everything that arrived</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Always-on cluster with ~50 TB of state</td>
+<td>Periodic, can use spot instances</td>
+</tr>
+<tr>
+<td>Correctness under bugs</td>
+<td>Hard to fix retroactively</td>
+<td>Rerun the job</td>
+</tr>
+<tr>
+<td>Role</td>
+<td>Live dashboards, pacing, fraud signals</td>
+<td>Source of truth for billing</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: a <strong>Lambda-style split, made explicit</strong>. Flink produces real-time aggregates. A daily Spark job recomputes the billing aggregates from the immutable raw log and reconciles them with the stream output. Differences above a threshold (e.g. 0.01%) page the on-call engineer.</p>
+<p>The alternative is a <strong>Kappa architecture</strong>: a single streaming codebase, with reprocessing done by replaying Kafka (7-day retention). It avoids maintaining two codebases but makes billing correctness depend on one streaming job. Many ad platforms accept the duplicated code for the independent check.</p>
+<h3 id="section-3">Window Choice</h3>
+<table>
+<thead>
+<tr>
+<th>Window</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tumbling 1-minute</td>
+<td>Simple, maps to the storage schema</td>
+<td>Spiky writes at window close</td>
+</tr>
+<tr>
+<td>Sliding (e.g. 5 min every 10s)</td>
+<td>Smooth real-time charts</td>
+<td>30x more state updates</td>
+</tr>
+<tr>
+<td>Session</td>
+<td>Matches user behavior</td>
+<td>Not useful for billing</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: tumbling 1-minute windows for storage, rolled up to hour and day. Sliding views are computed at query time from minute buckets.</p>
+<h3 id="section-4">Allowed Lateness</h3>
+<p>Mobile clicks can arrive minutes or hours late (offline devices, retry queues).</p>
 <ul>
-<li>Pros: 100% accuracy, no duplicates</li>
-<li>Cons: Higher latency, more complex</li>
-<li>Use for: Billing, financial data</li>
+<li><strong>Watermark</strong> = max event time seen − 30 seconds.</li>
+<li><strong>Allowed lateness</strong>: 5 minutes, during which window results are updated in place.</li>
+<li><strong>After that</strong>: late clicks go to a side output and are counted by the daily batch reconciliation.</li>
 </ul>
-<p><strong>At-Least-Once (Analytics)</strong></p>
+<p>A longer allowed lateness improves real-time accuracy but holds more window state in memory.</p>
+<h2 id="section-5">Storage Trade-offs</h2>
+<h3 id="section-6">ClickHouse vs. Druid vs. Pinot</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>ClickHouse</th>
+<th>Apache Druid</th>
+<th>Apache Pinot</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ingestion</td>
+<td>Batch inserts (best at large batches)</td>
+<td>Native Kafka ingestion</td>
+<td>Native Kafka ingestion, upserts</td>
+</tr>
+<tr>
+<td>Query language</td>
+<td>Full SQL, joins</td>
+<td>SQL subset, limited joins</td>
+<td>SQL subset</td>
+</tr>
+<tr>
+<td>Compression</td>
+<td>Excellent (columnar + codecs)</td>
+<td>Good</td>
+<td>Good</td>
+</tr>
+<tr>
+<td>Operational complexity</td>
+<td>Low to medium</td>
+<td>High (many node types)</td>
+<td>Medium to high</td>
+</tr>
+<tr>
+<td>Real-time freshness</td>
+<td>Seconds with buffering</td>
+<td>Sub-second</td>
+<td>Sub-second</td>
+</tr>
+<tr>
+<td>High-QPS, user-facing</td>
+<td>Good with materialized views</td>
+<td>Very good</td>
+<td>Very good (star-tree index)</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: ClickHouse for the aggregate store, using <code>SummingMergeTree</code> / <code>AggregatingMergeTree</code> tables for minute → hour → day rollups. It has the best cost per TB and the simplest operations at ~2 PB. Pinot is the strongest alternative if advertiser-facing dashboards need tens of thousands of QPS at sub-100 ms.</p>
+<h3 id="section-7">Raw Click Storage</h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Cost</th>
+<th>Query speed</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ClickHouse raw table (90 days)</td>
+<td>High (~1.8 PB on NVMe)</td>
+<td>Fast ad-hoc</td>
+<td>Investigations, fraud</td>
+</tr>
+<tr>
+<td>Parquet on object storage</td>
+<td>~5–10x cheaper</td>
+<td>Minutes via Spark/Trino</td>
+<td>Billing recompute, audits</td>
+</tr>
+<tr>
+<td>Both, 7 days hot + 90 days Parquet</td>
+<td>Medium</td>
+<td>Fast for recent</td>
+<td>Common compromise</td>
+</tr>
+</tbody></table>
+<h3 id="section-8">Deduplication Strategy</h3>
+<p>Duplicates come from client retries, double-tap clicks and replay attacks. Each click carries a <code>click_id</code> (a signed impression ID plus click nonce).</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Accuracy</th>
+<th>Memory</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis <code>SET click_id NX EX 300</code></td>
+<td>Exact within the window</td>
+<td>~150 GB at 10M/sec × 300s</td>
+<td>Network hop per click; must shard</td>
+</tr>
+<tr>
+<td>Flink keyed state (<code>click_id</code> → seen) with TTL</td>
+<td>Exact within the window</td>
+<td>In Flink state (RocksDB)</td>
+<td>No external dependency, checkpointed</td>
+</tr>
+<tr>
+<td>Bloom filter per window</td>
+<td>False positives drop real clicks</td>
+<td>~1 GB per billion IDs at 1% FPR</td>
+<td>Never use alone for billing</td>
+</tr>
+<tr>
+<td>Unique key in the batch job</td>
+<td>Exact over all time</td>
+<td>Batch</td>
+<td>Final authority for billing</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: Flink keyed state with a 5–10 minute TTL for the stream path, and exact dedup by <code>click_id</code> in the daily batch. A Bloom filter can be a cheap pre-filter, but only ever to say &quot;definitely new,&quot; never to drop clicks.</p>
+<h2 id="section-9">Fraud Detection Trade-offs</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Inline (synchronous)</th>
+<th>Near-real-time (stream)</th>
+<th>Batch (offline)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Latency budget</td>
+<td>&lt;100 ms per click</td>
+<td>Seconds to minutes</td>
+<td>Hours</td>
+</tr>
+<tr>
+<td>Signals</td>
+<td>IP reputation, rate limits, user-agent rules</td>
+<td>Velocity per user/IP/publisher, burst patterns</td>
+<td>Graph analysis, ML over days of data</td>
+</tr>
+<tr>
+<td>Action</td>
+<td>Mark invalid immediately</td>
+<td>Retroactively mark invalid within the window</td>
+<td>Credit advertisers, ban publishers</td>
+</tr>
+<tr>
+<td>Risk</td>
+<td>False positives lose revenue</td>
+<td>Some fraud counted briefly</td>
+<td>Slow feedback</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: all three layers. Inline rules catch obvious bots cheaply; streaming features catch click floods; batch ML catches coordinated fraud and drives refunds. Invalid clicks are <strong>flagged, not deleted</strong>, so decisions can be reversed and audited.</p>
+<h2 id="section-10">Build vs. Buy</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Pros</th>
+<th>Cons</th>
+<th>Fits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fully managed (Kinesis + Managed Flink + Redshift/BigQuery)</td>
+<td>Fast to launch, little ops</td>
+<td>Cost at 10M/sec is very high; less control over exactly-once details</td>
+<td>Startups, &lt;100K clicks/sec</td>
+</tr>
+<tr>
+<td>Self-managed open source (Kafka + Flink + ClickHouse)</td>
+<td>Lowest unit cost, full control</td>
+<td>Large platform team required</td>
+<td>Large ad networks</td>
+</tr>
+<tr>
+<td>Hybrid (managed Kafka, self-run Flink and ClickHouse)</td>
+<td>Balanced</td>
+<td>Two operational models</td>
+<td>Mid-size platforms</td>
+</tr>
+</tbody></table>
+<p>At 500B clicks/day, infrastructure cost is a large share of the margin, which is why large ad platforms build their own.</p>
+<h2 id="section-11">Decision Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Billing semantics</td>
+<td>Exactly-once + batch reconciliation</td>
+<td>Money; independent verification</td>
+</tr>
+<tr>
+<td>Real-time semantics</td>
+<td>At-least-once, approximate</td>
+<td>Freshness matters more than precision</td>
+</tr>
+<tr>
+<td>Aggregation engine</td>
+<td>Flink, 1-min tumbling windows</td>
+<td>Stateful, event time, checkpoints</td>
+</tr>
+<tr>
+<td>Aggregate store</td>
+<td>ClickHouse rollup tables</td>
+<td>Cost and SQL flexibility</td>
+</tr>
+<tr>
+<td>Dedup</td>
+<td>Flink state (TTL) + batch exact dedup</td>
+<td>No extra hop; final authority in batch</td>
+</tr>
+<tr>
+<td>Fraud</td>
+<td>Inline rules + streaming + batch ML</td>
+<td>Different fraud at different speeds</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Interview Talking Points</h2>
 <ul>
-<li>Pros: Lower latency, simpler</li>
-<li>Cons: Possible duplicates</li>
-<li>Use for: Dashboards, trends</li>
+<li>Frame everything as <strong>billing accuracy vs. dashboard freshness</strong>; two paths with different guarantees.</li>
+<li>Flink&#39;s exactly-once covers state; end-to-end correctness also needs <code>click_id</code> dedup and idempotent sinks.</li>
+<li>Batch reconciliation from the immutable raw log is the safety net for billing bugs.</li>
+<li>Never let a Bloom filter drop billable clicks; false positives are lost revenue.</li>
+<li>Flag fraudulent clicks instead of deleting them, so decisions are reversible and auditable.</li>
+<li>Justify the storage choice with cost per TB at petabyte scale.</li>
 </ul>
-<p><strong>Decision</strong>: Exactly-once for billing, at-least-once for analytics</p>
-<h3 id="section-2">Real-time vs Batch Aggregation</h3>
-<p><strong>Real-time (Flink)</strong></p>
-<ul>
-<li>Pros: Immediate insights, live dashboards</li>
-<li>Cons: Higher cost, more complex</li>
-<li>Use for: Real-time monitoring</li>
-</ul>
-<p><strong>Batch (Spark)</strong></p>
-<ul>
-<li>Pros: Simpler, cheaper, accurate</li>
-<li>Cons: Delayed insights</li>
-<li>Use for: Billing reports, historical</li>
-</ul>
-<p><strong>Decision</strong>: Real-time for dashboards, batch for billing reconciliation</p>
-<h2 id="section-3">Storage Tradeoffs</h2>
-<h3 id="section-4">ClickHouse vs Druid</h3>
-<p><strong>ClickHouse</strong></p>
-<ul>
-<li>Pros: Better compression, faster writes, SQL</li>
-<li>Cons: Less mature for real-time</li>
-<li>Best for: High write volume, cost-sensitive</li>
-</ul>
-<p><strong>Druid</strong></p>
-<ul>
-<li>Pros: Better for real-time, OLAP optimized</li>
-<li>Cons: More complex, higher cost</li>
-<li>Best for: Real-time analytics, high QPS</li>
-</ul>
-<p><strong>Decision</strong>: ClickHouse for cost and write performance</p>
-<h3 id="section-5">Deduplication Strategy</h3>
-<p><strong>Redis Cache</strong></p>
-<ul>
-<li>Pros: Fast, simple, good enough</li>
-<li>Cons: Limited window, memory cost</li>
-<li>Use for: Short-term dedup (5 min)</li>
-</ul>
-<p><strong>Bloom Filter</strong></p>
-<ul>
-<li>Pros: Memory efficient, fast</li>
-<li>Cons: False positives possible</li>
-<li>Use for: Long-term dedup check</li>
-</ul>
-<p><strong>Decision</strong>: Redis for exact dedup, Bloom filter for pre-check</p>
-<h2 id="section-6">Fraud Detection Tradeoffs</h2>
-<h3 id="section-7">Real-time vs Batch</h3>
-<p><strong>Real-time</strong></p>
-<ul>
-<li>Pros: Immediate blocking, prevent fraud</li>
-<li>Cons: Higher latency, false positives</li>
-<li>Use for: High-risk clicks</li>
-</ul>
-<p><strong>Batch</strong></p>
-<ul>
-<li>Pros: More accurate, lower cost</li>
-<li>Cons: Delayed detection</li>
-<li>Use for: Billing adjustments</li>
-</ul>
-<p><strong>Decision</strong>: Real-time scoring + batch reconciliation</p>
-<h2 id="section-8">Alternative Approaches</h2>
-<h3 id="section-9">Managed Services</h3>
-<p><strong>Google Analytics, AWS Kinesis</strong></p>
-<ul>
-<li>Pros: No operations, integrated</li>
-<li>Cons: High cost, limited customization</li>
-<li>Best for: Small scale, standard needs</li>
-</ul>
-<p><strong>Self-built</strong></p>
-<ul>
-<li>Pros: Full control, optimized for use case</li>
-<li>Cons: Development and operational cost</li>
-<li>Best for: Large scale, specific requirements</li>
-</ul>
-<p>These tradeoffs guide architectural decisions for ad click aggregation systems.</p>
+
 
       </article>
 
@@ -187,20 +441,36 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Processing Model Tradeoffs</a>
-<a href="#section-1" class="toc-link toc-link--sub">Exactly-Once vs At-Least-Once</a>
-<a href="#section-2" class="toc-link toc-link--sub">Real-time vs Batch Aggregation</a>
-<a href="#section-3" class="toc-link ">Storage Tradeoffs</a>
-<a href="#section-4" class="toc-link toc-link--sub">ClickHouse vs Druid</a>
-<a href="#section-5" class="toc-link toc-link--sub">Deduplication Strategy</a>
-<a href="#section-6" class="toc-link ">Fraud Detection Tradeoffs</a>
-<a href="#section-7" class="toc-link toc-link--sub">Real-time vs Batch</a>
-<a href="#section-8" class="toc-link ">Alternative Approaches</a>
-<a href="#section-9" class="toc-link toc-link--sub">Managed Services</a>
+        <a href="#section-0" class="toc-link ">Processing Model Trade-offs</a>
+<a href="#section-1" class="toc-link toc-link--sub">Exactly-Once vs. At-Least-Once</a>
+<a href="#section-2" class="toc-link toc-link--sub">Real-Time Stream vs. Batch Aggregation</a>
+<a href="#section-3" class="toc-link toc-link--sub">Window Choice</a>
+<a href="#section-4" class="toc-link toc-link--sub">Allowed Lateness</a>
+<a href="#section-5" class="toc-link ">Storage Trade-offs</a>
+<a href="#section-6" class="toc-link toc-link--sub">ClickHouse vs. Druid vs. Pinot</a>
+<a href="#section-7" class="toc-link toc-link--sub">Raw Click Storage</a>
+<a href="#section-8" class="toc-link toc-link--sub">Deduplication Strategy</a>
+<a href="#section-9" class="toc-link ">Fraud Detection Trade-offs</a>
+<a href="#section-10" class="toc-link ">Build vs. Buy</a>
+<a href="#section-11" class="toc-link ">Decision Summary</a>
+<a href="#section-12" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

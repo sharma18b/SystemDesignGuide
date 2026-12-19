@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -86,112 +86,185 @@
 
       <article class="gen-article markdown-content">
         <h1>Ad Click Aggregation - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
+<p>&quot;Design an ad click aggregator&quot; is popular because it combines extreme write throughput, stream processing, and money. A reasonable design that counts clicks isn&#39;t enough; the interviewer wants to hear how you make billing <strong>correct</strong> under retries, failures, late data and fraud, while keeping dashboards <strong>fresh</strong>.</p>
+<h2 id="section-0">A 45-Minute Plan</h2>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Time</th>
+<th>What to produce</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Requirements</td>
+<td>5 min</td>
+<td>Functional scope, accuracy needs, freshness</td>
+</tr>
+<tr>
+<td>Estimation</td>
+<td>5 min</td>
+<td>Clicks/sec, bytes/day, aggregate cardinality</td>
+</tr>
+<tr>
+<td>High-level design</td>
+<td>10 min</td>
+<td>Ingest → Kafka → Flink → OLAP store → query/billing</td>
+</tr>
+<tr>
+<td>Deep dives</td>
+<td>15–20 min</td>
+<td>Exactly-once, dedup, hot keys, late data, fraud</td>
+</tr>
+<tr>
+<td>Trade-offs and wrap-up</td>
+<td>5 min</td>
+<td>Alternatives, failure modes, monitoring</td>
+</tr>
+</tbody></table>
 <h3 id="section-1">1. Clarify Requirements (5 minutes)</h3>
-<p><strong>Key Questions</strong>:</p>
+<p>Questions that change the design:</p>
 <ul>
-<li>Click volume: Clicks per second?</li>
-<li>Accuracy: Exactly-once for billing?</li>
-<li>Latency: Real-time or batch acceptable?</li>
-<li>Fraud: How important is fraud detection?</li>
-<li>Dimensions: What aggregation dimensions?</li>
+<li><strong>Volume</strong>: &quot;Clicks per second at peak?&quot; (Base: 10M/sec peak, 500B/day.)</li>
+<li><strong>Accuracy</strong>: &quot;Is this used for billing? Can we over-count by 0.1%?&quot; (Billing means no.)</li>
+<li><strong>Freshness</strong>: &quot;How fresh must dashboards be?&quot; (Seconds for pacing, minutes for reports.)</li>
+<li><strong>Query patterns</strong>: &quot;Which dimensions, and what time granularity?&quot;</li>
+<li><strong>Retention</strong>: &quot;How long do we keep raw clicks vs. aggregates?&quot; (90 days raw, 7 years of billing aggregates.)</li>
+<li><strong>Fraud</strong>: &quot;Do we filter invalid clicks before billing?&quot;</li>
 </ul>
-<h3 id="section-2">2. High-Level Design (10 minutes)</h3>
-<p><strong>Components</strong>:</p>
+<p>Say the key insight early: &quot;There are two consumers with different needs: billing needs exactness, dashboards need speed. I&#39;ll design two paths.&quot;</p>
+<h3 id="section-2">2. Estimate Scale (5 minutes)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">500B clicks/day ÷ 86,400 s       ≈ 5.8M/sec average, 10M/sec peak
+200 bytes/click × 500B            = 100 TB/day raw → ~20 TB/day compressed
+90 days raw                       ≈ 1.8 PB (before replication)
+Aggregates: ~6M active keys/min   → ~100K rows/sec written after pre-aggregation
+Dedup state: 10M/s × 300s × 50 B  ≈ 150 GB
+Kafka: 20 TB/day × 7 days × 3     ≈ 420 TB (replay budget)</code></pre></div><p>Point out the 100x write reduction from pre-aggregating clicks into per-minute counters; it&#39;s what makes the storage layer feasible.</p>
+<h3 id="section-3">3. High-Level Design (10 minutes)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Browser/app ──► Click endpoint (validate signed click_id, 302 redirect)
+                     │  acks=all
+                     ▼
+               Kafka &quot;clicks&quot; (10K partitions, 7-day retention)
+                 │                         │
+                 ▼                         ▼
+        Flink: dedup → fraud flags    Raw sink → Parquet on object storage
+               → 1-min windows                     │
+                 │                                 ▼
+                 ▼                     Daily Spark recompute (billing truth)
+        ClickHouse rollups                         │
+        (minute → hour → day)  ◄── reconciliation ─┘
+                 │
+                 ▼
+     Query API (dashboards) / Billing service / Pacing (Redis)</code></pre></div><p>Explain the click endpoint&#39;s job: validate the signature, enqueue to Kafka, then <strong>redirect the user to the advertiser</strong>. User latency matters; keep that path short.</p>
+<h3 id="section-4">4. Deep Dives (15–20 minutes)</h3>
+<p>Pick the topics the interviewer cares about; prepare all five:</p>
+<p><strong>Exactly-once billing</strong></p>
 <ul>
-<li>Click ingestion (CDN, API)</li>
-<li>Message queue (Kafka)</li>
-<li>Stream processing (Flink)</li>
-<li>Storage (ClickHouse)</li>
-<li>Fraud detection</li>
-<li>Dashboard/API</li>
+<li>Signed <code>click_id</code> → dedup in Flink keyed state → checkpointed state → idempotent upsert by <code>(ad_id, window_start)</code> → daily batch recompute is the invoice.</li>
 </ul>
-<h3 id="section-3">3. Deep Dive (20 minutes)</h3>
-<p><strong>Focus Areas</strong>:</p>
+<p><strong>Deduplication</strong></p>
 <ul>
-<li>Exactly-once semantics</li>
-<li>Deduplication strategy</li>
-<li>Fraud detection approach</li>
-<li>Aggregation windows</li>
-<li>Scaling strategy</li>
+<li>Exact dedup within 5–10 minutes in the stream; global exact dedup in batch. Bloom filters only as a &quot;definitely new&quot; pre-filter.</li>
 </ul>
-<h3 id="section-4">4. Tradeoffs (10 minutes)</h3>
-<p><strong>Discuss</strong>:</p>
+<p><strong>Hot keys</strong></p>
 <ul>
-<li>Exactly-once vs at-least-once</li>
-<li>Real-time vs batch</li>
-<li>Accuracy vs latency</li>
-<li>Cost vs performance</li>
+<li>Two-stage aggregation: salt the key <code>(ad_id, hash % N)</code>, pre-aggregate, then merge by <code>ad_id</code>.</li>
 </ul>
-<h2 id="section-5">Common Pitfalls</h2>
-<h3 id="section-6">Don&#39;t</h3>
+<p><strong>Late data</strong></p>
 <ul>
-<li>Ignore exactly-once requirement for billing</li>
-<li>Forget about fraud detection</li>
-<li>Overlook deduplication</li>
-<li>Ignore late-arriving data</li>
-<li>Forget about cost optimization</li>
+<li>Watermark plus 5 minutes of allowed lateness; side output for stragglers; batch picks them up.</li>
 </ul>
-<h3 id="section-7">Do</h3>
+<p><strong>Fraud</strong></p>
 <ul>
-<li>Emphasize billing accuracy</li>
-<li>Discuss fraud prevention</li>
-<li>Consider deduplication carefully</li>
-<li>Think about failure modes</li>
-<li>Mention reconciliation</li>
+<li>Inline rules (&lt;100 ms), streaming velocity features, batch ML; invalid clicks are flagged with reason codes, not deleted.</li>
 </ul>
-<h2 id="section-8">Key Topics</h2>
-<h3 id="section-9">Exactly-Once Processing</h3>
+<h3 id="section-5">5. Trade-offs (5 minutes)</h3>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Choice</th>
+<th>Alternative and when it wins</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lambda (stream + batch)</td>
+<td>Independent check for billing</td>
+<td>Kappa (replay only) if one codebase matters more</td>
+</tr>
+<tr>
+<td>Flink</td>
+<td>Event time, large state, checkpoints</td>
+<td>Spark Structured Streaming if the team already runs Spark</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>Cheapest per TB, full SQL</td>
+<td>Pinot/Druid for very high-QPS advertiser dashboards</td>
+</tr>
+<tr>
+<td>Dedup in Flink state</td>
+<td>No extra network hop</td>
+<td>Redis if multiple jobs share dedup state</td>
+</tr>
+<tr>
+<td>Server receive time for billing</td>
+<td>Trusted clock</td>
+<td>Client time only as a fraud signal</td>
+</tr>
+</tbody></table>
+<h2 id="section-6">Common Pitfalls</h2>
+<h3 id="section-7">Don&#39;t</h3>
 <ul>
-<li>Flink checkpointing</li>
-<li>Idempotent writes</li>
-<li>Transactional sinks</li>
-<li>Deduplication</li>
+<li>Write every click directly to a database; 10M inserts/sec is an outage.</li>
+<li>Say &quot;Kafka gives exactly-once&quot; without explaining dedup and sink idempotency.</li>
+<li>Use a Bloom filter to drop billable clicks; false positives lose money.</li>
+<li>Partition Kafka by <code>ad_id</code> and ignore hot campaigns.</li>
+<li>Trust client timestamps for billing.</li>
+<li>Forget the redirect: the user is waiting to reach the advertiser&#39;s site.</li>
 </ul>
-<h3 id="section-10">Fraud Detection</h3>
+<h3 id="section-8">Do</h3>
 <ul>
-<li>Rate limiting</li>
-<li>Bot detection</li>
-<li>IP reputation</li>
-<li>ML models</li>
+<li>Separate billing (exact, delayed) from real-time (approximate, fast) early.</li>
+<li>Quantify the pre-aggregation reduction (10M clicks/sec → ~100K writes/sec).</li>
+<li>Explain replay: Kafka retention as the budget for recovering from bugs.</li>
+<li>Mention reconciliation and alerting on drift between stream and batch.</li>
+<li>Discuss monitoring: consumer lag, checkpoint duration, dedup hit rate, invalid-click rate.</li>
 </ul>
-<h3 id="section-11">Aggregation</h3>
+<h2 id="section-9">Strong Signals</h2>
+<h3 id="section-10">Technical Depth</h3>
 <ul>
-<li>Tumbling windows</li>
-<li>State management</li>
-<li>Late data handling</li>
-<li>Pre-aggregation</li>
+<li>Knows the difference between exactly-once <strong>state</strong> and exactly-once <strong>end-to-end</strong>.</li>
+<li>Explains watermarks, allowed lateness and side outputs correctly.</li>
+<li>Understands Kafka partitioning, consumer groups and replay.</li>
+<li>Knows rollup table engines (<code>SummingMergeTree</code>) or equivalent OLAP techniques.</li>
 </ul>
-<h3 id="section-12">Scaling</h3>
+<h3 id="section-11">System Thinking</h3>
 <ul>
-<li>Kafka partitioning</li>
-<li>Flink parallelism</li>
-<li>Storage sharding</li>
-<li>Cost optimization</li>
+<li>Treats billing correctness as a chain of guarantees, not a single feature.</li>
+<li>Designs for failure: Flink down, Kafka broker loss, a bad deploy that mislabels data.</li>
+<li>Considers advertiser trust: auditability, reversible fraud decisions, adjustment lines.</li>
+<li>Balances cost: edge pre-aggregation, tiered raw storage, spot instances for batch.</li>
 </ul>
-<h2 id="section-13">Strong Signals</h2>
-<h3 id="section-14">Technical Depth</h3>
-<ul>
-<li>Understand stream processing</li>
-<li>Know exactly-once semantics</li>
-<li>Familiar with fraud detection</li>
-<li>Understand distributed systems</li>
-</ul>
-<h3 id="section-15">System Thinking</h3>
-<ul>
-<li>Consider billing accuracy</li>
-<li>Think about fraud</li>
-<li>Discuss failure modes</li>
-<li>Consider cost</li>
-</ul>
-<h2 id="section-16">Sample Answers</h2>
+<h2 id="section-12">Sample Answers</h2>
 <p><strong>Q: How do you ensure exactly-once for billing?</strong>
-A: Flink exactly-once with checkpointing, idempotent writes to ClickHouse, deduplication with Redis, reconciliation jobs.</p>
-<p><strong>Q: How do you detect fraud?</strong>
-A: Rate limiting per user/IP, bot detection via user-agent and behavior, IP reputation, ML models, pattern analysis.</p>
+A: Each click has a server-signed <code>click_id</code>. Flink deduplicates by <code>click_id</code> in keyed state with a 10-minute TTL, keeps window counts in checkpointed state, and writes with idempotent upserts keyed by ad and window. Independently, a daily Spark job recomputes billing from the raw click log with global dedup and reconciles; the batch result is what we invoice.</p>
 <p><strong>Q: How do you handle 10M clicks/sec?</strong>
-A: Kafka with 10K partitions, Flink cluster with 500 nodes, ClickHouse with 100 nodes, horizontal scaling, compression.</p>
-<p>This structured approach demonstrates comprehensive understanding of ad click aggregation systems.</p>
+A: About 100 stateless click endpoints at ~100K/sec each produce into a 10K-partition Kafka topic partitioned by <code>click_id</code>. A ~500-node Flink cluster pre-aggregates into 1-minute windows, cutting writes to ~100K rows/sec into a 100-node ClickHouse cluster. Raw clicks also stream to Parquet for batch recompute.</p>
+<p><strong>Q: One campaign gets 500K clicks/sec. What breaks?</strong>
+A: A single Flink key would overload one task. Salt the key with <code>hash(click_id) % 64</code>, pre-aggregate per salt, then merge by <code>ad_id</code> in a second stage. Ingest is already spread because Kafka is partitioned by <code>click_id</code>.</p>
+<p><strong>Q: An aggregation bug mislabeled countries for 6 hours. How do you fix it?</strong>
+A: Deploy the fix, replay the affected range from Kafka (or Parquet if it&#39;s older than 7 days) into shadow tables, diff against production, then atomically swap the corrected partitions and log the adjustment for advertisers.</p>
+<h2 id="section-13">Interview Talking Points</h2>
+<ul>
+<li>Lead with &quot;two paths: exact billing and fast dashboards.&quot;</li>
+<li>The 100x write reduction from pre-aggregation is the key scaling move.</li>
+<li>Exactly-once is a chain: signed ID, durable ingest, dedup, checkpointed state, idempotent sink, batch reconciliation.</li>
+<li>Salting fixes hot keys; watermarks and side outputs handle late data.</li>
+<li>Fraud is layered by latency, and decisions are reversible.</li>
+<li>End with monitoring and the replay strategy.</li>
+</ul>
+
 
       </article>
 
@@ -205,27 +278,37 @@ A: Kafka with 10K partitions, Flink cluster with 500 nodes, ClickHouse with 100 
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Interview Approach</a>
+        <a href="#section-0" class="toc-link ">A 45-Minute Plan</a>
 <a href="#section-1" class="toc-link toc-link--sub">1. Clarify Requirements (5 minutes)</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. High-Level Design (10 minutes)</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Deep Dive (20 minutes)</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Tradeoffs (10 minutes)</a>
-<a href="#section-5" class="toc-link ">Common Pitfalls</a>
-<a href="#section-6" class="toc-link toc-link--sub">Don&#39;t</a>
-<a href="#section-7" class="toc-link toc-link--sub">Do</a>
-<a href="#section-8" class="toc-link ">Key Topics</a>
-<a href="#section-9" class="toc-link toc-link--sub">Exactly-Once Processing</a>
-<a href="#section-10" class="toc-link toc-link--sub">Fraud Detection</a>
-<a href="#section-11" class="toc-link toc-link--sub">Aggregation</a>
-<a href="#section-12" class="toc-link toc-link--sub">Scaling</a>
-<a href="#section-13" class="toc-link ">Strong Signals</a>
-<a href="#section-14" class="toc-link toc-link--sub">Technical Depth</a>
-<a href="#section-15" class="toc-link toc-link--sub">System Thinking</a>
-<a href="#section-16" class="toc-link ">Sample Answers</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Estimate Scale (5 minutes)</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. High-Level Design (10 minutes)</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Deep Dives (15–20 minutes)</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Trade-offs (5 minutes)</a>
+<a href="#section-6" class="toc-link ">Common Pitfalls</a>
+<a href="#section-7" class="toc-link toc-link--sub">Don&#39;t</a>
+<a href="#section-8" class="toc-link toc-link--sub">Do</a>
+<a href="#section-9" class="toc-link ">Strong Signals</a>
+<a href="#section-10" class="toc-link toc-link--sub">Technical Depth</a>
+<a href="#section-11" class="toc-link toc-link--sub">System Thinking</a>
+<a href="#section-12" class="toc-link ">Sample Answers</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

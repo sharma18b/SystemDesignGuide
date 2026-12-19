@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Scale & Constraints</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 2 of 10</span>
         </div>
       </header>
@@ -86,44 +86,233 @@
 
       <article class="gen-article markdown-content">
         <h1>Ad Click Aggregation - Scale and Constraints</h1>
-<h2 id="section-0">Traffic Scale</h2>
-<h3 id="section-1">Click Volume</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Peak</span> Clicks/Second: <span class="hljs-number">10</span> million
-<span class="hljs-attribute">Average</span> Clicks/Second: <span class="hljs-number">5</span>.<span class="hljs-number">8</span> million
-<span class="hljs-attribute">Daily</span> Clicks: <span class="hljs-number">500</span> billion
-<span class="hljs-attribute">Monthly</span> Clicks: <span class="hljs-number">15</span> trillion
-<span class="hljs-attribute">Click</span> Size: <span class="hljs-number">200</span> bytes
-<span class="hljs-attribute">Daily</span> Raw Data: <span class="hljs-number">100</span> TB
-<span class="hljs-attribute">Compressed</span> (<span class="hljs-number">5</span>:<span class="hljs-number">1</span>): <span class="hljs-number">20</span> TB/day</code></pre></div><h3 id="section-2">Aggregation Volume</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Time</span> Windows: <span class="hljs-number">1</span>min, <span class="hljs-number">1</span>hour, <span class="hljs-number">1</span>day
-<span class="hljs-attribute">Aggregation</span> Dimensions: <span class="hljs-number">10</span>
-<span class="hljs-attribute">Unique</span> Aggregates: <span class="hljs-number">1</span> billion
-<span class="hljs-attribute">Updates</span>/Second: <span class="hljs-number">100</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Storage</span> per Aggregate: <span class="hljs-number">100</span> bytes
-<span class="hljs-attribute">Total</span> Aggregate Storage: <span class="hljs-number">100</span> GB</code></pre></div><h2 id="section-3">Infrastructure</h2>
-<h3 id="section-4">Ingestion Layer</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Nodes:</span> <span class="hljs-number">100</span> nodes
-<span class="hljs-symbol">CPU:</span> <span class="hljs-number">32</span> cores <span class="hljs-keyword">each</span>
-<span class="hljs-symbol">Memory:</span> <span class="hljs-number">128</span> GB <span class="hljs-keyword">each</span>
-<span class="hljs-symbol">Network:</span> <span class="hljs-number">25</span> Gbps <span class="hljs-keyword">each</span>
-<span class="hljs-symbol">Throughput:</span> <span class="hljs-number">10</span>M clicks/sec</code></pre></div><h3 id="section-5">Stream Processing</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Flink</span> Cluster: <span class="hljs-number">500</span> nodes
-<span class="hljs-attribute">CPU</span>: <span class="hljs-number">48</span> cores each
-<span class="hljs-attribute">Memory</span>: <span class="hljs-number">256</span> GB each
-<span class="hljs-attribute">State</span> Storage: <span class="hljs-number">50</span> TB
-<span class="hljs-attribute">Checkpoints</span>: Every <span class="hljs-number">1</span> minute</code></pre></div><h3 id="section-6">Storage</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">ClickHouse</span> Cluster: <span class="hljs-number">100</span> nodes
-<span class="hljs-attribute">Storage</span> per Node: <span class="hljs-number">20</span> TB
-<span class="hljs-attribute">Total</span> Storage: <span class="hljs-number">2</span> PB
-<span class="hljs-attribute">Replication</span>: <span class="hljs-number">3</span>x
-<span class="hljs-attribute">Query</span> Nodes: <span class="hljs-number">50</span> nodes</code></pre></div><h2 id="section-7">Cost Analysis</h2>
-<h3 id="section-8">Monthly Infrastructure</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Compute</span> (Ingestion): $<span class="hljs-number">20</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Compute</span> (Processing): $<span class="hljs-number">150</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Storage</span>: $<span class="hljs-number">60</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Network</span>: $<span class="hljs-number">30</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Total</span>: $<span class="hljs-number">260</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Cost</span> per Billion Clicks: $<span class="hljs-number">17</span>.<span class="hljs-number">33</span></code></pre></div><p>This scale analysis provides the foundation for a high-throughput ad click system.</p>
+<h2 id="section-0">Why Scale Estimation Matters Here</h2>
+<p>Ad click aggregation is unusual among analytics problems because the output is <strong>money</strong>. A web analytics dashboard that is off by 0.5% is a curiosity; a billing pipeline that is off by 0.5% on 500 billion clicks a day is millions of dollars of over- or under-charging. Every number below therefore feeds two separate budgets: a <strong>throughput budget</strong> (can we keep up?) and a <strong>correctness budget</strong> (can we prove every billed click was counted exactly once?).</p>
+<h2 id="section-1">Traffic Scale</h2>
+<h3 id="section-2">Click Volume</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Peak Clicks/<span class="hljs-variable">Second</span>:     <span class="hljs-number">10</span> million
+Average Clicks/<span class="hljs-variable">Second</span>:  <span class="hljs-number">5.8</span> <span class="hljs-title function_ invoke__">million</span>   (<span class="hljs-number">500</span>B / <span class="hljs-number">86</span>,<span class="hljs-number">400</span>s)
+Peak-to-Average <span class="hljs-variable">Ratio</span>:  ~<span class="hljs-number">1.7</span><span class="hljs-variable language_">x</span>
+Daily <span class="hljs-variable">Clicks</span>:           <span class="hljs-number">500</span> billion
+Monthly <span class="hljs-variable">Clicks</span>:         <span class="hljs-number">15</span> trillion
+Click <span class="hljs-title function_ invoke__">Size</span> (raw JSON):  ~<span class="hljs-number">200</span> bytes
+Daily Raw <span class="hljs-variable">Data</span>:         <span class="hljs-number">100</span> TB
+<span class="hljs-title function_ invoke__">Compressed</span> (<span class="hljs-number">5</span>:<span class="hljs-number">1</span>):       <span class="hljs-number">20</span> TB/day</code></pre></div><h3 id="section-3">Where the 200 Bytes Go</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Approx. size</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>click_id (UUID)</td>
+<td>16 B binary / 36 B text</td>
+<td>Generated at the edge, used for dedup</td>
+</tr>
+<tr>
+<td>timestamp (ms)</td>
+<td>8 B</td>
+<td>Event time, not ingestion time</td>
+</tr>
+<tr>
+<td>ad_id, campaign_id, advertiser_id</td>
+<td>24 B</td>
+<td>3 × UInt64</td>
+</tr>
+<tr>
+<td>user/device ID</td>
+<td>20–40 B</td>
+<td>Cookie or hashed device ID</td>
+</tr>
+<tr>
+<td>IP address</td>
+<td>4–16 B</td>
+<td>IPv4 or IPv6</td>
+</tr>
+<tr>
+<td>user agent</td>
+<td>60–120 B</td>
+<td>Largest field; compresses extremely well</td>
+</tr>
+<tr>
+<td>geo, device, platform</td>
+<td>~10 B</td>
+<td>Low-cardinality enums after enrichment</td>
+</tr>
+</tbody></table>
+<p>The user-agent string dominates raw size but is highly repetitive, which is why a 5:1 compression ratio on the wire and 8–10:1 in columnar storage is realistic.</p>
+<h3 id="section-4">Traffic Shape</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Clicks/<span class="hljs-title function_ invoke__">sec</span> (millions)
+<span class="hljs-number">10</span> |                    ████
+ <span class="hljs-number">8</span> |               ██████████
+ <span class="hljs-number">6</span> |   ████   █████████████████
+ <span class="hljs-number">4</span> | ████████████████████████████
+ <span class="hljs-number">2</span> |██████████████████████████████
+   +-------------------------------
+    <span class="hljs-number">00</span>   <span class="hljs-number">04</span>   <span class="hljs-number">08</span>   <span class="hljs-number">12</span>   <span class="hljs-number">16</span>   <span class="hljs-number">20</span>  <span class="hljs-number">24</span> (UTC)</code></pre></div><ul>
+<li><strong>Diurnal pattern</strong>: global traffic smooths peaks, but regional peaks still overlap (US evening + EU night + APAC morning).</li>
+<li><strong>Event spikes</strong>: Super Bowl ads, Black Friday, or a viral campaign can push a single advertiser to 100x their normal rate within seconds. Hot keys, not total volume, are often the first thing to break.</li>
+<li><strong>Bot storms</strong>: fraud attacks can add 20–30% synthetic load. The pipeline must absorb this traffic before it is filtered, so capacity is sized for peak <em>plus</em> fraud headroom.</li>
+</ul>
+<h2 id="section-5">Aggregation Volume</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Time <span class="hljs-variable">Windows</span>:            <span class="hljs-number">1</span><span class="hljs-title function_">min</span>, <span class="hljs-number">1</span>hour, <span class="hljs-number">1</span>day
+Aggregation <span class="hljs-variable">Dimensions</span>:  <span class="hljs-number">10</span> (advertiser, campaign, ad, country,
+                         region, device, platform, OS, browser, placement)
+Unique Aggregate <span class="hljs-variable">Keys</span>:   ~<span class="hljs-number">1</span> billion active combinations
+Aggregate Updates/<span class="hljs-variable">sec</span>:   <span class="hljs-number">100</span>,<span class="hljs-number">000</span> (after in-stream pre-aggregation)
+Storage per <span class="hljs-variable">Aggregate</span>:   ~<span class="hljs-number">100</span> bytes
+Total Hot <span class="hljs-variable">Aggregates</span>:    ~<span class="hljs-number">100</span> GB</code></pre></div><h3 id="section-6">Why Only 100K Updates/sec from 10M Clicks/sec</h3>
+<p>Writing 10 million rows/sec into the aggregate store would be a self-inflicted outage. Flink pre-aggregates in memory: within a one-minute tumbling window, all clicks for the same <code>(ad_id, country, device, minute)</code> key collapse into a single counter. With ~6 million active keys per minute, the sink writes one row per key per window instead of one row per click, which is a <strong>100x write reduction</strong>.</p>
+<h3 id="section-7">Cardinality Explosion Risk</h3>
+<p>The full Cartesian product of 10 dimensions is astronomically large, but only combinations that actually occur are stored. Even so:</p>
+<table>
+<thead>
+<tr>
+<th>Dimensions included</th>
+<th>Approx. active keys/min</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ad_id only</td>
+<td>20M</td>
+</tr>
+<tr>
+<td>ad_id × country</td>
+<td>60M</td>
+</tr>
+<tr>
+<td>ad_id × country × device</td>
+<td>120M</td>
+</tr>
+<tr>
+<td>All 10 dimensions</td>
+<td>1B+</td>
+</tr>
+</tbody></table>
+<p>The usual answer is a <strong>tiered rollup</strong>: billing aggregates only on <code>(advertiser, campaign, ad, minute)</code>, while analytics cubes with geo/device dimensions are computed in a second, lower-priority job.</p>
+<h2 id="section-8">Storage Estimates</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Raw <span class="hljs-title function_ invoke__">clicks</span> (compressed in ClickHouse, ~<span class="hljs-number">10</span>:<span class="hljs-number">1</span> columnar):
+  <span class="hljs-number">100</span> TB/day raw  →  ~<span class="hljs-number">10</span>–<span class="hljs-number">20</span> TB/day stored
+  × <span class="hljs-number">90</span> days retention  →  ~<span class="hljs-number">1.8</span> PB
+  × <span class="hljs-number">3</span> replicas         →  ~<span class="hljs-number">5.4</span> PB raw <span class="hljs-title function_ invoke__">disk</span> (<span class="hljs-keyword">or</span> <span class="hljs-number">2</span> PB <span class="hljs-keyword">with</span> <span class="hljs-number">1</span> replica + object-store backup)
+
+Minute <span class="hljs-variable">aggregates</span>:  ~<span class="hljs-number">100</span> GB/day  × <span class="hljs-number">90</span> days  = <span class="hljs-number">9</span> TB
+Hour <span class="hljs-variable">aggregates</span>:    ~<span class="hljs-number">5</span> GB/day    × <span class="hljs-number">2</span> years  = <span class="hljs-number">3.6</span> TB
+Day <span class="hljs-variable">aggregates</span>:     ~<span class="hljs-number">500</span> MB/day  × <span class="hljs-number">7</span> years  = <span class="hljs-number">1.3</span> <span class="hljs-title function_ invoke__">TB</span>   (billing record retention)
+
+Dedup <span class="hljs-title function_ invoke__">state</span> (Redis): <span class="hljs-number">10</span>M clicks/s × <span class="hljs-number">300</span>s window × ~<span class="hljs-number">50</span> bytes = ~<span class="hljs-number">150</span> GB
+Flink <span class="hljs-variable">state</span>:         ~<span class="hljs-number">50</span> <span class="hljs-title function_ invoke__">TB</span> (windows + fraud features + dedup bloom filters)
+<span class="hljs-variable">Kafka</span>:               <span class="hljs-number">20</span> TB/day compressed × <span class="hljs-number">7</span> days × <span class="hljs-number">3</span> replicas = <span class="hljs-number">420</span> TB</code></pre></div><p>The 7-day Kafka retention is not about throughput. It is the <strong>replay budget</strong>: if a bug in the aggregation job is discovered, you need enough history to recompute every affected window.</p>
+<h2 id="section-9">Infrastructure</h2>
+<h3 id="section-10">Ingestion Layer</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Nodes</span>:       <span class="hljs-number">100</span> (stateless, behind anycast + L4 load balancers)
+<span class="hljs-variable">CPU</span>:         <span class="hljs-number">32</span> cores each
+<span class="hljs-variable">Memory</span>:      <span class="hljs-number">128</span> GB each
+<span class="hljs-variable">Network</span>:     <span class="hljs-number">25</span> Gbps each
+<span class="hljs-variable">Throughput</span>:  ~<span class="hljs-number">100</span>K clicks/sec/node → <span class="hljs-number">10</span>M clicks/sec total at ~<span class="hljs-number">100</span>% of peak
+<span class="hljs-variable">Headroom</span>:    autoscale to <span class="hljs-number">150</span> nodes during events</code></pre></div><h3 id="section-11">Message Bus (Kafka)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Brokers</span>:          ~<span class="hljs-number">150</span>
+<span class="hljs-variable">Partitions</span>:       <span class="hljs-number">10</span>,<span class="hljs-number">000</span> <span class="hljs-keyword">for</span> the clicks topic
+<span class="hljs-variable">Throughput</span>:       ~<span class="hljs-number">2</span> GB/s compressed ingress at peak
+<span class="hljs-variable">Replication</span>:      <span class="hljs-number">3</span>, <span class="hljs-title function_">min</span>.<span class="hljs-property">insync</span>.<span class="hljs-property">replicas</span> = <span class="hljs-number">2</span>, acks = <span class="hljs-literal">all</span></code></pre></div><h3 id="section-12">Stream Processing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Flink</span> <span class="hljs-title class_">Cluster</span>:   <span class="hljs-number">500</span> nodes
+CPU:             <span class="hljs-number">48</span> cores each
+<span class="hljs-title class_">Memory</span>:          <span class="hljs-number">256</span> GB each
+<span class="hljs-title class_">State</span> <span class="hljs-title class_">Backend</span>:   <span class="hljs-title class_">RocksDB</span> <span class="hljs-keyword">on</span> local <span class="hljs-title class_">NVMe</span>
+<span class="hljs-title class_">State</span> <span class="hljs-title class_">Size</span>:      ~<span class="hljs-number">50</span> TB
+<span class="hljs-title class_">Checkpoints</span>:     <span class="hljs-title class_">Every</span> <span class="hljs-number">1</span> minute, incremental, to object storage</code></pre></div><h3 id="section-13">Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">ClickHouse <span class="hljs-variable">Cluster</span>:  <span class="hljs-number">100</span> nodes
+Storage per <span class="hljs-variable">Node</span>:    <span class="hljs-number">20</span> TB NVMe
+Total <span class="hljs-variable">Storage</span>:       <span class="hljs-number">2</span> PB
+<span class="hljs-variable">Replication</span>:         <span class="hljs-number">3</span><span class="hljs-variable language_">x</span> via ReplicatedMergeTree
+Query <span class="hljs-variable">Nodes</span>:         <span class="hljs-number">50</span> (separate pool <span class="hljs-keyword">for</span> dashboards vs. <span class="hljs-property">billing</span>)</code></pre></div><h2 id="section-14">Latency Budget</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Target (p95)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Edge receive → 302 redirect to landing page</td>
+<td>&lt; 50 ms</td>
+</tr>
+<tr>
+<td>Edge → Kafka acknowledged</td>
+<td>&lt; 100 ms</td>
+</tr>
+<tr>
+<td>Kafka → Flink window close</td>
+<td>~60 s window + &lt; 2 s</td>
+</tr>
+<tr>
+<td>Flink → ClickHouse visible</td>
+<td>&lt; 3 s</td>
+</tr>
+<tr>
+<td>Dashboard query</td>
+<td>&lt; 1 s</td>
+</tr>
+<tr>
+<td><strong>Click to dashboard (real-time view)</strong></td>
+<td><strong>&lt; 5 s for sliding view, ~65 s for closed minute</strong></td>
+</tr>
+</tbody></table>
+<p>The user-facing redirect must never wait on downstream processing. The click is logged asynchronously; the user goes to the advertiser&#39;s page immediately.</p>
+<h2 id="section-15">Constraints and Assumptions</h2>
+<ul>
+<li><strong>Late data</strong>: ~99% of clicks arrive within 10 seconds, but mobile SDKs that batch offline events may deliver clicks hours late. Billing uses a watermark with allowed lateness (for example 5 minutes), plus a nightly batch reconciliation that catches the long tail.</li>
+<li><strong>Exactly-once only where it matters</strong>: billing aggregates require exactly-once; analytics dashboards accept at-least-once with approximate unique counts (HyperLogLog).</li>
+<li><strong>Clock skew</strong>: event timestamps come from client devices and cannot be fully trusted. The edge stamps a server-receive time, and timestamps outside ±1 hour are clamped or flagged.</li>
+<li><strong>Multi-region</strong>: clicks are ingested in the nearest region, but billing totals for an advertiser must be globally consistent, which requires a single authoritative aggregation per advertiser shard.</li>
+</ul>
+<h2 id="section-16">Cost Analysis</h2>
+<h3 id="section-17">Monthly Infrastructure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title function_ invoke__">Compute</span> (Ingestion):     <span class="hljs-number">$20</span>,<span class="hljs-number">000</span>
+<span class="hljs-title function_ invoke__">Compute</span> (Processing):    <span class="hljs-number">$150</span>,<span class="hljs-number">000</span>
+<span class="hljs-variable">Storage</span>:                 <span class="hljs-number">$60</span>,<span class="hljs-number">000</span>
+<span class="hljs-variable">Network</span>:                 <span class="hljs-number">$30</span>,<span class="hljs-number">000</span>
+<span class="hljs-variable">Total</span>:                   <span class="hljs-number">$260</span>,<span class="hljs-number">000</span>
+Cost per Billion <span class="hljs-variable">Clicks</span>: ~<span class="hljs-number">$17</span>.<span class="hljs-number">33</span>  (<span class="hljs-number">15</span>T clicks/month)</code></pre></div><h3 id="section-18">Cost Levers</h3>
+<table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Saving</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Move raw clicks &gt; 7 days to object storage (S3 + Parquet)</td>
+<td>40–60% of storage</td>
+<td>Slower ad-hoc queries on old data</td>
+</tr>
+<tr>
+<td>Spot instances for analytics (not billing) Flink jobs</td>
+<td>~60% of that compute</td>
+<td>Must tolerate preemption via checkpoints</td>
+</tr>
+<tr>
+<td>Drop user-agent after enrichment</td>
+<td>~30% of raw size</td>
+<td>Lose ability to re-derive device fields later</td>
+</tr>
+<tr>
+<td>Sample analytics-only dimensions at 10%</td>
+<td>~90% of that job&#39;s cost</td>
+<td>Approximate numbers for low-volume ads</td>
+</tr>
+</tbody></table>
+<h2 id="section-19">Interview Talking Points</h2>
+<ul>
+<li>Derive the 5.8M/s average and the 100 TB/day figures out loud. Interviewers value the arithmetic more than the exact final number.</li>
+<li>Explain the <strong>100x write reduction</strong> from in-stream pre-aggregation. It is the key insight that makes the storage layer feasible.</li>
+<li>Separate the <strong>billing path</strong> (exactly-once, narrow dimensions, strong reconciliation) from the <strong>analytics path</strong> (approximate, wide dimensions). Sizing them separately is a strong signal.</li>
+<li>Call out hot advertisers and bot storms as the real capacity risks, not average load.</li>
+</ul>
+
 
       </article>
 
@@ -137,19 +326,43 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Traffic Scale</a>
-<a href="#section-1" class="toc-link toc-link--sub">Click Volume</a>
-<a href="#section-2" class="toc-link toc-link--sub">Aggregation Volume</a>
-<a href="#section-3" class="toc-link ">Infrastructure</a>
-<a href="#section-4" class="toc-link toc-link--sub">Ingestion Layer</a>
-<a href="#section-5" class="toc-link toc-link--sub">Stream Processing</a>
-<a href="#section-6" class="toc-link toc-link--sub">Storage</a>
-<a href="#section-7" class="toc-link ">Cost Analysis</a>
-<a href="#section-8" class="toc-link toc-link--sub">Monthly Infrastructure</a>
+        <a href="#section-0" class="toc-link ">Why Scale Estimation Matters Here</a>
+<a href="#section-1" class="toc-link ">Traffic Scale</a>
+<a href="#section-2" class="toc-link toc-link--sub">Click Volume</a>
+<a href="#section-3" class="toc-link toc-link--sub">Where the 200 Bytes Go</a>
+<a href="#section-4" class="toc-link toc-link--sub">Traffic Shape</a>
+<a href="#section-5" class="toc-link ">Aggregation Volume</a>
+<a href="#section-6" class="toc-link toc-link--sub">Why Only 100K Updates/sec from 10M Clicks/sec</a>
+<a href="#section-7" class="toc-link toc-link--sub">Cardinality Explosion Risk</a>
+<a href="#section-8" class="toc-link ">Storage Estimates</a>
+<a href="#section-9" class="toc-link ">Infrastructure</a>
+<a href="#section-10" class="toc-link toc-link--sub">Ingestion Layer</a>
+<a href="#section-11" class="toc-link toc-link--sub">Message Bus (Kafka)</a>
+<a href="#section-12" class="toc-link toc-link--sub">Stream Processing</a>
+<a href="#section-13" class="toc-link toc-link--sub">Storage</a>
+<a href="#section-14" class="toc-link ">Latency Budget</a>
+<a href="#section-15" class="toc-link ">Constraints and Assumptions</a>
+<a href="#section-16" class="toc-link ">Cost Analysis</a>
+<a href="#section-17" class="toc-link toc-link--sub">Monthly Infrastructure</a>
+<a href="#section-18" class="toc-link toc-link--sub">Cost Levers</a>
+<a href="#section-19" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

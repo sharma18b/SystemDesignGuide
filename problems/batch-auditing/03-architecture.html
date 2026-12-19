@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -89,6 +89,7 @@
       <article class="gen-article markdown-content">
         <h1>Database Batch Auditing Service - System Architecture</h1>
 <h2 id="section-0">High-Level Architecture</h2>
+<p>The system is a pipeline. Changes are captured from database logs, made durable in Kafka, enriched and checked by stateless processors, and written to tiered storage that serves both interactive queries and batch compliance reports. A separate integrity service seals each batch with a hash chain so that tampering can be detected later.</p>
 <div class="arch-diagram"><svg viewBox="0 0 720 500" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
   <!-- Source Systems -->
   <rect x="160" y="10" width="400" height="50" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
@@ -135,34 +136,146 @@
   <rect x="220" y="460" width="280" height="35" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
   <text x="360" y="482" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">📈 Query API &amp; Reporting UI</text>
 </svg><div class="arch-diagram-caption">Batch Auditing — CDC Pipeline Architecture</div></div><h2 id="section-1">Core Components</h2>
-<h3 id="section-2">Change Data Capture (CDC)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Responsibilities</span>:
-<span class="hljs-literal">-</span> Monitor database logs
-<span class="hljs-literal">-</span> Capture changes in real-time
-<span class="hljs-literal">-</span> Minimal database overhead
-<span class="hljs-literal">-</span> Reliable delivery
+<h3 id="section-2">1. Change Data Capture (CDC)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Responsibilities</span>:
+- <span class="hljs-title class_">Tail</span> database transaction logs (no triggers <span class="hljs-keyword">on</span> hot tables)
+- <span class="hljs-title class_">Emit</span> one event per row change <span class="hljs-keyword">with</span> before/after images
+- <span class="hljs-title class_">Include</span> transaction id, commit LSN/offset, and commit timestamp
+- <span class="hljs-title class_">Perform</span> an initial consistent snapshot <span class="hljs-keyword">when</span> a table <span class="hljs-keyword">is</span> onboarded
+- <span class="hljs-title class_">Persist</span> source offsets so restarts resume without gaps
 
-<span class="hljs-attribute">Technologies</span>:
-<span class="hljs-literal">-</span> Debezium (Kafka Connect)
-<span class="hljs-literal">-</span> Maxwell (MySQL)
-<span class="hljs-literal">-</span> Oracle GoldenGate
-<span class="hljs-literal">-</span> SQL Server CDC</code></pre></div><h3 id="section-3">Audit Processor</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Processing Pipeline:
-<span class="hljs-bullet">1.</span> Validate change records
-<span class="hljs-bullet">2.</span> Enrich with metadata
-<span class="hljs-bullet">3.</span> Detect anomalies
-<span class="hljs-bullet">4.</span> Apply retention policies
-<span class="hljs-bullet">5.</span> Store in audit database</code></pre></div><h3 id="section-4">Storage Layer</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">ClickHouse for Analytics</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Fast columnar storage</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Efficient compression</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Real-time queries</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Aggregation support</span>
+<span class="hljs-title class_">Technologies</span>:
+- <span class="hljs-title class_">Debezium</span> (<span class="hljs-title class_">Kafka</span> <span class="hljs-title class_">Connect</span>) <span class="hljs-keyword">for</span> <span class="hljs-title class_">PostgreSQL</span>, <span class="hljs-title class_">MySQL</span>, SQL <span class="hljs-title class_">Server</span>, <span class="hljs-title class_">Oracle</span>
+- <span class="hljs-title class_">Maxwell</span> <span class="hljs-keyword">as</span> a lightweight <span class="hljs-title class_">MySQL</span> alternative
+- <span class="hljs-title class_">Oracle</span> <span class="hljs-title class_">GoldenGate</span> where licensing already exists
+- <span class="hljs-title class_">Native</span> SQL <span class="hljs-title class_">Server</span> CDC tables <span class="hljs-keyword">as</span> a fallback</code></pre></div><p><strong>Who made the change?</strong> Transaction logs record <em>what</em> changed but often not <em>which human</em> did it. Most applications connect with a shared service account. There are three ways to recover identity:</p>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>How</th>
+<th>Coverage</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Session context</td>
+<td>App sets <code>SET app.user_id = &#39;...&#39;</code> (PG) or a comment tag, and CDC reads it from a logical decoding message</td>
+<td>High, needs app changes</td>
+</tr>
+<tr>
+<td>Native audit log join</td>
+<td>Join with <code>pgaudit</code> / MySQL audit plugin / SQL Server Audit on transaction id</td>
+<td>High, extra stream</td>
+</tr>
+<tr>
+<td>Connection metadata</td>
+<td>DB user + client IP + application name</td>
+<td>Always available, coarse</td>
+</tr>
+</tbody></table>
+<p>The processor merges these signals into the <code>user_name</code>, <code>application_name</code>, and <code>ip_address</code> fields.</p>
+<h3 id="section-3">2. Kafka (Durable Buffer)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Topics</span>:
+- audit.<span class="hljs-property">changes</span>       <span class="hljs-number">100</span> partitions, RF=<span class="hljs-number">3</span>, <span class="hljs-title function_">min</span>.<span class="hljs-property">insync</span>.<span class="hljs-property">replicas</span>=<span class="hljs-number">2</span>
+- audit.<span class="hljs-property">ddl</span>           schema changes, <span class="hljs-number">1</span> partition per database group
+- audit.<span class="hljs-property">dlq</span>           records that fail validation
+- audit.<span class="hljs-property">alerts</span>        anomaly events <span class="hljs-keyword">for</span> downstream consumers
 
-<span class="hljs-attribute">S3 for Archival</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Long-term retention</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Cost-effective</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Compliance storage</span></code></pre></div><p>This architecture provides comprehensive, scalable database auditing.</p>
+Producer <span class="hljs-variable">settings</span>:
+- acks=<span class="hljs-literal">all</span>, enable.<span class="hljs-variable language_">id</span>empotence=<span class="hljs-literal">true</span>
+- compression.<span class="hljs-property">type</span>=lz4</code></pre></div><p>Kafka decouples capture from storage. If ClickHouse is down for an hour, the CDC agents keep reading logs and Kafka absorbs ~36GB of backlog. Because the topic keeps 7 days of data, a processor bug can be fixed and the affected window <strong>replayed</strong> from Kafka without touching the source databases.</p>
+<h3 id="section-4">3. Audit Processor</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Processing Pipeline (per <span class="hljs-type">record</span>):
+<span class="hljs-number">1.</span> <span class="hljs-keyword">Validate</span>     — <span class="hljs-keyword">schema</span> registry lookup, required fields, <span class="hljs-type">timestamp</span> sanity
+<span class="hljs-number">2.</span> Deduplicate  — key = (source_db, commit_lsn, row_pk); skip <span class="hljs-keyword">if</span> seen
+<span class="hljs-number">3.</span> Enrich       — resolve <span class="hljs-keyword">user</span> <span class="hljs-keyword">identity</span>, data classification, owning team
+<span class="hljs-number">4.</span> Mask         — tokenize PII <span class="hljs-keyword">columns</span> per classification <span class="hljs-keyword">policy</span>
+<span class="hljs-number">5.</span> Detect       — evaluate streaming rules (mass <span class="hljs-keyword">delete</span>, <span class="hljs-keyword">off</span>-hours DDL)
+<span class="hljs-number">6.</span> <span class="hljs-keyword">Write</span>        — batch <span class="hljs-keyword">insert</span> <span class="hljs-keyword">to</span> ClickHouse (<span class="hljs-number">10</span>K <span class="hljs-keyword">rows</span> <span class="hljs-keyword">or</span> <span class="hljs-number">1</span>s, whichever first)
+<span class="hljs-number">7.</span> <span class="hljs-keyword">Commit</span>       — <span class="hljs-keyword">commit</span> Kafka <span class="hljs-keyword">offset</span> <span class="hljs-keyword">only</span> <span class="hljs-keyword">after</span> the <span class="hljs-keyword">write</span> <span class="hljs-keyword">is</span> acknowledged</code></pre></div><p>Processors are stateless apart from a short dedup cache (Redis or RocksDB, 24-hour TTL). Committing offsets only after the storage write succeeds gives at-least-once delivery. The dedup key plus ClickHouse <code>ReplacingMergeTree</code> on the insert-dedup token makes the result effectively exactly-once.</p>
+<h3 id="section-5">4. Integrity Sealer</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Every <span class="hljs-number">1</span> minute per <span class="hljs-punctuation">(</span>database, partition<span class="hljs-punctuation">)</span>:
+- Collect audit_ids and content hashes written <span class="hljs-type">in</span> that window
+- Build <span class="hljs-keyword">a</span> Merkle tree<span class="hljs-comment">; root = H(batch)</span>
+- Chain: seal_n = H<span class="hljs-punctuation">(</span>seal_{n-<span class="hljs-number">1</span>} || merkle_root_n || window_end<span class="hljs-punctuation">)</span>
+- Store seal <span class="hljs-type">in</span> an append-only ledger table and <span class="hljs-type">in</span> WORM object storage
+- Optionally anchor <span class="hljs-keyword">a</span> daily root <span class="hljs-type">in</span> an external timestamping service</code></pre></div><p>An auditor can later recompute the Merkle root for any window. If any record was altered, inserted, or removed, the root will not match and the chain breaks from that point forward.</p>
+<h3 id="section-6">5. Storage Layer</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">ClickHouse (hot <span class="hljs-number">30</span> days <span class="hljs-keyword">on</span> SSD, warm <span class="hljs-number">1</span> year <span class="hljs-keyword">on</span> HDD/S3-backed disks):
+- Columnar <span class="hljs-keyword">storage</span>, <span class="hljs-number">5</span>:<span class="hljs-number">1</span>+ compression
+- MergeTree partitioned <span class="hljs-keyword">by</span> month, ordered <span class="hljs-keyword">by</span> (db, <span class="hljs-keyword">table</span>, <span class="hljs-type">timestamp</span>)
+- TTL rules <span class="hljs-keyword">move</span> parts <span class="hljs-keyword">from</span> SSD → HDD → <span class="hljs-keyword">delete</span> <span class="hljs-keyword">after</span> export
+
+<span class="hljs-keyword">Object</span> <span class="hljs-keyword">storage</span> (archive, <span class="hljs-number">7</span> years):
+- Nightly export <span class="hljs-keyword">to</span> Parquet + ZSTD
+- <span class="hljs-keyword">Object</span> <span class="hljs-keyword">Lock</span> <span class="hljs-keyword">in</span> compliance mode (cannot be deleted <span class="hljs-keyword">before</span> retention ends)
+- Queryable via Athena/Trino <span class="hljs-keyword">for</span> rare historical investigations</code></pre></div><h3 id="section-7">6. Query API and Report Workers</h3>
+<ul>
+<li><strong>Query API</strong> serves interactive lookups (&lt; 5s) directly from ClickHouse, with row-level access control applied by injecting predicates for the caller&#39;s allowed databases.</li>
+<li><strong>Report workers</strong> run long jobs (monthly SOX change report, GDPR erasure proof) asynchronously. They write results to object storage and notify the requester. Every report includes the seal IDs it covered, so the report itself is verifiable.</li>
+</ul>
+<h2 id="section-8">Data Flow: One UPDATE, End to End</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">t</span>=0ms     App commits UPDATE<span class="hljs-built_in"> users </span><span class="hljs-built_in">SET</span> <span class="hljs-attribute">email</span>=... WHERE <span class="hljs-attribute">id</span>=123
+<span class="hljs-attribute">t</span>=5ms     Debezium reads WAL record, emits event with before/after
+<span class="hljs-attribute">t</span>=20ms    Event replicated <span class="hljs-keyword">to</span> 3 Kafka brokers (<span class="hljs-attribute">acks</span>=all)
+<span class="hljs-attribute">t</span>=200ms   Processor consumes, enriches with<span class="hljs-built_in"> user </span>identity, masks email
+<span class="hljs-attribute">t</span>=1.2s    Batch insert <span class="hljs-keyword">to</span> ClickHouse acknowledged; offset committed
+<span class="hljs-attribute">t</span>=60s     Integrity sealer includes record <span class="hljs-keyword">in</span> the minute<span class="hljs-string">&#x27;s Merkle root
+t=1 day   Nightly export writes the record to the Parquet archive</span></code></pre></div><p>The source database pays only the cost of retaining its log a little longer. The &lt; 10ms overhead requirement is met because nothing runs inside the database&#39;s write path.</p>
+<h2 id="section-9">Failure Handling</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDC agent crash</td>
+<td>Capture pauses</td>
+<td>Restart from stored offset; no gap if within log retention</td>
+</tr>
+<tr>
+<td>Log rotated before agent caught up</td>
+<td>Gap in capture</td>
+<td>Alert, re-snapshot table, mark the window as &quot;reconstructed&quot; in the audit trail</td>
+</tr>
+<tr>
+<td>Kafka broker loss</td>
+<td>None (RF=3)</td>
+<td>Leader election, replica catch-up</td>
+</tr>
+<tr>
+<td>Processor crash</td>
+<td>Lag grows</td>
+<td>Rebalance; uncommitted records reprocessed and deduplicated</td>
+</tr>
+<tr>
+<td>ClickHouse outage</td>
+<td>Writes stall</td>
+<td>Kafka buffers up to 7 days; processors back off</td>
+</tr>
+<tr>
+<td>Poison record</td>
+<td>Would block the partition</td>
+<td>Route to <code>audit.dlq</code> after 3 retries, alert owner</td>
+</tr>
+<tr>
+<td>Clock skew on source</td>
+<td>Out-of-order timestamps</td>
+<td>Order by commit LSN within a database, not wall clock</td>
+</tr>
+</tbody></table>
+<h2 id="section-10">Interview Talking Points</h2>
+<ul>
+<li><strong>Log-based CDC</strong> keeps the source write path untouched, and that is what makes the 10ms budget achievable.</li>
+<li><strong>Kafka is the system of record for 7 days</strong>, which enables replay after processor bugs.</li>
+<li><strong>Offset commit after write + idempotent keys</strong> gives effectively exactly-once audit records.</li>
+<li><strong>Hash-chained seals</strong> turn &quot;we promise it&#39;s immutable&quot; into something an external auditor can verify.</li>
+<li>The hardest real-world problem is <strong>attributing changes to humans</strong> behind shared service accounts.</li>
+</ul>
+
 
       </article>
 
@@ -178,13 +291,32 @@
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">High-Level Architecture</a>
 <a href="#section-1" class="toc-link ">Core Components</a>
-<a href="#section-2" class="toc-link toc-link--sub">Change Data Capture (CDC)</a>
-<a href="#section-3" class="toc-link toc-link--sub">Audit Processor</a>
-<a href="#section-4" class="toc-link toc-link--sub">Storage Layer</a>
+<a href="#section-2" class="toc-link toc-link--sub">1. Change Data Capture (CDC)</a>
+<a href="#section-3" class="toc-link toc-link--sub">2. Kafka (Durable Buffer)</a>
+<a href="#section-4" class="toc-link toc-link--sub">3. Audit Processor</a>
+<a href="#section-5" class="toc-link toc-link--sub">4. Integrity Sealer</a>
+<a href="#section-6" class="toc-link toc-link--sub">5. Storage Layer</a>
+<a href="#section-7" class="toc-link toc-link--sub">6. Query API and Report Workers</a>
+<a href="#section-8" class="toc-link ">Data Flow: One UPDATE, End to End</a>
+<a href="#section-9" class="toc-link ">Failure Handling</a>
+<a href="#section-10" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

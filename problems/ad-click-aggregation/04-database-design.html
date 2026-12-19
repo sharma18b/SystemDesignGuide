@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Database Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 4 of 10</span>
         </div>
       </header>
@@ -86,45 +86,226 @@
 
       <article class="gen-article markdown-content">
         <h1>Ad Click Aggregation - Database Design</h1>
-<h2 id="section-0">Raw Clicks Table (ClickHouse)</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> clicks (
-    click_id UUID,
-    <span class="hljs-type">timestamp</span> DateTime64(<span class="hljs-number">3</span>),
-    ad_id UInt64,
-    campaign_id UInt64,
-    advertiser_id UInt64,
-    user_id String,
-    ip_address IPv4,
-    country LowCardinality(String),
-    device_type LowCardinality(String),
-    is_fraud UInt8,
-    cost_per_click <span class="hljs-type">Decimal</span>(<span class="hljs-number">10</span>,<span class="hljs-number">4</span>)
+<h2 id="section-0">Storage Overview</h2>
+<p>No single database fits every access pattern here, so each store is chosen for one job:</p>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Data</th>
+<th>Access pattern</th>
+<th>Why this store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Kafka</td>
+<td>Raw and scored click events</td>
+<td>Sequential append, replay</td>
+<td>Durable, partitioned log</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Dedup keys, rate counters</td>
+<td>Point lookups, &lt; 1 ms</td>
+<td>In-memory, TTL support</td>
+</tr>
+<tr>
+<td>Flink RocksDB state</td>
+<td>Window accumulators, dedup sets</td>
+<td>Keyed local access</td>
+<td>Co-located with compute, checkpointed</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>Raw clicks, aggregates</td>
+<td>Scans + group-by over billions of rows</td>
+<td>Columnar, compression, vectorized</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>Advertisers, campaigns, budgets</td>
+<td>Transactional CRUD</td>
+<td>Strong consistency for metadata</td>
+</tr>
+<tr>
+<td>Billing ledger</td>
+<td>Invoiceable totals</td>
+<td>Append-only, auditable</td>
+<td>Immutable history of every correction</td>
+</tr>
+<tr>
+<td>S3 (Parquet)</td>
+<td>Raw archive</td>
+<td>Batch reprocessing</td>
+<td>Cheapest durable storage</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Raw Clicks Table (ClickHouse)</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> clicks_local <span class="hljs-keyword">ON</span> CLUSTER ads
+(
+    click_id        UUID,
+    event_time      DateTime64(<span class="hljs-number">3</span>),
+    ingest_time     DateTime64(<span class="hljs-number">3</span>),
+    ad_id           UInt64,
+    campaign_id     UInt64,
+    advertiser_id   UInt64,
+    publisher_id    UInt64,
+    user_id_hash    FixedString(<span class="hljs-number">16</span>),       <span class="hljs-comment">-- hashed cookie/device ID, never raw</span>
+    ip_prefix       IPv6,                  <span class="hljs-comment">-- truncated (/24 for v4, /48 for v6)</span>
+    country         LowCardinality(String),
+    region          LowCardinality(String),
+    device_type     LowCardinality(String),
+    os              LowCardinality(String),
+    platform        LowCardinality(String),
+    fraud_score     Float32,
+    is_valid        UInt8,
+    cost_micros     UInt64                  <span class="hljs-comment">-- money as integer micros, not float</span>
 )
-ENGINE <span class="hljs-operator">=</span> MergeTree()
-<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(<span class="hljs-type">timestamp</span>)
-<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (advertiser_id, <span class="hljs-type">timestamp</span>, click_id)
-TTL <span class="hljs-type">timestamp</span> <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">90</span> <span class="hljs-keyword">DAY</span>;</code></pre></div><h2 id="section-1">Aggregated Clicks</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> clicks_aggregated (
-    <span class="hljs-type">timestamp</span> DateTime,
-    advertiser_id UInt64,
-    campaign_id UInt64,
-    ad_id UInt64,
-    country LowCardinality(String),
-    device_type LowCardinality(String),
-    click_count UInt64,
-    unique_users UInt64,
-    total_cost <span class="hljs-type">Decimal</span>(<span class="hljs-number">18</span>,<span class="hljs-number">4</span>),
-    fraud_count UInt64
+ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/{shard}/clicks&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(event_time)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (advertiser_id, campaign_id, ad_id, event_time)
+TTL event_time <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">90</span> <span class="hljs-keyword">DAY</span>
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;
+
+<span class="hljs-keyword">CREATE TABLE</span> clicks <span class="hljs-keyword">ON</span> CLUSTER ads <span class="hljs-keyword">AS</span> clicks_local
+ENGINE <span class="hljs-operator">=</span> Distributed(ads, <span class="hljs-keyword">default</span>, clicks_local, cityHash64(advertiser_id));</code></pre></div><h3 id="section-2">Design Decisions</h3>
+<ul>
+<li><strong>Sort key starts with <code>advertiser_id</code></strong>: almost every query is scoped to one advertiser, so ClickHouse can skip all granules belonging to other advertisers.</li>
+<li><strong>Sharding by <code>advertiser_id</code></strong>: all of one advertiser&#39;s data lives on one shard, so queries do not fan out across the cluster. Very large advertisers can be split with a secondary key (<code>advertiser_id, campaign_id</code>).</li>
+<li><strong>Money as <code>UInt64</code> micros</strong>: avoids floating-point rounding. <code>Decimal</code> also works, but integer micros are faster to sum and are the industry convention.</li>
+<li><strong>Daily partitions</strong>: TTL drops whole partitions at once, which is far cheaper than row-level deletes.</li>
+<li><strong><code>LowCardinality</code> for enums</strong>: dictionary-encodes strings like country codes, cutting storage and speeding up group-bys.</li>
+</ul>
+<h2 id="section-3">Minute Aggregates</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> clicks_agg_minute_local <span class="hljs-keyword">ON</span> CLUSTER ads
+(
+    window_start    DateTime,
+    advertiser_id   UInt64,
+    campaign_id     UInt64,
+    ad_id           UInt64,
+    country         LowCardinality(String),
+    device_type     LowCardinality(String),
+    clicks          UInt64,
+    valid_clicks    UInt64,
+    fraud_clicks    UInt64,
+    cost_micros     UInt64,
+    unique_users    AggregateFunction(uniqCombined, FixedString(<span class="hljs-number">16</span>))
 )
-ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
-<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
-<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (advertiser_id, campaign_id, <span class="hljs-type">timestamp</span>);</code></pre></div><h2 id="section-2">Deduplication Cache (Redis)</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Key</span>: click:{click_id}
-<span class="hljs-attribute">Value</span>: <span class="hljs-number">1</span>
-<span class="hljs-attribute">TTL</span>: <span class="hljs-number">300</span> seconds (<span class="hljs-number">5</span> minutes)</code></pre></div><h2 id="section-3">Fraud Scores (Redis)</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Key:</span> <span class="hljs-string">fraud:{user_id}:{hour}</span>
-<span class="hljs-attr">Value:</span> <span class="hljs-string">click_count</span>
-<span class="hljs-attr">TTL:</span> <span class="hljs-number">3600 </span><span class="hljs-string">seconds</span></code></pre></div><p>This database design ensures accurate click tracking and fast aggregation queries.</p>
+ENGINE <span class="hljs-operator">=</span> ReplicatedAggregatingMergeTree(<span class="hljs-string">&#x27;/clickhouse/{shard}/agg_minute&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(window_start)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (advertiser_id, campaign_id, ad_id, window_start, country, device_type)
+TTL window_start <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">90</span> <span class="hljs-keyword">DAY</span>;</code></pre></div><p><strong>Why <code>AggregatingMergeTree</code> instead of <code>SummingMergeTree</code>?</strong> Sums can be added together, but unique users cannot: a user who clicked in minute 1 and minute 2 must only count once in the hour. Storing an HLL sketch (<code>uniqCombined</code> state) makes unique counts mergeable across any time range.</p>
+<h3 id="section-4">Hour and Day Rollups</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> clicks_agg_hour_mv <span class="hljs-keyword">ON</span> CLUSTER ads
+<span class="hljs-keyword">TO</span> clicks_agg_hour_local <span class="hljs-keyword">AS</span>
+<span class="hljs-keyword">SELECT</span>
+    toStartOfHour(window_start)  <span class="hljs-keyword">AS</span> window_start,
+    advertiser_id, campaign_id, ad_id, country, device_type,
+    <span class="hljs-built_in">sum</span>(clicks)        <span class="hljs-keyword">AS</span> clicks,
+    <span class="hljs-built_in">sum</span>(valid_clicks)  <span class="hljs-keyword">AS</span> valid_clicks,
+    <span class="hljs-built_in">sum</span>(fraud_clicks)  <span class="hljs-keyword">AS</span> fraud_clicks,
+    <span class="hljs-built_in">sum</span>(cost_micros)   <span class="hljs-keyword">AS</span> cost_micros,
+    uniqCombinedMergeState(unique_users) <span class="hljs-keyword">AS</span> unique_users
+<span class="hljs-keyword">FROM</span> clicks_agg_minute_local
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> window_start, advertiser_id, campaign_id, ad_id, country, device_type;</code></pre></div><p>Rolling up from minutes guarantees hour totals equal the sum of their minutes, which is important when an advertiser compares two views of the same data.</p>
+<h3 id="section-5">Querying Mergeable States</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span>
+    campaign_id,
+    <span class="hljs-built_in">sum</span>(valid_clicks)                 <span class="hljs-keyword">AS</span> clicks,
+    <span class="hljs-built_in">sum</span>(cost_micros) <span class="hljs-operator">/</span> <span class="hljs-number">1e6</span>            <span class="hljs-keyword">AS</span> cost,
+    uniqCombinedMerge(unique_users)   <span class="hljs-keyword">AS</span> unique_users
+<span class="hljs-keyword">FROM</span> clicks_agg_hour
+<span class="hljs-keyword">WHERE</span> advertiser_id <span class="hljs-operator">=</span> <span class="hljs-number">123</span>
+  <span class="hljs-keyword">AND</span> window_start <span class="hljs-operator">&gt;=</span> <span class="hljs-string">&#x27;2026-01-01&#x27;</span> <span class="hljs-keyword">AND</span> window_start <span class="hljs-operator">&lt;</span> <span class="hljs-string">&#x27;2026-01-08&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> campaign_id
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> clicks <span class="hljs-keyword">DESC</span>;</code></pre></div><h2 id="section-6">Billing Ledger</h2>
+<p>The ledger is deliberately separate from analytics tables. It must be append-only and versioned.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> billing_ledger
+(
+    advertiser_id   UInt64,
+    campaign_id     UInt64,
+    window_start    DateTime,          <span class="hljs-comment">-- minute granularity</span>
+    version         UInt32,            <span class="hljs-comment">-- increases on each correction</span>
+    source          Enum8(<span class="hljs-string">&#x27;stream&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-number">1</span>, <span class="hljs-string">&#x27;late&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-number">2</span>, <span class="hljs-string">&#x27;reconcile&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-number">3</span>, <span class="hljs-string">&#x27;fraud_adjust&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-number">4</span>),
+    billable_clicks Int64,             <span class="hljs-comment">-- signed so adjustments can be negative</span>
+    cost_micros     Int64,
+    flink_txn_id    String,            <span class="hljs-comment">-- ties row to a committed checkpoint</span>
+    created_at      DateTime64(<span class="hljs-number">3</span>)
+)
+ENGINE <span class="hljs-operator">=</span> ReplicatedReplacingMergeTree(<span class="hljs-string">&#x27;/clickhouse/{shard}/ledger&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>, version)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (advertiser_id, campaign_id, window_start, source);</code></pre></div><ul>
+<li>Each committed Flink checkpoint writes rows tagged with its transaction ID. If the sink retries a commit, <code>ReplacingMergeTree</code> on the same key and version collapses the duplicate, which makes the write <strong>idempotent</strong>.</li>
+<li>Fraud adjustments are <strong>negative rows</strong> with <code>source = &#39;fraud_adjust&#39;</code>, so the invoice is <code>SUM(billable_clicks)</code> and the audit trail shows exactly why a number changed.</li>
+<li>Monthly invoices are generated from the ledger and then frozen in PostgreSQL alongside the invoice record.</li>
+</ul>
+<h2 id="section-7">Deduplication State</h2>
+<h3 id="section-8">Redis (Edge-Near Fast Path)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Key</span>:    <span class="hljs-variable">dedup</span>:{click_id}
+<span class="hljs-variable">Value</span>:  <span class="hljs-number">1</span>
+<span class="hljs-variable">Cmd</span>:    SET <span class="hljs-variable">dedup</span>:{click_id} <span class="hljs-number">1</span> NX EX <span class="hljs-number">300</span>
+<span class="hljs-variable">TTL</span>:    <span class="hljs-number">300</span> seconds</code></pre></div><p><code>SET ... NX</code> atomically reports whether the key already existed, so the check-and-set is a single round trip. This catches fast retries (double-clicks, SDK retries) within five minutes.</p>
+<h3 id="section-9">Flink Keyed State (Authoritative)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title function_">keyBy</span>(click_id)
+<span class="hljs-title class_">ValueState</span>&lt;<span class="hljs-title class_">Boolean</span>&gt; seen   TTL = 24h, cleanup <span class="hljs-keyword">in</span> <span class="hljs-title class_">RocksDB</span> compaction</code></pre></div><p>The Flink state is checkpointed with the job, so it is consistent with offsets. Redis is an optimization; Flink is the source of truth for billing dedup.</p>
+<p><strong>Memory math</strong>: 500B clicks/day × ~40 bytes per entry ≈ 20 TB if held for a full day. In practice, the job holds exact keys for 1 hour and a <strong>Bloom filter per hour bucket</strong> for the remaining 23 hours (about 1.2 bytes/key at 1% false positive rate). A false positive means a genuine click is <em>not</em> billed, which errs in the advertiser&#39;s favor.</p>
+<h2 id="section-10">Fraud Feature Store</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Key</span>:    <span class="hljs-variable">fraud</span>:<span class="hljs-variable">ip</span>:{ip_prefix}:{minute}       <span class="hljs-variable">Value</span>: click count     <span class="hljs-variable">TTL</span>: <span class="hljs-number">1</span>h
+<span class="hljs-variable">Key</span>:    <span class="hljs-variable">fraud</span>:<span class="hljs-variable">user</span>:{user_hash}:{ad_id}:{h}  <span class="hljs-variable">Value</span>: click count     <span class="hljs-variable">TTL</span>: <span class="hljs-number">2</span>h
+<span class="hljs-variable">Key</span>:    <span class="hljs-variable">fraud</span>:<span class="hljs-variable">pub</span>:{publisher_id}:{minute}   <span class="hljs-variable">Value</span>: CTR numerator   <span class="hljs-variable">TTL</span>: <span class="hljs-number">1</span>h
+<span class="hljs-variable">Set</span>:    <span class="hljs-variable">denylist</span>:ip                          <span class="hljs-variable">Members</span>: CIDR <span class="hljs-title function_ invoke__">blocks</span>   (refreshed hourly)</code></pre></div><h2 id="section-11">Metadata (PostgreSQL)</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> campaigns (
+    campaign_id     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    advertiser_id   <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> advertisers,
+    status          TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (status <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;active&#x27;</span>,<span class="hljs-string">&#x27;paused&#x27;</span>,<span class="hljs-string">&#x27;ended&#x27;</span>)),
+    cpc_bid_micros  <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    daily_budget_micros <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    timezone        TEXT <span class="hljs-keyword">NOT NULL</span>,
+    updated_at      TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now()
+);
+<span class="hljs-keyword">CREATE</span> INDEX <span class="hljs-keyword">ON</span> campaigns (advertiser_id);</code></pre></div><p>Flink consumes campaign changes through CDC (Debezium → Kafka) into broadcast state, so CPC prices and budgets are available in-stream without a database lookup per click.</p>
+<h2 id="section-12">Retention Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Hot</th>
+<th>Warm/Cold</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Raw clicks</td>
+<td>90 days ClickHouse</td>
+<td>13 months S3</td>
+<td>Disputes, reprocessing</td>
+</tr>
+<tr>
+<td>Minute aggregates</td>
+<td>90 days</td>
+<td>—</td>
+<td>Real-time and recent analysis</td>
+</tr>
+<tr>
+<td>Hour aggregates</td>
+<td>2 years</td>
+<td>—</td>
+<td>Trend analysis</td>
+</tr>
+<tr>
+<td>Day aggregates + ledger</td>
+<td>7 years</td>
+<td>S3 Glacier</td>
+<td>Financial record keeping</td>
+</tr>
+</tbody></table>
+<h2 id="section-13">Interview Talking Points</h2>
+<ul>
+<li>Keep the billing ledger separate from analytics aggregates and make it append-only.</li>
+<li>Show why unique counts need mergeable sketches, not sums.</li>
+<li>Store money as integers.</li>
+<li>Explain the two-tier dedup design (Redis fast path, Flink authoritative) and its memory cost.</li>
+</ul>
+
 
       </article>
 
@@ -138,14 +319,37 @@ ENGINE <span class="hljs-operator">=</span> SummingMergeTree()
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Raw Clicks Table (ClickHouse)</a>
-<a href="#section-1" class="toc-link ">Aggregated Clicks</a>
-<a href="#section-2" class="toc-link ">Deduplication Cache (Redis)</a>
-<a href="#section-3" class="toc-link ">Fraud Scores (Redis)</a>
+        <a href="#section-0" class="toc-link ">Storage Overview</a>
+<a href="#section-1" class="toc-link ">Raw Clicks Table (ClickHouse)</a>
+<a href="#section-2" class="toc-link toc-link--sub">Design Decisions</a>
+<a href="#section-3" class="toc-link ">Minute Aggregates</a>
+<a href="#section-4" class="toc-link toc-link--sub">Hour and Day Rollups</a>
+<a href="#section-5" class="toc-link toc-link--sub">Querying Mergeable States</a>
+<a href="#section-6" class="toc-link ">Billing Ledger</a>
+<a href="#section-7" class="toc-link ">Deduplication State</a>
+<a href="#section-8" class="toc-link toc-link--sub">Redis (Edge-Near Fast Path)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Flink Keyed State (Authoritative)</a>
+<a href="#section-10" class="toc-link ">Fraud Feature Store</a>
+<a href="#section-11" class="toc-link ">Metadata (PostgreSQL)</a>
+<a href="#section-12" class="toc-link ">Retention Summary</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Scale & Constraints</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 2 of 10</span>
         </div>
       </header>
@@ -87,44 +87,210 @@
       <article class="gen-article markdown-content">
         <h1>Database Batch Auditing Service - Scale and Constraints</h1>
 <h2 id="section-0">Scale Estimation</h2>
+<p>Before choosing components, pin down the numbers. An auditing system is unusual because its write volume is driven entirely by <em>other</em> systems: every insert, update, and delete in 1,000 production databases becomes at least one audit record. The audit system cannot push back on the source databases, so it has to be sized for their peak rather than its own convenience.</p>
 <h3 id="section-1">Traffic Analysis</h3>
-<ul>
-<li><strong>Databases</strong>: 1,000 databases</li>
-<li><strong>Tables</strong>: 100,000 tables</li>
-<li><strong>Changes</strong>: 10K changes/sec average</li>
-<li><strong>Peak Traffic</strong>: 50K changes/sec</li>
-<li><strong>Audit Queries</strong>: 1K queries/sec</li>
-</ul>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Average</th>
+<th>Peak</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Monitored databases</td>
+<td>1,000</td>
+<td>1,000</td>
+<td>Mixed PostgreSQL, MySQL, Oracle, SQL Server</td>
+</tr>
+<tr>
+<td>Tracked tables</td>
+<td>100,000</td>
+<td>100,000</td>
+<td>~100 tables per database</td>
+</tr>
+<tr>
+<td>Row changes</td>
+<td>10K/sec</td>
+<td>50K/sec</td>
+<td>Peaks during month-end batch jobs and backfills</td>
+</tr>
+<tr>
+<td>Bulk-load bursts</td>
+<td>—</td>
+<td>200K/sec for minutes</td>
+<td>One <code>UPDATE ... WHERE</code> touching millions of rows</td>
+</tr>
+<tr>
+<td>Audit queries</td>
+<td>1K/sec</td>
+<td>3K/sec</td>
+<td>Mostly dashboards and point lookups</td>
+</tr>
+<tr>
+<td>Report jobs</td>
+<td>100 concurrent</td>
+<td>300 concurrent</td>
+<td>Quarter-end compliance runs</td>
+</tr>
+</tbody></table>
+<p>Changes are heavily skewed. In practice about 5% of tables produce 80% of the changes (order tables, session tables, ledger entries). The rest change a few times a day. This skew matters for Kafka partitioning and for hot-spot handling in storage.</p>
 <h3 id="section-2">Data Volume</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Daily <span class="hljs-params">Changes:</span>
-<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K changes<span class="hljs-symbol">/sec</span> × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> sec <span class="hljs-operator">=</span> <span class="hljs-number">864</span>M changes<span class="hljs-symbol">/day</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Daily <span class="hljs-variable">Changes</span>:
+- <span class="hljs-number">10</span>K changes/sec × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> sec = <span class="hljs-number">864</span>M changes/day
+- Design target in the <span class="hljs-variable">requirements</span>: <span class="hljs-number">1</span>B changes/<span class="hljs-title function_ invoke__">day</span> (~<span class="hljs-number">11.6</span>K/sec average)
 
-Per Change <span class="hljs-params">Storage:</span>
-<span class="hljs-operator">-</span> Change <span class="hljs-params">record:</span> <span class="hljs-number">1</span>KB average
-<span class="hljs-operator">-</span> <span class="hljs-number">864</span>M × <span class="hljs-number">1</span>KB <span class="hljs-operator">=</span> <span class="hljs-number">864</span>GB<span class="hljs-symbol">/day</span>
-<span class="hljs-operator">-</span> With compression (<span class="hljs-number">5</span>:<span class="hljs-number">1</span>): <span class="hljs-number">173</span>GB<span class="hljs-symbol">/day</span>
+Per Change <span class="hljs-variable">Storage</span>:
+- <span class="hljs-title function_ invoke__">Envelope</span> (ids, timestamps, user, app, txn <span class="hljs-variable language_">id</span>): ~<span class="hljs-number">200</span> bytes
+- Before image + after <span class="hljs-title function_ invoke__">image</span> (JSON):           ~<span class="hljs-number">800</span> bytes
+- Change <span class="hljs-variable">record</span>: ~<span class="hljs-number">1</span>KB average
+- <span class="hljs-number">864</span>M × <span class="hljs-number">1</span>KB = <span class="hljs-number">864</span>GB/day raw
+- With columnar <span class="hljs-title function_ invoke__">compression</span> (<span class="hljs-number">5</span>:<span class="hljs-number">1</span>): ~<span class="hljs-number">173</span>GB/day
 
-<span class="hljs-number">7</span><span class="hljs-operator">-</span>Year <span class="hljs-params">Retention:</span>
-<span class="hljs-operator">-</span> <span class="hljs-number">173</span>GB<span class="hljs-symbol">/day</span> × <span class="hljs-number">365</span> × <span class="hljs-number">7</span> <span class="hljs-operator">=</span> <span class="hljs-number">442</span>TB
-<span class="hljs-operator">-</span> With archival <span class="hljs-params">compression:</span> ~<span class="hljs-number">100</span>TB</code></pre></div><h2 id="section-3">Capacity Planning</h2>
-<h3 id="section-4">Capture Infrastructure</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Change Data Capture (CDC)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">1 CDC agent per database</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">1,000 agents total</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10K changes/sec per agent capacity</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Headroom: 10x current load</span></code></pre></div><h3 id="section-5">Storage Infrastructure</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot Storage (30 days)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">173GB/day × 30 = 5.2TB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">SSD for fast queries</span>
+<span class="hljs-number">7</span>-Year <span class="hljs-variable">Retention</span>:
+- <span class="hljs-number">173</span>GB/day × <span class="hljs-number">365</span> × <span class="hljs-number">7</span> = ~<span class="hljs-number">442</span>TB
+- Re-compressed into Parquet + ZSTD <span class="hljs-keyword">for</span> <span class="hljs-title function_ invoke__">archive</span> (~<span class="hljs-number">4</span>:<span class="hljs-number">1</span> more): ~<span class="hljs-number">100</span>TB</code></pre></div><p>Storing only the <em>changed columns</em> in the before/after images, rather than full rows, cuts the payload roughly in half for wide tables. The trade-off is that reconstructing a full row at a point in time then requires replaying the history from a snapshot. Most compliance queries ask &quot;who changed column X&quot;, so diff-only storage is usually the better default, with periodic full-row snapshots for reconstruction.</p>
+<h3 id="section-3">Bandwidth</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Ingest <span class="hljs-variable">bandwidth</span>:
+- <span class="hljs-variable">Average</span>: <span class="hljs-number">10</span>K/sec × <span class="hljs-number">1</span>KB = <span class="hljs-number">10</span>MB/<span class="hljs-title function_ invoke__">sec</span>  (~<span class="hljs-number">80</span> Mbps)
+- <span class="hljs-variable">Peak</span>:    <span class="hljs-number">50</span>K/sec × <span class="hljs-number">1</span>KB = <span class="hljs-number">50</span>MB/<span class="hljs-title function_ invoke__">sec</span>  (~<span class="hljs-number">400</span> Mbps)
+- <span class="hljs-variable">Burst</span>:   <span class="hljs-number">200</span>K/sec × <span class="hljs-number">1</span>KB = <span class="hljs-number">200</span>MB/<span class="hljs-title function_ invoke__">sec</span> (~<span class="hljs-number">1.6</span> Gbps)
 
-<span class="hljs-attribute">Warm Storage (1 year)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">173GB/day × 365 = 63TB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">HDD for cost efficiency</span>
+Kafka <span class="hljs-keyword">with</span> replication factor <span class="hljs-number">3</span>:
+- Peak disk write across <span class="hljs-variable">brokers</span>: <span class="hljs-number">150</span>MB/sec
+- <span class="hljs-variable">Burst</span>: <span class="hljs-number">600</span>MB/<span class="hljs-title function_ invoke__">sec</span> (absorbed by broker page cache <span class="hljs-keyword">and</span> disks)</code></pre></div><h2 id="section-4">Capacity Planning</h2>
+<h3 id="section-5">Capture Infrastructure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Change Data <span class="hljs-title function_ invoke__">Capture</span> (CDC):
+- <span class="hljs-number">1</span> CDC <span class="hljs-title function_ invoke__">agent</span> (Debezium connector task) per database
+- <span class="hljs-number">1</span>,<span class="hljs-number">000</span> connector tasks total
+- Each task sustains ~<span class="hljs-number">10</span>K changes/sec
+- Average per database is only ~<span class="hljs-number">10</span> changes/sec, so headroom is huge
+  <span class="hljs-keyword">for</span> most databases; the hottest <span class="hljs-number">20</span> databases need dedicated workers
 
-<span class="hljs-attribute">Cold Storage (7 years)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Compressed archives</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">S3 Glacier</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">~100TB total</span></code></pre></div><p>This scale analysis ensures the auditing system handles enterprise data volumes.</p>
+Kafka Connect <span class="hljs-variable">cluster</span>:
+- ~<span class="hljs-number">50</span> tasks per worker → <span class="hljs-number">20</span> workers
+- Plus <span class="hljs-number">2</span><span class="hljs-variable language_">x</span> <span class="hljs-keyword">for</span> failover → <span class="hljs-number">40</span> <span class="hljs-title function_ invoke__">workers</span> (<span class="hljs-number">8</span> vCPU, <span class="hljs-number">16</span>GB each)</code></pre></div><p>The CDC agent&#39;s real constraint is not CPU but <strong>source log retention</strong>. If an agent is down longer than the database keeps its WAL/binlog, the gap cannot be recovered from the log. That turns a capacity problem into a correctness problem.</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Log</th>
+<th>Recommended retention</th>
+<th>Risk if exceeded</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PostgreSQL</td>
+<td>WAL via replication slot</td>
+<td>Slot retains WAL until consumed</td>
+<td>Disk fills on primary</td>
+</tr>
+<tr>
+<td>MySQL</td>
+<td>binlog (ROW format)</td>
+<td>≥ 72 hours</td>
+<td>Gap, requires re-snapshot</td>
+</tr>
+<tr>
+<td>Oracle</td>
+<td>Redo/archive logs</td>
+<td>≥ 72 hours</td>
+<td>Gap, requires re-snapshot</td>
+</tr>
+<tr>
+<td>SQL Server</td>
+<td>CDC change tables</td>
+<td>≥ 3 days cleanup job</td>
+<td>Gap, requires re-snapshot</td>
+</tr>
+</tbody></table>
+<p>PostgreSQL is the dangerous one: an abandoned replication slot never lets the WAL go, so a dead audit agent can fill the production primary&#39;s disk. Alert on slot lag above 10GB and cap it with <code>max_slot_wal_keep_size</code>.</p>
+<h3 id="section-6">Kafka Sizing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Topic</span>: audit.<span class="hljs-property">changes</span>
+- <span class="hljs-variable">Retention</span>: <span class="hljs-number">7</span> <span class="hljs-title function_ invoke__">days</span> (replay window <span class="hljs-keyword">for</span> processor bugs)
+- Peak <span class="hljs-variable">volume</span>: <span class="hljs-number">50</span>MB/sec × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> × <span class="hljs-number">7</span> = ~<span class="hljs-number">30</span>TB raw
+- Replication factor <span class="hljs-number">3</span> → ~<span class="hljs-number">90</span>TB disk
+- LZ4 compression on <span class="hljs-title function_ invoke__">producer</span> (~<span class="hljs-number">3</span>:<span class="hljs-number">1</span>) → ~<span class="hljs-number">30</span>TB actual
+- <span class="hljs-number">12</span> brokers × <span class="hljs-number">4</span>TB NVMe = <span class="hljs-number">48</span>TB, leaving headroom
+
+<span class="hljs-variable">Partitions</span>:
+- <span class="hljs-number">100</span> partitions, keyed <span class="hljs-title function_ invoke__">by</span> (database, table)
+- Keeps per-table ordering <span class="hljs-keyword">while</span> spreading load</code></pre></div><h3 id="section-7">Processing Infrastructure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Audit processors (enrich, mask PII, detect anomalies, write):
+- ~20K records/sec per processor<span class="hljs-built_in"> instance </span>(4 vCPU)
+- Peak 50K/sec → 3 instances; burst 200K/sec → 10 instances
+- Run 12 instances minimum, autoscale on consumer lag</code></pre></div><h3 id="section-8">Storage Infrastructure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Hot <span class="hljs-title function_ invoke__">Storage</span> (<span class="hljs-number">30</span> days):
+- <span class="hljs-number">173</span>GB/day × <span class="hljs-number">30</span> = <span class="hljs-number">5.2</span>TB compressed
+- × <span class="hljs-number">2</span> replicas = <span class="hljs-number">10.4</span>TB
+- ClickHouse on NVMe SSD, <span class="hljs-number">6</span> nodes × <span class="hljs-number">4</span>TB
+
+Warm <span class="hljs-title function_ invoke__">Storage</span> (<span class="hljs-number">1</span> year):
+- <span class="hljs-number">173</span>GB/day × <span class="hljs-number">365</span> = <span class="hljs-number">63</span>TB compressed
+- × <span class="hljs-number">2</span> replicas = <span class="hljs-number">126</span>TB
+- ClickHouse on HDD <span class="hljs-keyword">or</span> S3-backed tables
+
+Cold <span class="hljs-title function_ invoke__">Storage</span> (<span class="hljs-number">7</span> years):
+- Parquet + ZSTD archives in object storage
+- Object <span class="hljs-title function_ invoke__">Lock</span> (WORM) <span class="hljs-keyword">for</span> regulatory immutability
+- ~<span class="hljs-number">100</span>TB total, Glacier-class tier after <span class="hljs-number">1</span> year</code></pre></div><h3 id="section-9">Query Capacity</h3>
+<table>
+<thead>
+<tr>
+<th>Query type</th>
+<th>Share</th>
+<th>Target latency</th>
+<th>Data scanned</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Point lookup (one record&#39;s history)</td>
+<td>70%</td>
+<td>&lt; 500ms</td>
+<td>Few granules via primary key</td>
+</tr>
+<tr>
+<td>Filtered trail (table + time range)</td>
+<td>25%</td>
+<td>&lt; 5s</td>
+<td>One or two partitions</td>
+</tr>
+<tr>
+<td>Compliance report (full month, many DBs)</td>
+<td>5%</td>
+<td>Minutes, async</td>
+<td>Tens of GB</td>
+</tr>
+</tbody></table>
+<p>Point lookups stay fast only if the ClickHouse <code>ORDER BY</code> key matches the access pattern. That is why the schema orders by <code>(database_name, table_name, timestamp)</code> and adds a skip index on <code>primary_key</code>.</p>
+<h2 id="section-10">Constraints</h2>
+<h3 id="section-11">Hard Constraints</h3>
+<ul>
+<li><strong>Zero audit loss.</strong> A missing record is a compliance finding. This forces at-least-once delivery end to end, with deduplication downstream instead of at-most-once shortcuts.</li>
+<li><strong>&lt; 10ms overhead on source writes.</strong> This rules out synchronous triggers on hot tables and pushes the design toward log-based CDC.</li>
+<li><strong>Immutability.</strong> Audit records may not be updated or deleted by anyone, including admins. Corrections are new records that reference the old ones.</li>
+<li><strong>7-year retention</strong> for SOX, while GDPR requires minimising personal data. The two are reconciled by masking and crypto-shredding (see Security and Privacy).</li>
+</ul>
+<h3 id="section-12">Soft Constraints</h3>
+<ul>
+<li><strong>Capture latency</strong> of &lt; 1 minute end to end for anomaly alerts. Batch reports can tolerate hours.</li>
+<li><strong>Cost.</strong> At ~100TB of archive and growing, storage cost per TB-month dominates the budget after year two.</li>
+</ul>
+<h3 id="section-13">Cost Estimate (Order of Magnitude)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title function_ invoke__">Kafka</span> (<span class="hljs-number">12</span> brokers):                ~<span class="hljs-number">$15</span>K/month
+Kafka <span class="hljs-title function_ invoke__">Connect</span> (<span class="hljs-number">40</span> workers):        ~<span class="hljs-number">$10</span>K/month
+<span class="hljs-title function_ invoke__">Processors</span> (<span class="hljs-number">12</span>-<span class="hljs-number">30</span> instances):      ~<span class="hljs-number">$5</span>K/month
+ClickHouse hot + <span class="hljs-variable">warm</span>:             ~<span class="hljs-number">$20</span>K/month
+Object storage <span class="hljs-title function_ invoke__">archive</span> (<span class="hljs-number">100</span>TB):    ~<span class="hljs-number">$1</span>-<span class="hljs-number">2</span>K/<span class="hljs-title function_ invoke__">month</span> (archive tier)
+<span class="hljs-variable">Total</span>:                             ~<span class="hljs-number">$50</span>K/month</code></pre></div><h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>Size for the <strong>source databases&#39; peak</strong>, because the audit system has no backpressure on producers.</li>
+<li>Call out <strong>log retention vs. agent downtime</strong> as the real capacity risk for CDC.</li>
+<li>Show that <strong>compression and tiering</strong> turn ~2PB of raw 7-year data into ~100TB of archive.</li>
+<li>Tie the ClickHouse <strong>sort key to the dominant query pattern</strong>, not just to time.</li>
+</ul>
+
 
       </article>
 
@@ -141,13 +307,35 @@ Per Change <span class="hljs-params">Storage:</span>
         <a href="#section-0" class="toc-link ">Scale Estimation</a>
 <a href="#section-1" class="toc-link toc-link--sub">Traffic Analysis</a>
 <a href="#section-2" class="toc-link toc-link--sub">Data Volume</a>
-<a href="#section-3" class="toc-link ">Capacity Planning</a>
-<a href="#section-4" class="toc-link toc-link--sub">Capture Infrastructure</a>
-<a href="#section-5" class="toc-link toc-link--sub">Storage Infrastructure</a>
+<a href="#section-3" class="toc-link toc-link--sub">Bandwidth</a>
+<a href="#section-4" class="toc-link ">Capacity Planning</a>
+<a href="#section-5" class="toc-link toc-link--sub">Capture Infrastructure</a>
+<a href="#section-6" class="toc-link toc-link--sub">Kafka Sizing</a>
+<a href="#section-7" class="toc-link toc-link--sub">Processing Infrastructure</a>
+<a href="#section-8" class="toc-link toc-link--sub">Storage Infrastructure</a>
+<a href="#section-9" class="toc-link toc-link--sub">Query Capacity</a>
+<a href="#section-10" class="toc-link ">Constraints</a>
+<a href="#section-11" class="toc-link toc-link--sub">Hard Constraints</a>
+<a href="#section-12" class="toc-link toc-link--sub">Soft Constraints</a>
+<a href="#section-13" class="toc-link toc-link--sub">Cost Estimate (Order of Magnitude)</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

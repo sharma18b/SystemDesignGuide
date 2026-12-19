@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -86,47 +86,145 @@
 
       <article class="gen-article markdown-content">
         <h1>Database Batch Auditing Service - API Design</h1>
-<h2 id="section-0">Query API</h2>
-<h3 id="section-1">Get Audit Trail</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/audit?database=prod_db&amp;table=users&amp;start=2024-01-01&amp;end=2024-01-03
+<h2 id="section-0">API Principles</h2>
+<p>The API serves three audiences with different needs:</p>
+<table>
+<thead>
+<tr>
+<th>Audience</th>
+<th>Typical call</th>
+<th>Latency need</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Engineers and on-call</td>
+<td>&quot;What changed this row at 3am?&quot;</td>
+<td>Interactive, &lt; 5s</td>
+</tr>
+<tr>
+<td>Compliance officers</td>
+<td>&quot;Produce the Q3 SOX change report&quot;</td>
+<td>Async, minutes to hours</td>
+</tr>
+<tr>
+<td>Security tooling</td>
+<td>&quot;Stream me every privilege change&quot;</td>
+<td>Near real time</td>
+</tr>
+</tbody></table>
+<p>Design rules that follow from the auditing domain:</p>
+<ul>
+<li><strong>Read-only for audit data.</strong> There is no endpoint that updates or deletes an audit record. Corrections are annotations, stored as new records.</li>
+<li><strong>Every API call is itself audited.</strong> Reading sensitive audit history is a privileged action, and regulators ask &quot;who looked at this?&quot;.</li>
+<li><strong>Cursor pagination, not offsets.</strong> Audit tables are huge and constantly growing, so <code>OFFSET 100000</code> is slow and unstable.</li>
+<li><strong>Results are verifiable.</strong> Responses and reports carry the seal IDs that cover the returned records.</li>
+</ul>
+<p>All endpoints are under <code>/api/v1</code>, require authentication (OIDC/SSO for humans, mTLS or signed requests for services), and are authorized per database via RBAC.</p>
+<h2 id="section-1">Query API</h2>
+<h3 id="section-2">Get Audit Trail</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/audit?database=prod_db&amp;table=users&amp;start=2024-01-01T00:00:00Z&amp;end=2024-01-03T00:00:00Z&amp;limit=100
 
 Response 200:
 {
   &quot;records&quot;: [
     {
       &quot;audit_id&quot;: &quot;550e8400-e29b-41d4-a716-446655440000&quot;,
-      &quot;timestamp&quot;: &quot;2024-01-03T19:30:00Z&quot;,
+      &quot;timestamp&quot;: &quot;2024-01-03T19:30:00.123Z&quot;,
+      &quot;commit_lsn&quot;: 98234471123,
       &quot;operation&quot;: &quot;UPDATE&quot;,
+      &quot;database&quot;: &quot;prod_db&quot;,
       &quot;table&quot;: &quot;users&quot;,
       &quot;primary_key&quot;: &quot;user_123&quot;,
       &quot;changes&quot;: {
         &quot;email&quot;: {
-          &quot;before&quot;: &quot;old@example.com&quot;,
-          &quot;after&quot;: &quot;new@example.com&quot;
+          &quot;before&quot;: &quot;tok_9f2c...&quot;,
+          &quot;after&quot;:  &quot;tok_a71e...&quot;
         }
       },
-      &quot;user&quot;: &quot;admin@company.com&quot;
+      &quot;user&quot;: &quot;admin@company.com&quot;,
+      &quot;application&quot;: &quot;billing-service&quot;,
+      &quot;transaction_id&quot;: &quot;txn_77821&quot;,
+      &quot;seal_id&quot;: 1882231
     }
   ],
-  &quot;total&quot;: 1250,
-  &quot;page&quot;: 1
-}</code></pre></div><h3 id="section-2">Generate Compliance Report</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/reports/compliance
-<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+  &quot;next_cursor&quot;: &quot;eyJsc24iOjk4MjM0NDcxMTIzfQ&quot;,
+  &quot;approximate_total&quot;: 1250
+}</code></pre></div><p>Query parameters:</p>
+<table>
+<thead>
+<tr>
+<th>Param</th>
+<th>Required</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>database</code></td>
+<td>yes</td>
+<td>Caller must hold read permission on it</td>
+</tr>
+<tr>
+<td><code>table</code></td>
+<td>no</td>
+<td>Omit to search across the database</td>
+</tr>
+<tr>
+<td><code>primary_key</code></td>
+<td>no</td>
+<td>Uses the bloom-filter index</td>
+</tr>
+<tr>
+<td><code>start</code>, <code>end</code></td>
+<td>yes</td>
+<td>Max range 31 days for synchronous queries</td>
+</tr>
+<tr>
+<td><code>operation</code></td>
+<td>no</td>
+<td><code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, <code>DDL</code></td>
+</tr>
+<tr>
+<td><code>user</code></td>
+<td>no</td>
+<td>Exact match</td>
+</tr>
+<tr>
+<td><code>limit</code></td>
+<td>no</td>
+<td>Default 100, max 1,000</td>
+</tr>
+<tr>
+<td><code>cursor</code></td>
+<td>no</td>
+<td>Opaque value from the previous page</td>
+</tr>
+<tr>
+<td><code>reveal</code></td>
+<td>no</td>
+<td><code>true</code> requests de-tokenized values (needs the <code>pii:reveal</code> permission and a reason)</td>
+</tr>
+</tbody></table>
+<p>Masked values are returned as tokens by default. De-tokenizing requires an explicit <code>reveal=true</code> plus an <code>X-Access-Reason</code> header. That request is logged as a compliance event.</p>
+<h3 id="section-3">Get Record History</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/audit/records/prod_db/users/user_123/history
 
+Response 200:
 {
-  &quot;compliance_type&quot;: &quot;GDPR&quot;,
-  &quot;start_date&quot;: &quot;2024-01-01&quot;,
-  &quot;end_date&quot;: &quot;2024-01-31&quot;,
-  &quot;databases&quot;: [&quot;prod_db&quot;]
-}
+  &quot;primary_key&quot;: &quot;user_123&quot;,
+  &quot;versions&quot;: [
+    {&quot;commit_lsn&quot;: 9811, &quot;operation&quot;: &quot;INSERT&quot;, &quot;timestamp&quot;: &quot;2023-04-02T10:00:00Z&quot;},
+    {&quot;commit_lsn&quot;: 9822, &quot;operation&quot;: &quot;UPDATE&quot;, &quot;changed_columns&quot;: [&quot;email&quot;]},
+    {&quot;commit_lsn&quot;: 9871, &quot;operation&quot;: &quot;UPDATE&quot;, &quot;changed_columns&quot;: [&quot;plan&quot;, &quot;status&quot;]}
+  ]
+}</code></pre></div><h3 id="section-4">Point-in-Time Reconstruction</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/audit/records/prod_db/users/user_123/as-of?timestamp=2023-12-31T23:59:59Z
 
-Response 202:
+Response 200:
 {
-  &quot;report_id&quot;: &quot;report_abc123&quot;,
-  &quot;status&quot;: &quot;processing&quot;,
-  &quot;estimated_completion&quot;: &quot;2024-01-03T19:35:00Z&quot;
-}</code></pre></div><h3 id="section-3">Search Changes</h3>
+  &quot;as_of&quot;: &quot;2023-12-31T23:59:59Z&quot;,
+  &quot;row&quot;: {&quot;id&quot;: &quot;user_123&quot;, &quot;plan&quot;: &quot;pro&quot;, &quot;status&quot;: &quot;active&quot;, &quot;email&quot;: &quot;tok_9f2c...&quot;},
+  &quot;reconstructed_from&quot;: {&quot;snapshot_lsn&quot;: 9700, &quot;applied_changes&quot;: 3}
+}</code></pre></div><h3 id="section-5">Search Changes</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/audit/search
 <span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
 
@@ -136,26 +234,158 @@ Response 202:
   &quot;user&quot;: &quot;admin@company.com&quot;,
   &quot;operation&quot;: &quot;DELETE&quot;,
   &quot;start_date&quot;: &quot;2024-01-01&quot;,
-  &quot;end_date&quot;: &quot;2024-01-31&quot;
-}</code></pre></div><h2 id="section-4">Client Library (Python)</h2>
+  &quot;end_date&quot;: &quot;2024-01-31&quot;,
+  &quot;filters&quot;: [
+    {&quot;column&quot;: &quot;changed_columns&quot;, &quot;op&quot;: &quot;contains&quot;, &quot;value&quot;: &quot;role&quot;}
+  ]
+}
+
+Response 200: same envelope as GET /audit</code></pre></div><p>Searches over more than 31 days, or estimated to scan more than 50GB, return <code>202 Accepted</code> with a job id instead of blocking. A query planner estimates the scan size from partition metadata before running the query.</p>
+<h2 id="section-6">Report API</h2>
+<h3 id="section-7">Generate Compliance Report</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/reports/compliance
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+<span class="hljs-attribute">Idempotency-Key</span><span class="hljs-punctuation">: </span>4f1c7e8a-quarter-close-q1
+
+{
+  &quot;compliance_type&quot;: &quot;SOX&quot;,
+  &quot;start_date&quot;: &quot;2024-01-01&quot;,
+  &quot;end_date&quot;: &quot;2024-03-31&quot;,
+  &quot;databases&quot;: [&quot;ledger&quot;, &quot;billing&quot;],
+  &quot;format&quot;: &quot;pdf&quot;,
+  &quot;include_evidence&quot;: true
+}
+
+Response 202:
+{
+  &quot;report_id&quot;: &quot;report_abc123&quot;,
+  &quot;status&quot;: &quot;QUEUED&quot;,
+  &quot;estimated_completion&quot;: &quot;2024-04-01T02:35:00Z&quot;,
+  &quot;links&quot;: {&quot;self&quot;: &quot;/api/v1/reports/report_abc123&quot;}
+}</code></pre></div><p>The <code>Idempotency-Key</code> header means that retrying a timed-out request returns the same job instead of starting a second multi-hour scan.</p>
+<h3 id="section-8">Get Report Status</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/reports/report_abc123
+
+Response 200:
+{
+  &quot;report_id&quot;: &quot;report_abc123&quot;,
+  &quot;status&quot;: &quot;COMPLETED&quot;,
+  &quot;progress&quot;: 1.0,
+  &quot;result_url&quot;: &quot;https://audit.example.com/download/report_abc123?sig=...&quot;,
+  &quot;result_url_expires_at&quot;: &quot;2024-04-01T03:35:00Z&quot;,
+  &quot;coverage&quot;: {
+    &quot;records_examined&quot;: 412883120,
+    &quot;seal_range&quot;: [1720001, 1891120],
+    &quot;integrity_verified&quot;: true
+  }
+}</code></pre></div><p>Download links are short-lived pre-signed URLs (1 hour). Reports can contain sensitive data, so they should never be cached publicly.</p>
+<h2 id="section-9">Integrity API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/integrity/seals/1882231
+
+Response 200:
+{
+  &quot;seal_id&quot;: 1882231,
+  &quot;database&quot;: &quot;prod_db&quot;,
+  &quot;window&quot;: [&quot;2024-01-03T19:30:00Z&quot;, &quot;2024-01-03T19:31:00Z&quot;],
+  &quot;record_count&quot;: 48213,
+  &quot;merkle_root&quot;: &quot;b2f1...&quot;,
+  &quot;prev_seal_hash&quot;: &quot;9ac0...&quot;,
+  &quot;seal_hash&quot;: &quot;e71d...&quot;
+}
+
+POST /api/v1/integrity/verify
+{ &quot;database&quot;: &quot;prod_db&quot;, &quot;start&quot;: &quot;2024-01-01&quot;, &quot;end&quot;: &quot;2024-01-31&quot; }
+
+Response 202: { &quot;verification_id&quot;: &quot;ver_551&quot;, &quot;status&quot;: &quot;RUNNING&quot; }</code></pre></div><p>External auditors can call the verification endpoint, or download the seals and recompute the roots themselves.</p>
+<h2 id="section-10">Streaming API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/stream/changes?database=prod_db&amp;operation=DDL
+<span class="hljs-attribute">Accept</span><span class="hljs-punctuation">: </span>text/event-stream
+
+<span class="hljs-attribute">event</span><span class="hljs-punctuation">: </span>change
+<span class="hljs-attribute">id</span><span class="hljs-punctuation">: </span>98234471123
+<span class="hljs-attribute">data</span><span class="hljs-punctuation">: </span>{&quot;audit_id&quot;:&quot;...&quot;,&quot;operation&quot;:&quot;DDL&quot;,&quot;statement&quot;:&quot;ALTER TABLE users ADD COLUMN ...&quot;}</code></pre></div><p>Server-Sent Events allow resuming with <code>Last-Event-ID</code>, which maps to the commit LSN. High-volume consumers should read Kafka directly through a dedicated consumer group instead.</p>
+<h2 id="section-11">Error Handling</h2>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td><code>RANGE_TOO_LARGE</code></td>
+<td>Use async search or a smaller window</td>
+</tr>
+<tr>
+<td>403</td>
+<td><code>DATABASE_NOT_PERMITTED</code></td>
+<td>Caller lacks read permission on the database</td>
+</tr>
+<tr>
+<td>403</td>
+<td><code>REVEAL_REASON_REQUIRED</code></td>
+<td><code>reveal=true</code> without an access reason</td>
+</tr>
+<tr>
+<td>404</td>
+<td><code>REPORT_NOT_FOUND</code></td>
+<td>Unknown or expired report</td>
+</tr>
+<tr>
+<td>409</td>
+<td><code>IDEMPOTENCY_CONFLICT</code></td>
+<td>Same key reused with a different body</td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>RATE_LIMITED</code></td>
+<td>Per-caller query budget exceeded</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>INGEST_LAGGING</code></td>
+<td>Data newer than <code>X-Data-Freshness</code> may be missing</td>
+</tr>
+</tbody></table>
+<p>Every response carries an <code>X-Data-Freshness</code> header giving the newest fully-ingested commit time. A query for &quot;the last 5 minutes&quot; is then never silently incomplete.</p>
+<h2 id="section-12">Client Library (Python)</h2>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> audit_client <span class="hljs-keyword">import</span> AuditClient
 
-client = AuditClient(endpoint=<span class="hljs-string">&#x27;https://audit.example.com&#x27;</span>)
+client = AuditClient(endpoint=<span class="hljs-string">&quot;https://audit.example.com&quot;</span>, token=load_token())
 
-<span class="hljs-comment"># Query audit trail</span>
-changes = client.get_audit_trail(
-    database=<span class="hljs-string">&#x27;prod_db&#x27;</span>,
-    table=<span class="hljs-string">&#x27;users&#x27;</span>,
-    start_date=<span class="hljs-string">&#x27;2024-01-01&#x27;</span>,
-    end_date=<span class="hljs-string">&#x27;2024-01-31&#x27;</span>
+<span class="hljs-comment"># Iterate the full trail; the client follows cursors</span>
+<span class="hljs-keyword">for</span> change <span class="hljs-keyword">in</span> client.<span class="hljs-title function_ invoke__">iter_audit_trail</span>(
+    database=<span class="hljs-string">&quot;prod_db&quot;</span>,
+    table=<span class="hljs-string">&quot;users&quot;</span>,
+    start=<span class="hljs-string">&quot;2024-01-01T00:00:00Z&quot;</span>,
+    end=<span class="hljs-string">&quot;2024-01-31T00:00:00Z&quot;</span>,
+):
+    <span class="hljs-built_in">print</span>(change.<span class="hljs-property">timestamp</span>, change.<span class="hljs-property">operation</span>, change.<span class="hljs-property">user</span>)
+
+<span class="hljs-comment"># Start a compliance report and wait</span>
+report = client.<span class="hljs-title function_ invoke__">generate_compliance_report</span>(
+    compliance_type=<span class="hljs-string">&quot;GDPR&quot;</span>,
+    start_date=<span class="hljs-string">&quot;2024-01-01&quot;</span>,
+    end_date=<span class="hljs-string">&quot;2024-01-31&quot;</span>,
+    idempotency_key=<span class="hljs-string">&quot;gdpr-jan-2024&quot;</span>,
 )
+result = report.<span class="hljs-title function_ invoke__">wait</span>(timeout_seconds=<span class="hljs-number">3600</span>)
+<span class="hljs-built_in">print</span>(result.<span class="hljs-property">coverage</span>.<span class="hljs-property">integrity_verified</span>)</code></pre></div><h2 id="section-13">Rate Limiting and Quotas</h2>
+<ul>
+<li>Interactive queries: 50 requests/sec per user, 500/sec per service.</li>
+<li>Scan budget: 1TB/day per user for ad-hoc searches. Scheduled reports have a separate budget, so an analyst&#39;s exploration cannot starve quarter-end reporting.</li>
+<li>Report concurrency: 10 running jobs per team.</li>
+</ul>
+<h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>There are <strong>no mutation endpoints for audit records</strong>, and saying so explicitly is a strong signal.</li>
+<li><strong>Sync for bounded queries, async for unbounded ones</strong>, chosen by a scan-size estimate.</li>
+<li><strong>Reading audit data is itself audited</strong>, especially de-tokenizing PII.</li>
+<li><strong>The freshness header and seal IDs</strong> make results honest about completeness and verifiable.</li>
+</ul>
 
-<span class="hljs-comment"># Generate compliance report</span>
-report = client.generate_compliance_report(
-    compliance_type=<span class="hljs-string">&#x27;GDPR&#x27;</span>,
-    start_date=<span class="hljs-string">&#x27;2024-01-01&#x27;</span>,
-    end_date=<span class="hljs-string">&#x27;2024-01-31&#x27;</span>
-)</code></pre></div><p>This API provides comprehensive audit querying and reporting capabilities.</p>
 
       </article>
 
@@ -169,15 +399,38 @@ report = client.generate_compliance_report(
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Query API</a>
-<a href="#section-1" class="toc-link toc-link--sub">Get Audit Trail</a>
-<a href="#section-2" class="toc-link toc-link--sub">Generate Compliance Report</a>
-<a href="#section-3" class="toc-link toc-link--sub">Search Changes</a>
-<a href="#section-4" class="toc-link ">Client Library (Python)</a>
+        <a href="#section-0" class="toc-link ">API Principles</a>
+<a href="#section-1" class="toc-link ">Query API</a>
+<a href="#section-2" class="toc-link toc-link--sub">Get Audit Trail</a>
+<a href="#section-3" class="toc-link toc-link--sub">Get Record History</a>
+<a href="#section-4" class="toc-link toc-link--sub">Point-in-Time Reconstruction</a>
+<a href="#section-5" class="toc-link toc-link--sub">Search Changes</a>
+<a href="#section-6" class="toc-link ">Report API</a>
+<a href="#section-7" class="toc-link toc-link--sub">Generate Compliance Report</a>
+<a href="#section-8" class="toc-link toc-link--sub">Get Report Status</a>
+<a href="#section-9" class="toc-link ">Integrity API</a>
+<a href="#section-10" class="toc-link ">Streaming API</a>
+<a href="#section-11" class="toc-link ">Error Handling</a>
+<a href="#section-12" class="toc-link ">Client Library (Python)</a>
+<a href="#section-13" class="toc-link ">Rate Limiting and Quotas</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

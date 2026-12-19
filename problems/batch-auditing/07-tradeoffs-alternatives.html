@@ -77,7 +77,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -86,63 +86,278 @@
 
       <article class="gen-article markdown-content">
         <h1>Database Batch Auditing Service - Tradeoffs and Alternatives</h1>
-<h2 id="section-0">CDC Approach Tradeoffs</h2>
-<h3 id="section-1">Log-Based CDC (Chosen)</h3>
+<h2 id="section-0">How to Frame the Decisions</h2>
+<p>Every major decision in an auditing system trades between three things:</p>
+<ol>
+<li><strong>Completeness</strong>: capturing every change, with who/what/when attribution.</li>
+<li><strong>Source impact</strong>: overhead on the production databases being audited.</li>
+<li><strong>Cost and operability</strong>: storage, infrastructure, and team effort over 7 years.</li>
+</ol>
+<p>The sections below walk through the main choices and when the alternative would win.</p>
+<h2 id="section-1">Capture Mechanism</h2>
+<h3 id="section-2">Log-Based CDC (Chosen)</h3>
+<p>Read the database&#39;s own transaction log (PostgreSQL WAL, MySQL binlog, Oracle redo, SQL Server transaction log).</p>
 <p><strong>Advantages</strong>:</p>
 <ul>
-<li>Low database overhead</li>
-<li>Real-time capture</li>
-<li>No schema changes</li>
-<li>Reliable</li>
+<li>Low database overhead (no extra writes in the transaction path)</li>
+<li>Captures every committed change, including those made by ad-hoc SQL</li>
+<li>No schema changes to audited tables</li>
+<li>Exact commit ordering via LSN / binlog position</li>
 </ul>
 <p><strong>Disadvantages</strong>:</p>
 <ul>
-<li>Database-specific</li>
-<li>Complex setup</li>
-<li>Log retention dependency</li>
+<li>Database-specific setup (logical decoding, <code>binlog_format=ROW</code>, supplemental logging)</li>
+<li>Complex to operate (slots, offsets, snapshots)</li>
+<li>Dependent on log retention; a long outage can create a gap</li>
+<li>Weak user attribution when apps share a service account</li>
 </ul>
-<h3 id="section-2">Trigger-Based CDC</h3>
+<h3 id="section-3">Trigger-Based CDC</h3>
+<p><code>AFTER INSERT/UPDATE/DELETE</code> triggers write to an audit table inside the same transaction.</p>
 <p><strong>Advantages</strong>:</p>
 <ul>
-<li>Database-agnostic</li>
-<li>Simple implementation</li>
-<li>Immediate capture</li>
+<li>Database-agnostic in concept, easy to reason about</li>
+<li>Transactional: the audit row commits if and only if the change commits</li>
+<li>Can read session variables to capture the application user</li>
 </ul>
 <p><strong>Disadvantages</strong>:</p>
 <ul>
-<li>High overhead (10-30%)</li>
-<li>Schema changes required</li>
-<li>Performance impact</li>
+<li>High overhead (10-30% more write latency, roughly double the write I/O)</li>
+<li>Schema changes required on every audited table</li>
+<li>Bulk updates multiply cost: one statement writing 1M rows produces 1M trigger rows</li>
+<li>Triggers can be disabled by anyone with DDL rights, which weakens the audit guarantee</li>
 </ul>
-<h2 id="section-3">Alternative Systems</h2>
-<h3 id="section-4">1. Debezium (Chosen)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Pros:
-<span class="hljs-bullet">+</span> Kafka integration
-<span class="hljs-bullet">+</span> Multiple databases
-<span class="hljs-bullet">+</span> Active community
-<span class="hljs-bullet">+</span> Production-ready
+<h3 id="section-4">Native Database Audit Logs</h3>
+<p><code>pgaudit</code>, MySQL Enterprise Audit, Oracle Unified Auditing, SQL Server Audit.</p>
+<p><strong>Advantages</strong>:</p>
+<ul>
+<li>Captures <strong>reads and statements</strong>, not just row changes (needed for HIPAA access logging)</li>
+<li>Captures failed attempts and login events</li>
+<li>Strong user attribution (session-level)</li>
+</ul>
+<p><strong>Disadvantages</strong>:</p>
+<ul>
+<li>Statement-level, so usually no before/after row images</li>
+<li>Verbose; logging every SELECT can produce more data than the database itself</li>
+<li>Formats differ widely across engines</li>
+</ul>
+<h3 id="section-5">Comparison</h3>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th>Log CDC</th>
+<th>Triggers</th>
+<th>Native audit</th>
+<th>Application-level</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Source overhead</td>
+<td>~1-3%</td>
+<td>10-30%</td>
+<td>5-15%</td>
+<td>Varies</td>
+</tr>
+<tr>
+<td>Before/after images</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Rarely</td>
+<td>If coded</td>
+</tr>
+<tr>
+<td>Catches ad-hoc SQL</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td><strong>No</strong></td>
+</tr>
+<tr>
+<td>Captures reads</td>
+<td>No</td>
+<td>No</td>
+<td>Yes</td>
+<td>If coded</td>
+</tr>
+<tr>
+<td>Human attribution</td>
+<td>Weak</td>
+<td>Medium</td>
+<td>Strong</td>
+<td>Strong</td>
+</tr>
+<tr>
+<td>Tamper resistance</td>
+<td>High</td>
+<td>Low</td>
+<td>Medium</td>
+<td>Low</td>
+</tr>
+</tbody></table>
+<p><strong>Recommended hybrid:</strong> log CDC for row changes, plus native audit logs filtered to DDL, privilege changes, and reads of restricted tables. The two streams are joined on transaction or session id. That covers what each one misses without paying for full statement logging.</p>
+<h2 id="section-6">CDC Platform</h2>
+<h3 id="section-7">1. Debezium (Chosen)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Pros</span>:
++ <span class="hljs-title class_">Kafka</span> integration (<span class="hljs-title class_">Kafka</span> <span class="hljs-title class_">Connect</span>, exactly-once source support)
++ <span class="hljs-title class_">Multiple</span> databases <span class="hljs-keyword">with</span> one event format
++ <span class="hljs-title class_">Active</span> community, production-proven
++ <span class="hljs-title class_">Handles</span> initial snapshots and schema history
 
-Cons:
-<span class="hljs-bullet">-</span> Kafka dependency
-<span class="hljs-bullet">-</span> Operational complexity</code></pre></div><h3 id="section-5">2. AWS DMS</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Pros:
-<span class="hljs-bullet">+</span> Managed service
-<span class="hljs-bullet">+</span> No infrastructure
-<span class="hljs-bullet">+</span> AWS integration
+<span class="hljs-title class_">Cons</span>:
+- <span class="hljs-title class_">Kafka</span> dependency
+- <span class="hljs-title class_">Operational</span> complexity (<span class="hljs-title class_">Connect</span> cluster, offsets, slot management)
+- <span class="hljs-title class_">Oracle</span> connector needs <span class="hljs-title class_">LogMiner</span> or <span class="hljs-title class_">XStream</span> tuning</code></pre></div><h3 id="section-8">2. AWS DMS</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Pros</span>:
++ <span class="hljs-title class_">Managed</span> service
++ <span class="hljs-title class_">No</span> infrastructure
++ AWS integration (<span class="hljs-title class_">Kinesis</span>, <span class="hljs-title class_">S3</span>, <span class="hljs-title class_">Redshift</span> targets)
 
-Cons:
-<span class="hljs-bullet">-</span> Vendor lock-in
-<span class="hljs-bullet">-</span> Cost at scale
-<span class="hljs-bullet">-</span> Limited customization</code></pre></div><h3 id="section-6">3. Custom Triggers</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Pros:
-<span class="hljs-bullet">+</span> Full control
-<span class="hljs-bullet">+</span> Simple setup
-<span class="hljs-bullet">+</span> No external tools
+<span class="hljs-title class_">Cons</span>:
+- <span class="hljs-title class_">Vendor</span> lock-<span class="hljs-keyword">in</span>
+- <span class="hljs-title class_">Cost</span> at scale (instance hours per replication task)
+- <span class="hljs-title class_">Limited</span> customization of event format and enrichment
+- <span class="hljs-title class_">Less</span> control over exact ordering and offsets</code></pre></div><h3 id="section-9">3. Custom Triggers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Pros</span>:
++ <span class="hljs-title class_">Full</span> control
++ <span class="hljs-title class_">Simple</span> setup <span class="hljs-keyword">for</span> a handful of tables
++ <span class="hljs-title class_">No</span> <span class="hljs-keyword">external</span> tools
 
-Cons:
-<span class="hljs-bullet">-</span> Performance overhead
-<span class="hljs-bullet">-</span> Maintenance burden
-<span class="hljs-bullet">-</span> Database coupling</code></pre></div><p>This analysis helps choose the right auditing approach based on requirements.</p>
+<span class="hljs-title class_">Cons</span>:
+- <span class="hljs-title class_">Performance</span> overhead
+- <span class="hljs-title class_">Maintenance</span> burden across <span class="hljs-number">100</span>,<span class="hljs-number">000</span> tables
+- <span class="hljs-title class_">Database</span> coupling</code></pre></div><p><strong>When to pick DMS:</strong> a small team, all sources on one cloud, and fewer than ~50 databases. The operational savings beat flexibility. <strong>When to pick triggers:</strong> a few low-traffic regulated tables where transactional atomicity of the audit row is a legal requirement.</p>
+<h2 id="section-10">Storage Engine</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Strengths</th>
+<th>Weaknesses</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>ClickHouse</strong> (chosen)</td>
+<td>Very fast scans, 5-10x compression, high insert rate</td>
+<td>Not transactional; operationally specialised</td>
+<td>Best fit for append-only analytics</td>
+</tr>
+<tr>
+<td>Elasticsearch / OpenSearch</td>
+<td>Full-text search on values</td>
+<td>3-5x more storage, slower aggregations, heap tuning</td>
+<td>Good for free-text search, costly at 1B/day</td>
+</tr>
+<tr>
+<td>PostgreSQL / TimescaleDB</td>
+<td>Familiar, SQL, constraints</td>
+<td>Row-store bloat, index maintenance at 1B rows/day</td>
+<td>Fine below ~50M changes/day</td>
+</tr>
+<tr>
+<td>Cassandra / DynamoDB</td>
+<td>Massive write scale, simple key lookups</td>
+<td>Poor ad-hoc filtering and aggregation</td>
+<td>Good only for &quot;history by key&quot;</td>
+</tr>
+<tr>
+<td>Data lake only (Parquet + Trino)</td>
+<td>Cheapest, unlimited</td>
+<td>Seconds-to-minutes latency, no real-time</td>
+<td>Used as the cold tier</td>
+</tr>
+<tr>
+<td>Ledger DB (e.g., QLDB-style)</td>
+<td>Built-in cryptographic verification</td>
+<td>Throughput limits, lock-in, some offerings retired</td>
+<td>Hash chaining gives the same guarantee</td>
+</tr>
+</tbody></table>
+<h2 id="section-11">Immutability Mechanism</h2>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Protects against</th>
+<th>Gaps</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Revoke UPDATE/DELETE grants</td>
+<td>Accidental changes, most insiders</td>
+<td>Superusers</td>
+</tr>
+<tr>
+<td>Hash chain + Merkle seals (chosen)</td>
+<td>Detects any modification, insertion, or deletion</td>
+<td>Detects only; does not prevent</td>
+</tr>
+<tr>
+<td>WORM object storage (Object Lock compliance mode)</td>
+<td>Deletion, even by account root</td>
+<td>Only covers the archive tier</td>
+</tr>
+<tr>
+<td>External anchoring (timestamp authority, public chain)</td>
+<td>Rewrites of the whole chain by an operator</td>
+<td>Extra cost and dependency</td>
+</tr>
+</tbody></table>
+<p>Use the layers together. Permissions prevent casual changes, seals detect tampering, WORM storage makes the archive legally immutable, and a daily external anchor stops even the operators from rewriting history unnoticed.</p>
+<h2 id="section-12">Processing Model</h2>
+<h3 id="section-13">Streaming (Chosen) vs. Pure Batch</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Streaming</span> (<span class="hljs-title class_">Kafka</span> → processors → <span class="hljs-title class_">ClickHouse</span>):
++ <span class="hljs-title class_">Anomaly</span> alerts within a minute
++ <span class="hljs-title class_">Smooth</span> resource usage
+- <span class="hljs-title class_">More</span> moving parts, exactly-once <span class="hljs-keyword">is</span> harder
+
+<span class="hljs-title class_">Nightly</span> batch (dump logs → <span class="hljs-title class_">Spark</span> → warehouse):
++ <span class="hljs-title class_">Simple</span>, cheap, easy to reprocess
+- <span class="hljs-title class_">Mass</span> deletion discovered the next morning
+- <span class="hljs-title class_">Large</span> daily spikes <span class="hljs-keyword">in</span> compute</code></pre></div><p>The name says &quot;batch auditing&quot;, but the right answer is <strong>stream for capture and alerting, batch for reports and reconciliation</strong>. Compliance reports, archive exports, and completeness checks run as scheduled batch jobs over the streamed data.</p>
+<h2 id="section-14">Full Row vs. Diff Storage</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Storage</th>
+<th>Point-in-time reconstruction</th>
+<th>Query &quot;who changed column X&quot;</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Full before + after rows</td>
+<td>2-3x larger</td>
+<td>Trivial</td>
+<td>Requires diffing</td>
+</tr>
+<tr>
+<td>Changed columns only (chosen)</td>
+<td>Smallest</td>
+<td>Needs snapshot + replay</td>
+<td>Direct</td>
+</tr>
+<tr>
+<td>After image only</td>
+<td>Small</td>
+<td>Needs full replay</td>
+<td>Requires previous row</td>
+</tr>
+</tbody></table>
+<p>Diff storage plus a <strong>weekly full snapshot</strong> per table bounds the replay to at most 7 days of changes.</p>
+<h2 id="section-15">Masking Before vs. After Storage</h2>
+<ul>
+<li><strong>Mask before storage (chosen):</strong> raw PII never reaches the audit store, which shrinks the regulatory footprint. It is harder to investigate the actual values, so a tokenization vault allows controlled reveal.</li>
+<li><strong>Store raw, mask on read:</strong> maximum investigative power, but the audit store becomes the most sensitive database in the company and a GDPR erasure nightmare.</li>
+</ul>
+<h2 id="section-16">Interview Talking Points</h2>
+<ul>
+<li><strong>No single capture method is complete.</strong> Pair log CDC with filtered native audit logs.</li>
+<li><strong>Triggers fail on overhead and on tamper resistance</strong>, not just performance.</li>
+<li><strong>Use defence in depth for immutability</strong>: prevent, detect, legally lock, and externally anchor.</li>
+<li><strong>Stream to capture, batch to report.</strong> That resolves the &quot;batch auditing&quot; naming tension.</li>
+</ul>
+
 
       </article>
 
@@ -156,17 +371,40 @@ Cons:
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">CDC Approach Tradeoffs</a>
-<a href="#section-1" class="toc-link toc-link--sub">Log-Based CDC (Chosen)</a>
-<a href="#section-2" class="toc-link toc-link--sub">Trigger-Based CDC</a>
-<a href="#section-3" class="toc-link ">Alternative Systems</a>
-<a href="#section-4" class="toc-link toc-link--sub">1. Debezium (Chosen)</a>
-<a href="#section-5" class="toc-link toc-link--sub">2. AWS DMS</a>
-<a href="#section-6" class="toc-link toc-link--sub">3. Custom Triggers</a>
+        <a href="#section-0" class="toc-link ">How to Frame the Decisions</a>
+<a href="#section-1" class="toc-link ">Capture Mechanism</a>
+<a href="#section-2" class="toc-link toc-link--sub">Log-Based CDC (Chosen)</a>
+<a href="#section-3" class="toc-link toc-link--sub">Trigger-Based CDC</a>
+<a href="#section-4" class="toc-link toc-link--sub">Native Database Audit Logs</a>
+<a href="#section-5" class="toc-link toc-link--sub">Comparison</a>
+<a href="#section-6" class="toc-link ">CDC Platform</a>
+<a href="#section-7" class="toc-link toc-link--sub">1. Debezium (Chosen)</a>
+<a href="#section-8" class="toc-link toc-link--sub">2. AWS DMS</a>
+<a href="#section-9" class="toc-link toc-link--sub">3. Custom Triggers</a>
+<a href="#section-10" class="toc-link ">Storage Engine</a>
+<a href="#section-11" class="toc-link ">Immutability Mechanism</a>
+<a href="#section-12" class="toc-link ">Processing Model</a>
+<a href="#section-13" class="toc-link toc-link--sub">Streaming (Chosen) vs. Pure Batch</a>
+<a href="#section-14" class="toc-link ">Full Row vs. Diff Storage</a>
+<a href="#section-15" class="toc-link ">Masking Before vs. After Storage</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>
