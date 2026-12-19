@@ -1,4 +1,4 @@
-Read on web-interface [Here](https://sharma18b.github.io/SystemDesignGuide/)
+Read on the web: [learnsystemdesign.in](https://learnsystemdesign.in/)
 
 # System Design Problems - Comprehensive Study Guide
 
