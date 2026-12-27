@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Youtube Netflix</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -85,81 +100,356 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design YouTube/Netflix - Tradeoffs and Alternatives</h1>
-<h2 id="section-0">Core Decisions</h2>
-<h3 id="section-1">1. Transcoding: On-Upload vs On-Demand</h3>
-<h4>On-Upload (Chosen)</h4>
-<p><strong>Pros</strong>: Fast playback start, predictable quality
-<strong>Cons</strong>: High upfront cost, storage overhead</p>
-<p><strong>Decision</strong>: Transcode on upload</p>
+        <h2 id="section-0">How to Frame Trade-offs</h2>
+<p>YouTube and Netflix solve the same problem with different constraints, and many decisions flip between them:</p>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>YouTube (UGC)</th>
+<th>Netflix (licensed catalog)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Catalog size</td>
+<td>Hundreds of millions of videos</td>
+<td>Thousands of titles</td>
+</tr>
+<tr>
+<td>Upload rate</td>
+<td>500 hours/minute</td>
+<td>A few titles per day</td>
+</tr>
+<tr>
+<td>Popularity</td>
+<td>Unpredictable, viral</td>
+<td>Predictable from release schedule</td>
+</tr>
+<tr>
+<td>Encode budget per title</td>
+<td>Low (most videos are rarely watched)</td>
+<td>Very high (every title is watched heavily)</td>
+</tr>
+<tr>
+<td>Content protection</td>
+<td>Mostly none; DRM for paid content</td>
+<td>DRM on everything</td>
+</tr>
+</tbody></table>
+<p>Stating which variant you are designing before choosing is the single most useful thing to do in an interview.</p>
+<h2 id="section-1">1. Transcoding: On-Upload vs On-Demand</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>On-Upload (Chosen)</th>
+<th>On-Demand (Just-in-Time)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Start latency</td>
+<td>Fast: renditions exist already</td>
+<td>First viewer waits or gets low quality</td>
+</tr>
+<tr>
+<td>Compute cost</td>
+<td>Paid for every upload, even unwatched ones</td>
+<td>Paid only for videos actually watched</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>All renditions stored</td>
+<td>Only originals + cached renditions</td>
+</tr>
+<tr>
+<td>Complexity</td>
+<td>Batch pipeline</td>
+<td>Real-time encode path, cache coordination</td>
+</tr>
+</tbody></table>
+<p><strong>Decision: hybrid, weighted toward on-upload.</strong></p>
 <ul>
-<li>Better user experience</li>
-<li>Predictable costs</li>
-<li>Storage cost acceptable</li>
+<li>Encode a baseline ladder (H.264 360p–1080p) on upload so every video is instantly playable.</li>
+<li>Encode expensive codecs (AV1/VP9) and 4K <strong>lazily</strong> once a video crosses a view threshold.</li>
+<li>Just-in-time <strong>packaging</strong> (generating HLS or DASH manifests from the same CMAF segments on the fly) is cheap and avoids storing two copies.</li>
 </ul>
-<h3 id="section-2">2. Streaming: HLS vs DASH</h3>
-<h4>HLS (HTTP Live Streaming)</h4>
-<p><strong>Pros</strong>: Wide support, simple, Apple standard
-<strong>Cons</strong>: Higher latency for live</p>
-<h4>DASH (Dynamic Adaptive Streaming)</h4>
-<p><strong>Pros</strong>: Industry standard, better for live
-<strong>Cons</strong>: Complex implementation</p>
-<p><strong>Decision</strong>: Support both HLS and DASH</p>
+<h2 id="section-2">2. Streaming Protocol: HLS vs DASH</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>HLS</th>
+<th>MPEG-DASH</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Device support</td>
+<td>Required on Apple devices; broad elsewhere</td>
+<td>Broad on Android, smart TVs, browsers via MSE; not native on iOS</td>
+</tr>
+<tr>
+<td>Codec flexibility</td>
+<td>Historically restrictive, now supports fMP4/HEVC</td>
+<td>Codec-agnostic</td>
+</tr>
+<tr>
+<td>DRM</td>
+<td>FairPlay</td>
+<td>Widevine, PlayReady</td>
+</tr>
+<tr>
+<td>Low latency</td>
+<td>LL-HLS</td>
+<td>LL-DASH</td>
+</tr>
+</tbody></table>
+<p><strong>Decision: package once in CMAF (fragmented MP4) and emit both HLS and DASH manifests.</strong> CMAF lets the same segment files serve both protocols, so storage and CDN cache are not doubled. The choice of manifest is made per device in the playback API.</p>
+<h2 id="section-3">3. Codec Selection</h2>
+<table>
+<thead>
+<tr>
+<th>Codec</th>
+<th>Compression vs H.264</th>
+<th>Encode Cost</th>
+<th>Device Support</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>H.264/AVC</td>
+<td>Baseline</td>
+<td>Low</td>
+<td>Universal</td>
+</tr>
+<tr>
+<td>HEVC/H.265</td>
+<td>~40–50% smaller</td>
+<td>Medium</td>
+<td>Apple, most TVs; licensing complexity</td>
+</tr>
+<tr>
+<td>VP9</td>
+<td>~30–40% smaller</td>
+<td>Medium-high</td>
+<td>Browsers, Android, TVs</td>
+</tr>
+<tr>
+<td>AV1</td>
+<td>~50% smaller</td>
+<td>High (improving with hardware)</td>
+<td>Newer devices, growing</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> always produce H.264 as the compatibility floor; add VP9/AV1 for popular content where the bandwidth saved across millions of views pays back the encode cost many times over.</p>
+<h2 id="section-4">4. Storage: Cloud Object Storage vs Self-Hosted</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Cloud object storage (Chosen for origin)</th>
+<th>Self-hosted storage clusters</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Durability</td>
+<td>11 nines, managed</td>
+<td>Must be engineered (erasure coding, repair)</td>
+</tr>
+<tr>
+<td>Elasticity</td>
+<td>Effectively unlimited</td>
+<td>Capacity planning months ahead</td>
+</tr>
+<tr>
+<td>Cost at exabyte scale</td>
+<td>Higher per GB; egress fees</td>
+<td>Lower per GB at very large scale</td>
+</tr>
+<tr>
+<td>Team effort</td>
+<td>Low</td>
+<td>Large storage engineering team</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> cloud object storage for the origin and archive, since egress from origin is small once the CDN absorbs 95%+ of traffic. At YouTube&#39;s scale a company may own its storage infrastructure, but that is justified only at that extreme.</p>
+<h2 id="section-5">5. CDN: Third-Party vs Own CDN</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Third-party CDN</th>
+<th>Own CDN / ISP-embedded appliances</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Time to market</td>
+<td>Immediate</td>
+<td>Years of build-out</td>
+</tr>
+<tr>
+<td>Cost at scale</td>
+<td>Very high at tens of TB/s</td>
+<td>Much lower per GB after investment</td>
+</tr>
+<tr>
+<td>Control</td>
+<td>Limited (cache policy, steering)</td>
+<td>Full control of placement and steering</td>
+</tr>
+<tr>
+<td>Coverage</td>
+<td>Global day one</td>
+<td>Requires ISP partnerships</td>
+</tr>
+</tbody></table>
+<p><strong>Decision: start with third-party CDNs (multi-CDN for redundancy), then move the highest-volume regions to an owned CDN with ISP-embedded caches.</strong> This is the path Netflix took with Open Connect. A multi-CDN setup also lets the playback API steer traffic away from a CDN that is degrading.</p>
+<h2 id="section-6">6. Metadata Store: Relational vs NoSQL</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Sharded relational</th>
+<th>Wide-column (Cassandra)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Transactions</td>
+<td>Yes, within a shard</td>
+<td>Lightweight transactions only</td>
+</tr>
+<tr>
+<td>Query flexibility</td>
+<td>Joins, secondary indexes</td>
+<td>Query-driven table design</td>
+</tr>
+<tr>
+<td>Write throughput</td>
+<td>Moderate per shard</td>
+<td>Very high</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Videos, channels, ownership, visibility</td>
+<td>Watch history, resume position, comments</td>
+</tr>
+</tbody></table>
+<p><strong>Decision: polyglot persistence.</strong> Metadata that must be strongly consistent (visibility, ownership, takedowns) lives in sharded relational storage; high-velocity per-user activity lives in Cassandra.</p>
+<h2 id="section-7">7. View Counting: Exact and Synchronous vs Approximate and Asynchronous</h2>
 <ul>
-<li>HLS for VOD</li>
-<li>DASH for live streaming</li>
+<li><strong>Synchronous <code>UPDATE ... SET views = views + 1</code></strong> gives exact counts but creates row-lock hotspots on viral videos.</li>
+<li><strong>Asynchronous stream aggregation</strong> (Kafka → windowed counts → batched writes) scales and allows fraud filtering before counting.</li>
 </ul>
-<h3 id="section-3">3. Storage: Self-Hosted vs Cloud</h3>
-<h4>Cloud (S3) - Chosen</h4>
-<p><strong>Pros</strong>: Infinite scalability, 11 9&#39;s durability, CDN integration
-<strong>Cons</strong>: Egress costs, vendor lock-in</p>
-<p><strong>Decision</strong>: S3 for storage</p>
+<p><strong>Decision: asynchronous.</strong> Display counts lag by seconds to minutes; the warehouse total used for creator payments is computed after deduplication and bot filtering. Many platforms visibly &quot;freeze&quot; a count for a while for exactly this reason.</p>
+<h2 id="section-8">8. Recommendations: Collaborative vs Content-Based vs Deep Learning</h2>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Strength</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Collaborative filtering</td>
+<td>Captures taste from co-watching</td>
+<td>Cold start for new videos/users</td>
+</tr>
+<tr>
+<td>Content-based</td>
+<td>Works for new uploads using metadata, audio, visual features</td>
+<td>Narrow (&quot;more of the same&quot;)</td>
+</tr>
+<tr>
+<td>Deep two-tower retrieval + ranking</td>
+<td>Combines signals, optimizes watch time</td>
+<td>Training cost, harder to explain</td>
+</tr>
+</tbody></table>
+<p><strong>Decision: two-stage deep learning system</strong> using collaborative and content features: candidate retrieval (embeddings + ANN) then a ranking model. Content features solve cold start; exploration slots avoid filter bubbles.</p>
+<p>Optimizing purely for clicks rewards clickbait; optimizing for <strong>watch time and satisfaction surveys</strong> is a deliberate product trade-off.</p>
+<h2 id="section-9">9. Monolith vs Microservices</h2>
+<p><strong>Decision: microservices</strong> along clear boundaries — upload, transcoding, playback, metadata, search, recommendations, comments, telemetry. They scale very differently (transcoding is batch GPU compute; playback is latency-critical), so independent scaling and deployment justify the operational overhead. A small team building an MVP should start with a modular monolith plus a separate transcoding worker.</p>
+<h2 id="section-10">10. Push vs Pull CDN Population</h2>
 <ul>
-<li>Cost-effective at scale</li>
-<li>Proven reliability</li>
-<li>Easy CDN integration</li>
+<li><strong>Push / pre-positioning</strong>: ideal for Netflix — the catalog and release dates are known, so content is filled overnight.</li>
+<li><strong>Pull-through</strong>: ideal for YouTube — content is cached on first request because popularity cannot be predicted.</li>
 </ul>
-<h3 id="section-4">4. CDN: Self-Hosted vs Third-Party</h3>
-<h4>Third-Party (Chosen)</h4>
-<p><strong>Pros</strong>: Global coverage, proven performance
-<strong>Cons</strong>: High cost ($500M/month)</p>
-<p><strong>Decision</strong>: Use CloudFront/Akamai</p>
+<p><strong>Decision:</strong> pull-through by default, plus proactive pushing for scheduled premieres, trending videos and major releases.</p>
+<h2 id="section-11">11. Segment Duration</h2>
+<table>
+<thead>
+<tr>
+<th>Shorter segments (1–2 s)</th>
+<th>Longer segments (6–10 s)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Faster startup and quicker bitrate adaptation</td>
+<td>Better compression efficiency</td>
+</tr>
+<tr>
+<td>Lower live latency</td>
+<td>Fewer requests and less CDN overhead</td>
+</tr>
+<tr>
+<td>More requests and manifest entries</td>
+<td>Slower reaction to bandwidth changes</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> around 4 s for video on demand, 1–2 s (or chunked CMAF) for live.</p>
+<h2 id="section-12">Summary Table</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Choice</th>
+<th>Main Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Transcoding</td>
+<td>Baseline on upload, premium codecs on demand</td>
+<td>Instant playability, cost proportional to views</td>
+</tr>
+<tr>
+<td>Packaging</td>
+<td>CMAF with HLS + DASH manifests</td>
+<td>One copy of segments for all devices</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Cloud object storage + tiering</td>
+<td>Durability and elasticity</td>
+</tr>
+<tr>
+<td>CDN</td>
+<td>Multi-CDN → owned + ISP-embedded</td>
+<td>Egress cost and control at scale</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td>Sharded relational + Cassandra</td>
+<td>Consistency where needed, throughput elsewhere</td>
+</tr>
+<tr>
+<td>Counters</td>
+<td>Async stream aggregation</td>
+<td>Hot-key avoidance and fraud filtering</td>
+</tr>
+<tr>
+<td>Recommendations</td>
+<td>Retrieval + ranking</td>
+<td>Bounded online latency</td>
+</tr>
+</tbody></table>
+<h2 id="section-13">Interview Talking Points</h2>
 <ul>
-<li>200+ edge locations</li>
-<li>95%+ hit rate</li>
-<li>Focus on core product</li>
+<li>Say whether you are designing YouTube or Netflix; many choices flip.</li>
+<li>Tie every decision to a number: egress cost, view distribution, encode cost.</li>
+<li>Prefer hybrids that make cost proportional to usage (lazy premium encodes, pull-through caching).</li>
+<li>Name what you give up: count freshness, first-viewer latency on rare videos, operational complexity.</li>
 </ul>
-<h3 id="section-5">5. Recommendation: Collaborative vs Content-Based</h3>
-<h4>Hybrid (Chosen)</h4>
-<p><strong>Pros</strong>: Best of both worlds
-<strong>Cons</strong>: Complex implementation</p>
-<p><strong>Decision</strong>: Hybrid approach</p>
-<ul>
-<li>Collaborative filtering for similar users</li>
-<li>Content-based for similar videos</li>
-<li>Neural networks for deep learning</li>
-</ul>
-<h2 id="section-6">Alternative Architectures</h2>
-<h3 id="section-7">Monolith vs Microservices</h3>
-<h4>Microservices (Chosen)</h4>
-<p><strong>Pros</strong>: Independent scaling, fault isolation
-<strong>Cons</strong>: Operational complexity</p>
-<p><strong>Decision</strong>: Microservices</p>
-<ul>
-<li>Upload, Streaming, Recommendation services</li>
-<li>Independent scaling</li>
-</ul>
-<h3 id="section-8">Transcoding: CPU vs GPU</h3>
-<h4>GPU (Chosen)</h4>
-<p><strong>Pros</strong>: 10x faster, cost-effective
-<strong>Cons</strong>: Higher upfront cost</p>
-<p><strong>Decision</strong>: GPU acceleration</p>
-<ul>
-<li>Faster transcoding</li>
-<li>Lower operational cost</li>
-<li>Better quality</li>
-</ul>
-<p>This analysis provides the foundation for YouTube/Netflix architecture decisions.</p>
+
+
 
       </article>
 
@@ -173,19 +463,38 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Core Decisions</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Transcoding: On-Upload vs On-Demand</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Streaming: HLS vs DASH</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Storage: Self-Hosted vs Cloud</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. CDN: Self-Hosted vs Third-Party</a>
-<a href="#section-5" class="toc-link toc-link--sub">5. Recommendation: Collaborative vs Content-Based</a>
-<a href="#section-6" class="toc-link ">Alternative Architectures</a>
-<a href="#section-7" class="toc-link toc-link--sub">Monolith vs Microservices</a>
-<a href="#section-8" class="toc-link toc-link--sub">Transcoding: CPU vs GPU</a>
+        <a href="#section-0" class="toc-link ">How to Frame Trade-offs</a>
+<a href="#section-1" class="toc-link ">1. Transcoding: On-Upload vs On-Demand</a>
+<a href="#section-2" class="toc-link ">2. Streaming Protocol: HLS vs DASH</a>
+<a href="#section-3" class="toc-link ">3. Codec Selection</a>
+<a href="#section-4" class="toc-link ">4. Storage: Cloud Object Storage vs Self-Hosted</a>
+<a href="#section-5" class="toc-link ">5. CDN: Third-Party vs Own CDN</a>
+<a href="#section-6" class="toc-link ">6. Metadata Store: Relational vs NoSQL</a>
+<a href="#section-7" class="toc-link ">7. View Counting: Exact and Synchronous vs Approximate and Asynchronous</a>
+<a href="#section-8" class="toc-link ">8. Recommendations: Collaborative vs Content-Based vs Deep Learning</a>
+<a href="#section-9" class="toc-link ">9. Monolith vs Microservices</a>
+<a href="#section-10" class="toc-link ">10. Push vs Pull CDN Population</a>
+<a href="#section-11" class="toc-link ">11. Segment Duration</a>
+<a href="#section-12" class="toc-link ">Summary Table</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

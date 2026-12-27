@@ -1,0 +1,153 @@
+{
+  "slug": "facebook-newsfeed",
+  "title": "Design Facebook News Feed",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "2 billion daily users generate about 100 billion feed requests per day (scrolls, refreshes and pagination included). What is the average feed request rate per second?",
+      "answer": 1157000,
+      "tolerance": 0.2,
+      "unit": "reads/sec",
+      "explain": "100B / 86,400 s ≈ 1.16M feed requests/sec on average, with peaks several times higher. That works out to ~50 requests per user per day once scrolling and pagination are counted."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "Why does Facebook's feed rely more on pull-at-read-time plus ranking than Twitter-style pure push?",
+      "options": [
+        "Facebook has fewer posts",
+        "Each user has hundreds of friends, pages and groups, and the feed is heavily ranked, so candidates are gathered and scored at read time",
+        "Push cannot work with MySQL",
+        "Ranking is done on the client"
+      ],
+      "answer": 1,
+      "explain": "With ~338 friends plus pages and groups, pushing every post everywhere is expensive and the final order is ML-ranked anyway. Gathering candidates (with caching) and ranking at read time gives freshness and relevance."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "04-database-design",
+      "q": "What is TAO in Facebook's architecture?",
+      "options": [
+        "A message queue",
+        "A graph-aware, read-optimized caching layer over sharded MySQL for objects and associations",
+        "A machine learning ranking model",
+        "A CDN"
+      ],
+      "answer": 1,
+      "explain": "TAO models users, posts and pages as objects and edges (friend, like, authored) as associations, serving billions of graph reads per second from cache in front of MySQL."
+    },
+    {
+      "id": "q4",
+      "type": "multi",
+      "section": "03-architecture",
+      "q": "Which steps belong in the feed ranking pipeline? Select all that apply.",
+      "options": [
+        "Candidate generation from friends, pages and groups",
+        "Feature extraction (affinity, recency, post type, engagement)",
+        "Scoring with an ML model and applying diversity rules",
+        "Deleting posts the user has not liked"
+      ],
+      "answers": [
+        0,
+        1,
+        2
+      ],
+      "explain": "Ranking typically has candidate generation, lightweight filtering, heavy scoring and final re-ranking for diversity and integrity. Unliked posts are simply ranked lower, not deleted."
+    },
+    {
+      "id": "q5",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "What is the main downside of a purely chronological feed at Facebook scale?",
+      "options": [
+        "It is impossible to implement",
+        "Users see many low-relevance posts and miss important ones from close friends",
+        "It uses more storage",
+        "It cannot be paginated"
+      ],
+      "answer": 1,
+      "explain": "With hundreds of sources, chronological order buries meaningful content. Ranking increases relevance at the cost of complexity and transparency."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "05-api-design",
+      "q": "A client scrolls the feed. What should the next-page request carry?",
+      "options": [
+        "A page number",
+        "An opaque cursor that captures the ranked session state",
+        "The full list of already-seen post IDs in the URL",
+        "Nothing; the server remembers the scroll position by IP"
+      ],
+      "answer": 1,
+      "explain": "Ranked feeds are not stable lists. An opaque cursor lets the server continue the ranked session and avoid duplicates without exposing internals."
+    },
+    {
+      "id": "q7",
+      "type": "numeric",
+      "section": "06-scaling-considerations",
+      "q": "A feed request hydrates about 20 posts and each post needs about 4 cache lookups (post, author, counts, media). At ~1.16M feed requests/sec, how many cache lookups per second is that?",
+      "answer": 92800000,
+      "tolerance": 0.25,
+      "unit": "lookups/sec",
+      "explain": "1.16M × 20 × 4 ≈ 93M lookups/sec (~23M post hydrations/sec × 4). This is why batched multi-get, local in-process caches and graph-aware caching tiers are essential."
+    },
+    {
+      "id": "q8",
+      "type": "multi",
+      "section": "06-scaling-considerations",
+      "q": "Which techniques keep the feed responsive under load? Select all that apply.",
+      "options": [
+        "Batch and parallelize hydration calls",
+        "Precompute candidate lists for very active users",
+        "Degrade gracefully by using a simpler ranking model when overloaded",
+        "Run the full ML model synchronously for every candidate regardless of load"
+      ],
+      "answers": [
+        0,
+        1,
+        2
+      ],
+      "explain": "Batching, precomputation and graceful degradation keep tail latency in check. Running the heaviest model on every candidate under overload would blow the latency budget."
+    },
+    {
+      "id": "q9",
+      "type": "mcq",
+      "section": "09-security-privacy",
+      "q": "Where must privacy (audience) checks for a post happen?",
+      "options": [
+        "Only when the post is created",
+        "On every read path, before a post is shown to a viewer",
+        "Only in the mobile app",
+        "Never; all posts are public"
+      ],
+      "answer": 1,
+      "explain": "Audience settings and blocks can change after posting, so visibility must be enforced at read time, typically in the feed service or the data access layer."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Explain how you would make the feed feel real-time when a close friend posts, without rebuilding everyone's feed on every post.",
+      "hints": [
+        "Separate \"notify the client\" from \"re-rank everything\".",
+        "Consider what is cached and when it is invalidated."
+      ],
+      "answer": "When a post is created, publish an event. For viewers who are online and have high affinity with the author, push a lightweight \"new posts available\" signal over the existing real-time channel (MQTT or WebSocket) rather than re-ranking their feed immediately.\n\nWhen the viewer pulls to refresh, the feed service gathers fresh candidates, including the new post, and ranks them. Cached candidate lists get a short TTL or are invalidated for high-affinity viewers only. This keeps writes cheap, makes important posts appear quickly, and avoids re-ranking billions of feeds per minute."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "10-interview-tips",
+      "q": "How would you answer \"How do you measure whether a feed change is good?\"",
+      "hints": [
+        "Think about online experiments and guardrail metrics."
+      ],
+      "answer": "Run the change as an A/B experiment on a small user percentage. Measure primary engagement metrics (meaningful interactions, time well spent, return visits) and guardrail metrics (latency, crash rate, reports, hides, integrity violations).\n\nCheck for novelty effects by running long enough, segment results by region and user type, and roll out gradually. Offline metrics such as ranking accuracy guide model development, but online experiments decide launches."
+    }
+  ]
+}

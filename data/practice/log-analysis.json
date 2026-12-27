@@ -1,0 +1,150 @@
+{
+ "slug": "log-analysis",
+ "title": "Design a Log Analysis System",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The platform ingests about 100 billion log lines per day. What is the sustained average rate?",
+   "answer": 1157000,
+   "tolerance": 0.2,
+   "unit": "logs/sec",
+   "explain": "100,000,000,000 / 86,400 s ≈ 1.16 million logs/second, the \"1M/s sustained\" target. The design peak is about 3M/s (≈2.5x average)."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The hot tier keeps 7 days on SSD with 2 copies (primary plus one replica) and about 1.3x index overhead, at 10 TB/day of ingested data. Roughly how much SSD does it need?",
+   "answer": 180,
+   "tolerance": 0.25,
+   "unit": "TB",
+   "explain": "10 TB/day × 7 days × 2 copies × 1.3 ≈ 182 TB. Keeping 90 days on SSD instead would need over 2 PB, which is why the design keeps only 7 days hot, where ~90% of queries land."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "There are 50,000 alert rules, each evaluated once per minute. How many evaluations per second is that?",
+   "answer": 833,
+   "tolerance": 0.25,
+   "unit": "evaluations/sec",
+   "explain": "50,000 / 60 s ≈ 833 evaluations/second. Evaluating these as streaming filters on the pipeline is much cheaper than running 833 search queries per second against the index."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why is Kafka placed between the collection agents and the indexing tier?",
+   "options": [
+    "To make search faster",
+    "It absorbs traffic spikes and indexing slowdowns, and its 72-hour retention lets you replay and re-index after a pipeline bug",
+    "Kafka is required by OpenSearch",
+    "To compress logs permanently"
+   ],
+   "answer": 1,
+   "explain": "The indexing tier is the slowest and most fragile part. Kafka decouples producers from it, buffers bursts, and keeps a replayable history so a mapping mistake can be fixed by re-indexing from Kafka."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "What is the typical target size for an OpenSearch/Elasticsearch shard holding log data?",
+   "options": [
+    "About 100 MB",
+    "About 10–50 GB",
+    "About 5 TB",
+    "Size does not matter"
+   ],
+   "answer": 1,
+   "explain": "Very small shards waste heap and cluster-state overhead, and very large shards make recovery and rebalancing slow. 10–50 GB is the common guideline, and index rollover by size keeps shards in that range."
+  },
+  {
+   "id": "q6",
+   "type": "multi",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which actions reduce logging cost the most? Select all that apply.",
+   "options": [
+    "Drop or sample noisy DEBUG and INFO logs at the agent or processor",
+    "Use explicit mappings so fields are not indexed twice",
+    "Keep a shorter SSD tier, for example 7 days instead of 90",
+    "Convert high-volume repetitive logs, such as \"request served\", into metrics",
+    "Index every field as both text and keyword"
+   ],
+   "answers": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "explain": "Volume reduction and smarter tiering are the biggest levers, since storage and indexing dominate cost. Indexing every field twice (the default dynamic mapping behavior) increases cost."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "When would ClickHouse be a better engine than an inverted-index search engine for logs?",
+   "options": [
+    "When most queries are free-text searches for arbitrary words",
+    "When logs are mostly structured and queries are filters and aggregations over fields",
+    "When logs must be updated in place",
+    "Never; inverted indexes are always better"
+   ],
+   "answer": 1,
+   "explain": "Columnar storage compresses structured logs very well and runs aggregations fast, at a fraction of the storage cost. Inverted indexes win for full-text search over unstructured messages."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "Where is the best place to remove passwords, tokens and personal data from logs?",
+   "options": [
+    "In the search UI when results are displayed",
+    "In the processing pipeline before indexing (and ideally in the application logger)",
+    "In the archive after 90 days",
+    "Nowhere; access control is enough"
+   ],
+   "answer": 1,
+   "explain": "Once sensitive data is indexed and replicated, removing it is very hard. Redacting in the pipeline, with patterns for tokens, card numbers and emails, prevents it from ever being stored."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Which retention layout matches the design?",
+   "options": [
+    "Everything on SSD for 7 years",
+    "Hot SSD (0–7 days), warm HDD (8–90 days), then compressed archive in object storage",
+    "Everything in Kafka forever",
+    "Only the last 24 hours are kept"
+   ],
+   "answer": 1,
+   "explain": "Index lifecycle management moves indices from hot to warm (force-merged, cheaper disks) and finally to an object-storage archive, which is the long-term source of truth and can be restored on demand."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "03-architecture",
+   "q": "Design \"live tail\": an engineer wants to see matching logs from production within 2 seconds as they arrive.",
+   "hints": [
+    "Querying the index repeatedly is too slow and expensive",
+    "Where in the pipeline are logs already flowing?",
+    "How do you protect the system from a very broad filter?"
+   ],
+   "answer": "Do not poll the search index; tap the stream instead. When an engineer opens live tail, the UI registers a filter (service, level, text match) with a live-tail service, which subscribes to the relevant Kafka topics or receives a copy of matching events from the stream processors that already run alert filters. Matching events are pushed to the browser over a WebSocket or Server-Sent Events. Because the logs are taken from the stream before indexing, latency is about a second. Protect the system with limits: a cap on events per second per session, sampling when the filter matches too much, an automatic timeout after a period of inactivity, and access control so engineers only tail services they are allowed to see. Redaction must already have happened upstream."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "The indexing cluster falls behind during a traffic spike and Kafka lag grows to 40 minutes. What happens and what do you do?",
+   "hints": [
+    "Is any data being lost?",
+    "What does a user of the search UI see?",
+    "Short-term and long-term fixes"
+   ],
+   "answer": "Thanks to Kafka, nothing is lost yet: logs are safely stored and will be indexed later, but searches show data that is 40 minutes old, which hurts incident response. First, tell users clearly with an \"indexing delayed by N minutes\" banner, and keep live tail and stream alerting working because they read the stream directly. Short term, scale out indexing consumers and nodes if partitions allow, temporarily drop or sample DEBUG logs, and prioritize error-level and critical-service topics. Make sure lag stays well within Kafka's 72-hour retention. Long term, find the cause: a noisy service, a mapping explosion from dynamic fields, or under-provisioned hot nodes. Add per-service quotas and lag-based alerts so the problem is caught at 5 minutes, not 40."
+  }
+ ]
+}

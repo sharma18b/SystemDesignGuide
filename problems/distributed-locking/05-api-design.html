@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Locking</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,19 +100,43 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Locking System - API Design</h1>
-<h2 id="section-0">API Overview</h2>
+        <h2 id="section-0">API Overview</h2>
+<p>The API is built around <strong>sessions</strong>. A client creates a session with a TTL, keeps it alive with heartbeats, and every lock it holds is tied to that session. If the client dies, the session expires and all its locks are released automatically. That makes ownership and cleanup explicit, instead of depending on every lock having its own timeout.</p>
 <h3 id="section-1">Core Lock Operations</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-function"><span class="hljs-title">AcquireLock</span><span class="hljs-params">(path, timeout, options)</span></span>
-<span class="hljs-function"><span class="hljs-title">ReleaseLock</span><span class="hljs-params">(path, fencing_token)</span></span>
-<span class="hljs-function"><span class="hljs-title">TryLock</span><span class="hljs-params">(path, options)</span></span>
-<span class="hljs-function"><span class="hljs-title">RenewLock</span><span class="hljs-params">(path, fencing_token, duration)</span></span></code></pre></div><h3 id="section-2">REST API Endpoints</h3>
-<h4>Acquire Lock</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">CreateSession<span class="hljs-punctuation">(</span>ttl<span class="hljs-punctuation">)</span>                       → session_id
+KeepAlive<span class="hljs-punctuation">(</span>session_id<span class="hljs-punctuation">)</span>                    → remaining_ttl   <span class="hljs-punctuation">(</span>streaming<span class="hljs-punctuation">)</span>
+AcquireLock<span class="hljs-punctuation">(</span>path, session, timeout, options<span class="hljs-punctuation">)</span> → fencing_token
+TryLock<span class="hljs-punctuation">(</span>path, session, options<span class="hljs-punctuation">)</span>          → fencing_token | NOT_ACQUIRED
+RenewLock<span class="hljs-punctuation">(</span>path, fencing_token, duration<span class="hljs-punctuation">)</span> → new_expiry
+ReleaseLock<span class="hljs-punctuation">(</span>path, fencing_token<span class="hljs-punctuation">)</span>         → ok
+CloseSession<span class="hljs-punctuation">(</span>session_id<span class="hljs-punctuation">)</span>                 → releases everything it holds
+Watch<span class="hljs-punctuation">(</span>path, from_revision<span class="hljs-punctuation">)</span>               → stream of events</code></pre></div><h3 id="section-2">Design Principles</h3>
+<ul>
+<li><strong>Every grant returns a fencing token.</strong> Callers must pass it to the protected resource.</li>
+<li><strong>Release and renew require the token</strong>, not just the path. A stale holder whose session expired cannot release a lock now held by someone else.</li>
+<li><strong>Idempotent writes.</strong> Each request carries a <code>request_id</code>, so retries after a timeout do not double-acquire or double-release.</li>
+<li><strong>Blocking waits are server-side</strong>, using the waiter queue and streams, never client polling loops.</li>
+</ul>
+<h2 id="section-3">REST API Endpoints</h2>
+<p>REST is offered for simplicity and for languages without gRPC support. Production clients should use gRPC streams for keep-alives and watches.</p>
+<h3 id="section-4">Create Session</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/sessions
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{ &quot;ttl_ms&quot;: 10000, &quot;client_name&quot;: &quot;billing-worker-7&quot; }
+
+Response 201:
+{
+  &quot;session_id&quot;: &quot;sess_abc123&quot;,
+  &quot;ttl_ms&quot;: 10000,
+  &quot;keepalive_interval_ms&quot;: 3000
+}</code></pre></div><h3 id="section-5">Acquire Lock</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/locks/{path}/acquire
 <span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
 
 {
   &quot;session_id&quot;: &quot;sess_abc123&quot;,
+  &quot;request_id&quot;: &quot;req_8f12&quot;,
   &quot;timeout_ms&quot;: 30000,
   &quot;wait&quot;: true,
   &quot;lock_type&quot;: &quot;exclusive&quot;
@@ -107,8 +146,31 @@ Response 200:
 {
   &quot;acquired&quot;: true,
   &quot;fencing_token&quot;: 12345,
-  &quot;expires_at&quot;: &quot;2024-01-03T19:31:00Z&quot;
-}</code></pre></div><h4>Release Lock</h4>
+  &quot;revision&quot;: 12345,
+  &quot;expires_at&quot;: &quot;2024-01-03T19:31:00Z&quot;,
+  &quot;queue_position&quot;: 0
+}</code></pre></div><p><code>timeout_ms</code> is how long to <strong>wait</strong> for the lock. How long the lock is <strong>held</strong> is set by the session TTL (or by an optional <code>lease_ms</code>). Mixing these two up is a common API design flaw.</p>
+<p>If the wait times out:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">Response 408:
+{ &quot;acquired&quot;: false, &quot;error&quot;: &quot;WAIT_TIMEOUT&quot;, &quot;queue_position&quot;: 3 }</code></pre></div><h3 id="section-6">Try Lock (Non-Blocking)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/locks/{path}/acquire
+{ &quot;session_id&quot;: &quot;sess_abc123&quot;, &quot;wait&quot;: false, &quot;lock_type&quot;: &quot;exclusive&quot; }
+
+Response 409:
+{
+  &quot;acquired&quot;: false,
+  &quot;error&quot;: &quot;LOCK_HELD&quot;,
+  &quot;holder&quot;: { &quot;session_id&quot;: &quot;sess_x9&quot;, &quot;client_name&quot;: &quot;billing-worker-2&quot; },
+  &quot;held_since&quot;: &quot;2024-01-03T19:29:58Z&quot;
+}</code></pre></div><h3 id="section-7">Shared (Read) Lock</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/locks/{path}/acquire
+{ &quot;session_id&quot;: &quot;sess_r1&quot;, &quot;lock_type&quot;: &quot;shared&quot;, &quot;wait&quot;: true, &quot;timeout_ms&quot;: 5000 }</code></pre></div><p>Shared locks can be held by many sessions at once. An exclusive request queues behind the current readers, and new readers queue behind the waiting writer. That writer-preference rule prevents writer starvation.</p>
+<h3 id="section-8">Renew Lock</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/locks/{path}/renew
+{ &quot;session_id&quot;: &quot;sess_abc123&quot;, &quot;fencing_token&quot;: 12345, &quot;lease_ms&quot;: 30000 }
+
+Response 200: { &quot;expires_at&quot;: &quot;2024-01-03T19:31:30Z&quot; }
+Response 409: { &quot;error&quot;: &quot;TOKEN_MISMATCH&quot; }   ← you no longer hold it</code></pre></div><h3 id="section-9">Release Lock</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/locks/{path}/release
 <span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
 
@@ -120,30 +182,158 @@ Response 200:
 Response 200:
 {
   &quot;released&quot;: true
-}</code></pre></div><h3 id="section-3">gRPC Service Definition</h3>
+}</code></pre></div><p>Releasing with a stale token returns <code>409 TOKEN_MISMATCH</code> and has no effect. Releasing a lock you already released returns <code>200</code> with <code>&quot;released&quot;: false</code>, which keeps retries idempotent.</p>
+<h3 id="section-10">Inspect Lock</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/locks/{path}
+
+Response 200:
+{
+  &quot;path&quot;: &quot;/app/resource&quot;,
+  &quot;type&quot;: &quot;exclusive&quot;,
+  &quot;holder&quot;: { &quot;session_id&quot;: &quot;sess_abc123&quot;, &quot;fencing_token&quot;: 12345 },
+  &quot;waiters&quot;: 2,
+  &quot;revision&quot;: 12345
+}</code></pre></div><h2 id="section-11">Leader Election API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/elections/{name}/campaign
+{ &quot;session_id&quot;: &quot;sess_abc123&quot;, &quot;value&quot;: &quot;node-7.internal:8080&quot; }
+
+Response 200 (when elected):
+{ &quot;leader&quot;: true, &quot;term_token&quot;: 20211, &quot;value&quot;: &quot;node-7.internal:8080&quot; }
+
+GET  /api/v1/elections/{name}/leader       → current leader value + token
+POST /api/v1/elections/{name}/resign       { &quot;session_id&quot;: &quot;...&quot;, &quot;term_token&quot;: 20211 }
+POST /api/v1/elections/{name}/proclaim     update the advertised value without re-election</code></pre></div><p>The election is a lock with a published value. <code>term_token</code> plays the role of the fencing token, so downstream systems can reject commands from a deposed leader.</p>
+<h2 id="section-12">Semaphore API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/semaphores/{path}/acquire
+{ &quot;session_id&quot;: &quot;sess_abc123&quot;, &quot;permits&quot;: 1, &quot;max_permits&quot;: 10, &quot;wait&quot;: true }
+
+Response 200: { &quot;acquired&quot;: true, &quot;fencing_token&quot;: 30012, &quot;available&quot;: 7 }</code></pre></div><p><code>max_permits</code> is fixed when the semaphore is created. A request with a different value is rejected with <code>409 CONFIG_MISMATCH</code>, so two clients cannot silently disagree on the limit.</p>
+<h2 id="section-13">Watch API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/watch?prefix=/app/&amp;from_revision=12300
+<span class="hljs-attribute">Accept</span><span class="hljs-punctuation">: </span>text/event-stream
+
+<span class="hljs-attribute">event</span><span class="hljs-punctuation">: </span>put
+<span class="hljs-attribute">id</span><span class="hljs-punctuation">: </span>12345
+<span class="hljs-attribute">data</span><span class="hljs-punctuation">: </span>{&quot;path&quot;:&quot;/app/resource&quot;,&quot;type&quot;:&quot;LOCK_ACQUIRED&quot;,&quot;session&quot;:&quot;sess_abc123&quot;}
+
+<span class="hljs-attribute">event</span><span class="hljs-punctuation">: </span>delete
+<span class="hljs-attribute">id</span><span class="hljs-punctuation">: </span>12390
+<span class="hljs-attribute">data</span><span class="hljs-punctuation">: </span>{&quot;path&quot;:&quot;/app/resource&quot;,&quot;type&quot;:&quot;LOCK_RELEASED&quot;,&quot;reason&quot;:&quot;SESSION_EXPIRED&quot;}</code></pre></div><p>Resuming from <code>from_revision</code> means a client that reconnects never misses events. If the revision has been compacted, the server returns <code>410 COMPACTED</code>. The client must then re-read the current state and watch from the latest revision.</p>
+<h2 id="section-14">gRPC Service Definition</h2>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-protobuf"><span class="hljs-keyword">service </span><span class="hljs-title class_">LockService</span> {
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> CreateSession(CreateSessionRequest) <span class="hljs-keyword">returns</span> (CreateSessionResponse)</span>;
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> KeepAlive(stream KeepAliveRequest) <span class="hljs-keyword">returns</span> (stream KeepAliveResponse)</span>;
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> CloseSession(CloseSessionRequest) <span class="hljs-keyword">returns</span> (CloseSessionResponse)</span>;
+
   <span class="hljs-function"><span class="hljs-keyword">rpc</span> AcquireLock(AcquireLockRequest) <span class="hljs-keyword">returns</span> (AcquireLockResponse)</span>;
-  <span class="hljs-function"><span class="hljs-keyword">rpc</span> ReleaseLock(ReleaseLockRequest) <span class="hljs-keyword">returns</span> (ReleaseLockResponse)</span>;
   <span class="hljs-function"><span class="hljs-keyword">rpc</span> TryLock(TryLockRequest) <span class="hljs-keyword">returns</span> (TryLockResponse)</span>;
   <span class="hljs-function"><span class="hljs-keyword">rpc</span> RenewLock(RenewLockRequest) <span class="hljs-keyword">returns</span> (RenewLockResponse)</span>;
-  <span class="hljs-function"><span class="hljs-keyword">rpc</span> CreateSession(CreateSessionRequest) <span class="hljs-keyword">returns</span> (CreateSessionResponse)</span>;
-  <span class="hljs-function"><span class="hljs-keyword">rpc</span> Heartbeat(HeartbeatRequest) <span class="hljs-keyword">returns</span> (HeartbeatResponse)</span>;
-}</code></pre></div><h3 id="section-4">Client Library Example (Python)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> distributed_lock <span class="hljs-keyword">import</span> LockClient
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> ReleaseLock(ReleaseLockRequest) <span class="hljs-keyword">returns</span> (ReleaseLockResponse)</span>;
 
-client = LockClient(servers=[<span class="hljs-string">&#x27;node1:2379&#x27;</span>, <span class="hljs-string">&#x27;node2:2379&#x27;</span>])
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> Campaign(CampaignRequest) <span class="hljs-keyword">returns</span> (stream LeaderEvent)</span>;
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> Watch(WatchRequest) <span class="hljs-keyword">returns</span> (stream WatchEvent)</span>;
+}
 
-<span class="hljs-comment"># Acquire lock</span>
-<span class="hljs-keyword">with</span> client.lock(<span class="hljs-string">&#x27;/app/resource&#x27;</span>, timeout=<span class="hljs-number">30</span>):
-    <span class="hljs-comment"># Critical section</span>
-    process_data()
-    
+<span class="hljs-keyword">message </span><span class="hljs-title class_">AcquireLockRequest</span> {
+  <span class="hljs-type">string</span> path = <span class="hljs-number">1</span>;
+  <span class="hljs-type">string</span> session_id = <span class="hljs-number">2</span>;
+  <span class="hljs-type">string</span> request_id = <span class="hljs-number">3</span>;
+  LockType lock_type = <span class="hljs-number">4</span>;     <span class="hljs-comment">// EXCLUSIVE, SHARED</span>
+  <span class="hljs-type">bool</span> wait = <span class="hljs-number">5</span>;
+  <span class="hljs-type">uint32</span> wait_timeout_ms = <span class="hljs-number">6</span>;
+  <span class="hljs-type">uint32</span> lease_ms = <span class="hljs-number">7</span>;        <span class="hljs-comment">// optional; default = session lifetime</span>
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">AcquireLockResponse</span> {
+  <span class="hljs-type">bool</span> acquired = <span class="hljs-number">1</span>;
+  <span class="hljs-type">uint64</span> fencing_token = <span class="hljs-number">2</span>;
+  <span class="hljs-type">int64</span> expires_at_unix_ms = <span class="hljs-number">3</span>;
+  <span class="hljs-type">uint32</span> queue_position = <span class="hljs-number">4</span>;
+}</code></pre></div><h2 id="section-15">Error Codes</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>Meaning</th>
+<th>Client action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>LOCK_HELD</code></td>
+<td>409</td>
+<td>Try-lock failed</td>
+<td>Back off or wait</td>
+</tr>
+<tr>
+<td><code>WAIT_TIMEOUT</code></td>
+<td>408</td>
+<td>Didn&#39;t get the lock in time</td>
+<td>Retry with jitter or give up</td>
+</tr>
+<tr>
+<td><code>TOKEN_MISMATCH</code></td>
+<td>409</td>
+<td>Stale token on renew/release</td>
+<td>Treat as lost lock; abort work</td>
+</tr>
+<tr>
+<td><code>SESSION_EXPIRED</code></td>
+<td>410</td>
+<td>Session gone; all locks released</td>
+<td>Create a new session; never assume locks survived</td>
+</tr>
+<tr>
+<td><code>NOT_LEADER</code></td>
+<td>421</td>
+<td>Write sent to a follower (if not auto-forwarded)</td>
+<td>Retry at the indicated leader</td>
+</tr>
+<tr>
+<td><code>NO_QUORUM</code></td>
+<td>503</td>
+<td>Cluster cannot commit</td>
+<td>Retry with backoff; do not proceed unlocked</td>
+</tr>
+<tr>
+<td><code>PERMISSION_DENIED</code></td>
+<td>403</td>
+<td>ACL forbids this path</td>
+<td>Fix configuration</td>
+</tr>
+</tbody></table>
+<p>The most important client rule: <strong>on <code>SESSION_EXPIRED</code> or <code>TOKEN_MISMATCH</code>, stop the critical section immediately.</strong> Continuing is exactly the split-brain the service exists to prevent.</p>
+<h2 id="section-16">Client Library Example (Python)</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> distributed_lock <span class="hljs-keyword">import</span> LockClient, LockLost
+
+client = LockClient(servers=[<span class="hljs-string">&quot;node1:2379&quot;</span>, <span class="hljs-string">&quot;node2:2379&quot;</span>, <span class="hljs-string">&quot;node3:2379&quot;</span>],
+                    session_ttl=<span class="hljs-number">10</span>)
+
+<span class="hljs-comment"># Acquire lock (context manager handles keep-alive and release)</span>
+<span class="hljs-keyword">with</span> client.<span class="hljs-title function_ invoke__">lock</span>(<span class="hljs-string">&quot;/app/resource&quot;</span>, wait_timeout=<span class="hljs-number">30</span>) <span class="hljs-keyword">as</span> lock:
+    <span class="hljs-comment"># Pass the fencing token to the protected resource</span>
+    storage.<span class="hljs-title function_ invoke__">write</span>(key=<span class="hljs-string">&quot;report&quot;</span>, data=build_report(), fencing_token=lock.<span class="hljs-property">token</span>)
+
+    <span class="hljs-comment"># Long work should check that the lock is still held</span>
+    <span class="hljs-keyword">for</span> chunk <span class="hljs-keyword">in</span> chunks:
+        lock.<span class="hljs-title function_ invoke__">ensure_held</span>()          <span class="hljs-comment"># raises LockLost if the session expired</span>
+        process(chunk, fencing_token=lock.<span class="hljs-property">token</span>)
+
 <span class="hljs-comment"># Lock automatically released</span>
 
 <span class="hljs-comment"># Leader election</span>
-<span class="hljs-keyword">with</span> client.elect_leader(<span class="hljs-string">&#x27;/app/leader&#x27;</span>):
+<span class="hljs-keyword">with</span> client.<span class="hljs-title function_ invoke__">elect_leader</span>(<span class="hljs-string">&quot;/app/leader&quot;</span>, value=<span class="hljs-string">&quot;worker-7:8080&quot;</span>) <span class="hljs-keyword">as</span> term:
     <span class="hljs-comment"># I am the leader</span>
-    perform_leader_duties()</code></pre></div><p>This API design provides simple, intuitive interfaces for distributed locking with strong consistency guarantees.</p>
+    perform_leader_duties(term_token=term.<span class="hljs-property">token</span>)</code></pre></div><p>The library runs the keep-alive stream in a background thread. It triggers <code>on_lock_lost</code> callbacks, and it <strong>fails closed</strong>: if it cannot confirm the session within the TTL, it marks every lock as lost rather than optimistically assuming they are still held.</p>
+<h2 id="section-17">Interview Talking Points</h2>
+<ul>
+<li><strong>Separate the wait timeout from the lease duration.</strong></li>
+<li><strong>Token-checked release and renew</strong> prevent a stale holder from releasing someone else&#39;s lock.</li>
+<li><strong>Watches resume by revision</strong>, with an explicit &quot;compacted&quot; error.</li>
+<li><strong>Client libraries must fail closed</strong> and propagate fencing tokens downstream.</li>
+</ul>
+
+
 
       </article>
 
@@ -159,13 +349,40 @@ client = LockClient(servers=[<span class="hljs-string">&#x27;node1:2379&#x27;</s
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">API Overview</a>
 <a href="#section-1" class="toc-link toc-link--sub">Core Lock Operations</a>
-<a href="#section-2" class="toc-link toc-link--sub">REST API Endpoints</a>
-<a href="#section-3" class="toc-link toc-link--sub">gRPC Service Definition</a>
-<a href="#section-4" class="toc-link toc-link--sub">Client Library Example (Python)</a>
+<a href="#section-2" class="toc-link toc-link--sub">Design Principles</a>
+<a href="#section-3" class="toc-link ">REST API Endpoints</a>
+<a href="#section-4" class="toc-link toc-link--sub">Create Session</a>
+<a href="#section-5" class="toc-link toc-link--sub">Acquire Lock</a>
+<a href="#section-6" class="toc-link toc-link--sub">Try Lock (Non-Blocking)</a>
+<a href="#section-7" class="toc-link toc-link--sub">Shared (Read) Lock</a>
+<a href="#section-8" class="toc-link toc-link--sub">Renew Lock</a>
+<a href="#section-9" class="toc-link toc-link--sub">Release Lock</a>
+<a href="#section-10" class="toc-link toc-link--sub">Inspect Lock</a>
+<a href="#section-11" class="toc-link ">Leader Election API</a>
+<a href="#section-12" class="toc-link ">Semaphore API</a>
+<a href="#section-13" class="toc-link ">Watch API</a>
+<a href="#section-14" class="toc-link ">gRPC Service Definition</a>
+<a href="#section-15" class="toc-link ">Error Codes</a>
+<a href="#section-16" class="toc-link ">Client Library Example (Python)</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

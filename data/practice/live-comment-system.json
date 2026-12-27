@@ -1,0 +1,152 @@
+{
+ "slug": "live-comment-system",
+ "title": "Design a Live Comment System",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "A live event has 5M concurrent viewers and receives 20K comments/sec. If every comment were pushed to every viewer, how many deliveries per second would that be?",
+   "answer": 100000000000,
+   "tolerance": 0.1,
+   "unit": "deliveries/sec",
+   "explain": "20,000 × 5,000,000 = 1×10^11 deliveries/sec, which is impossible. This is why live comments are sampled, batched and rate-limited per viewer."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What is the standard way to make live comments feasible for millions of viewers?",
+   "options": [
+    "Send every comment to everyone in real time",
+    "Sample and batch: each viewer receives a capped stream (for example 10–20 comments/sec), batched every few hundred ms, while all comments are stored",
+    "Only allow comments from verified users",
+    "Use email"
+   ],
+   "answer": 1,
+   "explain": "Humans cannot read thousands of comments per second. Servers merge and sample (prioritizing friends and top comments) and push small batches, which cuts fan-out by orders of magnitude."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How do comments reach viewers spread across thousands of WebSocket servers?",
+   "options": [
+    "Each viewer polls the database",
+    "Comments are published to a per-event topic or channel (Kafka, Redis pub/sub) that each gateway server subscribes to once and fans out locally",
+    "Peer-to-peer between viewers",
+    "Through the CDN only"
+   ],
+   "answer": 1,
+   "explain": "Each gateway subscribes once per live event it has viewers for, then fans out in memory. This turns N viewers into one subscription per server."
+  },
+  {
+   "id": "q4",
+   "type": "multi",
+   "section": "04-database-design",
+   "q": "Which choices fit comment storage? Select all that apply.",
+   "options": [
+    "Cassandra partitioned by (event_id, time bucket) for append-heavy writes",
+    "Redis lists or sorted sets for the most recent N comments per event",
+    "A single SQL row updated with every new comment",
+    "ClickHouse for analytics on comment volume and sentiment"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Time-bucketed partitions avoid giant hot partitions; Redis serves the recent window; columnar stores power analytics."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which delivery guarantee is reasonable for live comments shown to viewers?",
+   "options": [
+    "Exactly-once to every viewer",
+    "At-most-once (best effort) for display, while writes to storage are durable and at-least-once",
+    "No storage at all",
+    "Two-phase commit"
+   ],
+   "answer": 1,
+   "explain": "A viewer missing one comment in a fast stream is acceptable. Storage must be durable for moderation and replay, but display can be best-effort."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "What problem does a \"thundering herd\" cause when a celebrity starts a live stream?",
+   "options": [
+    "Too few comments",
+    "Millions of clients connect and fetch initial state at once, overwhelming gateways and caches",
+    "DNS stops working",
+    "Video quality drops"
+   ],
+   "answer": 1,
+   "explain": "Mitigate with connection rate limiting, jittered reconnects, pre-warmed capacity for scheduled events and cached snapshots of initial state."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which moderation techniques suit real-time comments? Select all that apply.",
+   "options": [
+    "Fast ML toxicity classifiers in the write path with a strict latency budget",
+    "Keyword and denylist filters",
+    "Manual review of every comment before it is displayed",
+    "Per-user rate limits and slow mode"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Real time demands automated, low-latency filtering plus rate limits. Human review handles appeals and escalations asynchronously."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "How should a client catch up after reconnecting mid-event?",
+   "options": [
+    "Download every comment since the event started",
+    "Send the last seen comment ID or timestamp and receive a bounded recent window",
+    "Restart the video",
+    "Do nothing"
+   ],
+   "answer": 1,
+   "explain": "A bounded catch-up (for example the last 50 comments) keeps reconnect storms cheap."
+  },
+  {
+   "id": "q9",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "5M viewers each receive a 15-comment batch every 500 ms. How many comment deliveries per second is that?",
+   "answer": 150000000,
+   "tolerance": 0.25,
+   "unit": "deliveries/sec",
+   "explain": "5M viewers × 15 comments × 2 batches/sec = 150M comment deliveries/sec, spread across gateways. It is still large but feasible with in-memory fan-out, versus 10^11 without sampling."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "How would you choose which comments a viewer sees when only 1% can be shown?",
+   "hints": [
+    "Relevance signals: social graph, quality, recency."
+   ],
+   "answer": "Rank candidates in a short window, such as the last second. Prioritize comments from the viewer's friends and people they follow, comments from the streamer or moderators, highly reacted comments, and comments in the viewer's language. Down-rank low-quality or flagged content.\n\nKeep some randomness for diversity so the stream feels alive. Do this per viewer segment rather than strictly per viewer to save compute, and always include the viewer's own comments so that posting feels responsive."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "What numbers would you put on the board first for a live comments design, and why?",
+   "hints": [
+    "Concurrency and fan-out drive everything."
+   ],
+   "answer": "Concurrent viewers per event (for example 5M), comment write rate (for example 20K/sec at peak), naive fan-out (writes × viewers = 10^11/sec, impossible), connections per gateway (~100–500K), and therefore the number of gateways (tens).\n\nThese numbers immediately justify sampling and batching, a pub/sub topic per event, in-memory fan-out at gateways and best-effort delivery, which are the core decisions of the design."
+  }
+ ]
+}

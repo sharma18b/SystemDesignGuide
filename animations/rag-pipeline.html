@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta name="robots" content="noindex, follow">
+<meta charset="UTF-8">
+<script src="/animations/anim-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>RAG Pipeline: From Question to Cited Answer — Interactive</title>
+<meta name="description" content="Interactive retrieval-augmented generation demo: query rewrite, embedding, hybrid BM25 and vector search, reciprocal rank fusion, access-control filtering, reranking and a cited answer.">
+<link rel="canonical" href="https://learnsystemdesign.in/animations/rag-pipeline.html">
+<style>
+:root{--ink:#0b1220;--panel:#111a2e;--panel2:#0d1628;--line:#24324f;--chalk:#e7edf6;--slate:#93a1b8;--dim:#64748b;
+--signal:#4cc3f5;--amber:#f2b14a;--pass:#5fd39a;--miss:#f2766b;--syn:#b59cff;--syn-f:rgba(181,156,255,.14)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--ink);color:var(--chalk);font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:14px}
+.container{max-width:720px;width:100%;min-height:430px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.header{text-align:center}
+.header h2{font-size:12px;color:var(--syn);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.header h1{font-size:18px;color:var(--chalk);margin-top:2px;font-weight:700}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;align-items:center;font-size:12px;color:var(--slate)}
+.controls label{display:flex;align-items:center;gap:6px}
+.controls input[type=range]{width:96px;accent-color:var(--syn)}
+.controls output{color:var(--chalk);font-weight:700;font-variant-numeric:tabular-nums;min-width:26px}
+.tgl{font:600 12px Inter,-apple-system,sans-serif;color:var(--slate);background:var(--panel2);border:1px solid var(--line);
+border-radius:999px;padding:4px 11px;cursor:pointer}
+.tgl[aria-pressed=true]{color:var(--ink);background:var(--syn);border-color:var(--syn)}
+.tgl:hover{border-color:var(--syn)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.stats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.stat{background:var(--panel2);border:1px solid var(--line);padding:5px 11px;border-radius:6px;text-align:center;min-width:84px}
+.stat .label{font-size:10px;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}
+.stat .value{font-size:15px;font-weight:700;color:var(--chalk);font-variant-numeric:tabular-nums}
+.stat .value.pass{color:var(--pass)}.stat .value.miss{color:var(--miss)}.stat .value.syn{color:var(--syn)}.stat .value.amber{color:var(--amber)}
+.tok{display:inline-block;font:12px/1.5 'JetBrains Mono',ui-monospace,Menlo,monospace;padding:1px 6px;border:1px solid var(--line);
+border-radius:4px;background:var(--panel2);color:var(--chalk);white-space:nowrap}
+.note{font-size:11px;color:var(--slate);text-align:center}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+.stages{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.stg{font:11px 'JetBrains Mono',ui-monospace,Menlo,monospace;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.stg.on{color:var(--ink);background:var(--syn);border-color:var(--syn)}
+.stg.done{color:var(--slate);border-color:#3a4a6b}
+.stg.off{text-decoration:line-through;opacity:.6}
+.panel{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:230px}
+.q{font-size:13px}.q b{color:var(--signal);font-weight:600}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.col h3{font-size:10px;color:var(--slate);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;font-weight:600}
+.item{display:flex;gap:6px;align-items:baseline;font-size:12px;padding:3px 6px;border-radius:5px;border:1px solid transparent}
+.item .rk{font:11px 'JetBrains Mono',ui-monospace,monospace;color:var(--slate);min-width:18px}
+.item .sc{margin-left:auto;font:11px 'JetBrains Mono',ui-monospace,monospace;color:var(--slate)}
+.item.top{border-color:var(--syn);background:var(--syn-f)}
+.item.drop{color:var(--miss);text-decoration:line-through}
+.item.lock .t::after{content:' 🔒';}
+.vec{font:12px 'JetBrains Mono',ui-monospace,monospace;color:var(--syn)}
+.prompt{font:12px/1.5 'JetBrains Mono',ui-monospace,monospace;color:var(--slate);white-space:pre-wrap}
+.prompt b{color:var(--chalk);font-weight:500}
+.answer{font-size:13px;line-height:1.55}
+.cite{display:inline-block;font:11px 'JetBrains Mono',ui-monospace,monospace;color:var(--ink);background:var(--pass);border-radius:4px;padding:0 5px;margin:0 2px}
+.warn{font-size:12px;color:var(--miss);border:1px solid rgba(242,118,107,.4);background:rgba(242,118,107,.08);border-radius:6px;padding:6px 8px}
+.ok{font-size:12px;color:var(--pass)}
+@media (max-width:560px){.cols{grid-template-columns:1fr}}</style>
+</head>
+<body>
+<div class="container">
+  <div class="header"><h2>Retrieval</h2><h1>RAG: from question to cited answer</h1></div>
+  <div class="controls">
+    <button type="button" class="tgl" id="acl" aria-pressed="true">Access-control filter</button>
+    <button type="button" class="tgl" id="rr" aria-pressed="true">Reranker</button>
+    <label>Top-k into prompt <input type="range" id="k" min="1" max="5" value="3" aria-label="Number of chunks placed in the prompt"><output id="kV">3</output></label>
+  </div>
+  <div class="stages" id="stages" aria-hidden="true"></div>
+  <div class="panel" id="panel" aria-live="off"></div>
+  <p class="note">Toy corpus of six chunks. RRF score = Σ 1 / (60 + rank). Scores are illustrative.</p>
+</div>
+<script>
+const DOCS = {
+  A: { t: 'PTO policy, section 2: full-time staff accrue 20 days a year', tok: 96 },
+  B: { t: 'New-hire FAQ: PTO accrues from day one; 5 days usable in first 90 days', tok: 112 },
+  C: { t: 'Holiday calendar: 11 company holidays this year', tok: 64 },
+  D: { t: 'Executive compensation memo: executives get 30 days', tok: 88, restricted: true },
+  E: { t: 'Travel policy: book flights 14 days ahead', tok: 70 },
+  F: { t: 'Parental leave: 16 weeks paid', tok: 58 },
+};
+const BM25 = ['C', 'A', 'D', 'B', 'F'];       // keyword matches on "days", "new", "hires"
+const VEC = ['B', 'A', 'D', 'F', 'E'];        // semantic neighbours of the rewritten query
+const RERANK = { B: 0.94, A: 0.91, D: 0.88, C: 0.32, F: 0.12, E: 0.05 };
+const STAGES = ['question', 'rewrite', 'embed', 'hybrid search', 'RRF fusion', 'ACL filter', 'rerank', 'build prompt', 'answer'];
+let aclOn = true, rrOn = true, K = 3;
+let s, history = [];
+function fresh() { return { i: 0, text: 'Press play or step forward to follow one question through the pipeline.' }; }
+function snapshot() { history.push(JSON.stringify(s)); if (history.length > 300) history.shift(); }
+
+function fused() {
+  const sc = {};
+  BM25.forEach((d, r) => sc[d] = (sc[d] || 0) + 1 / (60 + r + 1));
+  VEC.forEach((d, r) => sc[d] = (sc[d] || 0) + 1 / (60 + r + 1));
+  return Object.keys(sc).sort((a, b) => sc[b] - sc[a]).map(d => ({ d, sc: sc[d] }));
+}
+function afterAcl() { return fused().filter(x => !(aclOn && DOCS[x.d].restricted)); }
+function afterRerank() { const l = afterAcl(); return rrOn ? l.slice().sort((a, b) => RERANK[b.d] - RERANK[a.d]) : l; }
+function topk() { return afterRerank().slice(0, K); }
+const item = (x, i, extra, score) => `<div class="item${extra || ''}${DOCS[x.d || x].restricted ? ' lock' : ''}"><span class="rk">${i + 1}.</span><span class="t">[${x.d || x}] ${DOCS[x.d || x].t}</span>${score ? `<span class="sc">${score}</span>` : ''}</div>`;
+
+function stageText(i) {
+  const tk = topk();
+  switch (STAGES[i]) {
+    case 'question': return 'A new hire asks a question in plain language.';
+    case 'rewrite': return 'A small model rewrites the question into a search-friendly query with synonyms.';
+    case 'embed': return 'The query is embedded into a vector using the same model that embedded the documents.';
+    case 'hybrid search': return 'Keyword search (BM25) and vector search run in parallel; each returns its own top 5.';
+    case 'RRF fusion': return 'Reciprocal rank fusion merges both lists using ranks only, so the two score scales never need calibrating.';
+    case 'ACL filter': return aclOn ? 'Chunks the user may not read are removed. D (restricted memo) is dropped before it can reach the model.'
+      : 'ACL filter is OFF: the restricted executive memo stays in the candidate list.';
+    case 'rerank': return rrOn ? 'A cross-encoder rescores each (query, chunk) pair; the most directly relevant chunks move up.'
+      : 'Reranker is OFF: the fused order is used as-is, so weaker chunks can reach the prompt.';
+    case 'build prompt': return `The top ${K} chunk${K === 1 ? '' : 's'} (${tk.reduce((a, x) => a + DOCS[x.d].tok, 0)} tokens) are placed in the prompt with IDs the model must cite.`;
+    case 'answer': return tk.some(x => DOCS[x.d].restricted) ? 'The answer is generated, but a restricted chunk was in the prompt: a data leak.'
+      : 'The model answers using only the retrieved chunks and cites them.';
+  }
+}
+function step() { snapshot(); s.i = (s.i + 1) % STAGES.length; s.text = stageText(s.i); render(); }
+
+function render() {
+  const st = document.getElementById('stages');
+  st.innerHTML = STAGES.map((n, i) => `<span class="stg${i === s.i ? ' on' : i < s.i ? ' done' : ''}${(n === 'ACL filter' && !aclOn) || (n === 'rerank' && !rrOn) ? ' off' : ''}">${n}</span>`).join('');
+  const p = document.getElementById('panel');
+  const q = '<div class="q"><b>User:</b> How many vacation days do new hires get?</div>';
+  const n = STAGES[s.i];
+  let h = q;
+  if (n === 'rewrite') h += '<div class="q"><b>Rewritten:</b> <span class="mono">vacation OR PTO days policy new hire first year</span></div>';
+  if (n === 'embed') h += '<div class="vec">q → [ 0.12, −0.40, 0.33, 0.08, … ] · 768 dims</div>';
+  if (n === 'hybrid search') h += `<div class="cols"><div class="col"><h3>BM25 (keywords)</h3>${BM25.map((d, i) => item(d, i)).join('')}</div><div class="col"><h3>Vector (meaning)</h3>${VEC.map((d, i) => item(d, i)).join('')}</div></div>`;
+  if (n === 'RRF fusion') h += `<div class="col"><h3>Fused list · RRF score</h3>${fused().map((x, i) => item(x, i, i < K ? ' top' : '', x.sc.toFixed(4))).join('')}</div>`;
+  if (n === 'ACL filter') h += `<div class="col"><h3>After access control (user: new hire, not exec)</h3>${fused().map((x, i) => item(x, i, DOCS[x.d].restricted && aclOn ? ' drop' : '', DOCS[x.d].restricted ? (aclOn ? 'denied' : 'allowed!') : 'ok')).join('')}</div>` +
+    (aclOn ? '' : '<div class="warn">Restricted chunk still eligible. Filter by permissions inside the search query so it can never be returned.</div>');
+  if (n === 'rerank') h += `<div class="col"><h3>${rrOn ? 'Reranked · cross-encoder score' : 'Fused order (no reranker)'}</h3>${afterRerank().map((x, i) => item(x, i, i < K ? ' top' : '', rrOn ? RERANK[x.d].toFixed(2) : x.sc.toFixed(4))).join('')}</div>`;
+  if (n === 'build prompt') {
+    const tk = topk();
+    h += `<div class="prompt"><b>System:</b> Answer only from the sources. Cite them like [B]. Say "not found" if they don't answer.\n${tk.map(x => `<b>[${x.d}]</b> ${DOCS[x.d].t}`).join('\n')}\n<b>Question:</b> How many vacation days do new hires get?</div>` +
+      (tk.some(x => ['C', 'E', 'F'].includes(x.d)) ? '<div class="note">Off-topic chunks still cost tokens and can distract the model.</div>' : '');
+  }
+  if (n === 'answer') {
+    const tk = topk().map(x => x.d);
+    let a = '';
+    if (tk.includes('B') && tk.includes('A')) a = 'New hires start accruing PTO on day one <span class="cite">B</span>, at 20 days a year for full-time staff <span class="cite">A</span>. Up to 5 days can be used in the first 90 days <span class="cite">B</span>.';
+    else if (tk.includes('B')) a = 'PTO accrues from day one, and up to 5 days can be used in the first 90 days <span class="cite">B</span>. The yearly total isn\'t in the retrieved sources.';
+    else if (tk.includes('A')) a = 'Full-time staff accrue 20 days a year <span class="cite">A</span>. The sources retrieved don\'t say how this applies to new hires.';
+    else a = 'Not found in the retrieved sources.';
+    h += `<div class="answer">${a}</div>` + (tk.includes('D') ? '<div class="warn">The restricted memo (D) was in the prompt. Even if the answer doesn\'t quote it, the model could. Access control belongs before retrieval results reach the model.</div>' : '<div class="ok">✓ Every claim is grounded in a cited chunk the user is allowed to see.</div>');
+  }
+  p.innerHTML = h;
+  document.getElementById('acl').setAttribute('aria-pressed', aclOn);
+  document.getElementById('rr').setAttribute('aria-pressed', rrOn);
+  document.getElementById('kV').textContent = K;
+}
+function changed(msg) { s.text = msg; render(); if (window.AnimKit) AnimKit.refreshCaption(); }
+document.getElementById('acl').addEventListener('click', () => { aclOn = !aclOn; changed(aclOn ? 'ACL filter on: restricted chunks are removed.' : 'ACL filter off: watch the restricted memo reach the prompt.'); });
+document.getElementById('rr').addEventListener('click', () => { rrOn = !rrOn; changed(rrOn ? 'Reranker on: a cross-encoder reorders candidates.' : 'Reranker off: the fused order goes straight to the prompt.'); });
+document.getElementById('k').addEventListener('input', e => { K = +e.target.value; changed(`Top-k = ${K}: more chunks raise recall but cost tokens and add noise.`); });
+s = fresh(); render();
+setInterval(step, 2600);
+window.animCaption = () => s.text;
+AnimKit.register({ stepped: true, stepForward: step,
+  stepBack: () => { if (history.length) { s = JSON.parse(history.pop()); render(); } },
+  canStepBack: () => history.length > 0, reset: () => { s = fresh(); history = []; render(); } });
+</script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<script id="lsd-hide-when-framed">if(window.self!==window.top){var f=document.querySelector(".lsd-legal-footer");if(f)f.style.display="none";}</script>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

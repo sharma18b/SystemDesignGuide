@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLMs for System Designers — System Design Fundamentals | Learn System Design</title>
+  <meta name="description" content="What a model call really costs: tokens, context windows, prefill vs decode, TTFT and time per token, pricing math, prompting vs RAG vs fine-tuning, and structured output for system design interviews.">
+  <meta property="og:type" content="article">
+  <meta property="og:description" content="What a model call really costs: tokens, context windows, prefill vs decode, TTFT and time per token, pricing math, prompting vs RAG vs fine-tuning, and structured output for system design interviews.">
+  <meta property="og:title" content="LLMs for System Designers — System Design Fundamentals">
+  <meta property="og:url" content="https://learnsystemdesign.in/fundamentals/llm-foundations.html">
+  <meta property="og:image" content="https://learnsystemdesign.in/images/heroes/fundamentals-caching.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/fundamentals/llm-foundations.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "LLMs for System Designers — System Design Fundamentals",
+    "description": "What a model call really costs: tokens, context windows, prefill vs decode, TTFT and time per token, pricing math, prompting vs RAG vs fine-tuning, and structured output for system design interviews.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design", "logo": {"@type": "ImageObject", "url": "https://learnsystemdesign.in/favicon.svg"}}
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
+</head>
+<body class="generated-page generated-page--fundamentals" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">🧩 LLMs for System Designers</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout gen-layout--fundamentals">
+    <main class="gen-main gen-main--wide">
+      <header class="gen-header gen-header--fundamentals">
+        <div class="gen-badge">🧩 LLM basics</div>
+        <h1 class="gen-title">LLMs for System Designers</h1>
+        <div class="gen-meta">
+          <span>📖 16 min read</span>
+          <span>🧠 Complete Guide</span>
+        </div>
+      </header>
+
+      <article class="gen-article markdown-content">
+        <h2 id="section-0">Overview</h2>
+<p>You don&#39;t need to know how to train a transformer to design systems around one. You do need a working model of what a model call costs, how long it takes, what it can fail at, and which knobs change those numbers. This guide gives you that model, in the same spirit as back-of-envelope estimation: a handful of rules of thumb you can use on a whiteboard.</p>
+<p><strong>The core shift for 2027 interviews:</strong> tokens are the new QPS. Capacity, latency, rate limits and the bill are all measured in tokens, and the slowest, most expensive component in the design is usually a GPU you rent by the hour.</p>
+<p>All numbers in this guide are teaching assumptions, not vendor benchmarks. Where a number matters, the math is shown so you can redo it with your own inputs.</p>
+<hr>
+<h2 id="section-1">1. What a Model Call Really Is</h2>
+<p>From the outside, a model call looks like an HTTP request: send a prompt, get text back. Inside, it runs in two very different phases.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client ──► API/gateway ──► tokenizer ──► PREFILL ──► DECODE loop ──► detokenize ──► stream <span class="hljs-built_in">to</span> client
+                                          (<span class="hljs-keyword">whole</span>       (<span class="hljs-literal">one</span> <span class="hljs-keyword">token</span>
+                                           prompt,      per step,
+                                           <span class="hljs-keyword">in</span> parallel) <span class="hljs-keyword">until</span> <span class="hljs-built_in">stop</span>)</code></pre></div><ol>
+<li><strong>Tokenize.</strong> The prompt (system instructions, chat history, retrieved documents, tool definitions, the user&#39;s message) is split into tokens, integer IDs from a fixed vocabulary.</li>
+<li><strong>Prefill.</strong> The model processes every prompt token in one parallel pass and builds the <strong>KV cache</strong>: the attention keys and values for each token. Prefill is compute bound; it&#39;s fast per token because the GPU does many tokens at once.</li>
+<li><strong>Decode.</strong> The model generates one token at a time. Each step reads all the model weights plus the KV cache for that sequence, picks the next token by sampling, appends it, and repeats. Decode is memory-bandwidth bound.</li>
+<li><strong>Stop.</strong> Generation ends at an end-of-sequence token, a stop sequence, or the <code>max_tokens</code> limit.</li>
+<li><strong>Stream.</strong> Tokens are detokenized and sent as they are produced (usually server-sent events), so the user sees text long before the answer is finished.</li>
+</ol>
+<p>Two consequences drive almost every design decision:</p>
+<ul>
+<li><strong>Input and output tokens cost different amounts</strong> of time and money. Prompt tokens are processed in parallel; output tokens are produced serially.</li>
+<li><strong>The KV cache is memory</strong> that lives on the GPU for as long as the sequence is active. Long contexts and many concurrent users compete for it.</li>
+</ul>
+<hr>
+<h2 id="section-2">2. Tokens and Tokenizers</h2>
+<p>A token is a chunk of text: a common word, part of a word, a punctuation mark, or a byte sequence. Each model family has its own tokenizer, so the same text yields different counts on different models.</p>
+<h3 id="section-3">Rules of thumb (English prose)</h3>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Approximation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1 token</td>
+<td>≈ 4 characters ≈ 0.75 words</td>
+</tr>
+<tr>
+<td>100 tokens</td>
+<td>≈ 75 words, a short paragraph</td>
+</tr>
+<tr>
+<td>1,000 tokens</td>
+<td>≈ 750 words, about 1.5 pages</td>
+</tr>
+<tr>
+<td>1 page of a PDF</td>
+<td>≈ 500–800 tokens</td>
+</tr>
+<tr>
+<td>1M tokens</td>
+<td>≈ 750K words, several long novels</td>
+</tr>
+</tbody></table>
+<h3 id="section-4">Why counts vary</h3>
+<ul>
+<li><strong>Code</strong> tokenizes less efficiently than prose: whitespace, brackets and identifiers break into many small tokens.</li>
+<li><strong>Non-English text</strong> often needs 1.5–3× more tokens for the same meaning, because tokenizer vocabularies are weighted towards the languages they were trained on. A product that costs $X per English user can cost 2× for users writing in another script. That is a real fairness and pricing question in a design interview.</li>
+<li><strong>JSON and tables</strong> carry overhead from quotes, keys and delimiters.</li>
+</ul>
+<p><strong>Design rule:</strong> never estimate from characters in production. Count tokens with the provider&#39;s tokenizer or token-counting endpoint, and store the counts with each request for billing and capacity planning.</p>
+<hr>
+<h2 id="section-5">3. Context Windows</h2>
+<p>The context window is the maximum number of tokens (prompt plus output) a model can attend to in one call. As of 2026, common windows range from about 128K tokens to 1M or more.</p>
+<h3 id="section-6">What a big window does and doesn&#39;t buy</h3>
+<ul>
+<li><strong>Cost grows with every token you send.</strong> Paying for 200K input tokens on every turn of a chat adds up fast; see the cost section.</li>
+<li><strong>Latency grows too.</strong> Prefill time scales roughly linearly with prompt length for typical lengths, so TTFT goes up.</li>
+<li><strong>KV memory grows linearly.</strong> For the 70B-class reference model used across this site, the KV cache is about 320 KB per token, so a single 100K-token conversation holds about 32 GB of GPU memory while it&#39;s active.</li>
+<li><strong>Quality isn&#39;t uniform across the window.</strong> Models often use information at the start and end of a long prompt better than information in the middle (&quot;lost in the middle&quot;). Placing the most important instructions and evidence near the start or end helps.</li>
+</ul>
+<h3 id="section-7">Managing context in a product</h3>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How it works</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Truncate</strong></td>
+<td>Drop the oldest turns when over budget</td>
+<td>Simple; forgets early facts</td>
+</tr>
+<tr>
+<td><strong>Sliding window + pinned</strong></td>
+<td>Keep the system prompt and the last N turns, pin key facts</td>
+<td>Good default for chat</td>
+</tr>
+<tr>
+<td><strong>Summarise</strong></td>
+<td>Replace old turns with a model-written summary</td>
+<td>Costs an extra call; summaries can drop details</td>
+</tr>
+<tr>
+<td><strong>Retrieve</strong></td>
+<td>Store history or documents externally; fetch only relevant parts (RAG)</td>
+<td>More moving parts; quality depends on retrieval</td>
+</tr>
+<tr>
+<td><strong>Compaction by the provider</strong></td>
+<td>Some APIs can summarise or clear old context server-side</td>
+<td>Less control over what is kept</td>
+</tr>
+</tbody></table>
+<p>This discipline is increasingly called <strong>context engineering</strong>: deciding, per request, what goes into the window, in what order, and what stays out.</p>
+<hr>
+<h2 id="section-8">4. Sampling and Determinism</h2>
+<p>At each decode step the model produces a probability distribution over the vocabulary. Sampling picks the next token from it.</p>
+<ul>
+<li><strong>Temperature</strong> scales the distribution: low values make the top token more likely (more repeatable), high values spread probability out (more varied).</li>
+<li><strong>Top-p (nucleus)</strong> keeps only the smallest set of tokens whose probabilities add up to p.</li>
+<li><strong>Seeds</strong> can make sampling repeatable on some systems, but not guaranteed across hardware, batch composition or model versions.</li>
+</ul>
+<h3 id="section-9">Why this matters for system design</h3>
+<ul>
+<li><strong>Caching outputs is tricky.</strong> Two identical requests may legitimately get different answers, so an exact-match response cache changes product behaviour. It&#39;s fine for deterministic tasks (classification, extraction with temperature 0) and risky for creative ones.</li>
+<li><strong>Testing needs evals, not assertions.</strong> You can&#39;t assert an exact string. You test with scorers and thresholds (see the AI evals guide).</li>
+<li><strong>Retries can change the answer.</strong> If a downstream system acts on the output, make the action idempotent and record which response was used.</li>
+<li><strong>Some newer models and APIs fix or remove sampling parameters</strong> and expose other controls (for example a reasoning-effort setting). Design your gateway so per-model parameter rules live in configuration, not code.</li>
+</ul>
+<h3 id="section-10">Reasoning models and effort</h3>
+<p>As of 2026, many models can &quot;think&quot; before answering: they generate intermediate reasoning tokens, then the visible answer. For system design this changes three things:</p>
+<table>
+<thead>
+<tr>
+<th>Effect</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>More output tokens per request</strong></td>
+<td>Reasoning tokens are usually billed as output and take decode time, so a request that shows a 300-token answer may have generated thousands of tokens</td>
+</tr>
+<tr>
+<td><strong>Higher, more variable latency</strong></td>
+<td>TTFT for the visible answer grows with the amount of reasoning; p99 gets much longer than p50</td>
+</tr>
+<tr>
+<td><strong>A new cost/quality knob</strong></td>
+<td>An effort or budget setting trades thoroughness for tokens; route easy requests to low effort, hard ones to high</td>
+</tr>
+</tbody></table>
+<p>Capacity planning must use <strong>total generated tokens</strong>, not visible answer length. Log both, and alert when the ratio drifts after a model or prompt change.</p>
+<hr>
+<h2 id="section-11">5. Latency Anatomy</h2>
+<p>Three numbers describe how a model call feels:</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Meaning</th>
+<th>Driven by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>TTFT</strong> (time to first token)</td>
+<td>Request sent → first token received</td>
+<td>Queueing, network, prefill length</td>
+</tr>
+<tr>
+<td><strong>TPOT / ITL</strong> (time per output token / inter-token latency)</td>
+<td>Average gap between tokens during streaming</td>
+<td>Decode speed, batch size, model size</td>
+</tr>
+<tr>
+<td><strong>E2E</strong> (end-to-end)</td>
+<td>Request sent → last token received</td>
+<td>TTFT + TPOT × output tokens</td>
+</tr>
+</tbody></table>
+<h3 id="section-12">Worked example</h3>
+<p>Assume TTFT = 400 ms, TPOT = 30 ms and a 500-token answer:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">E2E</span> = <span class="hljs-number">0</span>.<span class="hljs-number">4</span> s + <span class="hljs-number">0</span>.<span class="hljs-number">030</span> s × <span class="hljs-number">500</span> = <span class="hljs-number">0</span>.<span class="hljs-number">4</span> + <span class="hljs-number">15</span> = <span class="hljs-number">15</span>.<span class="hljs-number">4</span> s</code></pre></div><p>Fifteen seconds is unacceptable for a blocking UI but fine for a streamed one: the user starts reading at 0.4 s. People read at roughly 5–8 tokens per second, so a stream at ≥ 20 tokens/s (TPOT ≤ 50 ms) feels instant. That is why every chat product streams.</p>
+<h3 id="section-13">Where latency hides</h3>
+<ul>
+<li><strong>Queueing</strong> in front of saturated GPUs often dominates TTFT at peak.</li>
+<li><strong>Long prompts</strong> raise TTFT: a 100K-token prompt needs a long prefill.</li>
+<li><strong>Tool calls and retrieval</strong> add full round trips before or during generation. An agent that makes five tool calls has five TTFTs.</li>
+<li><strong>Reasoning (&quot;thinking&quot;) tokens</strong> are output tokens the user may not see; they add time and cost before the visible answer starts.</li>
+</ul>
+<hr>
+<h2 id="section-14">6. Cost Model</h2>
+<p>Hosted APIs bill per token, with separate prices for input and output. Output is typically several times more expensive than input, because it is generated serially.</p>
+<h3 id="section-15">Formula</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">cost per request <span class="hljs-operator">=</span> input_tokens × input_price + output_tokens × output_price
+                   (prices per <span class="hljs-type">token</span><span class="hljs-comment">; providers quote per 1M tokens)</span></code></pre></div><h3 id="section-16">Worked example: a support chatbot</h3>
+<p>Assumptions for this exercise (illustrative prices): input $3 per 1M tokens, output $15 per 1M tokens. Each request sends 3,000 input tokens (system prompt 1,000 + history 1,500 + question 500) and gets 400 output tokens.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">input  = <span class="hljs-number">3</span>,<span class="hljs-number">000</span> × <span class="hljs-number">$3</span> / <span class="hljs-number">1</span>,<span class="hljs-number">000</span>,<span class="hljs-number">000</span>  = <span class="hljs-number">$0</span>.<span class="hljs-number">009</span>
+output =   <span class="hljs-number">400</span> × <span class="hljs-number">$15</span> / <span class="hljs-number">1</span>,<span class="hljs-number">000</span>,<span class="hljs-number">000</span> = <span class="hljs-number">$0</span>.<span class="hljs-number">006</span>
+total  ≈ <span class="hljs-number">$0</span>.<span class="hljs-number">015</span> per request
+<span class="hljs-number">1</span>M requests/day × <span class="hljs-number">$0</span>.<span class="hljs-number">015</span> ≈ <span class="hljs-number">$15</span>,<span class="hljs-number">000</span>/day ≈ <span class="hljs-number">$450</span>K/month</code></pre></div><h3 id="section-17">The levers, in the order you&#39;d reach for them</h3>
+<ol>
+<li><strong>Prompt (prefix) caching.</strong> If many requests share a long prefix (system prompt, tool definitions, a document), providers can reuse the computed state for that prefix and charge a fraction of the normal input price for cached tokens. Keep stable content first and volatile content (timestamps, user question) last, or the cache never hits.</li>
+<li><strong>Shorter prompts.</strong> Trim history, compress retrieved context, remove unused tool definitions.</li>
+<li><strong>Cap output.</strong> Set <code>max_tokens</code> sensibly and ask for concise answers.</li>
+<li><strong>Batch APIs.</strong> Non-interactive work (nightly summaries, evals, backfills) can often run through a batch interface at a discount, trading latency for price.</li>
+<li><strong>Smaller or cheaper models</strong> for easy requests, with routing (see the LLM gateway problem).</li>
+<li><strong>Self-hosting</strong> at high, steady volume; see the inference guide for the $/1M-token formula for your own GPUs.</li>
+</ol>
+<h3 id="section-18">Self-hosted cost (reference)</h3>
+<p>For a self-hosted 70B-class model on an 8-GPU node, with an assumed $2.50 per GPU-hour and ≈ 10,000 output tokens/s per node:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">$/<span class="hljs-number">1</span>M output tokens = (<span class="hljs-number">8</span> × <span class="hljs-number">$2</span>.<span class="hljs-number">50</span>) ÷ (<span class="hljs-number">10</span>,<span class="hljs-number">000</span> × <span class="hljs-number">3</span>,<span class="hljs-number">600</span>) × <span class="hljs-number">1</span>,<span class="hljs-number">000</span>,<span class="hljs-number">000</span> ≈ <span class="hljs-number">$0</span>.<span class="hljs-number">56</span> at <span class="hljs-number">100</span>% utilisation</code></pre></div><p>At realistic 30–50% utilisation the effective cost is about 2–3× higher (1 ÷ 0.5 to 1 ÷ 0.3). Utilisation is the whole game.</p>
+<hr>
+<h2 id="section-19">7. Prompting vs RAG vs Fine-tuning vs Long Context</h2>
+<p>Interviewers love &quot;how would you make the model know about our data?&quot; There are four answers, and they compose.</p>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Good for</th>
+<th>Weak at</th>
+<th>Cost profile</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Prompting</strong> (instructions + examples)</td>
+<td>Format, tone, simple rules</td>
+<td>Large or changing knowledge</td>
+<td>Cheapest to change; tokens every call</td>
+</tr>
+<tr>
+<td><strong>RAG</strong> (retrieve and insert documents)</td>
+<td>Large, changing, permissioned knowledge; citations</td>
+<td>Questions needing whole-corpus reasoning; depends on retrieval quality</td>
+<td>Index + retrieval infra; moderate tokens</td>
+</tr>
+<tr>
+<td><strong>Long context</strong> (paste the whole corpus)</td>
+<td>Small-to-medium corpora; one-off deep analysis</td>
+<td>Cost and latency per call; mid-context recall</td>
+<td>High tokens per call; simple to build</td>
+</tr>
+<tr>
+<td><strong>Fine-tuning</strong></td>
+<td>Consistent style, domain formats, smaller/cheaper models doing a narrow task well</td>
+<td>Teaching fast-changing facts; per-user permissions</td>
+<td>Training cost + eval + hosting; re-train to update</td>
+</tr>
+</tbody></table>
+<h3 id="section-20">A decision sketch</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Does the knowledge change often <span class="hljs-keyword">or</span> need per-user permissions?
+  ├─ yes → <span class="hljs-title function_ invoke__">RAG</span> (plus prompting <span class="hljs-keyword">for</span> format)
+  └─ no  → Is the corpus small enough to fit comfortably in context?
+            ├─ yes → long <span class="hljs-title function_ invoke__">context</span> (<span class="hljs-keyword">with</span> prompt caching) is simplest
+            └─ no  → RAG; consider fine-tuning only <span class="hljs-keyword">for</span> behaviour/format, <span class="hljs-keyword">not</span> facts</code></pre></div><p>Fine-tuning changes <strong>how</strong> a model answers; RAG changes <strong>what it knows at answer time</strong>. Saying that sentence clearly scores points.</p>
+<hr>
+<h2 id="section-21">8. Structured Output and Tool Calling Basics</h2>
+<p>Production systems rarely want free text. They want JSON that downstream code can parse, or an action to run.</p>
+<h3 id="section-22">Structured output</h3>
+<ul>
+<li>Describe the output with a <strong>JSON Schema</strong> and ask the model to follow it. Many APIs can <strong>constrain decoding</strong> to the schema, which guarantees well-formed output.</li>
+<li>Even with constraints, <strong>validate</strong> in your code: required fields, enum values, ranges, business rules.</li>
+<li>On failure, <strong>retry with the validation error</strong> included, with a small retry budget (one or two attempts), then fall back.</li>
+</ul>
+<h3 id="section-23">Tool calling (function calling)</h3>
+<ol>
+<li>You send tool definitions (name, description, input schema) with the request.</li>
+<li>The model may respond with a <strong>tool call</strong>: the tool name and arguments.</li>
+<li>Your code runs the tool and sends back a <strong>tool result</strong>, including errors as results the model can read.</li>
+<li>The model continues, possibly calling more tools, until it produces a final answer.</li>
+</ol>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">user</span> <span class="hljs-title">──► model</span> ──► tool_call(get_order, {id: <span class="hljs-number">42</span>}) ──► your code runs it
+                                                        │
+<span class="hljs-keyword">user</span> <span class="hljs-title">◄── model</span> ◄── tool_result({status: <span class="hljs-string">&quot;shipped&quot;</span>}) ◄───┘</code></pre></div><p>This loop is the foundation of agents (see the agents and MCP guide). Three design points belong in every answer:</p>
+<ul>
+<li><strong>The model proposes, your code disposes.</strong> Treat arguments as untrusted input: validate, authorize, rate limit.</li>
+<li><strong>Make tools idempotent</strong> or give them idempotency keys, because retries happen.</li>
+<li><strong>Fewer, clearer tools</strong> beat many overlapping ones; tool descriptions are part of the prompt and cost tokens.</li>
+</ul>
+<hr>
+<h2 id="section-24">9. Reliability and Failure Modes</h2>
+<p>Model calls fail in ways ordinary services don&#39;t.</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>What it looks like</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Rate limited (429)</strong></td>
+<td>Requests or tokens per minute exceeded</td>
+<td>Token-aware client-side limiting, queues, backoff with jitter, multiple deployments/providers</td>
+</tr>
+<tr>
+<td><strong>Overloaded / 5xx</strong></td>
+<td>Provider capacity issues</td>
+<td>Retries with backoff, fallback model or region</td>
+</tr>
+<tr>
+<td><strong>Timeouts</strong></td>
+<td>Long generations exceed client timeouts</td>
+<td>Stream; set timeouts per phase (TTFT vs total)</td>
+</tr>
+<tr>
+<td><strong>Truncation</strong></td>
+<td>Hit <code>max_tokens</code> mid-answer</td>
+<td>Check the stop reason; continue or raise the limit</td>
+</tr>
+<tr>
+<td><strong>Refusal / policy stop</strong></td>
+<td>Model declines</td>
+<td>Detect the stop reason; show a useful message; route if appropriate</td>
+</tr>
+<tr>
+<td><strong>Malformed output</strong></td>
+<td>JSON doesn&#39;t parse</td>
+<td>Constrained decoding, validation, bounded retries</td>
+</tr>
+<tr>
+<td><strong>Hallucination</strong></td>
+<td>Fluent but wrong</td>
+<td>Grounding (RAG + citations), evals, verification steps</td>
+</tr>
+<tr>
+<td><strong>Model version drift</strong></td>
+<td>Behaviour changes after an upgrade</td>
+<td>Pin versions; run evals before switching</td>
+</tr>
+</tbody></table>
+<p><strong>Always read the stop reason</strong> before trusting the content. It distinguishes a finished answer from a truncated or refused one.</p>
+<hr>
+<h2 id="section-25">10. Where This Shows Up in Interviews</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Where these foundations decide the design</th>
+<th>What to say</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="/problems/llm-chat-assistant/02-scale-constraints.html">LLM Chat Assistant</a></td>
+<td>Token budgets, streaming, conversation storage</td>
+<td>Size capacity in tokens/s, stream over SSE, cap history with a sliding window plus summaries</td>
+</tr>
+<tr>
+<td><a href="/problems/llm-gateway/03-architecture.html">LLM Gateway</a></td>
+<td>Token-based rate limits, routing, prompt caching</td>
+<td>Meter tokens and dollars per tenant; keep prefixes stable so caching hits</td>
+</tr>
+<tr>
+<td><a href="/problems/rag-enterprise-search/03-architecture.html">RAG Enterprise Search</a></td>
+<td>Context budget for retrieved chunks</td>
+<td>Spend the window on the best 5–10 chunks, cite them, measure faithfulness</td>
+</tr>
+<tr>
+<td><a href="/problems/llm-inference-platform/02-scale-constraints.html">LLM Inference Platform</a></td>
+<td>Prefill vs decode, TTFT vs TPOT</td>
+<td>Different SLOs for interactive vs batch traffic</td>
+</tr>
+<tr>
+<td><a href="/problems/ai-evals-observability/01-problem-statement.html">AI Evals &amp; Observability</a></td>
+<td>Non-determinism, versioning</td>
+<td>Evaluate with scorers on golden sets; trace every call with token counts</td>
+</tr>
+<tr>
+<td><a href="/problems/ai-coding-agent/03-architecture.html">AI Coding Agent</a></td>
+<td>Tool calling loop, context growth</td>
+<td>Budget steps and tokens; compact context; validate tool arguments</td>
+</tr>
+<tr>
+<td><a href="/problems/mcp-tool-platform/03-architecture.html">MCP Tool Platform</a></td>
+<td>Tool definitions as prompt tokens</td>
+<td>Expose few, well-described tools per task; authorize every call</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-26">11. Common Mistakes</h2>
+<ol>
+<li><strong>Estimating in requests instead of tokens.</strong> &quot;10K QPS&quot; says nothing about GPU load. Ask for average input and output tokens and convert to tokens/s.</li>
+<li><strong>Treating input and output as the same cost.</strong> Output tokens are slower and pricier; a design that generates long answers needs very different capacity than one that classifies.</li>
+<li><strong>Ignoring TTFT.</strong> Users judge responsiveness by the first token. Long prompts, queueing and pre-generation tool calls all add to it.</li>
+<li><strong>Putting volatile data at the start of the prompt.</strong> A timestamp in the first line invalidates prefix caching for every request.</li>
+<li><strong>Caching non-deterministic outputs blindly.</strong> Fine for temperature-0 extraction; surprising for chat.</li>
+<li><strong>&quot;Just fine-tune it&quot; for knowledge.</strong> Fine-tuning is a poor way to keep facts current or enforce per-user permissions; use RAG.</li>
+<li><strong>Trusting model output.</strong> Structured output must be validated, and tool-call arguments must be authorized like any user input.</li>
+<li><strong>No eval before a model upgrade.</strong> Newer isn&#39;t always better for your task; behaviour shifts break prompts.</li>
+</ol>
+<hr>
+<h2 id="section-27">12. Interview Cheat Sheet</h2>
+<table>
+<thead>
+<tr>
+<th>When the interviewer asks...</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;How do you size this?&quot;</td>
+<td>Tokens in/out per request × requests/s → tokens/s; prefill vs decode; peak factor</td>
+</tr>
+<tr>
+<td>&quot;How do you make it feel fast?&quot;</td>
+<td>Stream tokens; minimise TTFT (short prompts, prompt caching, avoid queueing); TPOT ≤ 50 ms</td>
+</tr>
+<tr>
+<td>&quot;How do you control cost?&quot;</td>
+<td>Prompt caching, trimming context, <code>max_tokens</code>, batch for offline, routing to smaller models</td>
+</tr>
+<tr>
+<td>&quot;How does the model know our data?&quot;</td>
+<td>RAG for changing/permissioned knowledge; fine-tune for behaviour; long context for small corpora</td>
+</tr>
+<tr>
+<td>&quot;How do you get reliable JSON?&quot;</td>
+<td>Schema + constrained decoding + validation + bounded retries</td>
+</tr>
+<tr>
+<td>&quot;What can go wrong?&quot;</td>
+<td>429s, timeouts, truncation, refusals, malformed output, hallucination, version drift</td>
+</tr>
+</tbody></table>
+<p><strong>Numbers to remember</strong></p>
+<ul>
+<li>1 token ≈ 4 chars ≈ 0.75 words</li>
+<li>Reading speed ≈ 5–8 tokens/s → stream at ≥ 20 tokens/s</li>
+<li>E2E = TTFT + TPOT × output tokens</li>
+<li>70B-class model: 140 GB FP16 weights, ≈ 320 KB KV per token (≈ 1.3 GB per 4K context)</li>
+<li>Self-hosted: $/1M output tokens = (GPU $/h × GPUs) ÷ (tokens/s × 3,600) × 10⁶</li>
+</ul>
+
+
+
+
+
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/fundamentals/database-internals.html" class="gen-page-btn gen-page-prev">← Database Internals</a>
+        <a href="/fundamentals/distributed-systems-theory.html" class="gen-page-btn gen-page-next">Distributed Systems Theory →</a>
+      </nav>
+    </main>
+
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">1. What a Model Call Really Is</a>
+<a href="#section-2" class="toc-link ">2. Tokens and Tokenizers</a>
+<a href="#section-3" class="toc-link toc-link--sub">Rules of thumb (English prose)</a>
+<a href="#section-4" class="toc-link toc-link--sub">Why counts vary</a>
+<a href="#section-5" class="toc-link ">3. Context Windows</a>
+<a href="#section-6" class="toc-link toc-link--sub">What a big window does and doesn&#39;t buy</a>
+<a href="#section-7" class="toc-link toc-link--sub">Managing context in a product</a>
+<a href="#section-8" class="toc-link ">4. Sampling and Determinism</a>
+<a href="#section-9" class="toc-link toc-link--sub">Why this matters for system design</a>
+<a href="#section-10" class="toc-link toc-link--sub">Reasoning models and effort</a>
+<a href="#section-11" class="toc-link ">5. Latency Anatomy</a>
+<a href="#section-12" class="toc-link toc-link--sub">Worked example</a>
+<a href="#section-13" class="toc-link toc-link--sub">Where latency hides</a>
+<a href="#section-14" class="toc-link ">6. Cost Model</a>
+<a href="#section-15" class="toc-link toc-link--sub">Formula</a>
+<a href="#section-16" class="toc-link toc-link--sub">Worked example: a support chatbot</a>
+<a href="#section-17" class="toc-link toc-link--sub">The levers, in the order you&#39;d reach for them</a>
+<a href="#section-18" class="toc-link toc-link--sub">Self-hosted cost (reference)</a>
+<a href="#section-19" class="toc-link ">7. Prompting vs RAG vs Fine-tuning vs Long Context</a>
+<a href="#section-20" class="toc-link toc-link--sub">A decision sketch</a>
+<a href="#section-21" class="toc-link ">8. Structured Output and Tool Calling Basics</a>
+<a href="#section-22" class="toc-link toc-link--sub">Structured output</a>
+<a href="#section-23" class="toc-link toc-link--sub">Tool calling (function calling)</a>
+<a href="#section-24" class="toc-link ">9. Reliability and Failure Modes</a>
+<a href="#section-25" class="toc-link ">10. Where This Shows Up in Interviews</a>
+<a href="#section-26" class="toc-link ">11. Common Mistakes</a>
+<a href="#section-27" class="toc-link ">12. Interview Cheat Sheet</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

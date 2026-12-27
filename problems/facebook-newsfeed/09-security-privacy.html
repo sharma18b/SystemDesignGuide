@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Facebook Newsfeed</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,127 +100,223 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Facebook Newsfeed - Security and Privacy</h1>
-<h2 id="section-0">Authentication and Authorization</h2>
-<h3 id="section-1">User Authentication</h3>
+        <p>A news feed is fundamentally a privacy system: every one of the ~23M post hydrations per second is a decision about whether a specific viewer may see a specific post. Security work therefore centers on three things: correct audience enforcement, protecting accounts and data, and keeping harmful content and abuse out of feeds.</p>
+<h2 id="section-0">Threat Model</h2>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Example</th>
+<th>Primary control</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Audience leak</td>
+<td>Friends-only post shown to a non-friend through a cache or share</td>
+<td>Hydration-time privacy checks</td>
+</tr>
+<tr>
+<td>Account takeover</td>
+<td>Credential stuffing, phished session cookie</td>
+<td>MFA, risk-based login, session binding</td>
+</tr>
+<tr>
+<td>Scraping</td>
+<td>Bots harvesting profiles and posts at scale</td>
+<td>Rate limits, bot detection, API scoping</td>
+</tr>
+<tr>
+<td>Malicious content</td>
+<td>Malware links, harassment, coordinated misinformation</td>
+<td>Classifiers, link reputation, integrity demotions</td>
+</tr>
+<tr>
+<td>Insider access</td>
+<td>Employee browsing user data</td>
+<td>Least privilege, access logging, audits</td>
+</tr>
+<tr>
+<td>Third-party apps</td>
+<td>Apps over-collecting friends&#39; data</td>
+<td>Narrow OAuth scopes, app review</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Authentication</h2>
+<h3 id="section-2">User authentication</h3>
 <ul>
-<li>OAuth 2.0 + JWT tokens</li>
-<li>Multi-factor authentication (2FA)</li>
-<li>Password hashing: bcrypt (cost factor 12)</li>
-<li>Session management: Redis with TTL</li>
+<li><strong>Passwords</strong> hashed with a memory-hard function (scrypt or Argon2) plus a per-user salt and a server-side pepper; never logged.</li>
+<li><strong>Multi-factor authentication</strong> with authenticator apps or security keys (WebAuthn); SMS only as a fallback because of SIM-swap risk.</li>
+<li><strong>Risk-based login:</strong> new device, unusual location or known-bad IP triggers extra verification. Credential-stuffing waves are detected by failure rates across many accounts from shared infrastructure.</li>
+<li><strong>Sessions:</strong> opaque, random session tokens stored server-side (revocable instantly) with <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code> cookies on web; short-lived access tokens plus refresh tokens on mobile.</li>
+<li><strong>Account recovery</strong> is a common attack path, so it requires trusted contacts, previously used devices or identity verification rather than just email.</li>
 </ul>
-<h3 id="section-2">Authorization</h3>
+<h3 id="section-3">Authorization for APIs</h3>
 <ul>
-<li>Role-based access control (RBAC)</li>
-<li>Privacy settings per post</li>
-<li>Friend-based visibility</li>
-<li>Custom audience lists</li>
+<li>First-party clients and third-party apps receive OAuth 2.0 tokens with explicit scopes (<code>user_posts</code>, <code>publish_to_groups</code>).</li>
+<li>Third-party apps cannot read friends&#39; data by default; sensitive scopes require app review.</li>
 </ul>
-<h2 id="section-3">Data Encryption</h2>
-<h3 id="section-4">Encryption at Rest</h3>
+<h2 id="section-4">Audience Enforcement (Privacy Checks)</h2>
+<h3 id="section-5">Audience types</h3>
+<table>
+<thead>
+<tr>
+<th>Audience</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Public</td>
+<td>Anyone, including logged-out users</td>
+</tr>
+<tr>
+<td>Friends</td>
+<td>Viewer is a friend of the author</td>
+</tr>
+<tr>
+<td>Friends except…</td>
+<td>Friend and not in the excluded list</td>
+</tr>
+<tr>
+<td>Specific list</td>
+<td>Viewer is in the author&#39;s list</td>
+</tr>
+<tr>
+<td>Only me</td>
+<td>Author only</td>
+</tr>
+<tr>
+<td>Group</td>
+<td>Viewer is a group member (secret groups: membership itself is private)</td>
+</tr>
+</tbody></table>
+<h3 id="section-6">Where checks happen</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Feed load
+  → candidate post IDs (from feed rows, celebrity pulls, groups)
+  → batch-fetch posts + audiences
+  → batch-check: blocked? friend? in list? group member?
+  → drop disallowed posts
+  → rank and return</code></pre></div><ul>
+<li><strong>At hydration, every time.</strong> Feed rows are only candidates; the authoritative check uses the post&#39;s current audience and the viewer&#39;s current relationship. Privacy changes, blocks and unfriends apply on the next load.</li>
+<li><strong>Blocks are absolute:</strong> a blocked user&#39;s posts, comments and reactions are filtered both ways, including in comment threads on third-party posts.</li>
+<li><strong>Shares inherit the original&#39;s audience.</strong> A reshare of a friends-only post can only be seen by people who can see the original.</li>
+<li><strong>Caches store objects, not decisions.</strong> Post objects are cached, but &quot;viewer X can see post Y&quot; is computed per request (from cached friend lists), so a stale cache cannot widen an audience.</li>
+<li><strong>Testing:</strong> privacy rules have a dedicated test suite and a canary that continuously requests known-restricted posts as unauthorized test viewers and alerts if any are returned.</li>
+</ul>
+<h2 id="section-7">Data Protection</h2>
+<h3 id="section-8">Encryption</h3>
 <ul>
-<li>AES-256 for all data</li>
-<li>Transparent Data Encryption (TDE)</li>
-<li>Encrypted backups</li>
-<li>Key rotation every 90 days</li>
+<li><strong>In transit:</strong> TLS 1.3 everywhere, including between services (mutual TLS inside the data center). HSTS on web domains.</li>
+<li><strong>At rest:</strong> AES-256 encryption for databases, blob storage and backups, with keys in a key management service and regular rotation.</li>
+<li><strong>Per-user keys for highly sensitive data</strong> (for example, recovery codes), so deleting the key renders backups unreadable.</li>
 </ul>
-<h3 id="section-5">Encryption in Transit</h3>
+<h3 id="section-9">Minimization and retention</h3>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Retention</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Posts, photos</td>
+<td>Until the user deletes them or the account</td>
+</tr>
+<tr>
+<td>Deleted content</td>
+<td>Purged within 30 days; backups age out</td>
+</tr>
+<tr>
+<td>Ranking and impression logs</td>
+<td>~90 days raw, then aggregated</td>
+</tr>
+<tr>
+<td>Security logs (logins)</td>
+<td>Longer, for abuse investigations</td>
+</tr>
+</tbody></table>
+<p>Ranking logs record post IDs and actions, not post text, and are access-controlled separately.</p>
+<h2 id="section-10">Privacy Compliance</h2>
+<h3 id="section-11">GDPR and similar laws</h3>
 <ul>
-<li>TLS 1.3 for all connections</li>
-<li>Perfect Forward Secrecy (PFS)</li>
-<li>Certificate pinning for mobile apps</li>
-<li>HSTS enabled</li>
+<li><strong>Access and portability:</strong> &quot;Download your information&quot; builds an archive of posts, media, comments, reactions, friends and ad interests.</li>
+<li><strong>Erasure:</strong> account deletion starts a pipeline that deletes data from every store (posts, feeds, graph edges, counters, search index, caches) and tracks completion per system.</li>
+<li><strong>Consent:</strong> separate consent for personalized ads based on off-platform activity and for facial recognition features.</li>
+<li><strong>Data residency and transfers:</strong> documented transfer mechanisms for data processed outside the user&#39;s region.</li>
 </ul>
-<h2 id="section-6">Privacy Compliance</h2>
-<h3 id="section-7">GDPR Compliance</h3>
+<h3 id="section-12">CCPA/CPRA</h3>
 <ul>
-<li>Right to access: Data export in JSON</li>
-<li>Right to deletion: Delete account and data</li>
-<li>Right to portability: Machine-readable export</li>
-<li>Consent management: Explicit consent</li>
-<li>Data retention: 30-day grace period</li>
+<li>Disclose categories of data collected and how they are used for ads.</li>
+<li>Honor opt-out of &quot;sharing&quot; for cross-context behavioral advertising, including Global Privacy Control signals.</li>
 </ul>
-<h3 id="section-8">CCPA Compliance</h3>
+<h3 id="section-13">Teens and children</h3>
 <ul>
-<li>Right to know: Disclose data collection</li>
-<li>Right to delete: Delete personal information</li>
-<li>Right to opt-out: Opt-out of data sale</li>
-<li>Non-discrimination: Same service quality</li>
+<li>Under-13 users are not allowed; teen accounts default to private audiences, restricted messaging from adults, and limited ad targeting.</li>
 </ul>
-<h2 id="section-9">Content Moderation</h2>
-<h3 id="section-10">Automated Moderation</h3>
+<h2 id="section-14">Content Integrity and Moderation</h2>
+<h3 id="section-15">Automated detection</h3>
 <ul>
-<li>ML-based detection:<ul>
-<li>Hate speech detection</li>
-<li>NSFW content detection</li>
-<li>Spam detection</li>
-<li>Misinformation detection</li>
+<li>Classifiers run at upload on text, images and video: nudity, violence, hate speech, spam and known illegal content (hash matching against shared industry databases).</li>
+<li><strong>Link checks:</strong> URLs are checked against a reputation service at post time and again at click time through a redirect, so links that turn malicious later are caught.</li>
+<li><strong>Coordinated behavior:</strong> graph analysis finds clusters of accounts posting the same content at the same time.</li>
 </ul>
-</li>
-<li>Real-time scanning on upload</li>
-<li>Queue flagged content for review</li>
-</ul>
-<h3 id="section-11">Human Moderation</h3>
+<h3 id="section-16">Actions</h3>
+<table>
+<thead>
+<tr>
+<th>Severity</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Clearly violating</td>
+<td>Remove, notify author, strike on account</td>
+</tr>
+<tr>
+<td>Borderline (clickbait, sensationalism)</td>
+<td>Ranking demotion, reduced distribution</td>
+</tr>
+<tr>
+<td>Misinformation flagged by fact-checkers</td>
+<td>Label, demote, show context</td>
+</tr>
+<tr>
+<td>Repeat offenders</td>
+<td>Feature limits, suspension</td>
+</tr>
+</tbody></table>
+<h3 id="section-17">Human review</h3>
 <ul>
-<li>Review dashboard for moderators</li>
-<li>Context information (user history)</li>
-<li>Action buttons (remove, warn, suspend)</li>
-<li>Appeal process for users</li>
+<li>Ranked review queues (by severity and reach) so viral harmful content is reviewed first.</li>
+<li>Reviewers see only the context needed; tools blur graphic content by default.</li>
+<li>Appeals go to a different reviewer.</li>
 </ul>
-<h3 id="section-12">User Safety</h3>
+<h3 id="section-18">User safety tools</h3>
+<p>Block, mute (unfollow without unfriending), restrict, report, keyword filters for comments, and &quot;take a break&quot; controls for unwanted contact.</p>
+<h2 id="section-19">Abuse and API Protection</h2>
 <ul>
-<li>Blocking and muting</li>
-<li>Reporting system</li>
-<li>Privacy controls</li>
-<li>Content filters</li>
+<li><strong>Rate limiting:</strong> token buckets per user, device, IP and app for posting, friend requests, comments and feed reads. Feed reads have generous limits for humans but catch scrapers paging through thousands of profiles.</li>
+<li><strong>Bot detection:</strong> device attestation, behavior signals (timing, navigation patterns) and challenges for suspicious traffic.</li>
+<li><strong>Input validation:</strong> strict server-side schemas, length limits, allowlists for file types, image re-encoding (strips metadata such as GPS location and neutralizes malformed files).</li>
+<li><strong>Output encoding:</strong> user content is HTML-escaped on render; rich text uses a safe subset; Content Security Policy on web.</li>
 </ul>
-<h2 id="section-13">API Security</h2>
-<h3 id="section-14">Rate Limiting</h3>
+<h2 id="section-20">Security Operations</h2>
 <ul>
-<li>Token bucket algorithm</li>
-<li>Per-user and per-IP limits</li>
-<li>Graceful degradation (429 response)</li>
+<li><strong>Monitoring:</strong> spikes in login failures, password resets, privacy-check failures, scraping patterns and data-export requests.</li>
+<li><strong>Insider controls:</strong> access to user data requires a ticket or on-call justification, is time-limited and logged, and is audited.</li>
+<li><strong>Incident response:</strong> severity levels, on-call security team, regulator and user notification within required deadlines (for example, 72 hours under GDPR).</li>
+<li><strong>Bug bounty</strong> and regular penetration tests, especially on privacy boundaries.</li>
 </ul>
-<h3 id="section-15">Input Validation</h3>
+<h2 id="section-21">Interview Talking Points</h2>
 <ul>
-<li>Server-side validation</li>
-<li>Whitelist allowed characters</li>
-<li>Sanitize HTML/SQL</li>
-<li>File type validation</li>
+<li>Treat audience enforcement as the core privacy mechanism, checked at hydration on every load, with caches holding objects but never access decisions.</li>
+<li>Shares inherit the original audience; blocks are absolute in both directions.</li>
+<li>Use MFA, risk-based login and revocable server-side sessions against account takeover.</li>
+<li>Make deletion a tracked pipeline across every store, including caches and search.</li>
+<li>Combine classifiers, link reputation, ranking demotion and human review, prioritized by reach.</li>
+<li>Rate-limit and detect bots to stop scraping, and log and audit insider access.</li>
 </ul>
-<h3 id="section-16">API Authentication</h3>
-<ul>
-<li>OAuth 2.0 flow</li>
-<li>Access tokens (1 hour)</li>
-<li>Refresh tokens (30 days)</li>
-<li>Scopes: read, write, admin</li>
-</ul>
-<h2 id="section-17">Security Monitoring</h2>
-<h3 id="section-18">Monitoring Metrics</h3>
-<ul>
-<li>Failed login attempts</li>
-<li>Unusual API usage</li>
-<li>Suspicious account activity</li>
-<li>Data access patterns</li>
-</ul>
-<h3 id="section-19">Incident Response</h3>
-<ul>
-<li>Detection: Automated alerts</li>
-<li>Triage: Assess severity</li>
-<li>Containment: Isolate systems</li>
-<li>Investigation: Root cause analysis</li>
-<li>Remediation: Fix vulnerability</li>
-<li>Recovery: Restore operations</li>
-</ul>
-<h3 id="section-20">Vulnerability Management</h3>
-<ul>
-<li>Regular security audits</li>
-<li>Penetration testing (quarterly)</li>
-<li>Bug bounty program</li>
-<li>Dependency scanning</li>
-<li>Security training</li>
-</ul>
-<p>This security and privacy framework ensures Facebook protects user data and complies with regulations.</p>
+
+
 
       </article>
 
@@ -219,31 +330,46 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Authentication and Authorization</a>
-<a href="#section-1" class="toc-link toc-link--sub">User Authentication</a>
-<a href="#section-2" class="toc-link toc-link--sub">Authorization</a>
-<a href="#section-3" class="toc-link ">Data Encryption</a>
-<a href="#section-4" class="toc-link toc-link--sub">Encryption at Rest</a>
-<a href="#section-5" class="toc-link toc-link--sub">Encryption in Transit</a>
-<a href="#section-6" class="toc-link ">Privacy Compliance</a>
-<a href="#section-7" class="toc-link toc-link--sub">GDPR Compliance</a>
-<a href="#section-8" class="toc-link toc-link--sub">CCPA Compliance</a>
-<a href="#section-9" class="toc-link ">Content Moderation</a>
-<a href="#section-10" class="toc-link toc-link--sub">Automated Moderation</a>
-<a href="#section-11" class="toc-link toc-link--sub">Human Moderation</a>
-<a href="#section-12" class="toc-link toc-link--sub">User Safety</a>
-<a href="#section-13" class="toc-link ">API Security</a>
-<a href="#section-14" class="toc-link toc-link--sub">Rate Limiting</a>
-<a href="#section-15" class="toc-link toc-link--sub">Input Validation</a>
-<a href="#section-16" class="toc-link toc-link--sub">API Authentication</a>
-<a href="#section-17" class="toc-link ">Security Monitoring</a>
-<a href="#section-18" class="toc-link toc-link--sub">Monitoring Metrics</a>
-<a href="#section-19" class="toc-link toc-link--sub">Incident Response</a>
-<a href="#section-20" class="toc-link toc-link--sub">Vulnerability Management</a>
+        <a href="#section-0" class="toc-link ">Threat Model</a>
+<a href="#section-1" class="toc-link ">Authentication</a>
+<a href="#section-2" class="toc-link toc-link--sub">User authentication</a>
+<a href="#section-3" class="toc-link toc-link--sub">Authorization for APIs</a>
+<a href="#section-4" class="toc-link ">Audience Enforcement (Privacy Checks)</a>
+<a href="#section-5" class="toc-link toc-link--sub">Audience types</a>
+<a href="#section-6" class="toc-link toc-link--sub">Where checks happen</a>
+<a href="#section-7" class="toc-link ">Data Protection</a>
+<a href="#section-8" class="toc-link toc-link--sub">Encryption</a>
+<a href="#section-9" class="toc-link toc-link--sub">Minimization and retention</a>
+<a href="#section-10" class="toc-link ">Privacy Compliance</a>
+<a href="#section-11" class="toc-link toc-link--sub">GDPR and similar laws</a>
+<a href="#section-12" class="toc-link toc-link--sub">CCPA/CPRA</a>
+<a href="#section-13" class="toc-link toc-link--sub">Teens and children</a>
+<a href="#section-14" class="toc-link ">Content Integrity and Moderation</a>
+<a href="#section-15" class="toc-link toc-link--sub">Automated detection</a>
+<a href="#section-16" class="toc-link toc-link--sub">Actions</a>
+<a href="#section-17" class="toc-link toc-link--sub">Human review</a>
+<a href="#section-18" class="toc-link toc-link--sub">User safety tools</a>
+<a href="#section-19" class="toc-link ">Abuse and API Protection</a>
+<a href="#section-20" class="toc-link ">Security Operations</a>
+<a href="#section-21" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Cache</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -85,124 +100,296 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Cache - Trade-offs and Alternatives</h1>
-<h2 id="section-0">Caching Strategies</h2>
-<h3 id="section-1">Cache-Aside vs Write-Through</h3>
-<p><strong>Cache-Aside (Lazy Loading):</strong>
-✅ Only cache what&#39;s requested
-✅ Resilient to cache failures
-❌ Cache miss penalty
-❌ Potential stale data</p>
-<p><strong>Write-Through:</strong>
-✅ Always consistent
-✅ No cache misses
-❌ Higher write latency
-❌ Wasted cache space</p>
-<h3 id="section-2">TTL vs Event-Based Invalidation</h3>
-<p><strong>TTL-Based:</strong>
-✅ Simple, automatic
-✅ Predictable behavior
-❌ May serve stale data
-❌ May evict fresh data</p>
-<p><strong>Event-Based:</strong>
-✅ Always fresh data
-✅ Efficient invalidation
-❌ Complex implementation
-❌ Requires event infrastructure</p>
-<h2 id="section-3">Storage Trade-offs</h2>
-<h3 id="section-4">Memory vs Disk</h3>
-<p><strong>Memory Cache:</strong>
-✅ Ultra-low latency (&lt;1ms)
-✅ High throughput
-❌ Limited capacity
-❌ Expensive per GB
-❌ Volatile (lost on restart)</p>
-<p><strong>Disk Cache:</strong>
-✅ Large capacity
-✅ Persistent
-✅ Cost-effective
-❌ Higher latency (5-50ms)
-❌ Lower throughput</p>
-<h3 id="section-5">Compression Trade-offs</h3>
-<p><strong>Compressed Storage:</strong>
-✅ 3-5x space savings
-✅ Reduced bandwidth
-❌ CPU overhead
-❌ Decompression latency</p>
-<p><strong>Uncompressed:</strong>
-✅ No CPU overhead
-✅ Faster serving
-❌ More storage needed
-❌ Higher bandwidth</p>
-<h2 id="section-6">Consistency Trade-offs</h2>
-<h3 id="section-7">Strong vs Eventual Consistency</h3>
-<p><strong>Strong Consistency:</strong>
-✅ Always fresh data
-✅ No stale reads
-❌ Higher latency
-❌ Lower availability
-❌ Complex coordination</p>
-<p><strong>Eventual Consistency:</strong>
-✅ Low latency
-✅ High availability
-✅ Simple implementation
-❌ Temporary stale data
-❌ Invalidation lag</p>
-<h2 id="section-8">Alternative Architectures</h2>
-<h3 id="section-9">Varnish vs Nginx vs Squid</h3>
-<p><strong>Varnish:</strong></p>
+        <p>Decisions are judged against the design targets: ~1.16M requests/s (3.5M/s peak), 90%+ hit rate, sub-millisecond RAM hits, ~100 nodes, and an origin that must never see a stampede.</p>
+<h2 id="section-0">Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Main alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Population</td>
+<td>Read-through (cache fetches from origin on miss)</td>
+<td>Write-through / push</td>
+<td>Origin owns the data; HTTP semantics are pull-based</td>
+</tr>
+<tr>
+<td>Invalidation</td>
+<td>TTLs + tag-based purge</td>
+<td>TTL only, or purge only</td>
+<td>Fast updates without giving up long TTLs</td>
+</tr>
+<tr>
+<td>Distribution</td>
+<td>Consistent hashing, one copy per object</td>
+<td>Replicate everything everywhere</td>
+<td>Effective capacity of the whole cluster</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>RAM + SSD tiers</td>
+<td>RAM only</td>
+<td>Long tail is too large for RAM</td>
+</tr>
+<tr>
+<td>Eviction</td>
+<td>Segmented LRU with admission filter</td>
+<td>Plain LRU or LFU</td>
+<td>Scan resistance and recency together</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Eventual (bounded by TTL and purge latency)</td>
+<td>Strong</td>
+<td>Strong consistency defeats caching</td>
+</tr>
+<tr>
+<td>Build vs buy</td>
+<td>Open-source proxy (Varnish/Nginx/Envoy/ATS class) + custom control plane</td>
+<td>Commercial CDN only</td>
+<td>Control over keys, purge and cost</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Caching Patterns</h2>
+<h3 id="section-2">Read-through vs cache-aside vs write-through</h3>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>How it works</th>
+<th>Fits</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Read-through (chosen)</strong></td>
+<td>Client asks the cache; on miss the cache fetches from origin and stores</td>
+<td>HTTP caches and CDNs</td>
+</tr>
+<tr>
+<td>Cache-aside</td>
+<td>Application checks cache, reads DB on miss, writes cache</td>
+<td>Application data caches (Redis/Memcached)</td>
+</tr>
+<tr>
+<td>Write-through</td>
+<td>Writes go to cache and origin together</td>
+<td>When reads must see new writes immediately</td>
+</tr>
+<tr>
+<td>Write-behind</td>
+<td>Writes go to cache, flushed to origin later</td>
+<td>Rare for web content; risky</td>
+</tr>
+</tbody></table>
+<p>A web cache sits in front of an HTTP origin it does not control, so read-through with HTTP semantics is the natural choice. Write-through applies when the cache is part of the application&#39;s own data layer.</p>
+<h2 id="section-3">Invalidation</h2>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Freshness</th>
+<th>Hit rate</th>
+<th>Complexity</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Short TTLs only (seconds)</td>
+<td>Good</td>
+<td>Low</td>
+<td>Simple</td>
+</tr>
+<tr>
+<td>Long TTLs only</td>
+<td>Poor after updates</td>
+<td>High</td>
+<td>Simple</td>
+</tr>
+<tr>
+<td><strong>Long TTLs + purge by tag (chosen)</strong></td>
+<td>Seconds after an update</td>
+<td>High</td>
+<td>Purge fan-out and tagging</td>
+</tr>
+<tr>
+<td>Versioned URLs (<code>app.3f9c.js</code>)</td>
+<td>Immediate</td>
+<td>Highest</td>
+<td>Requires build pipeline support; only for static assets</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> versioned URLs for static assets (never purge them), tag-based purges for pages and API responses, modest TTLs as a safety net in case a purge is missed.</p>
+<h2 id="section-4">Distribution Across Nodes</h2>
 <ul>
-<li>In-memory caching</li>
-<li>VCL configuration language</li>
-<li>Excellent for static content</li>
-<li>Limited disk caching</li>
+<li><strong>Replicate everything on every node:</strong> any node can serve any request; failures are invisible. But effective capacity equals one node&#39;s memory, and hit rate for the long tail collapses.</li>
+<li><strong>Consistent hashing (chosen):</strong> capacity is the sum of all nodes; each object lives on one node (plus replicas for hot keys). Node loss causes ~1/N misses.</li>
+<li><strong>Hybrid:</strong> a small local L1 on every node for the hottest objects plus hashing for everything else; adds a little duplication for big wins on hot keys.</li>
 </ul>
-<p><strong>Nginx:</strong></p>
+<h2 id="section-5">Memory vs Disk</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>RAM</th>
+<th>NVMe SSD</th>
+<th>HDD</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Latency</td>
+<td>&lt; 1 ms</td>
+<td>1-5 ms</td>
+<td>5-20 ms</td>
+</tr>
+<tr>
+<td>Cost per GB</td>
+<td>Highest</td>
+<td>~10x cheaper than RAM</td>
+<td>Cheapest</td>
+</tr>
+<tr>
+<td>Capacity per node</td>
+<td>~128-512 GB</td>
+<td>3-30 TB</td>
+<td>50+ TB</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Hot small objects</td>
+<td>Warm tail, large objects</td>
+<td>Video archives (CDN deep tiers)</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> RAM for the top fraction of requests, SSD for the long tail and large objects. HDDs only make sense in very large CDN PoPs with video-heavy tails.</p>
+<h2 id="section-6">Compression</h2>
 <ul>
-<li>Reverse proxy + cache</li>
-<li>Simple configuration</li>
-<li>Good all-around performance</li>
-<li>Limited cache management</li>
+<li><strong>Compress at origin or on first fetch, store compressed variants:</strong> CPU spent once, bandwidth saved on every hit.</li>
+<li><strong>Brotli vs gzip:</strong> Brotli is ~15-20% smaller for text but slower to compress at high levels; precompress static assets at high levels and use fast levels for dynamic content.</li>
+<li><strong>Never recompress already-compressed formats</strong> (JPEG, MP4, WebP); it wastes CPU.</li>
+<li>Store separate variants keyed by <code>Accept-Encoding</code> (via <code>Vary</code>), but normalize the header to a few values (<code>br</code>, <code>gzip</code>, identity) so variants do not multiply.</li>
 </ul>
-<p><strong>Squid:</strong></p>
+<h2 id="section-7">Consistency</h2>
 <ul>
-<li>Forward + reverse proxy</li>
-<li>Disk-based caching</li>
-<li>Complex configuration</li>
-<li>Good for large objects</li>
+<li><strong>Strong consistency</strong> (every read sees the latest origin version) would mean revalidating every request, which turns the cache into a proxy and gives up most of its benefit.</li>
+<li><strong>Eventual consistency (chosen):</strong> staleness is bounded by TTL and by purge propagation (~seconds). For content that must never be stale (checkout, account pages), mark it <code>no-store</code> or <code>private</code> and bypass the cache.</li>
+<li><strong>Read-your-writes for editors:</strong> after publishing, a CMS can purge and then warm the page, or editors can bypass the cache with a cookie.</li>
 </ul>
-<h3 id="section-10">CDN vs Self-Hosted Cache</h3>
-<p><strong>CDN (CloudFlare, Akamai):</strong>
-✅ Global edge network
-✅ DDoS protection
-✅ Managed service
-❌ Vendor lock-in
-❌ Higher cost at scale
-❌ Less control</p>
-<p><strong>Self-Hosted:</strong>
-✅ Full control
-✅ Lower cost at scale
-✅ Custom features
-❌ Operational overhead
-❌ Limited edge locations
-❌ No DDoS protection</p>
-<h2 id="section-11">Eviction Policy Trade-offs</h2>
-<h3 id="section-12">LRU vs LFU vs FIFO</h3>
-<p><strong>LRU (Least Recently Used):</strong>
-✅ Simple, effective
-✅ Adapts to access patterns
-❌ One-time access can evict useful data</p>
-<p><strong>LFU (Least Frequently Used):</strong>
-✅ Better for skewed patterns
-✅ Keeps popular content
-❌ Slow to adapt
-❌ Higher overhead</p>
-<p><strong>FIFO (First In First Out):</strong>
-✅ Simplest implementation
-✅ Predictable behavior
-❌ Ignores access patterns
-❌ Poor hit rate</p>
-<p>This analysis helps in making informed decisions based on specific requirements and constraints.</p>
+<h2 id="section-8">Eviction Policies</h2>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Strength</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>FIFO</td>
+<td>Trivial</td>
+<td>Ignores popularity</td>
+</tr>
+<tr>
+<td>LRU</td>
+<td>Good recency behavior, cheap</td>
+<td>A scan of one-time objects flushes the hot set</td>
+</tr>
+<tr>
+<td>LFU</td>
+<td>Keeps long-term popular items</td>
+<td>Slow to adapt; old popular items linger</td>
+</tr>
+<tr>
+<td><strong>Segmented LRU + admission (TinyLFU-style) (chosen)</strong></td>
+<td>Recency plus frequency; resists scans</td>
+<td>More complex</td>
+</tr>
+<tr>
+<td>Size-aware (GDSF)</td>
+<td>Better byte or object hit rate trade-offs</td>
+<td>Needs tuning</td>
+</tr>
+</tbody></table>
+<h2 id="section-9">Software Choices</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Strengths</th>
+<th>Weaknesses</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Varnish</td>
+<td>Very fast, flexible VCL configuration</td>
+<td>No built-in TLS termination (needs a TLS proxy)</td>
+</tr>
+<tr>
+<td>Nginx</td>
+<td>Mature, TLS, good static caching</td>
+<td>Cache purge and tagging need modules</td>
+</tr>
+<tr>
+<td>Apache Traffic Server</td>
+<td>Built for large-scale caching and CDNs</td>
+<td>Steeper learning curve</td>
+</tr>
+<tr>
+<td>Envoy</td>
+<td>Excellent proxying and observability</td>
+<td>Caching features less mature</td>
+</tr>
+<tr>
+<td>Squid</td>
+<td>Long history, forward proxy features</td>
+<td>Less common for modern reverse caching</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> a high-performance open-source proxy for the data plane plus a custom control plane for rules, purges and metrics.</p>
+<h2 id="section-10">Self-Hosted Cache vs Commercial CDN</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Self-hosted</th>
+<th>Commercial CDN</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Global footprint</td>
+<td>Limited to your regions</td>
+<td>Hundreds of PoPs</td>
+</tr>
+<tr>
+<td>Control (keys, purge, logic)</td>
+<td>Full</td>
+<td>Within the provider&#39;s features</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Hardware + people; cheaper at very high steady volume</td>
+<td>Pay per GB/request; cheaper at low to moderate volume</td>
+</tr>
+<tr>
+<td>DDoS absorption</td>
+<td>Limited</td>
+<td>Very large</td>
+</tr>
+</tbody></table>
+<p>Common answer: a commercial CDN at the edge for global users and DDoS, plus a self-hosted cache tier in front of origins for fine control and to shield them from CDN misses.</p>
+<h2 id="section-11">Interview Talking Points</h2>
+<ul>
+<li>Read-through with HTTP semantics is the natural model for a shared web cache.</li>
+<li>Combine versioned URLs, tag-based purges and modest TTLs.</li>
+<li>Consistent hashing gives cluster-wide capacity; replicate only hot keys.</li>
+<li>RAM for hot objects, SSD for the tail; compress once and store variants.</li>
+<li>Eventual consistency bounded by TTL and purge latency; bypass the cache for personalized or sensitive pages.</li>
+<li>Prefer scan-resistant eviction (segmented LRU with admission) over plain LRU.</li>
+</ul>
+
+
 
       </article>
 
@@ -216,23 +403,36 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Caching Strategies</a>
-<a href="#section-1" class="toc-link toc-link--sub">Cache-Aside vs Write-Through</a>
-<a href="#section-2" class="toc-link toc-link--sub">TTL vs Event-Based Invalidation</a>
-<a href="#section-3" class="toc-link ">Storage Trade-offs</a>
-<a href="#section-4" class="toc-link toc-link--sub">Memory vs Disk</a>
-<a href="#section-5" class="toc-link toc-link--sub">Compression Trade-offs</a>
-<a href="#section-6" class="toc-link ">Consistency Trade-offs</a>
-<a href="#section-7" class="toc-link toc-link--sub">Strong vs Eventual Consistency</a>
-<a href="#section-8" class="toc-link ">Alternative Architectures</a>
-<a href="#section-9" class="toc-link toc-link--sub">Varnish vs Nginx vs Squid</a>
-<a href="#section-10" class="toc-link toc-link--sub">CDN vs Self-Hosted Cache</a>
-<a href="#section-11" class="toc-link ">Eviction Policy Trade-offs</a>
-<a href="#section-12" class="toc-link toc-link--sub">LRU vs LFU vs FIFO</a>
+        <a href="#section-0" class="toc-link ">Summary</a>
+<a href="#section-1" class="toc-link ">Caching Patterns</a>
+<a href="#section-2" class="toc-link toc-link--sub">Read-through vs cache-aside vs write-through</a>
+<a href="#section-3" class="toc-link ">Invalidation</a>
+<a href="#section-4" class="toc-link ">Distribution Across Nodes</a>
+<a href="#section-5" class="toc-link ">Memory vs Disk</a>
+<a href="#section-6" class="toc-link ">Compression</a>
+<a href="#section-7" class="toc-link ">Consistency</a>
+<a href="#section-8" class="toc-link ">Eviction Policies</a>
+<a href="#section-9" class="toc-link ">Software Choices</a>
+<a href="#section-10" class="toc-link ">Self-Hosted Cache vs Commercial CDN</a>
+<a href="#section-11" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

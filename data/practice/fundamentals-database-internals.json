@@ -1,0 +1,148 @@
+{
+  "slug": "fundamentals-database-internals",
+  "title": "Database Internals",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "section": "",
+      "q": "Which storage engine design is optimized for heavy write throughput?",
+      "options": [
+        "B-tree",
+        "LSM-tree",
+        "Hash index on disk",
+        "Heap file without index"
+      ],
+      "answer": 1,
+      "explain": "LSM-trees buffer writes in memory and flush sorted files sequentially, trading some read and compaction cost for fast writes."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "",
+      "q": "What is the purpose of a write-ahead log (WAL)?",
+      "options": [
+        "Speed up reads",
+        "Recover committed changes after a crash",
+        "Replace indexes",
+        "Compress data"
+      ],
+      "answer": 1,
+      "explain": "Changes are appended to the log and flushed before being acknowledged, so a crash can be recovered by replaying it."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "",
+      "q": "Two doctors each check \"at least one other doctor is on call\" and both go off call. Which anomaly is this?",
+      "options": [
+        "Dirty read",
+        "Phantom read",
+        "Write skew",
+        "Lost update"
+      ],
+      "answer": 2,
+      "explain": "Each transaction reads overlapping data and writes different rows, violating an invariant. Snapshot isolation allows it; serializable prevents it."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "",
+      "q": "What is PostgreSQL's default isolation level?",
+      "options": [
+        "Read Uncommitted",
+        "Read Committed",
+        "Repeatable Read",
+        "Serializable"
+      ],
+      "answer": 1,
+      "explain": "PostgreSQL defaults to Read Committed; MySQL InnoDB defaults to Repeatable Read."
+    },
+    {
+      "id": "q5",
+      "type": "multi",
+      "section": "",
+      "q": "Which approaches prevent the lost-update problem on an account balance?",
+      "options": [
+        "Atomic update: SET balance = balance - 10",
+        "SELECT ... FOR UPDATE",
+        "Reading the balance twice",
+        "Optimistic locking with a version column"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Atomic updates, row locks and version checks all stop two writers from overwriting each other. Reading twice does nothing."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "",
+      "q": "Why are random UUIDv4 primary keys slow for B-tree inserts?",
+      "options": [
+        "They are too long to compare",
+        "Inserts land on random pages, causing page splits and poor cache locality",
+        "B-trees cannot store strings",
+        "They disable MVCC"
+      ],
+      "answer": 1,
+      "explain": "Time-ordered keys (bigint, UUIDv7, ULID, Snowflake) append near the right edge of the index instead."
+    },
+    {
+      "id": "q7",
+      "type": "mcq",
+      "section": "",
+      "q": "What is the better way to page through a 50M-row table?",
+      "options": [
+        "OFFSET/LIMIT",
+        "Keyset pagination: WHERE id > last_id ORDER BY id LIMIT n",
+        "SELECT * then slice in the app",
+        "Random sampling"
+      ],
+      "answer": 1,
+      "explain": "OFFSET still scans all skipped rows. Keyset pagination uses the index to jump straight to the next page."
+    },
+    {
+      "id": "q8",
+      "type": "mcq",
+      "section": "",
+      "q": "Why keep database connection pools small?",
+      "options": [
+        "Databases have a hard limit of 10 connections",
+        "Each connection costs memory and too many cause contention",
+        "Small pools encrypt traffic",
+        "It improves index selectivity"
+      ],
+      "answer": 1,
+      "explain": "PostgreSQL uses a process per connection. A modest pool plus a pooler like PgBouncer usually beats thousands of connections."
+    },
+    {
+      "id": "q9",
+      "type": "mcq",
+      "section": "",
+      "q": "What problem do long-running transactions cause under MVCC?",
+      "options": [
+        "They speed up vacuum",
+        "They pin old row versions, causing bloat and blocking cleanup",
+        "They disable the WAL",
+        "They force serializable isolation"
+      ],
+      "answer": 1,
+      "explain": "Old versions cannot be cleaned up while a transaction might still need them."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "",
+      "q": "For a ticketing on-sale, how would you stop two users from buying the same seat?",
+      "hints": [
+        "Think about conditional updates",
+        "What about holds that expire?",
+        "How do you avoid long locks?"
+      ],
+      "answer": "Use a conditional update: UPDATE seats SET status='held', holder=?, hold_expires=now()+10min WHERE seat_id=? AND status='available'. Exactly one request sees 1 row updated; the rest see 0 and get \"seat taken\". Expired holds are released by a sweeper or checked lazily. This avoids holding row locks across user think-time."
+    }
+  ]
+}

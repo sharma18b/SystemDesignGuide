@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Food Delivery</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,134 +100,267 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>API Design for Food Delivery Service</h1>
-<h2 id="section-0">REST APIs</h2>
-<h3 id="section-1">Customer APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/restaurants/search
-{
-  &quot;location&quot;: {&quot;lat&quot;: 37.7749, &quot;lon&quot;: -122.4194},
-  &quot;cuisine&quot;: &quot;italian&quot;,
-  &quot;radius_km&quot;: 5
-}
+        <p>The platform has three client apps (customer, restaurant, driver) and very different traffic per API: ~10K searches/s, ~2K order placements/s at peak, ~40K driver location updates/s and ~50K tracking reads/s. The APIs are designed around those volumes: cheap, cacheable reads for browsing; idempotent, strongly validated writes for orders and payments; and lightweight streaming for locations.</p>
+<h2 id="section-0">API Surface</h2>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>Style</th>
+<th>Main operations</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Customer app</td>
+<td>REST/JSON + WebSocket for live tracking</td>
+<td>Search, menus, cart, checkout, track, rate</td>
+</tr>
+<tr>
+<td>Restaurant tablet</td>
+<td>REST + push channel</td>
+<td>Receive orders, accept/reject, mark ready, update menu availability</td>
+</tr>
+<tr>
+<td>Driver app</td>
+<td>REST + persistent connection (WebSocket/MQTT)</td>
+<td>Go online, location updates, receive and accept offers, status updates</td>
+</tr>
+<tr>
+<td>Internal services</td>
+<td>gRPC</td>
+<td>Matching, ETA, pricing, payments</td>
+</tr>
+</tbody></table>
+<p>Common conventions:</p>
+<ul>
+<li><code>Authorization: Bearer &lt;token&gt;</code> on every call; tokens scoped to the role (customer, restaurant, driver).</li>
+<li><code>Idempotency-Key</code> header on every state-changing POST.</li>
+<li>Cursor-based pagination: <code>?cursor=...&amp;limit=20</code>.</li>
+<li>Errors as <code>{&quot;error&quot;: {&quot;code&quot;: &quot;RESTAURANT_CLOSED&quot;, &quot;message&quot;: &quot;...&quot;, &quot;retryable&quot;: false}}</code>.</li>
+</ul>
+<h2 id="section-1">Customer APIs</h2>
+<h3 id="section-2">Search and browse</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/restaurants?lat=37.7749&amp;lng=-122.4194&amp;cuisine=italian&amp;sort=eta&amp;cursor=...&amp;limit=20
 
-Response 200:
+200 OK
+<span class="hljs-attribute">Cache-Control</span><span class="hljs-punctuation">: </span>private, max-age=30
 {
-  &quot;restaurants&quot;: [{
-    &quot;id&quot;: &quot;rest_123&quot;,
-    &quot;name&quot;: &quot;Pizza Palace&quot;,
-    &quot;rating&quot;: 4.5,
-    &quot;delivery_time&quot;: &quot;30-40 min&quot;,
-    &quot;delivery_fee&quot;: 2.99
-  }]
-}
+  &quot;restaurants&quot;: [
+    {
+      &quot;id&quot;: &quot;rest_123&quot;,
+      &quot;name&quot;: &quot;Pizza Palace&quot;,
+      &quot;rating&quot;: 4.5,
+      &quot;eta_minutes&quot;: {&quot;min&quot;: 30, &quot;max&quot;: 40},
+      &quot;delivery_fee&quot;: {&quot;amount&quot;: 299, &quot;currency&quot;: &quot;USD&quot;},
+      &quot;is_open&quot;: true,
+      &quot;promo&quot;: &quot;20% off over $25&quot;
+    }
+  ],
+  &quot;next_cursor&quot;: &quot;eyJvZmZzZXQiOjIwfQ&quot;
+}</code></pre></div><ul>
+<li>Search is a GET so results can be cached briefly per (geohash cell, filters); location is rounded to a cell (~150 m) to raise cache hit rates.</li>
+<li>ETAs in listings are coarse ranges computed from restaurant prep times and zone-level driver supply, not per-request routing.</li>
+</ul>
+<h3 id="section-3">Menu</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/restaurants/rest_123/menu
+<span class="hljs-attribute">ETag</span><span class="hljs-punctuation">: </span>&quot;menu-v482&quot;
 
-POST /api/v1/orders
+200 OK
 {
   &quot;restaurant_id&quot;: &quot;rest_123&quot;,
-  &quot;items&quot;: [{&quot;item_id&quot;: &quot;item_456&quot;, &quot;quantity&quot;: 2}],
-  &quot;delivery_address&quot;: &quot;123 Main St&quot;,
-  &quot;payment_method_id&quot;: &quot;pm_789&quot;
+  &quot;version&quot;: 482,
+  &quot;categories&quot;: [
+    {&quot;name&quot;: &quot;Pizzas&quot;, &quot;items&quot;: [
+      {&quot;id&quot;: &quot;item_456&quot;, &quot;name&quot;: &quot;Margherita&quot;, &quot;price&quot;: 1299,
+       &quot;available&quot;: true,
+       &quot;modifiers&quot;: [{&quot;group&quot;: &quot;Size&quot;, &quot;required&quot;: true,
+                      &quot;options&quot;: [{&quot;id&quot;: &quot;m1&quot;, &quot;name&quot;: &quot;12\\&quot;&quot;, &quot;price_delta&quot;: 0},
+                                  {&quot;id&quot;: &quot;m2&quot;, &quot;name&quot;: &quot;16\\&quot;&quot;, &quot;price_delta&quot;: 400}]}]}
+    ]}
+  ]
+}</code></pre></div><p>Menus change rarely, so they are served from cache with ETags (<code>304 Not Modified</code> on repeat views). Item availability (&quot;86&#39;d&quot; items) is a small overlay updated in real time.</p>
+<h3 id="section-4">Cart and quote</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/quotes
+<span class="hljs-attribute">Idempotency-Key</span><span class="hljs-punctuation">: </span>6b1f...
+{
+  &quot;restaurant_id&quot;: &quot;rest_123&quot;,
+  &quot;items&quot;: [{&quot;item_id&quot;: &quot;item_456&quot;, &quot;quantity&quot;: 2, &quot;modifiers&quot;: [&quot;m2&quot;]}],
+  &quot;delivery_address_id&quot;: &quot;addr_9&quot;,
+  &quot;promo_code&quot;: &quot;SAVE20&quot;
 }
 
-Response 201:
+201 Created
+{
+  &quot;quote_id&quot;: &quot;q_77&quot;,
+  &quot;expires_at&quot;: &quot;2026-01-08T12:10:00Z&quot;,
+  &quot;subtotal&quot;: 3398, &quot;delivery_fee&quot;: 299, &quot;service_fee&quot;: 255, &quot;discount&quot;: -680,
+  &quot;tax&quot;: 287, &quot;total&quot;: 3559,
+  &quot;eta_minutes&quot;: {&quot;min&quot;: 32, &quot;max&quot;: 42},
+  &quot;surge_multiplier&quot;: 1.2
+}</code></pre></div><p>A quote locks prices, fees and surge for a few minutes, so the customer pays exactly what they saw. Checkout references the quote.</p>
+<h3 id="section-5">Place order</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/orders
+<span class="hljs-attribute">Idempotency-Key</span><span class="hljs-punctuation">: </span>8c2a...
+{
+  &quot;quote_id&quot;: &quot;q_77&quot;,
+  &quot;payment_method_id&quot;: &quot;pm_789&quot;,
+  &quot;tip&quot;: 500,
+  &quot;instructions&quot;: &quot;Leave at door&quot;
+}
+
+201 Created
 {
   &quot;order_id&quot;: &quot;ord_abc&quot;,
-  &quot;status&quot;: &quot;PENDING&quot;,
-  &quot;total&quot;: 45.99,
-  &quot;estimated_delivery&quot;: &quot;2024-01-08T13:30:00Z&quot;
-}
-
-GET /api/v1/orders/{order_id}/track
-Response 200:
+  &quot;status&quot;: &quot;PLACED&quot;,
+  &quot;total&quot;: 4059,
+  &quot;tracking_url&quot;: &quot;wss://track.example.com/v1/orders/ord_abc&quot;
+}</code></pre></div><ul>
+<li><strong>Idempotency:</strong> retries with the same key return the same order, never a duplicate charge.</li>
+<li>The server re-validates the quote (restaurant open, items available, quote not expired) and <strong>authorizes</strong> the payment; it captures only after the restaurant accepts, and voids the authorization if the order is rejected.</li>
+<li>Error examples: <code>QUOTE_EXPIRED</code> (retryable after a new quote), <code>ITEM_UNAVAILABLE</code>, <code>PAYMENT_DECLINED</code>.</li>
+</ul>
+<h3 id="section-6">Track</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/orders/ord_abc
+200 OK
 {
-  &quot;status&quot;: &quot;IN_TRANSIT&quot;,
-  &quot;driver&quot;: {&quot;name&quot;: &quot;John&quot;, &quot;rating&quot;: 4.8},
-  &quot;location&quot;: {&quot;lat&quot;: 37.7749, &quot;lon&quot;: -122.4194},
-  &quot;eta&quot;: &quot;2024-01-08T13:25:00Z&quot;
-}</code></pre></div><h3 id="section-2">Driver APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/drivers/status
-{&quot;status&quot;: &quot;available&quot;}
+  &quot;status&quot;: &quot;DRIVER_EN_ROUTE_TO_CUSTOMER&quot;,
+  &quot;timeline&quot;: [{&quot;status&quot;: &quot;PLACED&quot;, &quot;at&quot;: &quot;...&quot;}, {&quot;status&quot;: &quot;ACCEPTED&quot;, &quot;at&quot;: &quot;...&quot;}],
+  &quot;driver&quot;: {&quot;first_name&quot;: &quot;Sam&quot;, &quot;vehicle&quot;: &quot;Blue bike&quot;, &quot;rating&quot;: 4.8},
+  &quot;eta&quot;: &quot;2026-01-08T12:41:00Z&quot;
+}</code></pre></div><p>Live updates use a WebSocket (or server-sent events) subscription:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;location&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;lat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">37.7751</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;lng&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">-122.4189</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;heading&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">90</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1767875400</span><span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;status&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ARRIVING&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;eta&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T12:41:00Z&quot;</span><span class="hljs-punctuation">}</span></code></pre></div><p>Location pushes are throttled to one every 4-5 s, and only while the order is in delivery. Clients fall back to polling <code>GET /v1/orders/{id}</code> every 10-15 s if the socket drops.</p>
+<h2 id="section-7">Restaurant APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/restaurant/orders/ord_abc/accept      {&quot;prep_minutes&quot;: 15}
+POST /v1/restaurant/orders/ord_abc/reject      {&quot;reason&quot;: &quot;OUT_OF_STOCK&quot;}
+POST /v1/restaurant/orders/ord_abc/ready
+PATCH /v1/restaurant/menu/items/item_456       {&quot;available&quot;: false}
+PATCH /v1/restaurant/status                    {&quot;accepting_orders&quot;: false, &quot;busy_mode_extra_minutes&quot;: 10}</code></pre></div><ul>
+<li>New orders arrive over a push channel with a sound alert; if the tablet does not acknowledge within ~60 s, the platform calls the restaurant (fallback) and eventually cancels.</li>
+<li><code>prep_minutes</code> feeds the ETA and the dispatch timing (assign a driver so they arrive as food is ready).</li>
+</ul>
+<h2 id="section-8">Driver APIs</h2>
+<h3 id="section-9">Availability and location</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/driver/shift        {&quot;status&quot;: &quot;online&quot;, &quot;vehicle&quot;: &quot;bike&quot;}
+POST /v1/driver/locations    (batched, every 4-5 s on a trip, 15-30 s when idle)
+[
+  {&quot;lat&quot;: 37.7749, &quot;lng&quot;: -122.4194, &quot;speed&quot;: 4.2, &quot;heading&quot;: 85, &quot;accuracy&quot;: 8, &quot;ts&quot;: 1767875395},
+  {&quot;lat&quot;: 37.7751, &quot;lng&quot;: -122.4190, &quot;speed&quot;: 4.5, &quot;heading&quot;: 88, &quot;accuracy&quot;: 6, &quot;ts&quot;: 1767875400}
+]
+204 No Content</code></pre></div><ul>
+<li>At ~40K updates/s, location writes go to an in-memory geospatial store (Redis Geo) and a Kafka stream, never to the order database.</li>
+<li>Batching two or three points per request halves request overhead on poor mobile networks.</li>
+<li>Points include accuracy and timestamps so the server can discard stale or noisy fixes.</li>
+</ul>
+<h3 id="section-10">Offers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-comment">// pushed over the driver&#x27;s persistent connection</span>
+<span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;offer&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;offer_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;off_55&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;order_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ord_abc&quot;</span><span class="hljs-punctuation">,</span>
+ <span class="hljs-attr">&quot;pickup&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Pizza Palace&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;lat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">37.776</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;lng&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">-122.417</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+ <span class="hljs-attr">&quot;dropoff_area&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Mission District&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;estimated_pay&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">875</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;distance_km&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3.1</span><span class="hljs-punctuation">,</span>
+ <span class="hljs-attr">&quot;expires_in_s&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">}</span></code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/driver/offers/off_55/accept
+POST /v1/driver/offers/off_55/decline
+POST /v1/driver/orders/ord_abc/picked-up
+POST /v1/driver/orders/ord_abc/delivered    {&quot;photo_id&quot;: &quot;ph_31&quot;}</code></pre></div><ul>
+<li>Offers expire after ~30 s; accept is a compare-and-set on the offer (only one driver can win) and returns <code>409 OFFER_TAKEN</code> otherwise.</li>
+<li>Status transitions are validated by the order state machine; out-of-order or duplicate calls are idempotent no-ops.</li>
+</ul>
+<h2 id="section-11">Order State Machine</h2>
+<table>
+<thead>
+<tr>
+<th>From</th>
+<th>Event</th>
+<th>To</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PLACED</td>
+<td>restaurant accepts</td>
+<td>ACCEPTED</td>
+</tr>
+<tr>
+<td>PLACED</td>
+<td>restaurant rejects / timeout</td>
+<td>CANCELLED (payment voided)</td>
+</tr>
+<tr>
+<td>ACCEPTED</td>
+<td>driver assigned</td>
+<td>DRIVER_ASSIGNED</td>
+</tr>
+<tr>
+<td>DRIVER_ASSIGNED</td>
+<td>driver at restaurant</td>
+<td>DRIVER_AT_RESTAURANT</td>
+</tr>
+<tr>
+<td>DRIVER_AT_RESTAURANT</td>
+<td>picked up</td>
+<td>DRIVER_EN_ROUTE_TO_CUSTOMER</td>
+</tr>
+<tr>
+<td>DRIVER_EN_ROUTE_TO_CUSTOMER</td>
+<td>delivered</td>
+<td>DELIVERED (payment captured, driver paid)</td>
+</tr>
+<tr>
+<td>any before pickup</td>
+<td>customer cancels</td>
+<td>CANCELLED (fee rules apply)</td>
+</tr>
+</tbody></table>
+<p>Every transition emits an event to Kafka (<code>order.status_changed</code>), which drives notifications, analytics and payouts.</p>
+<h2 id="section-12">Rate Limits and Protection</h2>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Limit (per user/device)</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Search</td>
+<td>20/s burst, 300/min</td>
+<td>Bots scraping menus and prices</td>
+</tr>
+<tr>
+<td>Quotes</td>
+<td>30/min</td>
+<td>Promo-code brute forcing</td>
+</tr>
+<tr>
+<td>Orders</td>
+<td>10/min</td>
+<td>Fraud</td>
+</tr>
+<tr>
+<td>Driver locations</td>
+<td>1 per 2 s</td>
+<td>Battery and server load</td>
+</tr>
+<tr>
+<td>Offer accept</td>
+<td>5/s</td>
+<td>Bots grabbing offers</td>
+</tr>
+</tbody></table>
+<p>Returns <code>429 Too Many Requests</code> with <code>Retry-After</code>.</p>
+<h2 id="section-13">Versioning</h2>
+<ul>
+<li>URL major version (<code>/v1/</code>), additive changes only within a version.</li>
+<li>Driver and restaurant apps are often outdated; the server keeps old versions working for months and can push a &quot;please update&quot; requirement for breaking changes.</li>
+</ul>
+<h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>Separate cacheable browsing APIs (search, menus with ETags) from strongly validated writes (quotes, orders).</li>
+<li>Quotes lock prices; orders require idempotency keys; payment is authorized at order time and captured after acceptance.</li>
+<li>Driver locations (~40K/s) go to an in-memory geo store and a stream, batched and adaptive in frequency.</li>
+<li>Offers expire and accepting is a compare-and-set, so one order goes to one driver.</li>
+<li>Live tracking uses WebSockets with polling fallback; status changes come from a validated state machine.</li>
+</ul>
 
-GET /api/v1/drivers/delivery-requests
-Response 200:
-{
-  &quot;requests&quot;: [{
-    &quot;order_id&quot;: &quot;ord_abc&quot;,
-    &quot;restaurant&quot;: &quot;Pizza Palace&quot;,
-    &quot;pickup_location&quot;: {&quot;lat&quot;: 37.7749, &quot;lon&quot;: -122.4194},
-    &quot;delivery_location&quot;: {&quot;lat&quot;: 37.7849, &quot;lon&quot;: -122.4294},
-    &quot;estimated_distance_km&quot;: 3.5,
-    &quot;payout&quot;: 8.50
-  }]
-}
 
-POST /api/v1/drivers/accept-delivery
-{&quot;order_id&quot;: &quot;ord_abc&quot;}
-
-POST /api/v1/drivers/location
-{&quot;lat&quot;: 37.7749, &quot;lon&quot;: -122.4194}</code></pre></div><h3 id="section-3">Restaurant APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/restaurants/orders
-Response 200:
-{
-  &quot;orders&quot;: [{
-    &quot;order_id&quot;: &quot;ord_abc&quot;,
-    &quot;items&quot;: [{&quot;name&quot;: &quot;Pizza&quot;, &quot;quantity&quot;: 2}],
-    &quot;status&quot;: &quot;PENDING&quot;,
-    &quot;created_at&quot;: &quot;2024-01-08T12:00:00Z&quot;
-  }]
-}
-
-POST /api/v1/restaurants/orders/{order_id}/accept
-{&quot;prep_time_minutes&quot;: 20}
-
-PUT /api/v1/restaurants/menu/{item_id}
-{&quot;is_available&quot;: false}</code></pre></div><h2 id="section-4">WebSocket APIs</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-comment">// Customer tracking</span>
-<span class="hljs-attr">ws</span>:<span class="hljs-comment">//api.example.com/ws/orders/{order_id}</span>
-
-<span class="hljs-title class_">Messages</span>:
-{
-  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;location_update&quot;</span>,
-  <span class="hljs-string">&quot;driver_location&quot;</span>: {<span class="hljs-string">&quot;lat&quot;</span>: <span class="hljs-number">37.7749</span>, <span class="hljs-string">&quot;lon&quot;</span>: -<span class="hljs-number">122.4194</span>},
-  <span class="hljs-string">&quot;eta&quot;</span>: <span class="hljs-string">&quot;2024-01-08T13:25:00Z&quot;</span>
-}
-
-{
-  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;status_update&quot;</span>,
-  <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;PICKED_UP&quot;</span>,
-  <span class="hljs-string">&quot;message&quot;</span>: <span class="hljs-string">&quot;Driver picked up your order&quot;</span>
-}
-
-<span class="hljs-comment">// Driver updates</span>
-<span class="hljs-attr">ws</span>:<span class="hljs-comment">//api.example.com/ws/drivers/{driver_id}</span>
-
-<span class="hljs-title class_">Messages</span>:
-{
-  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;new_delivery_request&quot;</span>,
-  <span class="hljs-string">&quot;order_id&quot;</span>: <span class="hljs-string">&quot;ord_abc&quot;</span>,
-  <span class="hljs-string">&quot;restaurant&quot;</span>: <span class="hljs-string">&quot;Pizza Palace&quot;</span>
-}</code></pre></div><h2 id="section-5">SDK Example</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> food_delivery_sdk <span class="hljs-keyword">import</span> FoodDeliveryClient
-
-client = FoodDeliveryClient(api_key=<span class="hljs-string">&quot;key_123&quot;</span>)
-
-<span class="hljs-comment"># Search restaurants</span>
-restaurants = client.restaurants.search(
-    location=(<span class="hljs-number">37.7749</span>, -<span class="hljs-number">122.4194</span>),
-    cuisine=<span class="hljs-string">&quot;italian&quot;</span>
-)
-
-<span class="hljs-comment"># Place order</span>
-order = client.orders.create(
-    restaurant_id=<span class="hljs-string">&quot;rest_123&quot;</span>,
-    items=[{<span class="hljs-string">&quot;item_id&quot;</span>: <span class="hljs-string">&quot;item_456&quot;</span>, <span class="hljs-string">&quot;quantity&quot;</span>: <span class="hljs-number">2</span>}],
-    delivery_address=<span class="hljs-string">&quot;123 Main St&quot;</span>
-)
-
-<span class="hljs-comment"># Track order</span>
-tracking = client.orders.track(order.<span class="hljs-built_in">id</span>)
-<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;Driver location: <span class="hljs-subst">{tracking.driver_location}</span>&quot;</span>)
-<span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;ETA: <span class="hljs-subst">{tracking.eta}</span>&quot;</span>)</code></pre></div><p>This API design provides comprehensive interfaces for all platform actors. The next documents will cover scaling, tradeoffs, variations, security, and interview tips.</p>
 
       </article>
 
@@ -226,16 +374,39 @@ tracking = client.orders.track(order.<span class="hljs-built_in">id</span>)
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">REST APIs</a>
-<a href="#section-1" class="toc-link toc-link--sub">Customer APIs</a>
-<a href="#section-2" class="toc-link toc-link--sub">Driver APIs</a>
-<a href="#section-3" class="toc-link toc-link--sub">Restaurant APIs</a>
-<a href="#section-4" class="toc-link ">WebSocket APIs</a>
-<a href="#section-5" class="toc-link ">SDK Example</a>
+        <a href="#section-0" class="toc-link ">API Surface</a>
+<a href="#section-1" class="toc-link ">Customer APIs</a>
+<a href="#section-2" class="toc-link toc-link--sub">Search and browse</a>
+<a href="#section-3" class="toc-link toc-link--sub">Menu</a>
+<a href="#section-4" class="toc-link toc-link--sub">Cart and quote</a>
+<a href="#section-5" class="toc-link toc-link--sub">Place order</a>
+<a href="#section-6" class="toc-link toc-link--sub">Track</a>
+<a href="#section-7" class="toc-link ">Restaurant APIs</a>
+<a href="#section-8" class="toc-link ">Driver APIs</a>
+<a href="#section-9" class="toc-link toc-link--sub">Availability and location</a>
+<a href="#section-10" class="toc-link toc-link--sub">Offers</a>
+<a href="#section-11" class="toc-link ">Order State Machine</a>
+<a href="#section-12" class="toc-link ">Rate Limits and Protection</a>
+<a href="#section-13" class="toc-link ">Versioning</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

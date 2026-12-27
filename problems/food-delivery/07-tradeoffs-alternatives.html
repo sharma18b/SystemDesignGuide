@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Food Delivery</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -85,81 +100,241 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Tradeoffs and Alternatives for Food Delivery Service</h1>
+        <p>Food delivery is a three-sided marketplace (customers, restaurants, drivers) running on tight time budgets: food is ready in 10-25 minutes and gets worse every minute it waits. Most design decisions trade <strong>optimality against latency</strong> and <strong>accuracy against cost</strong>. The numbers used below come from the scale estimates: 5M orders/day (about 58/s average and 200+/s at dinner peak), 200K active drivers, and 40K driver location updates/s.</p>
 <h2 id="section-0">Driver Assignment Algorithms</h2>
-<h3 id="section-1">Greedy Assignment (Chosen)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Assign to nearest available driver</span>
+<h3 id="section-1">Greedy Assignment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Assign each order to the nearest available driver as soon as it arrives</span>
 <span class="hljs-keyword">def</span> <span class="hljs-title function_">assign_greedy</span>(<span class="hljs-params">order, drivers</span>):
-    <span class="hljs-keyword">return</span> <span class="hljs-built_in">min</span>(drivers, key=<span class="hljs-keyword">lambda</span> d: distance(d.location, order.restaurant))</code></pre></div><p><strong>Pros:</strong> Fast, simple<br><strong>Cons:</strong> May not optimize globally</p>
-<h3 id="section-2">Optimal Assignment</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Hungarian algorithm for global optimization</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">min</span>(drivers, key=<span class="hljs-keyword">lambda</span> d: eta(d.<span class="hljs-property">location</span>, order.<span class="hljs-property">restaurant</span>))</code></pre></div><p><strong>Pros:</strong> O(n) per order, instant decision, easy to explain and debug.
+<strong>Cons:</strong> Locally optimal only. Two orders arriving a second apart can each take the driver the other one needed, which leaves a later order with a driver 10 minutes away.</p>
+<h3 id="section-2">Global Optimal Assignment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Hungarian algorithm over all open orders and idle drivers in a zone</span>
 <span class="hljs-keyword">def</span> <span class="hljs-title function_">assign_optimal</span>(<span class="hljs-params">orders, drivers</span>):
-    cost_matrix = build_cost_matrix(orders, drivers)
-    <span class="hljs-keyword">return</span> hungarian_algorithm(cost_matrix)</code></pre></div><p><strong>Pros:</strong> Global optimization<br><strong>Cons:</strong> Slower, complex</p>
-<h2 id="section-3">Location Update Frequency</h2>
-<h3 id="section-4">High Frequency (5 seconds)</h3>
+    cost = [[eta(d, o.<span class="hljs-property">restaurant</span>) + wait_penalty(o) <span class="hljs-keyword">for</span> d <span class="hljs-keyword">in</span> drivers] <span class="hljs-keyword">for</span> o <span class="hljs-keyword">in</span> orders]
+    <span class="hljs-keyword">return</span> hungarian(cost)          <span class="hljs-comment"># O(n^3)</span></code></pre></div><p><strong>Pros:</strong> Minimizes total cost across the zone.
+<strong>Cons:</strong> O(n³) is fine for 200 × 200 but not for a city-wide 5,000 × 5,000 matrix. It also assumes everything is known at the moment of solving, which is never quite true.</p>
+<h3 id="section-3">Batched Matching in Short Windows (Chosen)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Every 5-10 s per zone: collect new orders + idle/near-idle drivers, solve, commit</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">match_window</span>(<span class="hljs-params">zone</span>):
+    orders  = zone.<span class="hljs-title function_ invoke__">unassigned_orders</span>()
+    drivers = zone.<span class="hljs-title function_ invoke__">available_drivers</span>(include_finishing_within_s=<span class="hljs-number">300</span>)
+    cost = build_cost(orders, drivers)       <span class="hljs-comment"># ETA to restaurant vs food-ready time</span>
+    pairs = min_cost_assignment(cost)        <span class="hljs-comment"># Hungarian / min-cost flow; n ~ tens-hundreds</span>
+    <span class="hljs-keyword">for</span> o, d <span class="hljs-keyword">in</span> pairs:
+        offer(d, o, timeout_s=<span class="hljs-number">30</span>)            <span class="hljs-comment"># fall back to next-best on decline</span></code></pre></div><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Decision latency</th>
+<th>Quality</th>
+<th>Compute</th>
+<th>Used when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Greedy</td>
+<td>&lt; 100 ms</td>
+<td>Baseline</td>
+<td>Trivial</td>
+<td>Fallback; quiet zones; matcher outage</td>
+</tr>
+<tr>
+<td>Batched window (5-10 s)</td>
+<td>5-10 s</td>
+<td>Noticeably better than greedy in dense zones; gains shrink where orders are sparse</td>
+<td>Small per zone</td>
+<td>Default</td>
+</tr>
+<tr>
+<td>Global optimal (city-wide)</td>
+<td>Seconds to minutes</td>
+<td>Best on paper</td>
+<td>High</td>
+<td>Offline simulation only</td>
+</tr>
+</tbody></table>
+<p><strong>Why batching wins:</strong> the restaurant needs 10-25 minutes to cook, so a 5-10 second wait before assignment costs nothing the customer notices, while seeing several orders and drivers together avoids the greedy trap. The matcher also considers drivers who will be free in the next few minutes. That is often better than an idle driver farther away.</p>
+<h2 id="section-4">Order Batching (Stacking) per Driver</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One order per trip</td>
+<td>Fastest delivery, simplest</td>
+<td>Lower driver earnings per hour, more drivers needed at peak</td>
+</tr>
+<tr>
+<td>Stack 2 orders from the same restaurant</td>
+<td>Almost free: one pickup</td>
+<td>Second customer waits a few extra minutes</td>
+</tr>
+<tr>
+<td>Stack orders from nearby restaurants</td>
+<td>Higher utilization</td>
+<td>Food gets cold; harder to predict ETA</td>
+</tr>
+</tbody></table>
+<p>The chosen approach allows a second order only if the predicted extra delay for the <em>first</em> customer is under about 5 minutes and both meals are ready within a few minutes of each other.</p>
+<h2 id="section-5">Location Update Frequency</h2>
+<table>
+<thead>
+<tr>
+<th>Interval</th>
+<th>Updates/s (200K drivers)</th>
+<th>Tracking accuracy</th>
+<th>Battery / data cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1 s</td>
+<td>200K/s</td>
+<td>Excellent</td>
+<td>High; noticeable battery drain</td>
+</tr>
+<tr>
+<td>5 s (chosen while on a trip)</td>
+<td>40K/s</td>
+<td>~50-70 m at city speeds</td>
+<td>Moderate</td>
+</tr>
+<tr>
+<td>30 s</td>
+<td>~6.7K/s</td>
+<td>Poor for live maps</td>
+<td>Low</td>
+</tr>
+</tbody></table>
+<p><strong>Adaptive rate (chosen):</strong> 4-5 s while driving to a restaurant or customer, 15-30 s while idle, and an immediate update on significant events (arrived, picked up). The client interpolates between points along the road, so the customer map looks smooth at a 5-second update rate.</p>
+<h2 id="section-6">Geospatial Storage</h2>
+<h3 id="section-7">PostgreSQL + PostGIS for restaurants (Chosen)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span> id, name <span class="hljs-keyword">FROM</span> restaurants
+<span class="hljs-keyword">WHERE</span> ST_DWithin(location, ST_MakePoint($<span class="hljs-number">1</span>, $<span class="hljs-number">2</span>)::geography, <span class="hljs-number">5000</span>)
+  <span class="hljs-keyword">AND</span> is_open <span class="hljs-operator">=</span> <span class="hljs-literal">true</span>;</code></pre></div><p><strong>Pros:</strong> ACID, rich geospatial queries, delivery-zone polygons.
+<strong>Cons:</strong> Not suited to 40K writes/s of moving points.</p>
+<h3 id="section-8">Redis Geo for live driver locations (Chosen)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">GEOADD drivers:sf  -122.41 37.77  driver:123
+GEOSEARCH drivers:sf FROMLONLAT -122.42 37.78 BYRADIUS 3 km ASC COUNT 50</code></pre></div><p><strong>Pros:</strong> In-memory, handles 40K/s writes easily, sub-millisecond radius queries.
+<strong>Cons:</strong> Volatile. Losing it only loses positions that are refreshed within 5 seconds anyway.</p>
+<h3 id="section-9">Alternatives Considered</h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Fit</th>
+<th>Reason not chosen as primary</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>MongoDB 2dsphere</td>
+<td>Restaurants and drivers in one store</td>
+<td>Write throughput for moving points needs heavy sharding; weaker transactional guarantees for orders</td>
+</tr>
+<tr>
+<td>H3 / geohash cells in a key-value store</td>
+<td>Very scalable driver lookup</td>
+<td>More custom code for radius queries; still a good choice beyond ~1M drivers</td>
+</tr>
+<tr>
+<td>Elasticsearch geo</td>
+<td>Search with location filters</td>
+<td>Used for restaurant <em>search</em>, not for live driver state</td>
+</tr>
+</tbody></table>
+<p><strong>Split by data type:</strong> slow-changing, transactional data (restaurants, orders) goes in PostgreSQL; fast-changing, disposable data (driver positions) goes in Redis.</p>
+<h2 id="section-10">Real-time Communication</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Direction</th>
+<th>Cost at scale</th>
+<th>Chosen for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>WebSockets</td>
+<td>Bidirectional</td>
+<td>Persistent connection per active user; sticky routing</td>
+<td>Driver app (offers, accept/decline), live order tracking</td>
+</tr>
+<tr>
+<td>Server-Sent Events</td>
+<td>Server → client</td>
+<td>Cheaper; works over HTTP/2</td>
+<td>Possible alternative for customer tracking</td>
+</tr>
+<tr>
+<td>Push notifications (APNs/FCM)</td>
+<td>Server → device</td>
+<td>Free-ish, but delayed and unreliable</td>
+<td>Status changes when app is in background</td>
+</tr>
+<tr>
+<td>Polling</td>
+<td>Client → server</td>
+<td>Simple, wasteful</td>
+<td>Fallback when sockets fail</td>
+</tr>
+</tbody></table>
+<p>Only customers with an active order (a few hundred thousand at peak) need a live connection. That is a much smaller number than DAU, which keeps the WebSocket fleet modest.</p>
+<h2 id="section-11">Pricing Models</h2>
+<h3 id="section-12">Fixed Pricing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python">delivery_fee = base_fee + per_km * distance_km</code></pre></div><p><strong>Pros:</strong> Predictable and easy to communicate.
+<strong>Cons:</strong> Doesn&#39;t respond to demand. At Friday dinner peak, orders outnumber drivers and wait times climb.</p>
+<h3 id="section-13">Dynamic Pricing (Chosen)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python">ratio = open_orders(zone) / <span class="hljs-built_in">max</span>(available_drivers(zone), <span class="hljs-number">1</span>)
+surge = clamp(<span class="hljs-number">1.0</span> + <span class="hljs-number">0.5</span> * (ratio - <span class="hljs-number">1.0</span>), <span class="hljs-number">1.0</span>, <span class="hljs-number">2.0</span>)     <span class="hljs-comment"># capped at 2x</span>
+delivery_fee = base_fee * surge + per_km * distance_km
+driver_bonus = peak_pay(zone)                           <span class="hljs-comment"># pulls supply into the zone</span></code></pre></div><p><strong>Pros:</strong> Balances supply and demand, and brings drivers to busy zones.
+<strong>Cons:</strong> Customers dislike surprise fees. Mitigations are a hard cap, showing the fee before checkout, and smoothing so the multiplier doesn&#39;t jump every few seconds.</p>
+<p>Raising driver pay in the zone (supply side) is often more effective than raising the customer fee (demand side). Platforms usually use both.</p>
+<h2 id="section-14">ETA Prediction</h2>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Accuracy</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Distance ÷ average speed</td>
+<td>Poor</td>
+<td>Trivial</td>
+</tr>
+<tr>
+<td>Routing engine (road graph + live traffic)</td>
+<td>Good for travel time</td>
+<td>Moderate</td>
+</tr>
+<tr>
+<td>ML model: routing ETA + restaurant prep history + time of day + weather (chosen)</td>
+<td>Best; captures food-prep variance</td>
+<td>Feature pipeline and retraining</td>
+</tr>
+</tbody></table>
+<p>Restaurant preparation time is usually the largest source of error, not driving time. Predicting it from each restaurant&#39;s history is what makes batched matching work: the driver should arrive when the food is ready.</p>
+<h2 id="section-15">Consistency for Orders and Payments</h2>
 <ul>
-<li>Better tracking accuracy</li>
-<li>Higher battery drain</li>
-<li>More network traffic</li>
+<li><strong>Order state machine</strong> (placed → accepted → preparing → picked up → delivered) lives in PostgreSQL with optimistic concurrency, so a driver and a restaurant updating the same order cannot overwrite each other.</li>
+<li><strong>Payments</strong> are authorized at checkout and captured on delivery, using idempotency keys so retries never double-charge.</li>
+<li><strong>Driver locations, ETAs, and surge</strong> are eventually consistent; being a few seconds stale is acceptable.</li>
 </ul>
-<h3 id="section-5">Low Frequency (30 seconds)</h3>
+<h2 id="section-16">Interview Talking Points</h2>
 <ul>
-<li>Lower battery usage</li>
-<li>Less accurate tracking</li>
-<li>Reduced server load</li>
+<li>Batched matching in 5-10 second windows beats greedy assignment, because the food takes minutes to cook anyway. Keep greedy as the fallback.</li>
+<li>Use different stores for different data: PostgreSQL/PostGIS for restaurants and orders, Redis Geo for disposable driver positions.</li>
+<li>Adaptive location update rates cut 40K/s of updates during trips to far less while drivers are idle, without hurting tracking.</li>
+<li>Dynamic pricing needs a cap and smoothing; paying drivers more for a zone is often better than charging customers more.</li>
+<li>Restaurant prep time is the biggest ETA error, and it drives when to dispatch a driver.</li>
 </ul>
-<h2 id="section-6">Database Choices</h2>
-<h3 id="section-7">PostgreSQL + PostGIS (Chosen)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">SELECT</span> <span class="hljs-operator">*</span> <span class="hljs-keyword">FROM</span> restaurants
-<span class="hljs-keyword">WHERE</span> ST_DWithin(location, ST_Point($<span class="hljs-number">1</span>, $<span class="hljs-number">2</span>)::geography, <span class="hljs-number">5000</span>);</code></pre></div><p><strong>Pros:</strong> ACID, geospatial support<br><strong>Cons:</strong> Scaling complexity</p>
-<h3 id="section-8">MongoDB</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript">db.<span class="hljs-property">restaurants</span>.<span class="hljs-title function_">find</span>({
-  <span class="hljs-attr">location</span>: {
-    <span class="hljs-attr">$near</span>: {
-      <span class="hljs-attr">$geometry</span>: {<span class="hljs-attr">type</span>: <span class="hljs-string">&quot;Point&quot;</span>, <span class="hljs-attr">coordinates</span>: [lon, lat]},
-      <span class="hljs-attr">$maxDistance</span>: <span class="hljs-number">5000</span>
-    }
-  }
-})</code></pre></div><p><strong>Pros:</strong> Flexible schema, horizontal scaling<br><strong>Cons:</strong> Eventual consistency</p>
-<h2 id="section-9">Real-time Communication</h2>
-<h3 id="section-10">WebSockets (Chosen)</h3>
-<ul>
-<li>Bidirectional, low latency</li>
-<li>Persistent connections</li>
-<li>Higher server resources</li>
-</ul>
-<h3 id="section-11">Server-Sent Events</h3>
-<ul>
-<li>Unidirectional, simpler</li>
-<li>Lower resource usage</li>
-<li>No client-to-server push</li>
-</ul>
-<h3 id="section-12">Polling</h3>
-<ul>
-<li>Simple implementation</li>
-<li>Higher latency</li>
-<li>More bandwidth usage</li>
-</ul>
-<h2 id="section-13">Pricing Models</h2>
-<h3 id="section-14">Fixed Pricing</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python">delivery_fee = base_fee + distance_fee</code></pre></div><p><strong>Pros:</strong> Predictable<br><strong>Cons:</strong> No demand adjustment</p>
-<h3 id="section-15">Dynamic Pricing (Chosen)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python">delivery_fee = base_fee * demand_multiplier + distance_fee</code></pre></div><p><strong>Pros:</strong> Balances supply/demand<br><strong>Cons:</strong> Customer dissatisfaction</p>
-<h2 id="section-16">Order Matching</h2>
-<h3 id="section-17">First-Come-First-Served</h3>
-<ul>
-<li>Simple, fair</li>
-<li>Not optimal for efficiency</li>
-</ul>
-<h3 id="section-18">Batch Matching (Chosen)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Match multiple orders every 30 seconds</span>
-<span class="hljs-keyword">def</span> <span class="hljs-title function_">batch_match</span>(<span class="hljs-params">orders, drivers</span>):
-    <span class="hljs-keyword">return</span> optimize_assignments(orders, drivers)</code></pre></div><ul>
-<li>Better optimization</li>
-<li>Slight delay in assignment</li>
-</ul>
-<p>This document covers key tradeoffs in food delivery system design. The next document will explore variations.</p>
+
+
 
       </article>
 
@@ -174,28 +349,40 @@
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Driver Assignment Algorithms</a>
-<a href="#section-1" class="toc-link toc-link--sub">Greedy Assignment (Chosen)</a>
-<a href="#section-2" class="toc-link toc-link--sub">Optimal Assignment</a>
-<a href="#section-3" class="toc-link ">Location Update Frequency</a>
-<a href="#section-4" class="toc-link toc-link--sub">High Frequency (5 seconds)</a>
-<a href="#section-5" class="toc-link toc-link--sub">Low Frequency (30 seconds)</a>
-<a href="#section-6" class="toc-link ">Database Choices</a>
-<a href="#section-7" class="toc-link toc-link--sub">PostgreSQL + PostGIS (Chosen)</a>
-<a href="#section-8" class="toc-link toc-link--sub">MongoDB</a>
-<a href="#section-9" class="toc-link ">Real-time Communication</a>
-<a href="#section-10" class="toc-link toc-link--sub">WebSockets (Chosen)</a>
-<a href="#section-11" class="toc-link toc-link--sub">Server-Sent Events</a>
-<a href="#section-12" class="toc-link toc-link--sub">Polling</a>
-<a href="#section-13" class="toc-link ">Pricing Models</a>
-<a href="#section-14" class="toc-link toc-link--sub">Fixed Pricing</a>
-<a href="#section-15" class="toc-link toc-link--sub">Dynamic Pricing (Chosen)</a>
-<a href="#section-16" class="toc-link ">Order Matching</a>
-<a href="#section-17" class="toc-link toc-link--sub">First-Come-First-Served</a>
-<a href="#section-18" class="toc-link toc-link--sub">Batch Matching (Chosen)</a>
+<a href="#section-1" class="toc-link toc-link--sub">Greedy Assignment</a>
+<a href="#section-2" class="toc-link toc-link--sub">Global Optimal Assignment</a>
+<a href="#section-3" class="toc-link toc-link--sub">Batched Matching in Short Windows (Chosen)</a>
+<a href="#section-4" class="toc-link ">Order Batching (Stacking) per Driver</a>
+<a href="#section-5" class="toc-link ">Location Update Frequency</a>
+<a href="#section-6" class="toc-link ">Geospatial Storage</a>
+<a href="#section-7" class="toc-link toc-link--sub">PostgreSQL + PostGIS for restaurants (Chosen)</a>
+<a href="#section-8" class="toc-link toc-link--sub">Redis Geo for live driver locations (Chosen)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Alternatives Considered</a>
+<a href="#section-10" class="toc-link ">Real-time Communication</a>
+<a href="#section-11" class="toc-link ">Pricing Models</a>
+<a href="#section-12" class="toc-link toc-link--sub">Fixed Pricing</a>
+<a href="#section-13" class="toc-link toc-link--sub">Dynamic Pricing (Chosen)</a>
+<a href="#section-14" class="toc-link ">ETA Prediction</a>
+<a href="#section-15" class="toc-link ">Consistency for Orders and Payments</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

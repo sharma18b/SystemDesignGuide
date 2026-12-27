@@ -1,0 +1,136 @@
+{
+  "slug": "fundamentals-rag-and-vector-search",
+  "title": "RAG & Vector Search",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "section": "",
+      "q": "Users search for an exact error code like \"ERR-4127\" and vector search misses it. Best fix?",
+      "options": [
+        "Increase embedding dimension",
+        "Add keyword (BM25) search and fuse results, e.g. with reciprocal rank fusion",
+        "Lower temperature",
+        "Use bigger chunks"
+      ],
+      "answer": 1,
+      "explain": "Dense vectors are weak at exact identifiers; hybrid search with BM25 and RRF fusion fixes this without score calibration."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "",
+      "q": "What does efSearch control in HNSW?",
+      "options": [
+        "The number of layers",
+        "The candidate list size during a query, trading recall for latency",
+        "Vector dimension",
+        "How many replicas exist"
+      ],
+      "answer": 1,
+      "explain": "Higher efSearch explores more candidates: better recall, slower queries. M and efConstruction affect the graph itself."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "",
+      "q": "Where must document permissions be enforced in enterprise RAG?",
+      "options": [
+        "Only in the UI",
+        "Before chunks reach the model, using ACL metadata on chunks (pre-filtering)",
+        "After the answer is generated",
+        "Nowhere; embeddings hide content"
+      ],
+      "answer": 1,
+      "explain": "Unauthorised text in the prompt can leak into the answer. Store ACLs per chunk, pre-filter, and sync permission changes quickly."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "",
+      "q": "You switch to a new embedding model. What must happen?",
+      "options": [
+        "Nothing",
+        "Re-embed the corpus and build a new index, because vectors from different models are not comparable",
+        "Only new documents use the new model",
+        "Re-train the LLM"
+      ],
+      "answer": 1,
+      "explain": "Treat it as a migration: build a parallel index, evaluate, then cut over. Record model version on every vector."
+    },
+    {
+      "id": "q5",
+      "type": "mcq",
+      "section": "",
+      "q": "A typical retrieval-then-rerank setup is...",
+      "options": [
+        "Retrieve 5, rerank to 50",
+        "Retrieve 50–100 with fast hybrid search, rerank with a cross-encoder to the top 5–10",
+        "Rerank the whole corpus",
+        "Skip retrieval and rerank only"
+      ],
+      "answer": 1,
+      "explain": "First-stage retrieval is tuned for recall at speed; the slower, more precise reranker runs on a short list."
+    },
+    {
+      "id": "q6",
+      "type": "multi",
+      "section": "",
+      "q": "Which metrics evaluate the retrieval step rather than the generated answer?",
+      "options": [
+        "Recall@k",
+        "MRR",
+        "Faithfulness",
+        "nDCG@k"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Recall@k, MRR and nDCG need labelled relevant chunks and measure retrieval. Faithfulness checks whether the answer is supported by the context."
+    },
+    {
+      "id": "q7",
+      "type": "numeric",
+      "section": "",
+      "q": "6.7M chunks are embedded as 1,024-dimension float32 vectors (4 bytes each). Roughly how many GB of raw vector data is that (1 GB = 1e9 bytes)?",
+      "answer": 27.4,
+      "tolerance": 0.1,
+      "unit": "GB",
+      "explain": "6.7e6 × 1,024 × 4 bytes ≈ 2.74e10 bytes ≈ 27 GB. At float16 it halves to ≈ 14 GB."
+    },
+    {
+      "id": "q8",
+      "type": "numeric",
+      "section": "",
+      "q": "With RRF (k = 60), a document ranks 1st in BM25 and 5th in vector search. What is its fused score? (Give the decimal, e.g. 0.03.)",
+      "answer": 0.0318,
+      "tolerance": 0.03,
+      "unit": "RRF score",
+      "explain": "1 ÷ (60 + 1) + 1 ÷ (60 + 5) = 0.01639 + 0.01538 ≈ 0.0318."
+    },
+    {
+      "id": "q9",
+      "type": "open",
+      "section": "",
+      "q": "Your RAG assistant gives confident wrong answers. How do you find out whether retrieval or generation is at fault, and fix it?",
+      "hints": [
+        "Measure retrieval separately with labelled relevant chunks",
+        "Check faithfulness of answers against the context they were given"
+      ],
+      "answer": "Build or reuse a golden set of real questions with labelled relevant passages. Measure retrieval recall@k and MRR: if the right chunk is not in the context, the model cannot answer correctly, so fix chunking (structure-aware, contextual headers), add hybrid search, tune index parameters or add a reranker. If recall is high but answers are wrong, look at generation: measure faithfulness and citation accuracy, tighten the prompt with a clear rule to answer only from sources and say \"I don't know\" otherwise, reduce noise by sending fewer, better chunks, and order the best evidence first. Track both metrics per category and gate every change to chunking, embeddings, prompts or models on the eval."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "",
+      "q": "How do you keep a RAG index fresh and correct when documents are edited, deleted, or their permissions change?",
+      "hints": [
+        "Think about change feeds and incremental embedding",
+        "Deletes and permission revocations need a tighter SLO than new content"
+      ],
+      "answer": "Subscribe to change feeds or webhooks from each source, and re-parse, re-chunk and re-embed only the changed documents, writing new chunk versions keyed by document ID and version. For deletes, mark vectors as tombstoned so queries filter them immediately, then compact or rebuild index segments periodically. Permission changes must propagate fast: store ACL groups on each chunk, update them from the source system within minutes, and filter before anything reaches the model, re-checking with the source at citation time for very sensitive data. Define freshness SLOs, for example edits searchable within five minutes and deletions or revocations within one minute, and monitor the lag between source change and index state."
+    }
+  ]
+}

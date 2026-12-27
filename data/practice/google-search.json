@@ -1,0 +1,146 @@
+{
+ "slug": "google-search",
+ "title": "Design Google Search",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Users run about 8 billion searches per day. What is the average query rate?",
+   "answer": 92600,
+   "tolerance": 0.2,
+   "unit": "queries/sec",
+   "explain": "8,000,000,000 / 86,400 s ≈ 92,600 queries/second on average, about 200,000/second at peak."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "100 billion pages each contain about 500 distinct indexed terms. How many postings (term, document entries) does the inverted index hold?",
+   "answer": 50,
+   "tolerance": 0.25,
+   "unit": "trillion postings",
+   "explain": "100,000,000,000 × 500 = 50 trillion postings. At about 20 bytes per compressed posting that is about 1 PB of index."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "At 50 trillion postings and about 20 bytes per compressed posting, how large is the inverted index?",
+   "answer": 1,
+   "tolerance": 0.25,
+   "unit": "PB",
+   "explain": "50 × 10^12 × 20 bytes = 10^15 bytes = 1 PB. This is why the index is sharded across thousands of machines and the hot parts are kept in memory."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "What does an inverted index map?",
+   "options": [
+    "Each document to the list of its words",
+    "Each term to a posting list of documents (with positions and frequencies) containing it",
+    "Each user to their search history",
+    "Each URL to its PageRank"
+   ],
+   "answer": 1,
+   "explain": "Query processing intersects the posting lists of the query terms. The forward index (document to terms) is used during indexing and for snippets."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "The index is sharded by document: each shard holds the full index for a subset of pages. What does a query have to do?",
+   "options": [
+    "Query only one shard",
+    "Fan out to all shards in parallel, then merge each shard's top results",
+    "Query shards one by one until results are found",
+    "Read the forward index"
+   ],
+   "answer": 1,
+   "explain": "Document sharding keeps each shard independent and easy to rebuild, but every query touches every shard. Overall latency is therefore set by the slowest shard, which is why tail latency matters."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "A query fans out to 1,000 index servers, and the slowest one sets the response time. Which technique reduces tail latency?",
+   "options": [
+    "Waiting longer",
+    "Hedged requests: send a backup request to a replica if the first has not answered within, say, the 95th percentile latency, and use whichever responds first",
+    "Using fewer replicas",
+    "Turning off caching"
+   ],
+   "answer": 1,
+   "explain": "With 1,000 servers, even a 1% chance of a slow response per server makes almost every query slow. Hedging costs a few percent of extra load and cuts the tail sharply. Returning partial results after a deadline is another option."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "03-architecture",
+   "q": "Which rules must a polite web crawler follow? Select all that apply.",
+   "options": [
+    "Obey robots.txt for each host",
+    "Limit request rate per host, so a site is not overloaded",
+    "Prioritize the URL frontier by importance and change frequency",
+    "Crawl every site as fast as bandwidth allows"
+   ],
+   "answers": [
+    0,
+    1,
+    2
+   ],
+   "explain": "Politeness and prioritization decide crawl quality. The crawl rate is limited by politeness per host, not just total bandwidth."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "News about an event breaks five minutes ago. How does search show fresh results without rebuilding the main index?",
+   "options": [
+    "It cannot",
+    "A separate, small, frequently updated fresh index is queried alongside the main index and the results are merged",
+    "The whole index is rebuilt every minute",
+    "Fresh pages are shown in a separate product only"
+   ],
+   "answer": 1,
+   "explain": "The main index is huge and rebuilt in batches. A real-time tier indexes newly crawled pages within minutes and is merged at query time, with ranking signals that weigh freshness."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why is caching query results very effective for web search?",
+   "options": [
+    "Every query is unique",
+    "Query popularity follows a heavy-tailed (Zipf-like) distribution, so a small set of popular queries makes up a large share of traffic",
+    "Results never change",
+    "Caches are free"
+   ],
+   "answer": 1,
+   "explain": "Caching the top queries answers a large share of traffic without touching the index. Results still need short TTLs or invalidation for freshness-sensitive queries."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "Design autocomplete for the search box, answering within about 50 ms at 200,000 requests per second.",
+   "hints": [
+    "What data structure maps prefixes to suggestions?",
+    "Where do suggestions come from, and how often do they update?"
+   ],
+   "answer": "Build suggestions offline from query logs: count queries over recent windows, filter out spam and offensive or personal queries, and keep the top results per prefix. Store them in a trie or, more simply, a key-value map from each prefix (up to a length limit) to its top 10 completions, already ranked. Serve this from memory on many replicas behind a CDN-friendly API, since short prefixes are extremely hot and can be cached at the edge. Rebuild the data every few hours, and add a fast path that injects trending queries within minutes. Personalization can re-rank the generic list on the client or server using the user's recent searches. The client sends requests with debouncing, so it does not send one per keystroke when typing fast."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "Many web pages are near-duplicates of each other (mirrors, scraped copies). How do you avoid indexing them all?",
+   "hints": [
+    "Exact hashes miss small changes",
+    "Look up SimHash or MinHash"
+   ],
+   "answer": "Exact content hashes only catch identical pages, but copies usually differ in ads, timestamps or navigation. Use a locality-sensitive fingerprint such as SimHash: build a 64-bit fingerprint from weighted features of the main content, so similar pages produce fingerprints that differ in only a few bits. Pages whose fingerprints are within a small Hamming distance, for example 3 bits, are treated as near-duplicates. To find them efficiently, split fingerprints into bands and index by band, so only candidates that share a band are compared. Within a cluster of duplicates, keep one canonical page, using signals such as rel=canonical, link authority and first-seen time, and fold the others into it. This saves crawl budget and index space, and improves result quality."
+  }
+ ]
+}

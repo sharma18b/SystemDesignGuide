@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Load Balancer</span>
     </div>
@@ -85,39 +100,38 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Load Balancer - Database Design</h1>
-<h2 id="section-0">Overview</h2>
+        <h2 id="section-0">Overview</h2>
 <p>A load balancer&#39;s &quot;database&quot; is fundamentally different from traditional application databases. Most state is held in-memory for microsecond-level access, with persistent storage used only for configuration, health history, and metrics. The design prioritizes read speed and lock-free concurrent access over durability.</p>
 <h2 id="section-1">Connection Tracking Tables</h2>
 <h3 id="section-2">Active Connection Table (In-Memory Hash Map)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">ConnectionEntry</span> <span class="hljs-punctuation">{</span>
-<span class="hljs-symbol">  connection_id:</span>       uint64          <span class="hljs-comment">// Hash of 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol)</span>
-<span class="hljs-symbol">  source_ip:</span>           uint32          <span class="hljs-comment">// Client IP (IPv4) or uint128 (IPv6)</span>
-<span class="hljs-symbol">  source_port:</span>         uint16          <span class="hljs-comment">// Client ephemeral port</span>
-<span class="hljs-symbol">  destination_ip:</span>      uint32          <span class="hljs-comment">// Selected backend IP</span>
-<span class="hljs-symbol">  destination_port:</span>    uint16          <span class="hljs-comment">// Backend service port</span>
-<span class="hljs-symbol">  protocol:</span>            uint8           <span class="hljs-comment">// TCP=6, UDP=17</span>
-<span class="hljs-symbol">  state:</span>               <span class="hljs-title class_">enum</span> <span class="hljs-punctuation">{</span>          <span class="hljs-comment">// Connection lifecycle state</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">ConnectionEntry {
+  <span class="hljs-variable">connection_id</span>:       uint64          <span class="hljs-comment">// Hash of 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol)</span>
+  <span class="hljs-variable">source_ip</span>:           uint32          <span class="hljs-comment">// Client IP (IPv4) or uint128 (IPv6)</span>
+  <span class="hljs-variable">source_port</span>:         uint16          <span class="hljs-comment">// Client ephemeral port</span>
+  <span class="hljs-variable">destination_ip</span>:      uint32          <span class="hljs-comment">// Selected backend IP</span>
+  <span class="hljs-variable">destination_port</span>:    uint16          <span class="hljs-comment">// Backend service port</span>
+  <span class="hljs-variable">protocol</span>:            uint8           <span class="hljs-comment">// TCP=6, UDP=17</span>
+  <span class="hljs-variable">state</span>:               enum {          <span class="hljs-comment">// Connection lifecycle state</span>
                          SYN_RECEIVED,
                          ESTABLISHED,
                          FIN_WAIT,
                          CLOSE_WAIT,
                          TIME_WAIT,
                          CLOSED
-                       <span class="hljs-punctuation">}</span>
-<span class="hljs-symbol">  created_at:</span>          uint64          <span class="hljs-comment">// Unix timestamp (nanoseconds)</span>
-<span class="hljs-symbol">  last_activity:</span>       uint64          <span class="hljs-comment">// Last packet timestamp</span>
-<span class="hljs-symbol">  idle_timeout:</span>        uint32          <span class="hljs-comment">// Seconds before timeout</span>
-<span class="hljs-symbol">  bytes_in:</span>            uint64          <span class="hljs-comment">// Bytes from client</span>
-<span class="hljs-symbol">  bytes_out:</span>           uint64          <span class="hljs-comment">// Bytes from backend</span>
-<span class="hljs-symbol">  packets_in:</span>          uint64          <span class="hljs-comment">// Packets from client</span>
-<span class="hljs-symbol">  packets_out:</span>         uint64          <span class="hljs-comment">// Packets from backend</span>
-<span class="hljs-symbol">  backend_server_id:</span>   uint32          <span class="hljs-comment">// Reference to backend server</span>
-<span class="hljs-symbol">  pool_id:</span>             uint16          <span class="hljs-comment">// Service pool identifier</span>
-<span class="hljs-symbol">  ssl_session_id:</span>      bytes[<span class="hljs-number">32</span>]       <span class="hljs-comment">// TLS session for resumption</span>
-<span class="hljs-symbol">  http_request_count:</span>  uint32          <span class="hljs-comment">// Requests on this connection (keep-alive)</span>
-<span class="hljs-symbol">  flags:</span>               uint16          <span class="hljs-comment">// Bitfield: is_websocket, is_http2, is_ssl, etc.</span>
-<span class="hljs-punctuation">}</span>
+                       }
+  <span class="hljs-variable">created_at</span>:          uint64          <span class="hljs-comment">// Unix timestamp (nanoseconds)</span>
+  <span class="hljs-variable">last_activity</span>:       uint64          <span class="hljs-comment">// Last packet timestamp</span>
+  <span class="hljs-variable">idle_timeout</span>:        uint32          <span class="hljs-comment">// Seconds before timeout</span>
+  <span class="hljs-variable">bytes_in</span>:            uint64          <span class="hljs-comment">// Bytes from client</span>
+  <span class="hljs-variable">bytes_out</span>:           uint64          <span class="hljs-comment">// Bytes from backend</span>
+  <span class="hljs-variable">packets_in</span>:          uint64          <span class="hljs-comment">// Packets from client</span>
+  <span class="hljs-variable">packets_out</span>:         uint64          <span class="hljs-comment">// Packets from backend</span>
+  <span class="hljs-variable">backend_server_id</span>:   uint32          <span class="hljs-comment">// Reference to backend server</span>
+  <span class="hljs-variable">pool_id</span>:             uint16          <span class="hljs-comment">// Service pool identifier</span>
+  <span class="hljs-variable">ssl_session_id</span>:      bytes[<span class="hljs-number">32</span>]       <span class="hljs-comment">// TLS session for resumption</span>
+  <span class="hljs-variable">http_request_count</span>:  uint32          <span class="hljs-comment">// Requests on this connection (keep-alive)</span>
+  <span class="hljs-variable">flags</span>:               uint16          <span class="hljs-comment">// Bitfield: is_websocket, is_http2, is_ssl, etc.</span>
+}
 <span class="hljs-comment">// Size: ~180 bytes per entry</span>
 <span class="hljs-comment">// Total for 10M connections: ~1.8 GB</span></code></pre></div><h3 id="section-3">Connection Lookup Data Structures</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-c"><span class="hljs-comment">// Primary lookup: Hash table indexed by 5-tuple hash</span>
@@ -149,21 +163,21 @@
     <span class="hljs-type">uint64_t</span>          current_tick;
     <span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">timing_wheel</span>* <span class="hljs-title">overflow</span>;</span>      <span class="hljs-comment">// For longer timeouts</span>
 };</code></pre></div><h3 id="section-4">Connection Table Partitioning Strategy</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Partitioning <span class="hljs-params">approach:</span> Lock-free concurrent hash <span class="hljs-built_in">map</span> <span class="hljs-keyword">with</span> sharding
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Partitioning <span class="hljs-variable">approach</span>: Lock-free concurrent hash map <span class="hljs-keyword">with</span> sharding
 
-Shard <span class="hljs-params">count:</span> <span class="hljs-number">256</span> shards (power of <span class="hljs-number">2</span> for fast modulo)
-Shard <span class="hljs-params">assignment:</span> connection_id % <span class="hljs-number">256</span>
-Per-shard <span class="hljs-params">lock:</span> Read-write spinlock (readers don&#x27;t block each other)
+Shard <span class="hljs-variable">count</span>: <span class="hljs-number">256</span> <span class="hljs-title function_ invoke__">shards</span> (<span class="hljs-title function_">power</span> of <span class="hljs-number">2</span> <span class="hljs-keyword">for</span> fast modulo)
+Shard <span class="hljs-variable">assignment</span>: connection_id % <span class="hljs-number">256</span>
+Per-shard <span class="hljs-variable">lock</span>: Read-write <span class="hljs-title function_ invoke__">spinlock</span> (readers don&#x27;t block each <span class="hljs-literal">other</span>)
 
-Memory layout (cache-line aligned):
-  Each <span class="hljs-params">shard:</span> <span class="hljs-number">6</span>4-byte aligned structure
-  Each <span class="hljs-params">entry:</span> <span class="hljs-number">192</span> bytes (padded to cache line boundary)
+Memory <span class="hljs-title function_ invoke__">layout</span> (cache-line aligned):
+  Each <span class="hljs-variable">shard</span>: <span class="hljs-number">64</span>-byte aligned structure
+  Each <span class="hljs-variable">entry</span>: <span class="hljs-number">192</span> <span class="hljs-title function_ invoke__">bytes</span> (padded to cache line boundary)
   Avoids <span class="hljs-literal">false</span> sharing between CPU cores
 
-Eviction <span class="hljs-params">policy:</span>
-  <span class="hljs-operator">-</span> TIME_WAIT <span class="hljs-params">entries:</span> <span class="hljs-number">120</span> seconds <span class="hljs-keyword">then</span> evict
-  <span class="hljs-operator">-</span> Idle <span class="hljs-params">connections:</span> configurable timeout (default <span class="hljs-number">300</span>s)
-  <span class="hljs-operator">-</span> Emergency <span class="hljs-params">eviction:</span> LRU when table <span class="hljs-operator">&gt;</span> <span class="hljs-number">90</span>% capacity</code></pre></div><h2 id="section-5">Server Pool Configuration Schema</h2>
+Eviction <span class="hljs-variable">policy</span>:
+  - TIME_WAIT <span class="hljs-variable">entries</span>: <span class="hljs-number">120</span> seconds <span class="hljs-keyword">then</span> evict
+  - Idle <span class="hljs-variable">connections</span>: configurable <span class="hljs-title function_ invoke__">timeout</span> (<span class="hljs-keyword">default</span> <span class="hljs-number">300</span>s)
+  - Emergency <span class="hljs-variable">eviction</span>: LRU when table &gt; <span class="hljs-number">90</span>% capacity</code></pre></div><h2 id="section-5">Server Pool Configuration Schema</h2>
 <h3 id="section-6">Backend Server Registry (Persistent - etcd/Consul)</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;server_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;backend-us-east-1a-api-0042&quot;</span><span class="hljs-punctuation">,</span>
@@ -244,21 +258,21 @@ Eviction <span class="hljs-params">policy:</span>
   <span class="hljs-attr">&quot;updated_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-20T12:00:00Z&quot;</span>
 <span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-8">Health Check Results Storage</h2>
 <h3 id="section-9">Health Check State (In-Memory)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">HealthCheckState</span> <span class="hljs-punctuation">{</span>
-<span class="hljs-symbol">  server_id:</span>              string
-<span class="hljs-symbol">  current_status:</span>         <span class="hljs-title class_">enum</span> <span class="hljs-punctuation">{</span> HEALTHY, UNHEALTHY, DEGRADED, UNKNOWN <span class="hljs-punctuation">}</span>
-<span class="hljs-symbol">  consecutive_successes:</span>  uint32
-<span class="hljs-symbol">  consecutive_failures:</span>   uint32
-<span class="hljs-symbol">  last_check_time:</span>        timestamp
-<span class="hljs-symbol">  last_success_time:</span>      timestamp
-<span class="hljs-symbol">  last_failure_time:</span>      timestamp
-<span class="hljs-symbol">  last_response_time_ms:</span>  float32
-<span class="hljs-symbol">  avg_response_time_ms:</span>   float32    <span class="hljs-comment">// Exponential moving average</span>
-<span class="hljs-symbol">  last_status_code:</span>       uint16
-<span class="hljs-symbol">  last_error:</span>             string     <span class="hljs-comment">// &quot;connection_refused&quot;, &quot;timeout&quot;, etc.</span>
-<span class="hljs-symbol">  flap_count:</span>             uint32     <span class="hljs-comment">// Status changes in last hour</span>
-<span class="hljs-symbol">  in_slow_start:</span>          bool       <span class="hljs-comment">// Recently became healthy</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-10">Health Check History (Time-Series Database)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">HealthCheckState {
+  <span class="hljs-variable">server_id</span>:              <span class="hljs-title function_">string</span>
+  <span class="hljs-variable">current_status</span>:         enum { HEALTHY, UNHEALTHY, DEGRADED, UNKNOWN }
+  <span class="hljs-variable">consecutive_successes</span>:  uint32
+  <span class="hljs-variable">consecutive_failures</span>:   uint32
+  <span class="hljs-variable">last_check_time</span>:        timestamp
+  <span class="hljs-variable">last_success_time</span>:      timestamp
+  <span class="hljs-variable">last_failure_time</span>:      timestamp
+  <span class="hljs-variable">last_response_time_ms</span>:  float32
+  <span class="hljs-variable">avg_response_time_ms</span>:   float32    <span class="hljs-comment">// Exponential moving average</span>
+  <span class="hljs-variable">last_status_code</span>:       uint16
+  <span class="hljs-variable">last_error</span>:             <span class="hljs-title function_">string</span>     <span class="hljs-comment">// &quot;connection_refused&quot;, &quot;timeout&quot;, etc.</span>
+  <span class="hljs-variable">flap_count</span>:             uint32     <span class="hljs-comment">// Status changes in last hour</span>
+  <span class="hljs-variable">in_slow_start</span>:          <span class="hljs-title function_">bool</span>       <span class="hljs-comment">// Recently became healthy</span>
+}</code></pre></div><h3 id="section-10">Health Check History (Time-Series Database)</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- InfluxDB/TimescaleDB schema for health check history</span>
 <span class="hljs-keyword">CREATE TABLE</span> health_check_results (
     <span class="hljs-type">time</span>              TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>,
@@ -358,43 +372,43 @@ lb_health_check_duration_seconds{<span class="hljs-attribute">pool</span>=<span 
 lb_rate_limited_requests_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">rule</span>=<span class="hljs-string">&quot;per_ip&quot;</span>} 5000
 lb_rate_limited_requests_total{<span class="hljs-attribute">pool</span>=<span class="hljs-string">&quot;api&quot;</span>, <span class="hljs-attribute">rule</span>=<span class="hljs-string">&quot;global&quot;</span>} 200</code></pre></div><h2 id="section-14">Session Persistence / Sticky Session Storage</h2>
 <h3 id="section-15">Cookie-Based Session Table</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">SessionEntry</span> <span class="hljs-punctuation">{</span>
-<span class="hljs-symbol">  session_id:</span>        string[<span class="hljs-number">64</span>]      <span class="hljs-comment">// Cookie value or hash</span>
-<span class="hljs-symbol">  client_identifier:</span> string          <span class="hljs-comment">// IP, cookie, or header value</span>
-<span class="hljs-symbol">  backend_server_id:</span> uint32          <span class="hljs-comment">// Pinned backend server</span>
-<span class="hljs-symbol">  pool_id:</span>           uint16          <span class="hljs-comment">// Pool this session belongs to</span>
-<span class="hljs-symbol">  created_at:</span>        uint64          <span class="hljs-comment">// Creation timestamp</span>
-<span class="hljs-symbol">  last_accessed:</span>     uint64          <span class="hljs-comment">// Last request timestamp</span>
-<span class="hljs-symbol">  expires_at:</span>        uint64          <span class="hljs-comment">// Absolute expiry</span>
-<span class="hljs-symbol">  request_count:</span>     uint32          <span class="hljs-comment">// Requests in this session</span>
-<span class="hljs-symbol">  flags:</span>             uint8           <span class="hljs-comment">// is_secure, is_http_only</span>
-<span class="hljs-punctuation">}</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">SessionEntry {
+  <span class="hljs-variable">session_id</span>:        <span class="hljs-title function_">string</span>[<span class="hljs-number">64</span>]      <span class="hljs-comment">// Cookie value or hash</span>
+  <span class="hljs-variable">client_identifier</span>: <span class="hljs-title function_">string</span>          <span class="hljs-comment">// IP, cookie, or header value</span>
+  <span class="hljs-variable">backend_server_id</span>: uint32          <span class="hljs-comment">// Pinned backend server</span>
+  <span class="hljs-variable">pool_id</span>:           uint16          <span class="hljs-comment">// Pool this session belongs to</span>
+  <span class="hljs-variable">created_at</span>:        uint64          <span class="hljs-comment">// Creation timestamp</span>
+  <span class="hljs-variable">last_accessed</span>:     uint64          <span class="hljs-comment">// Last request timestamp</span>
+  <span class="hljs-variable">expires_at</span>:        uint64          <span class="hljs-comment">// Absolute expiry</span>
+  <span class="hljs-variable">request_count</span>:     uint32          <span class="hljs-comment">// Requests in this session</span>
+  <span class="hljs-variable">flags</span>:             uint8           <span class="hljs-comment">// is_secure, is_http_only</span>
+}
 <span class="hljs-comment">// Size: ~160 bytes per entry</span>
 <span class="hljs-comment">// For 2M active sessions: ~320 MB</span></code></pre></div><h3 id="section-16">Session Storage Options</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Option 1: Local In-Memory (Default)
-  - Fastest access: O(1) hash lookup
-  - Problem: Session lost on LB<span class="hljs-built_in"> instance </span>failure
-  - Mitigation: Client retry goes to same backend via consistent hashing
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Option</span> <span class="hljs-number">1</span>: <span class="hljs-title class_">Local</span> <span class="hljs-title class_">In</span>-<span class="hljs-title class_">Memory</span> (<span class="hljs-title class_">Default</span>)
+  - <span class="hljs-title class_">Fastest</span> access: O(<span class="hljs-number">1</span>) hash lookup
+  - <span class="hljs-title class_">Problem</span>: <span class="hljs-title class_">Session</span> lost <span class="hljs-keyword">on</span> LB instance failure
+  - <span class="hljs-title class_">Mitigation</span>: <span class="hljs-title class_">Client</span> retry goes to same backend via consistent hashing
 
-Option 2: Distributed Cache (Redis Cluster)
-  - Access time: 0.5-1ms network round-trip
-  - Benefit: Survives LB<span class="hljs-built_in"> instance </span>failure
-  - Schema:
-    Key: <span class="hljs-string">&quot;session:{pool_id}:{session_id}&quot;</span>
-    Value: <span class="hljs-string">&quot;{backend_server_id}:{expires_at}:{metadata}&quot;</span>
-    TTL: session timeout (e.g., 3600 seconds)
+<span class="hljs-title class_">Option</span> <span class="hljs-number">2</span>: <span class="hljs-title class_">Distributed</span> <span class="hljs-title class_">Cache</span> (<span class="hljs-title class_">Redis</span> <span class="hljs-title class_">Cluster</span>)
+  - <span class="hljs-title class_">Access</span> time: <span class="hljs-number">0.5</span>-1ms network round-trip
+  - <span class="hljs-title class_">Benefit</span>: <span class="hljs-title class_">Survives</span> LB instance failure
+  - <span class="hljs-title class_">Schema</span>:
+    <span class="hljs-title class_">Key</span>: <span class="hljs-string">&quot;session:{pool_id}:{session_id}&quot;</span>
+    <span class="hljs-title class_">Value</span>: <span class="hljs-string">&quot;{backend_server_id}:{expires_at}:{metadata}&quot;</span>
+    TTL: session timeout (e.g., <span class="hljs-number">3600</span> seconds)
 
-Option 3: Consistent Hashing (Stateless)
-  - No storage needed
-  - Client IP/header hashed to backend
-  - Problem: Backend removal causes session redistribution
-  - Mitigation: Bounded load consistent hashing
+<span class="hljs-title class_">Option</span> <span class="hljs-number">3</span>: <span class="hljs-title class_">Consistent</span> <span class="hljs-title class_">Hashing</span> (<span class="hljs-title class_">Stateless</span>)
+  - <span class="hljs-title class_">No</span> storage needed
+  - <span class="hljs-title class_">Client</span> IP/header hashed to backend
+  - <span class="hljs-title class_">Problem</span>: <span class="hljs-title class_">Backend</span> removal causes session redistribution
+  - <span class="hljs-title class_">Mitigation</span>: <span class="hljs-title class_">Bounded</span> load consistent hashing
 
-Option 4: Backend-Generated Cookie
-  - LB inserts cookie with encoded backend ID
-  - No lookup needed on subsequent requests
-  - Cookie format: <span class="hljs-string">&quot;SERVERID=s042.pool-api|{hmac_signature}&quot;</span>
-  - Verification: HMAC<span class="hljs-built_in"> check </span>(no storage, CPU only)</code></pre></div><h3 id="section-17">Session Persistence Hash Ring</h3>
+<span class="hljs-title class_">Option</span> <span class="hljs-number">4</span>: <span class="hljs-title class_">Backend</span>-<span class="hljs-title class_">Generated</span> <span class="hljs-title class_">Cookie</span>
+  - LB inserts cookie <span class="hljs-keyword">with</span> encoded backend ID
+  - <span class="hljs-title class_">No</span> lookup needed <span class="hljs-keyword">on</span> subsequent requests
+  - <span class="hljs-title class_">Cookie</span> format: <span class="hljs-string">&quot;SERVERID=s042.pool-api|{hmac_signature}&quot;</span>
+  - <span class="hljs-title class_">Verification</span>: HMAC check (no storage, CPU only)</code></pre></div><h3 id="section-17">Session Persistence Hash Ring</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-c"><span class="hljs-comment">// Consistent hash ring for stateless session affinity</span>
 <span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">hash_ring</span> {</span>
     <span class="hljs-type">uint32_t</span>          ring_size;        <span class="hljs-comment">// 2^32 virtual ring</span>
@@ -498,17 +512,17 @@ Option 4: Backend-Generated Cookie
   <span class="hljs-attr">&quot;last_renewed&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-01T00:00:00Z&quot;</span>
 <span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-22">In-Memory Data Structures</h2>
 <h3 id="section-23">Connection Lookup (Critical Path)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data <span class="hljs-params">Structure:</span> Open-addressing hash table <span class="hljs-keyword">with</span> linear probing
-  <span class="hljs-operator">-</span> <span class="hljs-params">Why:</span> Cache-friendly, no pointer chasing, predictable memory access
-  <span class="hljs-operator">-</span> Load <span class="hljs-params">factor:</span> <span class="hljs-number">0.7</span> (resize at <span class="hljs-number">70</span>% capacity)
-  <span class="hljs-operator">-</span> Hash <span class="hljs-params">function:</span> xxHash64 on <span class="hljs-number">5</span><span class="hljs-operator">-</span>tuple
-  <span class="hljs-operator">-</span> Collision <span class="hljs-params">resolution:</span> Linear probing <span class="hljs-keyword">with</span> Robin Hood hashing
-  <span class="hljs-operator">-</span> Lookup <span class="hljs-params">time:</span> O(<span class="hljs-number">1</span>) average, ~<span class="hljs-number">2</span> cache misses typical
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Data</span> <span class="hljs-title class_">Structure</span>: <span class="hljs-title class_">Open</span>-addressing hash table <span class="hljs-keyword">with</span> linear probing
+  - <span class="hljs-title class_">Why</span>: <span class="hljs-title class_">Cache</span>-friendly, no pointer chasing, predictable memory access
+  - <span class="hljs-title class_">Load</span> factor: <span class="hljs-number">0.7</span> (resize at <span class="hljs-number">70</span>% capacity)
+  - <span class="hljs-title class_">Hash</span> function: xxHash64 <span class="hljs-keyword">on</span> <span class="hljs-number">5</span>-tuple
+  - <span class="hljs-title class_">Collision</span> resolution: <span class="hljs-title class_">Linear</span> probing <span class="hljs-keyword">with</span> <span class="hljs-title class_">Robin</span> <span class="hljs-title class_">Hood</span> hashing
+  - <span class="hljs-title class_">Lookup</span> time: O(<span class="hljs-number">1</span>) average, ~<span class="hljs-number">2</span> cache misses typical
 
-Alternative for <span class="hljs-params">high-concurrency:</span> Lock-free concurrent hash <span class="hljs-built_in">map</span>
-  <span class="hljs-operator">-</span> <span class="hljs-params">Approach:</span> Per-bucket CAS (Compare-And-Swap) operations
-  <span class="hljs-operator">-</span> Read <span class="hljs-params">path:</span> Completely lock-free
-  <span class="hljs-operator">-</span> Write <span class="hljs-params">path:</span> CAS retry loop (typically succeeds first attempt)</code></pre></div><h3 id="section-24">Backend Selection (Per-Request)</h3>
+<span class="hljs-title class_">Alternative</span> <span class="hljs-keyword">for</span> high-concurrency: <span class="hljs-title class_">Lock</span>-free concurrent hash map
+  - <span class="hljs-title class_">Approach</span>: <span class="hljs-title class_">Per</span>-bucket CAS (<span class="hljs-title class_">Compare</span>-<span class="hljs-title class_">And</span>-<span class="hljs-title class_">Swap</span>) operations
+  - <span class="hljs-title class_">Read</span> path: <span class="hljs-title class_">Completely</span> lock-free
+  - <span class="hljs-title class_">Write</span> path: CAS retry loop (typically succeeds first attempt)</code></pre></div><h3 id="section-24">Backend Selection (Per-Request)</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data Structure: Weighted selection<span class="hljs-built_in"> array </span>+ atomic counters
 
 Round Robin:
@@ -530,49 +544,49 @@ Power of Two Choices:
   - Random selection of 2 backends, pick least loaded
   - O(1) selection
   - Near-optimal load distribution with minimal overhead</code></pre></div><h3 id="section-25">Rate Limiting (Per-Request Check)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Data Structure</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Token bucket with sliding window</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Data</span> <span class="hljs-title class_">Structure</span>: <span class="hljs-title class_">Token</span> bucket <span class="hljs-keyword">with</span> sliding <span class="hljs-built_in">window</span>
 
-<span class="hljs-attribute">Per-IP rate limiter</span><span class="hljs-punctuation">:</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Hash map: IP -&gt; token_bucket</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Token bucket: {tokens: float, last_refill: timestamp, rate: float}</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Memory: 10M IPs x 24 bytes = 240 MB</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Cleanup: LRU eviction for inactive IPs</span>
+<span class="hljs-title class_">Per</span>-IP rate limiter:
+  - <span class="hljs-title class_">Hash</span> map: IP -&gt; token_bucket
+  - <span class="hljs-title class_">Token</span> bucket: {tokens: float, last_refill: timestamp, rate: float}
+  - <span class="hljs-title class_">Memory</span>: 10M <span class="hljs-title class_">IPs</span> x <span class="hljs-number">24</span> bytes = <span class="hljs-number">240</span> MB
+  - <span class="hljs-title class_">Cleanup</span>: LRU eviction <span class="hljs-keyword">for</span> inactive <span class="hljs-title class_">IPs</span>
 
-<span class="hljs-attribute">Global rate limiter</span><span class="hljs-punctuation">:</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Sliding window counter (fixed window + proportional previous window)</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Single atomic counter per window</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Memory: negligible</span>
+<span class="hljs-title class_">Global</span> rate limiter:
+  - <span class="hljs-title class_">Sliding</span> <span class="hljs-built_in">window</span> counter (fixed <span class="hljs-built_in">window</span> + proportional previous <span class="hljs-built_in">window</span>)
+  - <span class="hljs-title class_">Single</span> atomic counter per <span class="hljs-built_in">window</span>
+  - <span class="hljs-title class_">Memory</span>: negligible
 
-<span class="hljs-attribute">Distributed rate limiting</span><span class="hljs-punctuation">:</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Local approximate counting + periodic sync</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Redis-backed for exact global limits</span>
-  <span class="hljs-bullet">-</span> <span class="hljs-string">Trade-off: accuracy vs latency</span></code></pre></div><h3 id="section-26">IP Lookup Structures (ACL Matching)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Data Structure: Radix tree (Patricia trie) for CIDR matching
+<span class="hljs-title class_">Distributed</span> rate limiting:
+  - <span class="hljs-title class_">Local</span> approximate counting + periodic <span class="hljs-keyword">sync</span>
+  - <span class="hljs-title class_">Redis</span>-backed <span class="hljs-keyword">for</span> exact global limits
+  - <span class="hljs-title class_">Trade</span>-off: accuracy vs latency</code></pre></div><h3 id="section-26">IP Lookup Structures (ACL Matching)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Data</span> <span class="hljs-title class_">Structure</span>: <span class="hljs-title class_">Radix</span> tree (<span class="hljs-title class_">Patricia</span> trie) <span class="hljs-keyword">for</span> CIDR matching
 
-// Supports O(W) lookup where W = address width (32 for IPv4, 128 for IPv6)
-// Memory efficient for<span class="hljs-built_in"> sparse </span>IP ranges
-// Supports longest-prefix matching for CIDR blocks
+<span class="hljs-comment">// Supports O(W) lookup where W = address width (32 for IPv4, 128 for IPv6)</span>
+<span class="hljs-comment">// Memory efficient for sparse IP ranges</span>
+<span class="hljs-comment">// Supports longest-prefix matching for CIDR blocks</span>
 
-For small ACLs (&lt;1000 rules): Sorted<span class="hljs-built_in"> array </span>with binary search
-For large ACLs (&gt;10000 rules): Radix tree with bitmap compression
-For country-based blocking: Pre-computed GeoIP database (MaxMind)
+<span class="hljs-title class_">For</span> small <span class="hljs-title class_">ACLs</span> (&lt;<span class="hljs-number">1000</span> rules): <span class="hljs-title class_">Sorted</span> array <span class="hljs-keyword">with</span> binary search
+<span class="hljs-title class_">For</span> large <span class="hljs-title class_">ACLs</span> (&gt;<span class="hljs-number">10000</span> rules): <span class="hljs-title class_">Radix</span> tree <span class="hljs-keyword">with</span> bitmap compression
+<span class="hljs-title class_">For</span> country-based blocking: <span class="hljs-title class_">Pre</span>-computed <span class="hljs-title class_">GeoIP</span> database (<span class="hljs-title class_">MaxMind</span>)
 
-Memory usage:
-  100,000 CIDR rules x ~64 bytes per node = 6.4 MB
-  GeoIP database: ~50 MB</code></pre></div><h2 id="section-27">Data Consistency and Synchronization</h2>
+<span class="hljs-title class_">Memory</span> usage:
+  <span class="hljs-number">100</span>,<span class="hljs-number">000</span> CIDR rules x ~<span class="hljs-number">64</span> bytes per node = <span class="hljs-number">6.4</span> MB
+  <span class="hljs-title class_">GeoIP</span> database: ~<span class="hljs-number">50</span> MB</code></pre></div><h2 id="section-27">Data Consistency and Synchronization</h2>
 <h3 id="section-28">Configuration Propagation</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Mechanism: Watch-based propagation via etcd/Consul
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Mechanism</span>: Watch-based propagation via etcd/Consul
 
-<span class="hljs-number">1.</span> <span class="hljs-keyword">Admin</span> updates <span class="hljs-keyword">configuration</span> via API
-<span class="hljs-number">2.</span> <span class="hljs-keyword">Configuration</span> written <span class="hljs-keyword">to</span> etcd <span class="hljs-keyword">with</span> <span class="hljs-built_in">new</span> <span class="hljs-keyword">version</span> number
-<span class="hljs-number">3.</span> <span class="hljs-keyword">All</span> LB instances watch etcd key prefix
-<span class="hljs-number">4.</span> <span class="hljs-keyword">On</span> change notification, LB instances pull <span class="hljs-built_in">new</span> config
-<span class="hljs-number">5.</span> Config validated locally <span class="hljs-keyword">before</span> applying
-<span class="hljs-number">6.</span> Atomic swap <span class="hljs-keyword">of</span> <span class="hljs-keyword">configuration</span> pointer (<span class="hljs-keyword">no</span> <span class="hljs-keyword">lock</span> needed <span class="hljs-keyword">for</span> readers)
-<span class="hljs-number">7.</span> <span class="hljs-built_in">Old</span> config retained <span class="hljs-keyword">for</span> <span class="hljs-keyword">rollback</span> (last <span class="hljs-number">5</span> versions)
+<span class="hljs-number">1.</span> Admin updates configuration via API
+<span class="hljs-number">2.</span> Configuration written to etcd <span class="hljs-keyword">with</span> <span class="hljs-keyword">new</span> version number
+<span class="hljs-number">3.</span> All LB instances watch etcd key prefix
+<span class="hljs-number">4.</span> On change notification, LB instances pull <span class="hljs-keyword">new</span> config
+<span class="hljs-number">5.</span> Config validated locally before applying
+<span class="hljs-number">6.</span> Atomic swap of configuration <span class="hljs-title function_ invoke__">pointer</span> (no lock needed <span class="hljs-keyword">for</span> readers)
+<span class="hljs-number">7.</span> Old config retained <span class="hljs-keyword">for</span> <span class="hljs-title function_ invoke__">rollback</span> (last <span class="hljs-number">5</span> versions)
 
-Propagation <span class="hljs-type">time</span>: &lt;<span class="hljs-number">5</span> seconds (typical &lt;<span class="hljs-number">1</span> second)
-Consistency model: Eventual consistency (brief <span class="hljs-keyword">window</span> <span class="hljs-keyword">of</span> mixed configs)</code></pre></div><h3 id="section-29">Health State Sharing</h3>
+Propagation <span class="hljs-variable">time</span>: &lt;<span class="hljs-number">5</span> <span class="hljs-title function_ invoke__">seconds</span> (typical &lt;<span class="hljs-number">1</span> second)
+Consistency <span class="hljs-variable">model</span>: Eventual <span class="hljs-title function_ invoke__">consistency</span> (brief window of mixed configs)</code></pre></div><h3 id="section-29">Health State Sharing</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Approach: Gossip protocol for health state dissemination
 
 1. Each LB<span class="hljs-built_in"> instance </span>performs health checks on assigned backends
@@ -588,18 +602,19 @@ Alternative: Centralized health checker
   - Pro: Reduces health<span class="hljs-built_in"> check </span>load on backends
   - Con: Single point of failure (mitigated with HA)</code></pre></div><h2 id="section-30">Data Retention and Cleanup</h2>
 <h3 id="section-31">Retention Policies</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Connection state:        Evicted on connection close + TIME_WAIT (120s)
-Session persistence:     TTL-based (configurable, default 1 hour)
-Rate limiting counters:  LRU eviction, max 10M entries
-Health<span class="hljs-built_in"> check </span>raw data:   7 days
-Health<span class="hljs-built_in"> check </span>aggregated: 90 days
-Access logs:             30 days (hot), 1 year (cold/S3)
-Metrics:                 15 seconds resolution for 24 hours
-                         1 minute resolution for 7 days
-                         5 minute resolution for 30 days
-                         1 hour resolution for 1 year
-Configuration history:   Last 100 versions (indefinite)
-SSL certificates:        Until expiry + 30 days</code></pre></div><p>This database design prioritizes in-memory performance for the data plane (packet forwarding path) while using persistent storage for the control plane (configuration, metrics, and audit). The separation ensures that configuration changes and monitoring never impact forwarding performance.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Connection <span class="hljs-variable">state</span>:        Evicted on connection close + <span class="hljs-title function_ invoke__">TIME_WAIT</span> (<span class="hljs-number">120</span>s)
+Session <span class="hljs-variable">persistence</span>:     TTL-<span class="hljs-title function_ invoke__">based</span> (configurable, <span class="hljs-keyword">default</span> <span class="hljs-number">1</span> hour)
+Rate limiting <span class="hljs-variable">counters</span>:  LRU eviction, <span class="hljs-title function_">max</span> <span class="hljs-number">10</span>M entries
+Health check raw <span class="hljs-variable">data</span>:   <span class="hljs-number">7</span> days
+Health check <span class="hljs-variable">aggregated</span>: <span class="hljs-number">90</span> days
+Access <span class="hljs-variable">logs</span>:             <span class="hljs-number">30</span> <span class="hljs-title function_ invoke__">days</span> (hot), <span class="hljs-number">1</span> <span class="hljs-title function_ invoke__">year</span> (cold/S3)
+<span class="hljs-variable">Metrics</span>:                 <span class="hljs-number">15</span> seconds resolution <span class="hljs-keyword">for</span> <span class="hljs-number">24</span> hours
+                         <span class="hljs-number">1</span> minute resolution <span class="hljs-keyword">for</span> <span class="hljs-number">7</span> days
+                         <span class="hljs-number">5</span> minute resolution <span class="hljs-keyword">for</span> <span class="hljs-number">30</span> days
+                         <span class="hljs-number">1</span> hour resolution <span class="hljs-keyword">for</span> <span class="hljs-number">1</span> year
+Configuration <span class="hljs-variable">history</span>:   Last <span class="hljs-number">100</span> <span class="hljs-title function_ invoke__">versions</span> (indefinite)
+SSL <span class="hljs-variable">certificates</span>:        Until expiry + <span class="hljs-number">30</span> days</code></pre></div><p>This database design prioritizes in-memory performance for the data plane (packet forwarding path) while using persistent storage for the control plane (configuration, metrics, and audit). The separation ensures that configuration changes and monitoring never impact forwarding performance.</p>
+
 
       </article>
 
@@ -650,5 +665,19 @@ SSL certificates:        Until expiry + 30 days</code></pre></div><p>This databa
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -1,0 +1,154 @@
+{
+  "slug": "twitter",
+  "title": "Design Twitter",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "Why do most Twitter designs use a hybrid fan-out instead of pure fan-out-on-write?",
+      "options": [
+        "Fan-out-on-write cannot guarantee chronological order",
+        "A celebrity with tens of millions of followers would trigger tens of millions of timeline writes per tweet",
+        "Fan-out-on-read is always faster for every user",
+        "Cassandra cannot store pre-computed timelines"
+      ],
+      "answer": 1,
+      "explain": "Pushing to every follower timeline is cheap for an average user (~200 followers) but explodes for accounts with 100M+ followers. Hybrid designs push for normal users and merge celebrity tweets at read time."
+    },
+    {
+      "id": "q2",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "500 million tweets are posted per day. What is the average write rate in tweets per second?",
+      "answer": 5787,
+      "tolerance": 0.15,
+      "unit": "tweets/sec",
+      "explain": "500,000,000 / 86,400 s ≈ 5,787 tweets/sec. Peaks during major events are ~3–4× higher (~20K/sec)."
+    },
+    {
+      "id": "q3",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "If all 500M tweets/day were fanned out on write to an average of 200 followers each, roughly how many timeline inserts per second would that be?",
+      "answer": 1157000,
+      "tolerance": 0.3,
+      "unit": "inserts/sec",
+      "explain": "500M × 200 = 100B timeline inserts/day; 100B / 86,400 ≈ 1.16M inserts/sec on average, several times that at peak. This is why the celebrity long tail is excluded from push fan-out and merged at read time instead."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "04-database-design",
+      "q": "Which store best fits the tweets table at Twitter scale, and why?",
+      "options": [
+        "A single PostgreSQL primary, for joins",
+        "Cassandra (wide-column), partitioned by tweet or user ID, for high write throughput and horizontal scaling",
+        "Redis only, because tweets are small",
+        "Elasticsearch as the source of truth"
+      ],
+      "answer": 1,
+      "explain": "Tweets are append-heavy and accessed by key; a wide-column store scales writes horizontally. Search indexes and caches are derived from the source of truth, not replacements for it."
+    },
+    {
+      "id": "q5",
+      "type": "multi",
+      "section": "06-scaling-considerations",
+      "q": "Which techniques reduce home-timeline read latency? Select all that apply.",
+      "options": [
+        "Keep pre-computed timelines (lists of tweet IDs) in Redis",
+        "Fetch full tweet bodies with one query per follower at read time",
+        "Hydrate tweet IDs through a tweet cache with batched multi-get",
+        "Serve inactive users' timelines lazily on their next login"
+      ],
+      "answers": [
+        0,
+        2,
+        3
+      ],
+      "explain": "Storing IDs (not bodies) in a timeline cache and hydrating via batched multi-get keeps reads O(1) per page. Skipping fan-out for inactive users saves huge write volume; per-follower queries at read time are the slow pull model."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "For like and retweet counters, which consistency model is the usual choice?",
+      "options": [
+        "Strong consistency with distributed transactions",
+        "Eventual consistency with sharded or batched counters",
+        "No counters; compute counts on every read",
+        "Two-phase commit across regions"
+      ],
+      "answer": 1,
+      "explain": "Counts tolerate brief staleness. Sharded counters or batched increments avoid hot rows on viral tweets; strong consistency would add latency for little user value."
+    },
+    {
+      "id": "q7",
+      "type": "mcq",
+      "section": "05-api-design",
+      "q": "How should the home timeline API paginate?",
+      "options": [
+        "Offset-based (?page=37)",
+        "Cursor-based using the last seen tweet ID (e.g. Snowflake ID)",
+        "Return the full timeline in one response",
+        "Random sampling"
+      ],
+      "answer": 1,
+      "explain": "New tweets arrive constantly, so offsets shift and cause duplicates or gaps. A cursor such as max_id (time-ordered Snowflake IDs) is stable and index-friendly."
+    },
+    {
+      "id": "q8",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "Why are Snowflake-style IDs useful for tweets?",
+      "options": [
+        "They are cryptographically random",
+        "They are 64-bit, roughly time-ordered and generated without coordination, so they sort by time and shard well",
+        "They encode the author's follower count",
+        "They are shorter than UUIDs because they omit the timestamp"
+      ],
+      "answer": 1,
+      "explain": "A timestamp prefix plus worker and sequence bits gives unique, sortable IDs per node with no central counter, which is ideal for time-ordered timelines and cursors."
+    },
+    {
+      "id": "q9",
+      "type": "multi",
+      "section": "09-security-privacy",
+      "q": "Which controls are appropriate for protecting accounts and the platform? Select all that apply.",
+      "options": [
+        "Rate limiting tweet, follow and login endpoints per user and IP",
+        "Storing passwords with a slow salted hash such as bcrypt or Argon2",
+        "Exposing protected accounts' tweets in search results",
+        "Short-lived OAuth access tokens with refresh tokens"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Rate limits curb spam and credential stuffing; slow salted hashes protect leaked password data; short-lived tokens limit damage from theft. Protected tweets must never leak into search."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "An interviewer asks: \"A user with 100M followers tweets. Walk me through what happens and why your design handles it.\"",
+      "hints": [
+        "Distinguish celebrity accounts from normal ones by follower threshold.",
+        "Think about what happens at write time vs read time for each group."
+      ],
+      "answer": "The tweet is written once to the tweet store and indexed. Because the author exceeds the celebrity threshold (e.g. >1M followers), the fan-out service skips push delivery. Instead, when a follower opens their home timeline, the timeline service reads their pre-computed timeline from cache (tweets pushed from normal accounts) and merges in recent tweets from the handful of celebrities they follow, fetched from a hot celebrity-tweet cache. The merged list is ranked or sorted by ID and hydrated.\n\nThis bounds write amplification (no 100M inserts), keeps reads fast because celebrity tweets are few and heavily cached, and degrades gracefully: if the merge path is slow, the user still sees their pushed timeline."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "10-interview-tips",
+      "q": "In 2 minutes, outline the high-level components of Twitter you would draw first and the order you would discuss them.",
+      "hints": [
+        "Start from the two core flows: post a tweet, read the home timeline.",
+        "Name the store behind each service."
+      ],
+      "answer": "Start with clients → load balancer/API gateway. Then the write path: Tweet Service writes to the tweet store (Cassandra) and media goes to object storage plus CDN; an event on Kafka triggers the Fan-out Service, which consults the Social Graph Service and pushes tweet IDs into follower timelines in Redis. Then the read path: Timeline Service reads the cached ID list, merges celebrity tweets, and hydrates from the tweet cache. Add the User Service (PostgreSQL), Search (Elasticsearch fed from Kafka), Notifications and Trending as consumers of the same event stream. Discuss fan-out and caching first because they dominate the scale story."
+    }
+  ]
+}

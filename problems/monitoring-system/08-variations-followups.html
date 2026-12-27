@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Monitoring System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,83 +100,138 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Metrics Monitoring System - Variations and Follow-ups</h1>
-<h2 id="section-0">Common Variations</h2>
-<h3 id="section-1">1. Distributed Tracing Integration</h3>
+        <p>Interviewers usually extend a monitoring design in one of three directions: other telemetry types (traces, logs), different audiences (business metrics, SLOs), or failure scenarios. Each variation below says what changes in the base design: 10M active series, 667K samples/sec, Kafka → distributors → ingesters → object storage.</p>
+<h2 id="section-0">Variation 1: Add Distributed Tracing</h2>
+<p><strong>Question:</strong> &quot;Engineers see a latency spike on a dashboard. How do they get from the graph to the slow request?&quot;</p>
 <ul>
-<li>Correlate metrics with traces</li>
-<li>Trace ID in metric labels</li>
-<li>Span metrics generation</li>
-<li>Service dependency mapping</li>
+<li><strong>Exemplars.</strong> When a histogram bucket is incremented, the client library attaches the current trace ID to one sample in the bucket. The TSDB stores a small ring of exemplars per series (for example, the last 100). Grafana draws them as dots on the latency graph; clicking one opens the trace.</li>
+<li><strong>Shared labels.</strong> Metrics, traces and logs use the same <code>service</code>, <code>env</code> and <code>region</code> labels, so a dashboard can link to a pre-filtered trace search.</li>
+<li><strong>Storage impact.</strong> Exemplars add ~100 bytes each and are kept only in the ingester head (2 hours) plus blocks; they are a few percent of total storage.</li>
 </ul>
-<h3 id="section-2">2. Log Aggregation Integration</h3>
+<p>What does not change: traces live in a separate trace store. Storing spans as metrics would explode cardinality.</p>
+<h2 id="section-1">Variation 2: Correlate With Logs</h2>
 <ul>
-<li>Metrics from logs</li>
-<li>Log-based alerts</li>
-<li>Unified observability platform</li>
-<li>Context switching between logs and metrics</li>
+<li>Log lines carry the same labels plus <code>trace_id</code>.</li>
+<li>A &quot;logs for this panel&quot; button runs a log query over the dashboard&#39;s time range and labels.</li>
+<li><strong>Derived metrics from logs</strong> (count of <code>ERROR</code> lines per service) are produced by the log pipeline and pushed as normal series, with strict limits so free-text fields never become labels.</li>
 </ul>
-<h3 id="section-3">3. Application Performance Monitoring (APM)</h3>
+<h2 id="section-2">Variation 3: SLOs and Error Budgets</h2>
+<p><strong>Question:</strong> &quot;Product wants 99.9% availability for checkout. How does the system support that?&quot;</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-promql"># Availability SLI over <span class="hljs-number">30</span> days
+sum<span class="hljs-punctuation">(</span>rate<span class="hljs-punctuation">(</span>http_requests_total{service=<span class="hljs-string">&quot;checkout&quot;</span>, status!~<span class="hljs-string">&quot;5..&quot;</span>}[<span class="hljs-number">30d</span>]<span class="hljs-punctuation">)</span><span class="hljs-punctuation">)</span>
+/
+sum<span class="hljs-punctuation">(</span>rate<span class="hljs-punctuation">(</span>http_requests_total{service=<span class="hljs-string">&quot;checkout&quot;</span>}[<span class="hljs-number">30d</span>]<span class="hljs-punctuation">)</span><span class="hljs-punctuation">)</span></code></pre></div><p>Evaluating a 30-day window every 30 seconds is expensive, so:</p>
+<ol>
+<li><strong>Recording rules</strong> produce <code>sli:requests:rate5m</code> and <code>sli:errors:rate5m</code> every 30 s.</li>
+<li><strong>Multi-window burn-rate alerts</strong> page when the budget burns fast:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Window</th>
+<th>Burn rate</th>
+<th>Meaning</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1 h and 5 min</td>
+<td>14.4x</td>
+<td>2% of the 30-day budget spent in 1 hour</td>
+<td>Page</td>
+</tr>
+<tr>
+<td>6 h and 30 min</td>
+<td>6x</td>
+<td>5% spent in 6 hours</td>
+<td>Page</td>
+</tr>
+<tr>
+<td>3 days and 6 h</td>
+<td>1x</td>
+<td>On track to exhaust</td>
+<td>Ticket</td>
+</tr>
+</tbody></table>
+<p>Requiring both the long and short window prevents paging on a brief blip and resolves the alert quickly once the problem stops.</p>
+<h2 id="section-3">Variation 4: Business Metrics</h2>
+<p>Orders per minute, revenue and sign-ups have different needs:</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Infrastructure metrics</th>
+<th>Business metrics</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Accuracy</td>
+<td>Approximate is fine</td>
+<td>Must match the ledger</td>
+</tr>
+<tr>
+<td>Cardinality</td>
+<td>Per pod</td>
+<td>Per country, plan, campaign</td>
+</tr>
+<tr>
+<td>Retention</td>
+<td>1 year downsampled</td>
+<td>Multi-year</td>
+</tr>
+<tr>
+<td>Audience</td>
+<td>Engineers</td>
+<td>Product, finance</td>
+</tr>
+</tbody></table>
+<p><strong>Approach:</strong> keep a small set of business counters in the monitoring system for real-time alerting (&quot;orders dropped 50% in 5 minutes&quot;), but treat the data warehouse as the source of truth for reporting. Never add <code>customer_id</code> as a label.</p>
+<h2 id="section-4">Variation 5: Multi-Tenant SaaS</h2>
+<p>If the system is offered to external customers:</p>
 <ul>
-<li>Code-level metrics</li>
-<li>Transaction tracing</li>
-<li>Error tracking</li>
-<li>Performance profiling</li>
+<li><strong>Tenant ID</strong> on every write (from the API key) and every query; the ring hashes <code>(tenant, series)</code>.</li>
+<li><strong>Per-tenant limits:</strong> active series, samples/sec, query concurrency, rule count. Limits are the product&#39;s pricing tiers.</li>
+<li><strong>Isolation:</strong> shuffle sharding assigns each tenant to a random subset of ingesters (for example, 6 of 35), so a noisy tenant can only affect tenants that share its whole subset, which is unlikely.</li>
+<li><strong>Usage metering</strong> per tenant for billing, using an exactly-once pipeline separate from the metrics themselves.</li>
 </ul>
-<h3 id="section-4">4. Infrastructure Monitoring</h3>
+<h2 id="section-5">Variation 6: Edge and IoT Devices</h2>
+<p>Millions of devices with poor connectivity:</p>
 <ul>
-<li>Host metrics (CPU, memory, disk)</li>
-<li>Network metrics</li>
-<li>Container metrics</li>
-<li>Cloud provider metrics</li>
-</ul>
-<h3 id="section-5">5. Business Metrics</h3>
-<ul>
-<li>Revenue tracking</li>
-<li>User engagement</li>
-<li>Conversion rates</li>
-<li>Custom business KPIs</li>
+<li><strong>Push</strong> over MQTT or HTTP with local buffering and batching (send every 60 s, retry with backoff).</li>
+<li><strong>Pre-aggregate on the device or gateway</strong>: send per-minute min/max/avg rather than raw readings.</li>
+<li><strong>Out-of-order writes:</strong> devices reconnect with hours of old data, so the TSDB must accept samples outside the head&#39;s time window (an out-of-order window of a few hours, written into separate blocks).</li>
+<li><strong>Cardinality:</strong> device ID as a label is acceptable only with a dedicated tenant and limits sized for it (for example, 5M devices × 10 metrics = 50M series).</li>
 </ul>
 <h2 id="section-6">Follow-up Questions</h2>
-<p><strong>Q: How do you handle high-cardinality metrics?</strong>
-A: Limit labels, use metric relabeling, monitor cardinality, drop problematic metrics, use recording rules for aggregations.</p>
-<p><strong>Q: How do you prevent alert fatigue?</strong>
-A: Alert grouping, intelligent routing, rate limiting, severity levels, runbook links, auto-resolution.</p>
-<p><strong>Q: How do you handle metric gaps?</strong>
-A: Staleness markers, interpolation for visualization, gap detection alerts, scrape failure tracking.</p>
-<p><strong>Q: How do you scale to 1M monitored services?</strong>
-A: Hierarchical federation, regional clusters, metric relaying, sampling, dedicated clusters for high-volume services.</p>
-<p><strong>Q: How do you ensure alert delivery?</strong>
-A: Multiple notification channels, retry logic, delivery confirmation, escalation policies, dead letter queue.</p>
-<p><strong>Q: How do you handle clock skew?</strong>
-A: Server-side timestamps, NTP synchronization, timestamp validation, out-of-order handling.</p>
-<p><strong>Q: How do you optimize storage costs?</strong>
-A: Aggressive compression, downsampling, retention policies, tiered storage, drop unused metrics.</p>
-<p><strong>Q: How do you implement multi-tenancy?</strong>
-A: Tenant isolation, separate namespaces, quota enforcement, access control, cost allocation.</p>
+<p><strong>&quot;A team accidentally adds <code>user_id</code> as a label. What happens?&quot;</strong>
+The distributor sees the metric&#39;s series count climb past the per-metric limit (200K) and rejects new series for that metric with a clear error. Existing series keep working. The team&#39;s cardinality dashboard shows the culprit. Without the limit, ingester memory would grow until nodes run out of memory and the whole cluster stops accepting writes.</p>
+<p><strong>&quot;How do you monitor the monitoring system?&quot;</strong>
+A separate, small stack (one Prometheus pair) scrapes the main cluster&#39;s components. A heartbeat alert that always fires is routed to an external service, which pages if the heartbeat stops. Both paths are needed: the small stack catches degradation, the heartbeat catches total loss.</p>
+<p><strong>&quot;How do you handle a 10x traffic surge during a big event?&quot;</strong>
+Kafka absorbs the burst; distributors autoscale on CPU; ingesters are sized by series count, which barely changes during a traffic surge. Query load spikes more than ingest, so the query frontend&#39;s per-tenant queues and the results cache matter most.</p>
+<p><strong>&quot;Can you guarantee no data loss?&quot;</strong>
+For acknowledged writes, yes within the design: Kafka (RF=3), ingester WAL, 3 ingester replicas and durable object storage. For data never scraped (a target unreachable during a partition), no: the gap shows as <code>up=0</code>.</p>
+<p><strong>&quot;How would you support 1-second resolution?&quot;</strong>
+15x more samples for those targets. Allow it per job, not globally, keep it in a separate tenant with shorter retention (24 h), and downsample to 15 s after that.</p>
 <h2 id="section-7">Edge Cases</h2>
-<h3 id="section-8">Metric Storms</h3>
+<h3 id="section-8">Metric storms</h3>
+<p>A deploy that restarts 5,000 pods creates 5,000 new sets of series while the old ones go stale. Series churn peaks, not sample rate. Mitigations: the 100M series ceiling with headroom, stale markers so old series stop being queried immediately, and head compaction that drops stale series at the next block cut.</p>
+<h3 id="section-9">Network partitions</h3>
+<p>If a region loses its link to the central cluster, its scrapers keep scraping and buffer locally (agent mode with a local WAL, typically hours of capacity) and replay when the link returns. Alerting for that region should run in-region so it does not depend on the link.</p>
+<h3 id="section-10">Clock skew</h3>
+<p>Samples timestamped in the future are rejected beyond a small tolerance (for example, 10 minutes). Scrape-based collection uses the scraper&#39;s clock, which is one reason pull is more robust than push for timestamps.</p>
+<h3 id="section-11">Counter resets</h3>
+<p>A restarted process starts its counters at zero. <code>rate()</code> detects a decrease and treats it as a reset rather than a negative rate. Downsampled data keeps a reset-aware counter aggregate so long-range rates stay correct.</p>
+<h2 id="section-12">Interview Talking Points</h2>
 <ul>
-<li>Sudden spike in metric volume</li>
-<li>Cardinality explosion</li>
-<li>Scrape timeouts</li>
-<li><strong>Handling</strong>: Rate limiting, backpressure, sampling, circuit breakers</li>
+<li>Connect metrics to traces with exemplars and shared labels, rather than turning traces into metrics.</li>
+<li>Present SLOs with recording rules and multi-window burn-rate alerts; give the 14.4x / 1 h example.</li>
+<li>Keep business metrics for alerting only, with the warehouse as the source of truth.</li>
+<li>For multi-tenancy, name per-tenant limits and shuffle sharding.</li>
+<li>For storms and partitions, explain that series churn, not sample rate, is the danger, and that local buffering plus in-region alerting keeps regions safe.</li>
 </ul>
-<h3 id="section-9">Network Partitions</h3>
-<ul>
-<li>Split brain scenarios</li>
-<li>Inconsistent data</li>
-<li>Alert duplication</li>
-<li><strong>Handling</strong>: Quorum-based decisions, conflict resolution, deduplication</li>
-</ul>
-<h3 id="section-10">Service Restarts</h3>
-<ul>
-<li>Counter resets</li>
-<li>Missing data</li>
-<li>State loss</li>
-<li><strong>Handling</strong>: Reset detection, rate calculations, state persistence</li>
-</ul>
-<p>These variations and follow-ups demonstrate comprehensive understanding of monitoring systems at scale.</p>
+
+
 
       </article>
 
@@ -175,21 +245,37 @@ A: Tenant isolation, separate namespaces, quota enforcement, access control, cos
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Common Variations</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Distributed Tracing Integration</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Log Aggregation Integration</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Application Performance Monitoring (APM)</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Infrastructure Monitoring</a>
-<a href="#section-5" class="toc-link toc-link--sub">5. Business Metrics</a>
+        <a href="#section-0" class="toc-link ">Variation 1: Add Distributed Tracing</a>
+<a href="#section-1" class="toc-link ">Variation 2: Correlate With Logs</a>
+<a href="#section-2" class="toc-link ">Variation 3: SLOs and Error Budgets</a>
+<a href="#section-3" class="toc-link ">Variation 4: Business Metrics</a>
+<a href="#section-4" class="toc-link ">Variation 5: Multi-Tenant SaaS</a>
+<a href="#section-5" class="toc-link ">Variation 6: Edge and IoT Devices</a>
 <a href="#section-6" class="toc-link ">Follow-up Questions</a>
 <a href="#section-7" class="toc-link ">Edge Cases</a>
-<a href="#section-8" class="toc-link toc-link--sub">Metric Storms</a>
-<a href="#section-9" class="toc-link toc-link--sub">Network Partitions</a>
-<a href="#section-10" class="toc-link toc-link--sub">Service Restarts</a>
+<a href="#section-8" class="toc-link toc-link--sub">Metric storms</a>
+<a href="#section-9" class="toc-link toc-link--sub">Network partitions</a>
+<a href="#section-10" class="toc-link toc-link--sub">Clock skew</a>
+<a href="#section-11" class="toc-link toc-link--sub">Counter resets</a>
+<a href="#section-12" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

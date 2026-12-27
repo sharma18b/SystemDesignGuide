@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta name="robots" content="noindex, follow">
+<meta charset="UTF-8">
+<script src="/animations/anim-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>HNSW Graph Search — Interactive</title>
+<meta name="description" content="Interactive HNSW (hierarchical navigable small world) demo: a layered proximity graph, greedy descent from the top layer, beam search on layer 0, and how many distances were computed versus brute force.">
+<link rel="canonical" href="https://learnsystemdesign.in/animations/hnsw-search.html">
+<style>
+:root{--ink:#0b1220;--panel:#111a2e;--panel2:#0d1628;--line:#24324f;--chalk:#e7edf6;--slate:#93a1b8;--dim:#64748b;
+--signal:#4cc3f5;--amber:#f2b14a;--pass:#5fd39a;--miss:#f2766b;--syn:#b59cff;--syn-f:rgba(181,156,255,.14)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--ink);color:var(--chalk);font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:14px}
+.container{max-width:720px;width:100%;min-height:430px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.header{text-align:center}
+.header h2{font-size:12px;color:var(--syn);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.header h1{font-size:18px;color:var(--chalk);margin-top:2px;font-weight:700}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;align-items:center;font-size:12px;color:var(--slate)}
+.controls label{display:flex;align-items:center;gap:6px}
+.controls input[type=range]{width:96px;accent-color:var(--syn)}
+.controls output{color:var(--chalk);font-weight:700;font-variant-numeric:tabular-nums;min-width:26px}
+.tgl{font:600 12px Inter,-apple-system,sans-serif;color:var(--slate);background:var(--panel2);border:1px solid var(--line);
+border-radius:999px;padding:4px 11px;cursor:pointer}
+.tgl[aria-pressed=true]{color:var(--ink);background:var(--syn);border-color:var(--syn)}
+.tgl:hover{border-color:var(--syn)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.stats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.stat{background:var(--panel2);border:1px solid var(--line);padding:5px 11px;border-radius:6px;text-align:center;min-width:84px}
+.stat .label{font-size:10px;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}
+.stat .value{font-size:15px;font-weight:700;color:var(--chalk);font-variant-numeric:tabular-nums}
+.stat .value.pass{color:var(--pass)}.stat .value.miss{color:var(--miss)}.stat .value.syn{color:var(--syn)}.stat .value.amber{color:var(--amber)}
+.tok{display:inline-block;font:12px/1.5 'JetBrains Mono',ui-monospace,Menlo,monospace;padding:1px 6px;border:1px solid var(--line);
+border-radius:4px;background:var(--panel2);color:var(--chalk);white-space:nowrap}
+.note{font-size:11px;color:var(--slate);text-align:center}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+.board{display:grid;grid-template-columns:1fr 120px;gap:10px;flex:1}
+svg{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;display:block}
+.layers{display:flex;flex-direction:column;gap:6px}
+.layer{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;color:var(--slate);background:var(--panel2)}
+.layer b{display:block;color:var(--chalk);font:600 12px 'JetBrains Mono',ui-monospace,monospace}
+.layer.on{border-color:var(--syn);color:var(--chalk);background:var(--syn-f)}
+.btn{font:600 12px Inter,-apple-system,sans-serif;color:var(--chalk);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 11px;cursor:pointer}
+.btn:hover{border-color:var(--syn)}
+@media (max-width:560px){.board{grid-template-columns:1fr}.layers{flex-direction:row}.layer{flex:1}}</style>
+</head>
+<body>
+<div class="container">
+  <div class="header"><h2>Vector search</h2><h1>HNSW graph search</h1></div>
+  <div class="controls">
+    <label>ef (search width) <input type="range" id="ef" min="1" max="24" value="6" aria-label="Search width ef"><output id="efV">6</output></label>
+    <label>M (links per node) <input type="range" id="m" min="2" max="8" value="4" aria-label="Links per node M"><output id="mV">4</output></label>
+    <button type="button" class="btn" id="newq">New query</button>
+  </div>
+  <div class="board">
+    <svg id="plot" viewBox="0 0 400 260" role="img" aria-label="Vectors drawn in two dimensions with graph links"></svg>
+    <div class="layers" id="layers"></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="label">Distances computed</div><div class="value syn" id="sVis">0</div></div>
+    <div class="stat"><div class="label">Brute force</div><div class="value" id="sBf">0</div></div>
+    <div class="stat"><div class="label">Recall@5</div><div class="value pass" id="sRec">–</div></div>
+  </div>
+  <p class="note">Toy build in 2D: each node links to its M nearest neighbours on every layer it belongs to. Real indexes use hundreds of dimensions and smarter neighbour selection.</p>
+</div>
+<script>
+const NPTS = 80, KRES = 5;
+let EF = 6, M = 4, qSeed = 3;
+let pts, layerOf, edges, maxL, s, history = [];
+function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+
+function build() {
+  const r = rng(42);
+  pts = Array.from({ length: NPTS }, () => ({ x: 14 + r() * 372, y: 14 + r() * 232 }));
+  const mL = 1 / Math.log(Math.max(2, M));
+  layerOf = pts.map(() => Math.min(3, Math.floor(-Math.log(1 - r()) * mL)));
+  maxL = Math.max(...layerOf);
+  edges = [];
+  for (let l = 0; l <= maxL; l++) {
+    const ids = pts.map((_, i) => i).filter(i => layerOf[i] >= l);
+    const adj = {};
+    ids.forEach(i => { adj[i] = ids.filter(j => j !== i).sort((a, b) => d2(pts[i], pts[a]) - d2(pts[i], pts[b])).slice(0, M); });
+    ids.forEach(i => adj[i].forEach(j => { if (!adj[j].includes(i)) adj[j].push(i); })); // keep links bidirectional
+    edges[l] = adj;
+  }
+}
+function newQuery() { const r = rng(qSeed * 977); return { x: 20 + r() * 360, y: 20 + r() * 220 }; }
+
+function fresh() {
+  const q = newQuery();
+  const entry = pts.map((_, i) => i).find(i => layerOf[i] === maxL);
+  const exact = pts.map((_, i) => i).sort((a, b) => d2(pts[a], q) - d2(pts[b], q)).slice(0, KRES);
+  return { q, layer: maxL, cur: entry, visited: [entry], cand: [entry], best: [entry], done: false, exact, path: [entry],
+    text: `Search starts at the entry point on the top layer (L${maxL}), the only layer with very few nodes.` };
+}
+function snapshot() { history.push(JSON.stringify(s)); if (history.length > 400) history.shift(); }
+const dist = i => d2(pts[i], s.q);
+function visit(i) { if (!s.visited.includes(i)) s.visited.push(i); }
+
+function step() {
+  snapshot();
+  if (s.done) { qSeed++; s = fresh(); render(); return; }
+  if (s.layer > 0) {
+    // greedy: move to the closest neighbour on this layer; drop a layer when no neighbour is closer
+    const nb = edges[s.layer][s.cur] || [];
+    nb.forEach(visit);
+    const better = nb.filter(j => dist(j) < dist(s.cur)).sort((a, b) => dist(a) - dist(b))[0];
+    if (better !== undefined) { s.cur = better; s.path.push(better); s.text = `Layer ${s.layer}: hop to the neighbour closest to the query (${nb.length} distances checked).`; }
+    else { s.layer--; s.cand = [s.cur]; s.best = [s.cur]; s.text = `No closer neighbour on layer ${s.layer + 1}. Drop to layer ${s.layer} at the same node.`; }
+  } else {
+    // layer 0: beam search keeping the ef best results
+    const open = s.cand.filter(i => !s.expanded || !s.expanded.includes(i)).sort((a, b) => dist(a) - dist(b));
+    const c = open[0];
+    const worst = s.best.length ? Math.max(...s.best.map(dist)) : Infinity;
+    if (c === undefined || (s.best.length >= EF && dist(c) > worst)) {
+      s.done = true; s.best = s.best.sort((a, b) => dist(a) - dist(b));
+      const res = s.best.slice(0, KRES), hit = res.filter(i => s.exact.includes(i)).length;
+      s.text = `Done: ${s.visited.length} distance computations instead of ${NPTS}. Recall@${KRES} = ${hit}/${KRES}.`;
+    } else {
+      s.expanded = (s.expanded || []).concat([c]); s.cur = c;
+      (edges[0][c] || []).forEach(j => {
+        if (s.visited.includes(j) && s.cand.includes(j)) return;
+        visit(j);
+        if (!s.cand.includes(j)) s.cand.push(j);
+        s.best.push(j); s.best = [...new Set(s.best)].sort((a, b) => dist(a) - dist(b)).slice(0, Math.max(EF, KRES));
+      });
+      s.text = `Layer 0: expand the closest unexplored candidate and keep the best ${Math.max(EF, KRES)} (ef = ${EF}).`;
+    }
+  }
+  render();
+}
+
+function render() {
+  const svg = document.getElementById('plot');
+  const ns = 'http://www.w3.org/2000/svg';
+  let h = '';
+  const adj = edges[s.layer] || {};
+  // faint layer-0 links, brighter links for the active layer
+  Object.keys(edges[0]).forEach(i => edges[0][i].forEach(j => { if (+i < j) h += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#1b2742" stroke-width="1"/>`; }));
+  if (s.layer > 0) Object.keys(adj).forEach(i => adj[i].forEach(j => { if (+i < j) h += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#4a3f7a" stroke-width="1.4"/>`; }));
+  for (let k = 1; k < s.path.length; k++) { const a = pts[s.path[k - 1]], b = pts[s.path[k]]; h += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#b59cff" stroke-width="2.4"/>`; }
+  const res = s.done ? s.best.slice(0, KRES) : [];
+  pts.forEach((p, i) => {
+    const onLayer = layerOf[i] >= s.layer, vis = s.visited.includes(i);
+    const r = 2.5 + layerOf[i] * 1.6;
+    let fill = onLayer ? '#93a1b8' : '#3b4660';
+    if (vis) fill = '#4cc3f5';
+    if (res.includes(i)) fill = '#5fd39a';
+    if (i === s.cur && !s.done) fill = '#b59cff';
+    h += `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${fill}"${layerOf[i] > 0 ? ' stroke="#e7edf6" stroke-opacity=".35"' : ''}/>`;
+  });
+  h += `<g transform="translate(${s.q.x},${s.q.y})"><path d="M0,-7 L2,-2 L7,-2 L3,1 L4.5,6.5 L0,3.5 L-4.5,6.5 L-3,1 L-7,-2 L-2,-2 Z" fill="#f2b14a"/></g>`;
+  svg.innerHTML = h;
+  const L = document.getElementById('layers');
+  let lh = '';
+  for (let l = maxL; l >= 0; l--) { const n = layerOf.filter(x => x >= l).length; lh += `<div class="layer${l === s.layer ? ' on' : ''}"><b>Layer ${l}</b>${n} nodes</div>`; }
+  L.innerHTML = lh;
+  document.getElementById('sVis').textContent = s.visited.length;
+  document.getElementById('sBf').textContent = NPTS;
+  document.getElementById('sRec').textContent = s.done ? `${res.filter(i => s.exact.includes(i)).length}/${KRES}` : '–';
+  document.getElementById('efV').textContent = EF;
+  document.getElementById('mV').textContent = M;
+}
+function restart(msg) { s = fresh(); history = []; if (msg) s.text = msg; render(); if (window.AnimKit) AnimKit.refreshCaption(); }
+document.getElementById('ef').addEventListener('input', e => { EF = +e.target.value; restart(`ef = ${EF}: a wider beam checks more nodes and finds the true neighbours more often.`); });
+document.getElementById('m').addEventListener('input', e => { M = +e.target.value; build(); restart(`M = ${M}: more links per node means better recall but more memory and slower builds.`); });
+document.getElementById('newq').addEventListener('click', () => { qSeed++; restart('New query point (the amber star).'); });
+build(); s = fresh(); render();
+setInterval(step, 900);
+window.animCaption = () => s.text;
+AnimKit.register({ stepped: true, stepForward: step,
+  stepBack: () => { if (history.length) { s = JSON.parse(history.pop()); render(); } },
+  canStepBack: () => history.length > 0, reset: () => { s = fresh(); history = []; render(); } });
+</script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<script id="lsd-hide-when-framed">if(window.self!==window.top){var f=document.querySelector(".lsd-legal-footer");if(f)f.style.display="none";}</script>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

@@ -1,0 +1,144 @@
+{
+  "slug": "fundamentals-caching-strategies",
+  "title": "Caching Strategies",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "section": "",
+      "q": "In cache-aside, what does the application do on a cache miss?",
+      "options": [
+        "Return an error",
+        "Read from the database, then populate the cache",
+        "Write to the cache only",
+        "Wait for the cache to refresh itself"
+      ],
+      "answer": 1,
+      "explain": "The app owns the logic: check cache → on miss read the DB → store the result with a TTL."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "",
+      "q": "Which write strategy risks losing acknowledged writes if a cache node fails?",
+      "options": [
+        "Write-through",
+        "Write-around",
+        "Write-behind (write-back)",
+        "Cache-aside"
+      ],
+      "answer": 2,
+      "explain": "Write-behind acknowledges before the data reaches durable storage."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "",
+      "q": "Thousands of requests miss the same hot key at once after it expires. What is this called?",
+      "options": [
+        "Cache penetration",
+        "Cache stampede (thundering herd)",
+        "Cache warming",
+        "Write amplification"
+      ],
+      "answer": 1,
+      "explain": "Fix with request coalescing/singleflight, a lock on refill, probabilistic early refresh, or background refresh."
+    },
+    {
+      "id": "q4",
+      "type": "multi",
+      "section": "",
+      "q": "Which techniques reduce stampedes?",
+      "options": [
+        "TTL jitter",
+        "Singleflight / request coalescing",
+        "Setting every TTL to exactly 300 s",
+        "Background refresh before expiry"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Identical TTLs cause synchronized expiry, which makes stampedes worse."
+    },
+    {
+      "id": "q5",
+      "type": "mcq",
+      "section": "",
+      "q": "Repeated lookups for keys that do not exist keep hitting the database. What helps?",
+      "options": [
+        "Longer TTLs on existing keys",
+        "Caching negative results briefly or a Bloom filter in front",
+        "Write-through caching",
+        "Bigger instances"
+      ],
+      "answer": 1,
+      "explain": "This is cache penetration. Negative caching and Bloom filters both stop the misses reaching the DB."
+    },
+    {
+      "id": "q6",
+      "type": "numeric",
+      "section": "",
+      "q": "A database serves 100K reads/s with no cache. With a 95% cache hit rate, how many reads/s reach the database?",
+      "answer": 5000,
+      "tolerance": 0.05,
+      "unit": "reads/s",
+      "explain": "Only misses hit the DB: 100K × 5% = 5K reads/s."
+    },
+    {
+      "id": "q7",
+      "type": "mcq",
+      "section": "",
+      "q": "Which eviction policy usually gives the best hit rate on skewed real-world workloads?",
+      "options": [
+        "FIFO",
+        "Random",
+        "LRU",
+        "W-TinyLFU"
+      ],
+      "answer": 3,
+      "explain": "W-TinyLFU (used by Caffeine) combines recency with frequency-based admission. LRU is simpler and often good enough."
+    },
+    {
+      "id": "q8",
+      "type": "mcq",
+      "section": "",
+      "q": "One celebrity profile key receives 200K reads/s on one Redis shard. What is the best first fix?",
+      "options": [
+        "Delete the key",
+        "Replicate the hot key or add an in-process L1 cache",
+        "Lower the TTL to 1 s",
+        "Switch to write-through"
+      ],
+      "answer": 1,
+      "explain": "Spread the load: replicate hot keys across nodes, add a short local cache in each app server, or split the key."
+    },
+    {
+      "id": "q9",
+      "type": "mcq",
+      "section": "",
+      "q": "When should you NOT add a cache?",
+      "options": [
+        "Read-heavy data that rarely changes",
+        "Data that must be strongly consistent on every read, like a balance at payment time",
+        "Expensive computed results",
+        "Static assets"
+      ],
+      "answer": 1,
+      "explain": "Serve values that must be exactly current from the source of truth."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "",
+      "q": "Describe a race in cache-aside that leaves stale data in the cache, and one way to prevent it.",
+      "hints": [
+        "Reader misses and reads the old row",
+        "Writer updates the DB and deletes the key",
+        "Who writes to the cache last?"
+      ],
+      "answer": "Reader misses and reads the old value; writer updates the DB and deletes the key; the reader then writes the old value back into the cache, where it stays until the TTL expires. Mitigations: short TTLs, versioned values (only write if the version is newer), leases/tokens on fill, or a delayed second delete after writes."
+    }
+  ]
+}

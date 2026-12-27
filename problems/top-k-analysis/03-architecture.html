@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Top K Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 15 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -87,8 +102,7 @@
       <div class="gen-animation-embed"><iframe src="/animations/top-k-stream.html" title="Interactive: Top-K Heavy Hitters Streaming" loading="lazy" sandbox="allow-scripts"></iframe></div>
 
       <article class="gen-article markdown-content">
-        <h1>Top-K Analysis System - Architecture</h1>
-<h2 id="section-0">High-Level Architecture</h2>
+        <h2 id="section-0">High-Level Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 460" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
   <!-- Event Sources -->
   <rect x="220" y="10" width="280" height="44" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
@@ -138,41 +152,497 @@
   <text x="360" y="398" text-anchor="middle" fill="#64748b" font-size="9">Query Top-K (real-time + historical)</text>
   <!-- Legend -->
   <text x="360" y="435" text-anchor="middle" fill="#64748b" font-size="9">Accuracy: ε-approximate with δ probability | Space: O(K log N) | Latency: P99 &lt; 50ms</text>
-</svg><div class="arch-diagram-caption">Top-K Analysis — Stream Processing with Count-Min Sketch & Space-Saving</div></div><h2 id="section-1">Algorithms</h2>
-<h3 id="section-2">1. Count-Min Sketch</h3>
+</svg><div class="arch-diagram-caption">Top-K Analysis — Stream Processing with Count-Min Sketch & Space-Saving</div></div><h2 id="section-1">Component Descriptions</h2>
+<h3 id="section-2">Ingestion Layer</h3>
+<h4>API Gateway / Load Balancer</h4>
 <ul>
-<li>Probabilistic counting</li>
-<li>O(1) update and query</li>
-<li>Space: O(K log N)</li>
-<li>Accuracy: ε error with δ probability</li>
+<li>Terminates TLS connections</li>
+<li>Rate limiting per client (token bucket: 10K events/sec per client)</li>
+<li>Request validation (schema check, size limits)</li>
+<li>Geographic routing to nearest data center</li>
+<li>Health check and circuit breaking for downstream services</li>
 </ul>
-<h3 id="section-3">2. Heavy Hitters</h3>
+<h4>Ingestion Service</h4>
 <ul>
-<li>Identify frequent items</li>
-<li>Misra-Gries algorithm</li>
-<li>Space: O(K)</li>
-<li>Guarantees top-K</li>
+<li><strong>Validation</strong>: Schema validation, field type checking, timestamp bounds</li>
+<li><strong>Enrichment</strong>: Add server timestamp, geo-IP lookup, user-agent parsing</li>
+<li><strong>Deduplication</strong>: Bloom filter for recent event IDs (1% false positive acceptable)</li>
+<li><strong>Batching</strong>: Micro-batch events (100ms window) before Kafka produce</li>
+<li><strong>Back-pressure</strong>: Reject with 429 when Kafka produce latency &gt; 500ms</li>
+<li>Stateless, horizontally scalable (20 instances)</li>
 </ul>
-<h3 id="section-4">3. Space Saving</h3>
+<h3 id="section-3">Message Bus Layer (Kafka)</h3>
+<h4>Topic Design</h4>
 <ul>
-<li>Stream-Summary algorithm</li>
-<li>Maintains top-K with counts</li>
-<li>Space: O(K)</li>
-<li>Better accuracy than Count-Min</li>
+<li><code>events-raw</code>: All incoming events, 50 partitions, key=dimension+item_id</li>
+<li><code>events-enriched</code>: After validation/enrichment, 50 partitions</li>
+<li><code>topk-updates</code>: Computed top-K changes, 10 partitions, key=dimension</li>
+<li><code>trending-alerts</code>: Detected trends and alerts, 5 partitions</li>
+<li><code>dead-letter</code>: Failed events for retry/investigation, 5 partitions</li>
 </ul>
-<h2 id="section-5">Data Flow</h2>
-<h3 id="section-6">Real-time Processing</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Events arrive in Kafka
-<span class="hljs-bullet">2.</span> Flink processes stream
-<span class="hljs-bullet">3.</span> Update Count-Min Sketch
-<span class="hljs-bullet">4.</span> Update Heavy Hitters
-<span class="hljs-bullet">5.</span> Store top-K in Redis
-<span class="hljs-bullet">6.</span> Persist to ClickHouse</code></pre></div><h3 id="section-7">Query Flow</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> <span class="hljs-variable">API</span> <span class="hljs-variable">receives</span> <span class="hljs-variable">top</span><span class="hljs-operator">-</span><span class="hljs-built_in">K</span> <span class="hljs-variable">request</span>
-<span class="hljs-number">2.</span> <span class="hljs-built_in">Check</span> <span class="hljs-variable">Redis</span> <span class="hljs-variable">cache</span>
-<span class="hljs-number">3.</span> <span class="hljs-built_in">If</span> <span class="hljs-variable">miss</span><span class="hljs-operator">,</span> <span class="hljs-variable">query</span> <span class="hljs-variable">ClickHouse</span>
-<span class="hljs-number">4.</span> <span class="hljs-built_in">Merge</span> <span class="hljs-variable">and</span> <span class="hljs-variable">rank</span> <span class="hljs-variable">results</span>
-<span class="hljs-number">5.</span> <span class="hljs-built_in">Return</span> <span class="hljs-variable">top</span><span class="hljs-operator">-</span><span class="hljs-built_in">K</span> <span class="hljs-variable">list</span></code></pre></div><p>This architecture provides accurate, real-time top-K analysis at scale.</p>
+<h4>Partitioning Strategy</h4>
+<ul>
+<li>Partition by hash(dimension + item_id) for event locality</li>
+<li>Ensures same item always goes to same Flink subtask</li>
+<li>Enables local pre-aggregation before global merge</li>
+<li>Rebalancing: Use sticky partitioner to reduce cross-partition shuffles</li>
+</ul>
+<h3 id="section-4">Stream Processing Layer (Apache Flink)</h3>
+<h4>Job 1: Real-time Top-K Computation</h4>
+<ul>
+<li>Consumes from <code>events-enriched</code></li>
+<li>Maintains per-partition Count-Min Sketch and Space-Saving structure</li>
+<li>Emits top-K updates to Redis every 1 second</li>
+<li>Checkpoints state every 60 seconds to S3</li>
+</ul>
+<h4>Job 2: Trending Detection</h4>
+<ul>
+<li>Consumes from <code>events-enriched</code></li>
+<li>Computes velocity (current rate vs baseline rate)</li>
+<li>Detects anomalies using z-score against rolling average</li>
+<li>Emits trending items to <code>trending-alerts</code> topic</li>
+</ul>
+<h4>Job 3: Alerting Engine</h4>
+<ul>
+<li>Consumes from <code>topk-updates</code> and <code>trending-alerts</code></li>
+<li>Evaluates user-defined alert rules</li>
+<li>Deduplicates alerts (suppress same alert within cooldown window)</li>
+<li>Routes alerts to appropriate channels</li>
+</ul>
+<h3 id="section-5">Storage Layer</h3>
+<h4>Redis (Real-time Serving)</h4>
+<ul>
+<li>Sorted sets for current top-K lists</li>
+<li>Serialized Count-Min Sketches for count queries</li>
+<li>Pub/Sub for WebSocket push notifications</li>
+<li>TTL-based expiration for window management</li>
+</ul>
+<h4>ClickHouse (Historical Analytics)</h4>
+<ul>
+<li>Columnar storage for time-series aggregations</li>
+<li>Materialized views for pre-computed rollups</li>
+<li>Distributed queries across shards</li>
+<li>ReplicatedMergeTree for high availability</li>
+</ul>
+<h3 id="section-6">Query Layer</h3>
+<h4>Query Service</h4>
+<ul>
+<li>REST API for request/response queries</li>
+<li>WebSocket for real-time streaming updates</li>
+<li>gRPC for internal service-to-service communication</li>
+<li>Query routing: real-time queries to Redis, historical to ClickHouse</li>
+<li>Response caching with 1-second TTL for hot queries</li>
+</ul>
+<h2 id="section-7">Algorithm Deep Dives</h2>
+<h3 id="section-8">Count-Min Sketch (CMS)</h3>
+<h4>Overview</h4>
+<p>A probabilistic data structure for frequency estimation in data streams. Uses multiple hash functions to map items to a 2D array of counters.</p>
+<h4>Data Structure</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Width (w): <span class="hljs-number">4096</span> <span class="hljs-attribute">columns</span>
+Depth (d): <span class="hljs-number">5</span> rows (one per hash function)
+
+┌─────┬─────┬─────┬─────┬─────┬─────┐
+│  <span class="hljs-selector-tag">h1</span> │  <span class="hljs-number">3</span>  │  <span class="hljs-number">0</span>  │  <span class="hljs-number">7</span>  │  <span class="hljs-number">2</span>  │ ... │  Row <span class="hljs-number">0</span> (hash function <span class="hljs-number">1</span>)
+├─────┼─────┼─────┼─────┼─────┼─────┤
+│  <span class="hljs-selector-tag">h2</span> │  <span class="hljs-number">1</span>  │  <span class="hljs-number">5</span>  │  <span class="hljs-number">0</span>  │  <span class="hljs-number">4</span>  │ ... │  Row <span class="hljs-number">1</span> (hash function <span class="hljs-number">2</span>)
+├─────┼─────┼─────┼─────┼─────┼─────┤
+│  <span class="hljs-selector-tag">h3</span> │  <span class="hljs-number">6</span>  │  <span class="hljs-number">2</span>  │  <span class="hljs-number">3</span>  │  <span class="hljs-number">0</span>  │ ... │  Row <span class="hljs-number">2</span> (hash function <span class="hljs-number">3</span>)
+├─────┼─────┼─────┼─────┼─────┼─────┤
+│  <span class="hljs-selector-tag">h4</span> │  <span class="hljs-number">0</span>  │  <span class="hljs-number">4</span>  │  <span class="hljs-number">1</span>  │  <span class="hljs-number">8</span>  │ ... │  Row <span class="hljs-number">3</span> (hash function <span class="hljs-number">4</span>)
+├─────┼─────┼─────┼─────┼─────┼─────┤
+│  <span class="hljs-selector-tag">h5</span> │  <span class="hljs-number">2</span>  │  <span class="hljs-number">1</span>  │  <span class="hljs-number">5</span>  │  <span class="hljs-number">3</span>  │ ... │  Row <span class="hljs-number">4</span> (hash function <span class="hljs-number">5</span>)
+└─────┴─────┴─────┴─────┴─────┴─────┘</code></pre></div><h4>Hash Functions</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Use pairwise independent hash functions</span>
+<span class="hljs-comment"># Murmur3 with different seeds for each row</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">hash_function</span>(<span class="hljs-params">item, seed, width</span>):
+    <span class="hljs-keyword">return</span> murmurhash3(item, seed) % width
+
+<span class="hljs-comment"># Update: increment counter at each row</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">update</span>(<span class="hljs-params">item, count=<span class="hljs-number">1</span></span>):
+    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(depth):
+        j = hash_function(item, seeds[i], width)
+        table[i][j] += count
+
+<span class="hljs-comment"># Query: return minimum across all rows (least over-counted)</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">query</span>(<span class="hljs-params">item</span>):
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">min</span>(table[i][hash_function(item, seeds[i], width)]
+               <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(depth))</code></pre></div><h4>Error Bounds</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Given</span>:
+  w = width of sketch
+  d = <span class="hljs-variable language_">depth</span> of sketch
+  N = total count of <span class="hljs-literal">all</span> items
+  <span class="hljs-title function_ invoke__">f</span>(<span class="hljs-variable language_">x</span>) = <span class="hljs-literal">true</span> frequency of item <span class="hljs-variable language_">x</span>
+
+<span class="hljs-variable">Guarantee</span>:
+  <span class="hljs-title function_ invoke__">query</span>(<span class="hljs-variable language_">x</span>) &gt;= <span class="hljs-title function_ invoke__">f</span>(<span class="hljs-variable language_">x</span>)                    (never underestimates)
+  <span class="hljs-title function_ invoke__">query</span>(<span class="hljs-variable language_">x</span>) &lt;= <span class="hljs-title function_ invoke__">f</span>(<span class="hljs-variable language_">x</span>) + epsilon * <span class="hljs-title function_ invoke__">N</span>      (overestimate bounded)
+
+<span class="hljs-variable">Where</span>:
+  epsilon = e / w = <span class="hljs-number">2.718</span> / <span class="hljs-number">4096</span> = <span class="hljs-number">0.000663</span>
+  delta = e^(-d) = e^(-<span class="hljs-number">5</span>) = <span class="hljs-number">0.0067</span>
+
+<span class="hljs-variable">Interpretation</span>:
+  With <span class="hljs-number">99.3</span>% probability, the count estimate is within
+  <span class="hljs-number">0.066</span>% of the total stream size of the <span class="hljs-literal">true</span> count.
+
+<span class="hljs-property">For</span> N = <span class="hljs-number">1</span> billion <span class="hljs-variable">events</span>:
+  Maximum <span class="hljs-variable">overestimate</span>: <span class="hljs-number">0.000663</span> * <span class="hljs-number">1</span>B = <span class="hljs-number">663</span>,<span class="hljs-number">000</span>
+  This is acceptable <span class="hljs-keyword">for</span> items <span class="hljs-keyword">with</span> counts &gt; <span class="hljs-number">10</span><span class="hljs-title function_ invoke__">M</span> (top items)
+  For items <span class="hljs-keyword">with</span> counts &lt; <span class="hljs-number">663</span>K, CMS alone is insufficient</code></pre></div><h4>Conservative Update Optimization</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Standard update: always increment</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">standard_update</span>(<span class="hljs-params">item</span>):
+    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(depth):
+        table[i][<span class="hljs-built_in">hash</span>(item, i)] += <span class="hljs-number">1</span>
+
+<span class="hljs-comment"># Conservative update: only increment minimum counters</span>
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">conservative_update</span>(<span class="hljs-params">item</span>):
+    min_count = query(item)
+    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(depth):
+        j = <span class="hljs-built_in">hash</span>(item, seeds[i])
+        table[i][j] = <span class="hljs-built_in">max</span>(table[i][j], min_count + <span class="hljs-number">1</span>)
+
+<span class="hljs-comment"># Reduces over-counting by 2-5x in practice</span></code></pre></div><h3 id="section-9">Heavy Hitters (Misra-Gries Algorithm)</h3>
+<h4>Overview</h4>
+<p>Deterministic algorithm that finds all items with frequency &gt; N/k using O(k) space. Guarantees no false negatives for items above the threshold.</p>
+<h4>Algorithm</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">MisraGries</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, k</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">k</span> = k
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">counters</span> = {}  <span class="hljs-comment"># item -&gt; count, at most k-1 entries</span>
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">process</span>(<span class="hljs-params">self, item</span>):
+        <span class="hljs-keyword">if</span> item <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">counters</span>:
+            <span class="hljs-comment"># Item already tracked: increment</span>
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">counter</span>s[item] += <span class="hljs-number">1</span>
+        <span class="hljs-keyword">elif</span> <span class="hljs-built_in">len</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-property">counters</span>) &lt; <span class="hljs-variable language_">self</span>.<span class="hljs-property">k</span> - <span class="hljs-number">1</span>:
+            <span class="hljs-comment"># Space available: start tracking</span>
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">counter</span>s[item] = <span class="hljs-number">1</span>
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-comment"># No space: decrement all counters</span>
+            to_remove = []
+            <span class="hljs-keyword">for</span> key <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">counters</span>:
+                <span class="hljs-variable language_">self</span>.<span class="hljs-property">counter</span>s[key] -= <span class="hljs-number">1</span>
+                <span class="hljs-keyword">if</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">counter</span>s[key] == <span class="hljs-number">0</span>:
+                    to_remove.<span class="hljs-title function_ invoke__">append</span>(key)
+            <span class="hljs-keyword">for</span> key <span class="hljs-keyword">in</span> to_remove:
+                <span class="hljs-keyword">del</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">counter</span>s[key]
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_heavy_hitters</span>(<span class="hljs-params">self, threshold</span>):
+        <span class="hljs-comment"># Returns candidates; need second pass for exact counts</span>
+        <span class="hljs-keyword">return</span> {item: count <span class="hljs-keyword">for</span> item, count <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">counters</span>.<span class="hljs-title function_ invoke__">items</span>()
+                <span class="hljs-keyword">if</span> count &gt;= threshold}</code></pre></div><h4>Guarantees</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">- Any item with <span class="hljs-built_in">frequency</span> &gt; <span class="hljs-built_in">N</span>/k is guaranteed to be in output
+- Items in output may have <span class="hljs-built_in">frequency</span> &lt;= <span class="hljs-built_in">N</span>/k (<span class="hljs-built_in">false</span> positives possible)
+- <span class="hljs-built_in">True</span> <span class="hljs-built_in">count</span> &gt;= reported <span class="hljs-built_in">count</span> &gt;= <span class="hljs-built_in">true</span> <span class="hljs-built_in">count</span> - <span class="hljs-built_in">N</span>/k
+- Spa<span class="hljs-symbol">ce:</span> O(k) entries
+- Ti<span class="hljs-symbol">me:</span> O(<span class="hljs-number">1</span>) per element (amortized)</code></pre></div><h3 id="section-10">Space-Saving Algorithm</h3>
+<h4>Overview</h4>
+<p>Maintains a fixed-size summary of the stream that tracks the top-K items with their approximate counts. More accurate than Count-Min Sketch for top-K specifically.</p>
+<h4>Stream-Summary Data Structure</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Stream-Summary <span class="hljs-punctuation">(</span>capacity m = <span class="hljs-number">10</span>,<span class="hljs-number">000</span><span class="hljs-punctuation">)</span>
+
+Doubly-linked list of buckets <span class="hljs-punctuation">(</span>by count<span class="hljs-punctuation">)</span>:
+
+Bucket<span class="hljs-punctuation">(</span>count=<span class="hljs-number">15234</span><span class="hljs-punctuation">)</span> -&gt; [<span class="hljs-string">&quot;/home&quot;</span>, <span class="hljs-string">&quot;/api/v1&quot;</span>]
+     |
+Bucket<span class="hljs-punctuation">(</span>count=<span class="hljs-number">12341</span><span class="hljs-punctuation">)</span> -&gt; [<span class="hljs-string">&quot;/products&quot;</span>]
+     |
+Bucket<span class="hljs-punctuation">(</span>count=<span class="hljs-number">9876</span><span class="hljs-punctuation">)</span>  -&gt; [<span class="hljs-string">&quot;/about&quot;</span>, <span class="hljs-string">&quot;/login&quot;</span>]
+     |
+...
+     |
+Bucket<span class="hljs-punctuation">(</span>count=<span class="hljs-number">1</span><span class="hljs-punctuation">)</span>     -&gt; [<span class="hljs-string">&quot;/rare-page-xyz&quot;</span>]
+
+Each entry also stores:
+  - item_id
+  - count <span class="hljs-punctuation">(</span>current estimated count<span class="hljs-punctuation">)</span>
+  - error <span class="hljs-punctuation">(</span>maximum overestimation<span class="hljs-punctuation">)</span></code></pre></div><h4>Algorithm</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">SpaceSaving</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, capacity</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">capacity</span> = capacity
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">items</span> = {}        <span class="hljs-comment"># item -&gt; (count, error)</span>
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">min_count</span> = <span class="hljs-number">0</span>     <span class="hljs-comment"># count of least frequent tracked item</span>
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">process</span>(<span class="hljs-params">self, item</span>):
+        <span class="hljs-keyword">if</span> item <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">items</span>:
+            <span class="hljs-comment"># Already monitored: increment count</span>
+            count, error = <span class="hljs-variable language_">self</span>.<span class="hljs-property">item</span>s[item]
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">item</span>s[item] = (count + <span class="hljs-number">1</span>, error)
+        <span class="hljs-keyword">elif</span> <span class="hljs-built_in">len</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-property">items</span>) &lt; <span class="hljs-variable language_">self</span>.<span class="hljs-property">capacity</span>:
+            <span class="hljs-comment"># Space available: add with count 1, error 0</span>
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">item</span>s[item] = (<span class="hljs-number">1</span>, <span class="hljs-number">0</span>)
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-comment"># Replace minimum element</span>
+            min_item = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">_find_min</span>()
+            min_count = <span class="hljs-variable language_">self</span>.<span class="hljs-property">item</span>s[min_item][<span class="hljs-number">0</span>]
+            <span class="hljs-keyword">del</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">item</span>s[min_item]
+            <span class="hljs-comment"># New item gets min_count + 1, error = min_count</span>
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">item</span>s[item] = (min_count + <span class="hljs-number">1</span>, min_count)
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_top_k</span>(<span class="hljs-params">self, k</span>):
+        sorted_items = <span class="hljs-built_in">sorted</span>(<span class="hljs-variable language_">self</span>.<span class="hljs-property">items</span>.<span class="hljs-title function_ invoke__">items</span>(),
+                            key=<span class="hljs-keyword">lambda</span> x: x[<span class="hljs-number">1</span>][<span class="hljs-number">0</span>], reverse=<span class="hljs-literal">True</span>)
+        <span class="hljs-keyword">return</span> [(item, count, error)
+                <span class="hljs-keyword">for</span> item, (count, error) <span class="hljs-keyword">in</span> sorted_items[:k]]
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">guaranteed_top_k</span>(<span class="hljs-params">self, k</span>):
+        <span class="hljs-string">&quot;&quot;&quot;Items guaranteed to be in true top-K&quot;&quot;&quot;</span>
+        top = <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">get_top_k</span>(k)
+        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(top) &lt; k:
+            <span class="hljs-keyword">return</span> top
+        threshold = top[k-<span class="hljs-number">1</span>][<span class="hljs-number">1</span>]  <span class="hljs-comment"># count of k-th item</span>
+        <span class="hljs-keyword">return</span> [(item, count, error) <span class="hljs-keyword">for</span> item, count, error <span class="hljs-keyword">in</span> top
+                <span class="hljs-keyword">if</span> count - error &gt; threshold]</code></pre></div><h4>Accuracy Properties</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">- If an item is in the <span class="hljs-literal">true</span> top-K, Space-Saving will have it <span class="hljs-title function_ invoke__">monitored</span>
+  (<span class="hljs-keyword">with</span> high probability when m &gt;&gt; K)
+- Error bound per <span class="hljs-variable">item</span>: at most N/m where N=total events, m=capacity
+- For m=<span class="hljs-number">10</span>,<span class="hljs-number">000</span> <span class="hljs-keyword">and</span> N=<span class="hljs-number">1</span> <span class="hljs-variable">billion</span>: <span class="hljs-title function_">max</span> error = <span class="hljs-number">100</span>,<span class="hljs-number">000</span>
+- Top items <span class="hljs-keyword">with</span> counts &gt; <span class="hljs-number">1</span>M have &lt;<span class="hljs-number">10</span>% relative error
+- <span class="hljs-variable">Recommended</span>: m &gt;= <span class="hljs-number">10</span>*K <span class="hljs-keyword">for</span> &gt;<span class="hljs-number">99</span>% accuracy on top-K</code></pre></div><h3 id="section-11">Lossy Counting</h3>
+<h4>Overview</h4>
+<p>Divides the stream into windows of width w = ceil(1/epsilon). Maintains counts with bounded error, periodically pruning low-count items.</p>
+<h4>Algorithm</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">LossyCounting</span>:
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, epsilon</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">epsilon</span> = epsilon
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">width</span> = <span class="hljs-built_in">int</span>(math.<span class="hljs-title function_ invoke__">ceil</span>(<span class="hljs-number">1.0</span> / epsilon))
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">counts</span> = {}       <span class="hljs-comment"># item -&gt; (count, delta)</span>
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">total</span> = <span class="hljs-number">0</span>
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">current_bucket</span> = <span class="hljs-number">1</span>
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">process</span>(<span class="hljs-params">self, item</span>):
+        <span class="hljs-variable language_">self</span>.<span class="hljs-property">total</span> += <span class="hljs-number">1</span>
+        <span class="hljs-keyword">if</span> item <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">counts</span>:
+            count, delta = <span class="hljs-variable language_">self</span>.<span class="hljs-property">count</span>s[item]
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">count</span>s[item] = (count + <span class="hljs-number">1</span>, delta)
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">count</span>s[item] = (<span class="hljs-number">1</span>, <span class="hljs-variable language_">self</span>.<span class="hljs-property">current_bucket</span> - <span class="hljs-number">1</span>)
+
+        <span class="hljs-comment"># End of bucket: prune</span>
+        <span class="hljs-keyword">if</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">total</span> % <span class="hljs-variable language_">self</span>.<span class="hljs-property">width</span> == <span class="hljs-number">0</span>:
+            <span class="hljs-variable language_">self</span>.<span class="hljs-property">current_bucket</span> += <span class="hljs-number">1</span>
+            <span class="hljs-variable language_">self</span>.<span class="hljs-title function_ invoke__">_prune</span>()
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">_prune</span>(<span class="hljs-params">self</span>):
+        to_remove = [item <span class="hljs-keyword">for</span> item, (count, delta) <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">counts</span>.<span class="hljs-title function_ invoke__">items</span>()
+                     <span class="hljs-keyword">if</span> count + delta &lt;= <span class="hljs-variable language_">self</span>.<span class="hljs-property">current_bucket</span>]
+        <span class="hljs-keyword">for</span> item <span class="hljs-keyword">in</span> to_remove:
+            <span class="hljs-keyword">del</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">count</span>s[item]
+
+    <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_frequent</span>(<span class="hljs-params">self, support_threshold</span>):
+        <span class="hljs-string">&quot;&quot;&quot;Items with frequency &gt;= support_threshold * N&quot;&quot;&quot;</span>
+        threshold = (support_threshold - <span class="hljs-variable language_">self</span>.<span class="hljs-property">epsilon</span>) * <span class="hljs-variable language_">self</span>.<span class="hljs-property">total</span>
+        <span class="hljs-keyword">return</span> {item: count <span class="hljs-keyword">for</span> item, (count, delta) <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.<span class="hljs-property">counts</span>.<span class="hljs-title function_ invoke__">items</span>()
+                <span class="hljs-keyword">if</span> count &gt;= threshold}</code></pre></div><h4>Properties</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">- Memory: O<span class="hljs-punctuation">(</span><span class="hljs-punctuation">(</span><span class="hljs-number">1</span>/epsilon<span class="hljs-punctuation">)</span> * log<span class="hljs-punctuation">(</span>epsilon * N<span class="hljs-punctuation">)</span><span class="hljs-punctuation">)</span>
+- No false negatives for items with frequency &gt;= <span class="hljs-punctuation">(</span>s - epsilon<span class="hljs-punctuation">)</span> * N
+- False positives have frequency &gt;= <span class="hljs-punctuation">(</span>s - epsilon<span class="hljs-punctuation">)</span> * N
+- Suitable for finding items above <span class="hljs-keyword">a</span> frequency threshold</code></pre></div><h2 id="section-12">Windowing Strategies</h2>
+<h3 id="section-13">Tumbling Windows (Fixed, Non-overlapping)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Time</span>: ──────────────────────────────────────────────────&gt;
+      |  Window <span class="hljs-number">1</span>  |  Window <span class="hljs-number">2</span>  |  Window <span class="hljs-number">3</span>  |  Window <span class="hljs-number">4</span>  |
+      |  [<span class="hljs-number">0</span>, <span class="hljs-number">60</span>s)  | [<span class="hljs-number">60</span>s,<span class="hljs-number">120</span>s) |[<span class="hljs-number">120</span>s,<span class="hljs-number">180</span>s) |[<span class="hljs-number">180</span>s,<span class="hljs-number">240</span>s) |
+
+<span class="hljs-variable">Properties</span>:
+  - Each event belongs to exactly one window
+  - Simple to implement, low state overhead
+  - Results emitted at window boundary
+  - Use <span class="hljs-keyword">case</span>: <span class="hljs-string">&quot;Top-K in the last complete minute&quot;</span></code></pre></div><h3 id="section-14">Sliding Windows (Overlapping)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Time</span>: ──────────────────────────────────────────────────&gt;
+      |────── Window <span class="hljs-number">1</span> (<span class="hljs-number">60</span>s) ──────|
+           |────── Window <span class="hljs-number">2</span> (<span class="hljs-number">60</span>s) ──────|
+                |────── Window <span class="hljs-number">3</span> (<span class="hljs-number">60</span>s) ──────|
+
+<span class="hljs-variable">Slide</span>: <span class="hljs-number">10</span> seconds
+<span class="hljs-variable">Window</span>: <span class="hljs-number">60</span> seconds
+<span class="hljs-variable">Overlap</span>: <span class="hljs-number">50</span> seconds
+
+<span class="hljs-variable">Properties</span>:
+  - Events belong to multiple <span class="hljs-title function_ invoke__">windows</span> (window_size / slide = <span class="hljs-number">6</span> windows)
+  - Higher state <span class="hljs-title function_ invoke__">overhead</span> (<span class="hljs-number">6</span><span class="hljs-variable language_">x</span> <span class="hljs-keyword">for</span> this example)
+  - Smoother results, updated every slide interval
+  - Use <span class="hljs-keyword">case</span>: <span class="hljs-string">&quot;Top-K in the last 60 seconds, updated every 10 seconds&quot;</span>
+
+<span class="hljs-title function_ invoke__">Implementation</span> (Panes optimization):
+  - Divide window into panes of size = <span class="hljs-title function_ invoke__">slide</span> (<span class="hljs-number">10</span>s each)
+  - Maintain per-pane aggregates
+  - Window result = merge of <span class="hljs-number">6</span> panes
+  - When pane expires, subtract from window aggregate
+  - Reduces recomputation from <span class="hljs-title function_ invoke__">O</span>(window) to <span class="hljs-title function_ invoke__">O</span>(slide)</code></pre></div><h3 id="section-15">Session Windows (Gap-based)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Properties</span>:
+  - <span class="hljs-title class_">Window</span> boundaries defined by inactivity gap
+  - <span class="hljs-title class_">Variable</span>-length windows
+  - <span class="hljs-title class_">Use</span> <span class="hljs-keyword">case</span>: <span class="hljs-string">&quot;Top-K per user session&quot;</span> or <span class="hljs-string">&quot;Top-K per event burst&quot;</span>
+  - <span class="hljs-title class_">Gap</span> timeout: configurable (e.g., <span class="hljs-number">30</span> minutes of inactivity)</code></pre></div><h3 id="section-16">Exponential Decay Windows</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Weight of event at time t: w<span class="hljs-punctuation">(</span>t<span class="hljs-punctuation">)</span> = e^<span class="hljs-punctuation">(</span>-lambda * <span class="hljs-punctuation">(</span>now - t<span class="hljs-punctuation">)</span><span class="hljs-punctuation">)</span>
+
+Properties:
+  - Recent events weighted more heavily than old events
+  - No hard window boundary <span class="hljs-punctuation">(</span>smooth decay<span class="hljs-punctuation">)</span>
+  - Single counter per item <span class="hljs-punctuation">(</span>weighted sum<span class="hljs-punctuation">)</span>
+  - Lambda controls decay rate <span class="hljs-punctuation">(</span>half-life = ln<span class="hljs-punctuation">(</span><span class="hljs-number">2</span><span class="hljs-punctuation">)</span> / lambda<span class="hljs-punctuation">)</span>
+  - Use case: <span class="hljs-string">&quot;Trending now&quot;</span> with recency bias
+
+Implementation:
+  - Store <span class="hljs-punctuation">(</span>count, last_update_time<span class="hljs-punctuation">)</span> per item
+  - On query: adjusted_count = count * e^<span class="hljs-punctuation">(</span>-lambda * <span class="hljs-punctuation">(</span>now - last_update<span class="hljs-punctuation">)</span><span class="hljs-punctuation">)</span>
+  - On update: count = count * e^<span class="hljs-punctuation">(</span>-lambda * <span class="hljs-punctuation">(</span>now - last_update<span class="hljs-punctuation">)</span><span class="hljs-punctuation">)</span> + <span class="hljs-number">1</span></code></pre></div><h2 id="section-17">Multi-Tier Aggregation</h2>
+<h3 id="section-18">Local -&gt; Partition -&gt; Global Pipeline</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Tier</span> <span class="hljs-number">1</span>: <span class="hljs-title class_">Local</span> <span class="hljs-title class_">Pre</span>-aggregation (per <span class="hljs-title class_">Flink</span> subtask)
+  - <span class="hljs-title class_">Each</span> subtask maintains local <span class="hljs-title class_">Count</span>-<span class="hljs-title class_">Min</span> <span class="hljs-title class_">Sketch</span>
+  - <span class="hljs-title class_">Aggregation</span> <span class="hljs-built_in">window</span>: <span class="hljs-number">1</span> second
+  - <span class="hljs-title class_">Output</span>: local top-K candidates (K * <span class="hljs-number">10</span> items)
+
+<span class="hljs-title class_">Tier</span> <span class="hljs-number">2</span>: <span class="hljs-title class_">Partition</span>-level <span class="hljs-title class_">Merge</span>
+  - <span class="hljs-title class_">Merge</span> local candidates per dimension
+  - <span class="hljs-title class_">Maintain</span> partition-level <span class="hljs-title class_">Space</span>-<span class="hljs-title class_">Saving</span> structure
+  - <span class="hljs-title class_">Output</span>: partition top-K (K * <span class="hljs-number">5</span> items)
+
+<span class="hljs-title class_">Tier</span> <span class="hljs-number">3</span>: <span class="hljs-title class_">Global</span> <span class="hljs-title class_">Top</span>-K
+  - <span class="hljs-title class_">Single</span> <span class="hljs-keyword">operator</span> merges all partition results
+  - <span class="hljs-title class_">Final</span> ranking and count reconciliation
+  - <span class="hljs-title class_">Output</span>: exact global top-K
+  - <span class="hljs-title class_">Write</span> to <span class="hljs-title class_">Redis</span> and <span class="hljs-title class_">ClickHouse</span></code></pre></div><h3 id="section-19">Why Multi-Tier?</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Problem <span class="hljs-keyword">with</span> single-tier <span class="hljs-literal">global</span> <span class="hljs-variable">aggregation</span>:
+  - <span class="hljs-number">1</span>M events/sec <span class="hljs-literal">all</span> routed to single operator = bottleneck
+  - Network shuffle of <span class="hljs-literal">all</span> events is expensive
+
+Multi-tier <span class="hljs-variable">benefits</span>:
+  - Tier <span class="hljs-number">1</span> reduces data by <span class="hljs-number">100</span><span class="hljs-title function_ invoke__">x</span> (<span class="hljs-number">1</span>M events -&gt; <span class="hljs-number">10</span>K candidates)
+  - Tier <span class="hljs-number">2</span> reduces by <span class="hljs-number">10</span><span class="hljs-title function_ invoke__">x</span> (<span class="hljs-number">10</span>K -&gt; <span class="hljs-number">1</span>K per dimension)
+  - Tier <span class="hljs-number">3</span> processes only <span class="hljs-number">1</span>K items per dimension
+  - Total <span class="hljs-variable">reduction</span>: <span class="hljs-number">1000</span><span class="hljs-variable language_">x</span> less data at <span class="hljs-literal">global</span> level
+  - Enables horizontal scaling at Tier <span class="hljs-number">1</span></code></pre></div><h2 id="section-20">Exactly-Once vs At-Least-Once Semantics</h2>
+<h3 id="section-21">At-Least-Once (Recommended for Top-K)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Configuration</span>:
+  - <span class="hljs-title class_">Kafka</span> consumer: auto-commit disabled, commit after processing
+  - <span class="hljs-title class_">Flink</span> checkpointing: aligned barriers
+  - <span class="hljs-title class_">Redis</span> writes: idempotent ZADD (last-write-wins)
+
+<span class="hljs-title class_">Failure</span> scenario:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">Flink</span> processes events, updates local state
+  <span class="hljs-number">2</span>. <span class="hljs-title class_">Checkpoint</span> triggers, state saved to <span class="hljs-title class_">S3</span>
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">Flink</span> writes to <span class="hljs-title class_">Redis</span>
+  <span class="hljs-number">4</span>. <span class="hljs-title class_">If</span> crash before <span class="hljs-title class_">Kafka</span> offset commit:
+     - <span class="hljs-title class_">Events</span> replayed from last committed offset
+     - <span class="hljs-title class_">Counts</span> may be slightly inflated (<span class="hljs-built_in">double</span>-counted)
+
+<span class="hljs-title class_">Impact</span> <span class="hljs-keyword">on</span> <span class="hljs-title class_">Top</span>-K:
+  - <span class="hljs-title class_">Slight</span> over-counting during recovery (seconds of data)
+  - <span class="hljs-title class_">Top</span>-K ranking unlikely to change from small over-count
+  - <span class="hljs-title class_">Acceptable</span> <span class="hljs-keyword">for</span> approximate top-K use <span class="hljs-keyword">case</span></code></pre></div><h3 id="section-22">Exactly-Once (When Required)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Configuration</span>:
+  - <span class="hljs-title class_">Kafka</span> transactions (read-process-write atomically)
+  - <span class="hljs-title class_">Flink</span> exactly-once <span class="hljs-keyword">with</span> two-phase commit sinks
+  - <span class="hljs-title class_">Redis</span>: use <span class="hljs-title class_">Lua</span> scripts <span class="hljs-keyword">for</span> atomic read-modify-write
+
+<span class="hljs-title class_">Trade</span>-offs:
+  - <span class="hljs-number">2</span>-3x higher latency (transaction overhead)
+  - <span class="hljs-title class_">Lower</span> throughput (barrier alignment causes backpressure)
+  - <span class="hljs-title class_">More</span> complex failure recovery
+  - <span class="hljs-title class_">Required</span> <span class="hljs-keyword">for</span>: billing, exact leaderboards, compliance
+
+<span class="hljs-title class_">Implementation</span>:
+  - <span class="hljs-title class_">Flink</span> <span class="hljs-title class_">TwoPhaseCommitSinkFunction</span> <span class="hljs-keyword">for</span> <span class="hljs-title class_">Redis</span>
+  - <span class="hljs-title class_">Kafka</span> transactional producer (isolation.level=read_committed)
+  - <span class="hljs-title class_">Checkpoint</span> interval aligned <span class="hljs-keyword">with</span> transaction timeout</code></pre></div><h2 id="section-23">Failure Handling and Recovery</h2>
+<h3 id="section-24">Flink Job Failure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Detection</span>: <span class="hljs-title class_">JobManager</span> heartbeat timeout (<span class="hljs-number">30</span> seconds)
+<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Steps</span>:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">JobManager</span> detects <span class="hljs-title class_">TaskManager</span> failure
+  <span class="hljs-number">2</span>. <span class="hljs-title class_">Reschedule</span> failed tasks <span class="hljs-keyword">on</span> available <span class="hljs-title class_">TaskManagers</span>
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">Restore</span> state from latest checkpoint (<span class="hljs-title class_">S3</span>)
+  <span class="hljs-number">4</span>. <span class="hljs-title class_">Resume</span> processing from checkpointed <span class="hljs-title class_">Kafka</span> offsets
+  <span class="hljs-number">5</span>. <span class="hljs-title class_">Catch</span> up <span class="hljs-keyword">on</span> buffered events (<span class="hljs-title class_">Kafka</span> retention = <span class="hljs-number">7</span> days)
+
+<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Time</span>: <span class="hljs-number">30</span>-<span class="hljs-number">60</span> seconds
+<span class="hljs-title class_">Data</span> <span class="hljs-title class_">Loss</span>: <span class="hljs-title class_">Events</span> between last checkpoint and failure (max <span class="hljs-number">60</span> seconds)
+<span class="hljs-title class_">Impact</span>: <span class="hljs-title class_">Stale</span> top-K results <span class="hljs-keyword">for</span> ~<span class="hljs-number">1</span> minute during recovery</code></pre></div><h3 id="section-25">Redis Failure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Detection</span>: Sentinel/Cluster <span class="hljs-variable language_">health</span> <span class="hljs-title function_ invoke__">check</span> (<span class="hljs-number">1</span> second interval)
+Recovery <span class="hljs-variable">Steps</span>:
+  <span class="hljs-number">1.</span> Redis Sentinel promotes replica to primary
+  <span class="hljs-number">2.</span> Clients redirect to <span class="hljs-keyword">new</span> <span class="hljs-title function_ invoke__">primary</span> (automatic <span class="hljs-keyword">with</span> Sentinel)
+  <span class="hljs-number">3.</span> Brief write failures during <span class="hljs-title function_ invoke__">failover</span> (<span class="hljs-number">1</span>-<span class="hljs-number">3</span> seconds)
+  <span class="hljs-number">4.</span> Flink retries failed writes <span class="hljs-keyword">with</span> exponential backoff
+
+Recovery <span class="hljs-variable">Time</span>: <span class="hljs-number">1</span>-<span class="hljs-number">5</span> <span class="hljs-title function_ invoke__">seconds</span> (automatic failover)
+Data <span class="hljs-variable">Loss</span>: Writes in-flight during <span class="hljs-title function_ invoke__">failover</span> (sub-second)
+<span class="hljs-variable">Impact</span>: Queries served from replica during <span class="hljs-title function_ invoke__">failover</span> (slightly stale)</code></pre></div><h3 id="section-26">Kafka Broker Failure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Detection</span>: <span class="hljs-title class_">ZooKeeper</span> session timeout (<span class="hljs-number">6</span> seconds)
+<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Steps</span>:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">Controller</span> detects broker failure
+  <span class="hljs-number">2</span>. <span class="hljs-title class_">Leader</span> election <span class="hljs-keyword">for</span> affected partitions
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">Producers</span>/consumers redirect to <span class="hljs-keyword">new</span> leaders
+  <span class="hljs-number">4</span>. <span class="hljs-title class_">Under</span>-replicated partitions <span class="hljs-keyword">catch</span> up from ISR
+
+<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Time</span>: <span class="hljs-number">6</span>-<span class="hljs-number">30</span> seconds <span class="hljs-keyword">for</span> leader election
+<span class="hljs-title class_">Data</span> <span class="hljs-title class_">Loss</span>: <span class="hljs-title class_">None</span> (<span class="hljs-keyword">if</span> ISR &gt;= <span class="hljs-number">2</span>, which <span class="hljs-keyword">is</span> guaranteed <span class="hljs-keyword">with</span> RF=<span class="hljs-number">3</span>)
+<span class="hljs-title class_">Impact</span>: <span class="hljs-title class_">Brief</span> producer latency spike during leader election</code></pre></div><h3 id="section-27">ClickHouse Node Failure</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Detection</span>: <span class="hljs-title class_">ZooKeeper</span> health check
+<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Steps</span>:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">Queries</span> automatically routed to replica
+  <span class="hljs-number">2</span>. <span class="hljs-title class_">Failed</span> node replaced or recovered
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">Replica</span> catches up from replication log
+
+<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Time</span>: <span class="hljs-title class_">Immediate</span> <span class="hljs-keyword">for</span> reads (replica serves)
+<span class="hljs-title class_">Data</span> <span class="hljs-title class_">Loss</span>: <span class="hljs-title class_">None</span> (synchronous replication within shard)
+<span class="hljs-title class_">Impact</span>: <span class="hljs-title class_">Reduced</span> query capacity until node recovers</code></pre></div><h2 id="section-28">Component Interaction Sequences</h2>
+<h3 id="section-29">Event Ingestion Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Client</span> -&gt; API <span class="hljs-title class_">Gateway</span> -&gt; <span class="hljs-title class_">Ingestion</span> <span class="hljs-title class_">Service</span> -&gt; <span class="hljs-title class_">Kafka</span> -&gt; <span class="hljs-title class_">Flink</span> -&gt; <span class="hljs-title class_">Redis</span>/<span class="hljs-title class_">ClickHouse</span>
+
+<span class="hljs-title class_">Sequence</span>:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">Client</span> sends event via HTTP POST
+  <span class="hljs-number">2</span>. API <span class="hljs-title class_">Gateway</span> validates auth token, applies rate limit
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">Ingestion</span> <span class="hljs-title class_">Service</span> validates schema, enriches event
+  <span class="hljs-number">4</span>. <span class="hljs-title class_">Ingestion</span> <span class="hljs-title class_">Service</span> produces to <span class="hljs-title class_">Kafka</span> (<span class="hljs-keyword">async</span>, batched)
+  <span class="hljs-number">5</span>. <span class="hljs-title class_">Kafka</span> acknowledges (acks=all <span class="hljs-keyword">for</span> durability)
+  <span class="hljs-number">6</span>. <span class="hljs-title class_">Ingestion</span> <span class="hljs-title class_">Service</span> returns <span class="hljs-number">202</span> <span class="hljs-title class_">Accepted</span> to client
+  <span class="hljs-number">7</span>. <span class="hljs-title class_">Flink</span> consumes event from <span class="hljs-title class_">Kafka</span>
+  <span class="hljs-number">8</span>. <span class="hljs-title class_">Flink</span> updates local <span class="hljs-title class_">Count</span>-<span class="hljs-title class_">Min</span> <span class="hljs-title class_">Sketch</span> and <span class="hljs-title class_">Space</span>-<span class="hljs-title class_">Saving</span>
+  <span class="hljs-number">9</span>. <span class="hljs-title class_">Every</span> <span class="hljs-number">1</span> second: <span class="hljs-title class_">Flink</span> emits top-K update to <span class="hljs-title class_">Redis</span>
+  <span class="hljs-number">10</span>. <span class="hljs-title class_">Every</span> <span class="hljs-number">10</span> seconds: <span class="hljs-title class_">Flink</span> batch-inserts aggregates to <span class="hljs-title class_">ClickHouse</span></code></pre></div><h3 id="section-30">Real-time Query Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client -&gt; Query Service -&gt; Redis -&gt; Client
+
+<span class="hljs-variable">Sequence</span>:
+  <span class="hljs-number">1.</span> Client requests GET /api/v1/topk?dimension=url&amp;window=<span class="hljs-number">1</span>hour&amp;k=<span class="hljs-number">100</span>
+  <span class="hljs-number">2.</span> Query Service checks local <span class="hljs-title function_ invoke__">cache</span> (<span class="hljs-number">1</span>-second TTL)
+  <span class="hljs-number">3.</span> Cache miss: Query Service reads from Redis ZREVRANGE
+  <span class="hljs-number">4.</span> Redis returns sorted <span class="hljs-title function_ invoke__">set</span> (top-K <span class="hljs-keyword">with</span> scores)
+  <span class="hljs-number">5.</span> Query Service formats response, updates cache
+  <span class="hljs-number">6.</span> Returns JSON response to client
+
+Latency <span class="hljs-variable">breakdown</span>:
+  - <span class="hljs-title function_ invoke__">Network</span> (client to service): <span class="hljs-number">10</span>ms
+  - Cache <span class="hljs-variable">check</span>: <span class="hljs-number">0.1</span>ms
+  - Redis <span class="hljs-variable">query</span>: <span class="hljs-number">2</span>ms
+  - <span class="hljs-variable">Serialization</span>: <span class="hljs-number">1</span>ms
+  - <span class="hljs-title function_ invoke__">Network</span> (service to client): <span class="hljs-number">10</span>ms
+  - <span class="hljs-variable">Total</span>: ~<span class="hljs-number">25</span>ms typical</code></pre></div><h3 id="section-31">WebSocket Streaming Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Client</span> -&gt; <span class="hljs-title class_">Query</span> <span class="hljs-title class_">Service</span> (WS) -&gt; <span class="hljs-title class_">Redis</span> <span class="hljs-title class_">Pub</span>/<span class="hljs-title class_">Sub</span> -&gt; <span class="hljs-title class_">Client</span>
+
+<span class="hljs-title class_">Sequence</span>:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">Client</span> opens <span class="hljs-title class_">WebSocket</span> connection
+  <span class="hljs-number">2</span>. <span class="hljs-title class_">Client</span> subscribes to dimension=url, <span class="hljs-built_in">window</span>=1hour
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">Query</span> <span class="hljs-title class_">Service</span> subscribes to <span class="hljs-title class_">Redis</span> channel <span class="hljs-string">&quot;topk:url:1hour:updates&quot;</span>
+  <span class="hljs-number">4</span>. <span class="hljs-title class_">Flink</span> publishes update to <span class="hljs-title class_">Redis</span> <span class="hljs-title class_">Pub</span>/<span class="hljs-title class_">Sub</span> <span class="hljs-keyword">on</span> each top-K change
+  <span class="hljs-number">5</span>. <span class="hljs-title class_">Query</span> <span class="hljs-title class_">Service</span> receives update, pushes to <span class="hljs-title class_">WebSocket</span> client
+  <span class="hljs-number">6</span>. <span class="hljs-title class_">Client</span> receives real-time top-K delta
+
+<span class="hljs-title class_">Update</span> frequency: <span class="hljs-title class_">Every</span> <span class="hljs-number">1</span>-<span class="hljs-number">5</span> seconds (configurable)
+<span class="hljs-title class_">Payload</span>: <span class="hljs-title class_">Only</span> changed items (delta), not full list</code></pre></div><h3 id="section-32">Historical Query Flow</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Client</span> -&gt; <span class="hljs-title class_">Query</span> <span class="hljs-title class_">Service</span> -&gt; <span class="hljs-title class_">ClickHouse</span> -&gt; <span class="hljs-title class_">Client</span>
+
+<span class="hljs-title class_">Sequence</span>:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">Client</span> requests historical top-K (e.g., <span class="hljs-string">&quot;top URLs last Tuesday&quot;</span>)
+  <span class="hljs-number">2</span>. <span class="hljs-title class_">Query</span> <span class="hljs-title class_">Service</span> routes to <span class="hljs-title class_">ClickHouse</span> (not <span class="hljs-title class_">Redis</span>)
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">ClickHouse</span> queries topk_snapshots table
+  <span class="hljs-number">4</span>. <span class="hljs-title class_">If</span> exact snapshot exists: <span class="hljs-keyword">return</span> directly
+  <span class="hljs-number">5</span>. <span class="hljs-title class_">If</span> not: aggregate from minute-level data
+  <span class="hljs-number">6</span>. <span class="hljs-title class_">Query</span> <span class="hljs-title class_">Service</span> caches result (longer TTL <span class="hljs-keyword">for</span> historical)
+  <span class="hljs-number">7</span>. <span class="hljs-title class_">Returns</span> response to client
+
+<span class="hljs-title class_">Latency</span>: <span class="hljs-number">50</span>-200ms depending <span class="hljs-keyword">on</span> query complexity</code></pre></div>
+
 
       </article>
 
@@ -187,17 +657,56 @@
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">High-Level Architecture</a>
-<a href="#section-1" class="toc-link ">Algorithms</a>
-<a href="#section-2" class="toc-link toc-link--sub">1. Count-Min Sketch</a>
-<a href="#section-3" class="toc-link toc-link--sub">2. Heavy Hitters</a>
-<a href="#section-4" class="toc-link toc-link--sub">3. Space Saving</a>
-<a href="#section-5" class="toc-link ">Data Flow</a>
-<a href="#section-6" class="toc-link toc-link--sub">Real-time Processing</a>
-<a href="#section-7" class="toc-link toc-link--sub">Query Flow</a>
+<a href="#section-1" class="toc-link ">Component Descriptions</a>
+<a href="#section-2" class="toc-link toc-link--sub">Ingestion Layer</a>
+<a href="#section-3" class="toc-link toc-link--sub">Message Bus Layer (Kafka)</a>
+<a href="#section-4" class="toc-link toc-link--sub">Stream Processing Layer (Apache Flink)</a>
+<a href="#section-5" class="toc-link toc-link--sub">Storage Layer</a>
+<a href="#section-6" class="toc-link toc-link--sub">Query Layer</a>
+<a href="#section-7" class="toc-link ">Algorithm Deep Dives</a>
+<a href="#section-8" class="toc-link toc-link--sub">Count-Min Sketch (CMS)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Heavy Hitters (Misra-Gries Algorithm)</a>
+<a href="#section-10" class="toc-link toc-link--sub">Space-Saving Algorithm</a>
+<a href="#section-11" class="toc-link toc-link--sub">Lossy Counting</a>
+<a href="#section-12" class="toc-link ">Windowing Strategies</a>
+<a href="#section-13" class="toc-link toc-link--sub">Tumbling Windows (Fixed, Non-overlapping)</a>
+<a href="#section-14" class="toc-link toc-link--sub">Sliding Windows (Overlapping)</a>
+<a href="#section-15" class="toc-link toc-link--sub">Session Windows (Gap-based)</a>
+<a href="#section-16" class="toc-link toc-link--sub">Exponential Decay Windows</a>
+<a href="#section-17" class="toc-link ">Multi-Tier Aggregation</a>
+<a href="#section-18" class="toc-link toc-link--sub">Local -&gt; Partition -&gt; Global Pipeline</a>
+<a href="#section-19" class="toc-link toc-link--sub">Why Multi-Tier?</a>
+<a href="#section-20" class="toc-link ">Exactly-Once vs At-Least-Once Semantics</a>
+<a href="#section-21" class="toc-link toc-link--sub">At-Least-Once (Recommended for Top-K)</a>
+<a href="#section-22" class="toc-link toc-link--sub">Exactly-Once (When Required)</a>
+<a href="#section-23" class="toc-link ">Failure Handling and Recovery</a>
+<a href="#section-24" class="toc-link toc-link--sub">Flink Job Failure</a>
+<a href="#section-25" class="toc-link toc-link--sub">Redis Failure</a>
+<a href="#section-26" class="toc-link toc-link--sub">Kafka Broker Failure</a>
+<a href="#section-27" class="toc-link toc-link--sub">ClickHouse Node Failure</a>
+<a href="#section-28" class="toc-link ">Component Interaction Sequences</a>
+<a href="#section-29" class="toc-link toc-link--sub">Event Ingestion Flow</a>
+<a href="#section-30" class="toc-link toc-link--sub">Real-time Query Flow</a>
+<a href="#section-31" class="toc-link toc-link--sub">WebSocket Streaming Flow</a>
+<a href="#section-32" class="toc-link toc-link--sub">Historical Query Flow</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

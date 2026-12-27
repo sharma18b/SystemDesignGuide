@@ -1,0 +1,146 @@
+{
+ "slug": "unique-id-generator",
+ "title": "Design a Unique ID Generator",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "A Snowflake ID uses a 12-bit sequence per millisecond. What is the maximum number of IDs one worker can generate per second?",
+   "answer": 4096000,
+   "tolerance": 0.1,
+   "unit": "IDs/sec",
+   "explain": "2^12 = 4,096 IDs per millisecond × 1,000 ms = 4,096,000 IDs/second per worker, far above the 100,000/s burst requirement for the whole system."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The timestamp field is 41 bits of milliseconds since a custom epoch. About how many years does it last?",
+   "answer": 69,
+   "tolerance": 0.1,
+   "unit": "years",
+   "explain": "2^41 ms ≈ 2.2 × 10^12 ms. Divided by (1,000 × 86,400 × 365) ≈ 69.7 years, which is why a recent custom epoch is used instead of 1970."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "03-architecture",
+   "q": "With 5 bits for the datacenter ID and 5 bits for the worker ID, how many workers can generate IDs at the same time?",
+   "answer": 1024,
+   "tolerance": 0.05,
+   "unit": "workers",
+   "explain": "2^5 = 32 datacenters × 2^5 = 32 workers each = 1,024 workers. If you need more workers, take bits from the timestamp or sequence and accept the trade-off."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "NTP adjusts a worker's clock backwards by 5 ms. What should the generator do?",
+   "options": [
+    "Keep generating IDs using the new, earlier timestamp",
+    "Refuse to generate (or wait) until the clock passes the last timestamp used, and alert if the regression is large",
+    "Reset the sequence and continue",
+    "Generate random IDs until the clock recovers"
+   ],
+   "answer": 1,
+   "explain": "Using an earlier timestamp could repeat IDs already issued in those milliseconds. Waiting out small regressions is safe; large regressions should take the worker out of rotation and raise an alert."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Why are random UUIDv4 values a poor primary key for a high-write B-tree table?",
+   "options": [
+    "They are not unique",
+    "Random inserts land all over the index, causing page splits and poor cache locality, and they take 128 bits",
+    "They cannot be generated offline",
+    "Databases do not support them"
+   ],
+   "answer": 1,
+   "explain": "Time-ordered IDs (Snowflake, ULID, UUIDv7) append to the right side of the index, keeping inserts fast and recently written data in cache. UUIDv4 spreads writes randomly across the whole tree."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "What is the main advantage of ULID or UUIDv7 over a Snowflake ID?",
+   "options": [
+    "They are 64 bits",
+    "They are roughly time-sortable without any worker ID coordination, because the random part makes collisions negligible",
+    "They guarantee strictly increasing values across machines",
+    "They are shorter to type"
+   ],
+   "answer": 1,
+   "explain": "ULID uses a 48-bit timestamp and 80 random bits, so any machine can generate them independently. The trade-off is 128 bits instead of 64, and ordering only to the millisecond."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "03-architecture",
+   "q": "How can workers get a unique worker ID safely? Select all that apply.",
+   "options": [
+    "Static assignment in configuration per host",
+    "Lease an ID from ZooKeeper or etcd using an ephemeral node that disappears when the worker dies",
+    "Pick a random worker ID at startup without checking",
+    "Derive it from the Kubernetes StatefulSet pod ordinal"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Any scheme works if it guarantees two live workers never share an ID. Random selection can collide, and two workers with the same ID will issue duplicate IDs in the same millisecond."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "Your public URLs contain sequential order IDs (1001, 1002, ...). What is the risk?",
+   "options": [
+    "None",
+    "Competitors can estimate your order volume, and attackers can enumerate other users' resources if authorization is weak",
+    "The IDs will run out",
+    "Search engines will not index the pages"
+   ],
+   "answer": 1,
+   "explain": "Sequential and time-based IDs reveal business volume and creation time. Expose opaque IDs (random or encrypted) externally and always enforce authorization on every resource."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "What is the main drawback of a central \"ticket server\" that hands out IDs with a database auto-increment?",
+   "options": [
+    "IDs are not numeric",
+    "It is a single point of failure and a throughput bottleneck, and running two of them needs odd/even ranges",
+    "IDs cannot be sorted",
+    "It cannot run in the cloud"
+   ],
+   "answer": 1,
+   "explain": "Ticket servers are simple and produce compact, ordered IDs, but every ID costs a round trip to one place. Pre-allocating ranges (for example 1,000 IDs per request) reduces load but loses strict ordering."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "You run in three regions and want IDs generated locally with no cross-region coordination. How do you design it?",
+   "hints": [
+    "Which bits identify the region?",
+    "What happens to ordering across regions?"
+   ],
+   "answer": "Encode the region in the ID so each region owns a disjoint part of the ID space. In the Snowflake layout, use the datacenter bits as region plus zone, and assign worker IDs within each region from that region's own etcd or ZooKeeper, so there is no cross-region dependency on the hot path. Each region can then generate IDs even if the other regions are unreachable. Be clear about the trade-off: IDs are only roughly time-ordered across regions, because clocks differ by a few milliseconds and a later ID from region A may be numerically smaller than an earlier one from region B. If an application needs strict global ordering, it needs a sequencer or a consensus-based log, which costs cross-region latency. Monitor clock skew per region with NTP or PTP and alert on drift."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "A worker receives more than 4,096 ID requests within the same millisecond. What happens, and how would you explain it in an interview?",
+   "hints": [
+    "The sequence counter overflows",
+    "What are the options: wait, borrow, or spread?"
+   ],
+   "answer": "The 12-bit sequence allows 4,096 IDs per millisecond. When it overflows, the generator must not wrap around in the same millisecond, because that would repeat an ID. The standard behavior is to spin until the clock moves to the next millisecond, then reset the sequence to zero. That caps one worker at about 4 million IDs per second and adds at most a millisecond of latency. In an interview, point out that this limit is rarely hit, since the requirement is 100,000 per second across the whole fleet, and that load balancing across workers spreads bursts further. If a single caller needs huge batches, hand out a reserved block of IDs in one call. Mention that the bit split between timestamp, worker and sequence can be adjusted if a workload really needs more IDs per millisecond."
+  }
+ ]
+}

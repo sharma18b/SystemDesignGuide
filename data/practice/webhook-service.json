@@ -1,0 +1,147 @@
+{
+ "slug": "webhook-service",
+ "title": "Design a Webhook Delivery Service",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "100 million events per day each fan out to an average of 25 webhook endpoints. What is the average delivery rate?",
+   "answer": 29000,
+   "tolerance": 0.2,
+   "unit": "deliveries/sec",
+   "explain": "100,000,000 × 25 = 2.5 billion deliveries/day. 2,500,000,000 / 86,400 s ≈ 28,900/s, which matches the ~30,000/s average (with a 100,000/s peak)."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "About 10% of deliveries need at least one retry. At the 100,000 deliveries/second peak, how many retries per second should the retry pipeline handle?",
+   "answer": 10000,
+   "tolerance": 0.25,
+   "unit": "retries/sec",
+   "explain": "100,000 × 10% = 10,000 retries per second. Retries are delayed and spread with backoff, but a mass outage at a big customer can push this much higher, so the retry queue is sized separately."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "Each of the 2.5 billion daily deliveries stores about 1.1 KB of delivery records (request, status, response metadata). How much delivery log data accumulates per day?",
+   "answer": 2.75,
+   "tolerance": 0.25,
+   "unit": "TB/day",
+   "explain": "2,500,000,000 × 1.1 KB = 2,750,000,000 KB ≈ 2.75 TB/day, which is why the deliveries table is partitioned by day and old partitions are dropped or archived."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why does the retry schedule use exponential backoff with jitter?",
+   "options": [
+    "Jitter makes retries arrive faster",
+    "To avoid synchronized retry waves hitting a recovering endpoint at the same moment",
+    "Jitter guarantees ordering",
+    "It is required by the HTTP specification"
+   ],
+   "answer": 1,
+   "explain": "Without jitter, every failed delivery from the same outage retries at exactly 1 s, 2 s, 4 s and so on, creating spikes that can knock the endpoint over again. Random jitter spreads the retries out."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "An endpoint has failed 50 deliveries in a row. What does the per-endpoint circuit breaker do?",
+   "options": [
+    "Keeps sending at full speed",
+    "Opens: pauses deliveries to that endpoint, then sends occasional probe requests (half-open) and resumes when they succeed",
+    "Deletes the webhook subscription immediately",
+    "Sends deliveries to a different customer's endpoint"
+   ],
+   "answer": 1,
+   "explain": "The open state stops wasting worker time and connections on a dead endpoint, and protects the endpoint while it recovers. Half-open probes detect recovery, after which queued deliveries resume."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "One customer's endpoint takes 30 seconds to respond. How do you stop it from slowing deliveries for everyone else?",
+   "options": [
+    "Increase the global timeout to 60 seconds",
+    "Isolate endpoints with per-endpoint queues and concurrency limits (bulkheads) plus a short request timeout",
+    "Retry the slow endpoint more often",
+    "Process all deliveries on a single thread"
+   ],
+   "answer": 1,
+   "explain": "Bulkheads cap how many workers any one endpoint can occupy, and a short timeout (for example 5–10 s) frees workers quickly. Without isolation, one slow endpoint gradually holds every worker."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "What delivery guarantee does the service provide, and what does it ask of receivers?",
+   "options": [
+    "Exactly-once delivery; receivers need nothing special",
+    "At-least-once delivery; receivers should deduplicate using the event ID",
+    "At-most-once delivery; receivers must poll for missed events",
+    "Ordered exactly-once delivery per endpoint"
+   ],
+   "answer": 1,
+   "explain": "If a receiver processes an event but its 200 response is lost, the service must retry, so duplicates are unavoidable. Including a stable event ID lets receivers ignore repeats."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "What should a customer's webhook receiver do when it gets an event?",
+   "options": [
+    "Process everything synchronously and then respond",
+    "Verify the signature, store or enqueue the event, and return 2xx quickly",
+    "Return 500 to request a retry for confirmation",
+    "Redirect to another URL"
+   ],
+   "answer": 1,
+   "explain": "Doing heavy work before responding risks timeouts, which trigger retries and duplicates. A fast 2xx after verification and durable storage keeps delivery reliable."
+  },
+  {
+   "id": "q9",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which measures make webhooks secure? Select all that apply.",
+   "options": [
+    "Sign each payload with an HMAC of the body and timestamp using a per-endpoint secret",
+    "Reject deliveries whose timestamp is older than a few minutes to prevent replays",
+    "Block delivery to private and internal IP ranges to prevent SSRF",
+    "Put the endpoint secret in the query string so receivers can read it easily"
+   ],
+   "answers": [
+    0,
+    1,
+    2
+   ],
+   "explain": "HMAC signatures prove authenticity and integrity, timestamps limit replay, and SSRF protection stops customers from pointing webhooks at your internal network. Secrets in URLs leak through logs and proxies."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "A customer says their system breaks if \"order.updated\" arrives before \"order.created\". Can you guarantee ordering, and at what cost?",
+   "hints": [
+    "Retries and parallel workers both reorder messages",
+    "What key would ordering be per?",
+    "What happens when one event keeps failing?"
+   ],
+   "answer": "Global ordering is impractical, but ordering per resource (per order ID) per endpoint is possible. Route all events for the same endpoint and order ID to the same queue partition, and deliver them one at a time: the next event waits until the previous one succeeds. The cost is head-of-line blocking. If one event fails repeatedly, every later event for that order waits, so you need a maximum retry window after which the event goes to the dead letter queue and the sequence continues, with clear documentation. Throughput per key also drops to one in-flight request. A common alternative is to include a sequence number or updated_at timestamp in each payload and tell receivers to ignore older versions, which keeps delivery parallel and puts the ordering logic in the receiver."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "A customer's endpoint is down for 3 days. Walk through what the system does and what the customer experiences.",
+   "hints": [
+    "Think through retries, the circuit breaker, the DLQ and notifications",
+    "How does the customer get the events back?"
+   ],
+   "answer": "Deliveries fail and enter the retry schedule with exponential backoff and jitter. After repeated failures the circuit breaker opens, so the service stops hammering the endpoint and only sends periodic probes. While it is open, new events are queued for that endpoint rather than attempted, protecting worker capacity. After the maximum retry window, for example 72 hours, undelivered events move to the dead letter queue. The customer is notified by email and in the dashboard when failures begin and when the endpoint is disabled. Once fixed, the customer can replay events from the DLQ or by time range through the API, and the probes close the circuit automatically. Mention retention limits, such as events being replayable for 7 days, and that replays still use the original event IDs so receivers can deduplicate."
+  }
+ ]
+}

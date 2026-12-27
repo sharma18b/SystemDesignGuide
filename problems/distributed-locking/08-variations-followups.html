@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Locking</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,77 +100,259 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Locking System - Variations and Follow-ups</h1>
+        <p>Once the base design (a Raft-replicated lock service with sessions, leases and fencing tokens) is in place, interviewers usually push in one of two directions: new lock semantics, or failure scenarios that break naive designs. This page covers both.</p>
 <h2 id="section-0">Common Variations</h2>
-<h3 id="section-1">1. Read-Write Locks</h3>
-<p><strong>Modification</strong>: Support shared read locks and exclusive write locks</p>
-<p><strong>Implementation</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Lock</span> Types:
-- <span class="hljs-keyword">Read</span> <span class="hljs-keyword">Lock</span>: Multiple readers allowed
-- <span class="hljs-keyword">Write</span> <span class="hljs-keyword">Lock</span>: Exclusive access
-
-Compatibility Matrix:
-         <span class="hljs-keyword">Read</span>    <span class="hljs-keyword">Write</span>
-<span class="hljs-keyword">Read</span>     ✓       ✗
-<span class="hljs-keyword">Write</span>    ✗       ✗</code></pre></div><h3 id="section-2">2. Priority Locks</h3>
-<p><strong>Modification</strong>: High-priority clients acquire locks first</p>
-<p><strong>Implementation</strong>:</p>
-<ul>
-<li>Priority queue for waiters</li>
-<li>Preemption for critical operations</li>
-<li>Starvation prevention</li>
+<h3 id="section-1">1. Read-Write (Shared/Exclusive) Locks</h3>
+<p>Multiple readers may hold a lock at the same time; a writer needs exclusive access.</p>
+<table>
+<thead>
+<tr>
+<th>Held \ Requested</th>
+<th>Read</th>
+<th>Write</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Read</td>
+<td>✓ Granted</td>
+<td>✗ Wait</td>
+</tr>
+<tr>
+<td>Write</td>
+<td>✗ Wait</td>
+<td>✗ Wait</td>
+</tr>
+</tbody></table>
+<p><strong>Implementation with sequential nodes:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">/locks/report/read-0000000001
+/locks/report/read-0000000002
+/locks/report/write-0000000003   ← waits for all lower sequence numbers
+/locks/report/read-0000000004    ← waits only for the nearest lower write</code></pre></div><ul>
+<li>A <strong>reader</strong> is granted when no <code>write-*</code> node has a lower sequence number. It watches the nearest lower write node.</li>
+<li>A <strong>writer</strong> is granted when it holds the lowest sequence number. It watches the node immediately before it.</li>
 </ul>
-<h3 id="section-3">3. Hierarchical Locks</h3>
-<p><strong>Modification</strong>: Lock entire subtrees</p>
-<p><strong>Example</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">/<span class="hljs-keyword">app</span>/<span class="hljs-keyword">db</span>/table1  (locks table1)
-/<span class="hljs-keyword">app</span>/<span class="hljs-keyword">db</span><span class="hljs-comment">/*       (locks all tables)
-/app/*          (locks entire app)</span></code></pre></div><h2 id="section-4">Follow-Up Questions</h2>
-<h3 id="section-5">Q: &quot;How do you prevent deadlocks?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Prevention Strategies</span><span class="hljs-punctuation">:</span>
-<span class="hljs-attribute">1. Lock Ordering</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Always acquire in same order</span>
-<span class="hljs-attribute">2. Timeouts</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Automatic release after timeout</span>
-<span class="hljs-attribute">3. Deadlock Detection</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Cycle detection in wait graph</span>
-<span class="hljs-attribute">4. Try-Lock</span><span class="hljs-punctuation">:</span> <span class="hljs-string">Non-blocking acquisition</span>
+<p><strong>Starvation</strong>: with a FIFO sequence, a steady stream of readers cannot starve a writer, because readers that arrive after the writer queue behind it. A &quot;reader-preferred&quot; variant gives readers more throughput but can starve writers; say which one you chose.</p>
+<h3 id="section-2">2. Fair (FIFO) vs. Unfair Locks</h3>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Fair (queued)</th>
+<th>Unfair (try and retry)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ordering</td>
+<td>Strict arrival order</td>
+<td>Whoever retries first</td>
+</tr>
+<tr>
+<td>Throughput under contention</td>
+<td>Lower (handoff latency)</td>
+<td>Higher</td>
+</tr>
+<tr>
+<td>Starvation</td>
+<td>Impossible</td>
+<td>Possible</td>
+</tr>
+<tr>
+<td>Thundering herd</td>
+<td>No (watch predecessor)</td>
+<td>Yes, unless backoff is used</td>
+</tr>
+<tr>
+<td>Implementation</td>
+<td>Sequential nodes + watches</td>
+<td>Compare-and-set with TTL</td>
+</tr>
+</tbody></table>
+<p>Use fair locks for long critical sections and leader election. Unfair try-locks are fine for short, low-contention tasks such as &quot;only one worker processes this file.&quot;</p>
+<h3 id="section-3">3. Priority Locks</h3>
+<p>High-priority clients (e.g. an operator&#39;s emergency job) jump the queue.</p>
+<ul>
+<li>Encode priority in the waiting-node name (<code>p0-…</code>, <code>p9-…</code>) and grant in (priority, sequence) order.</li>
+<li><strong>Starvation prevention</strong>: age waiting requests by raising their effective priority over time, or reserve a share of grants for low-priority clients.</li>
+<li><strong>Preemption</strong> (revoking a held lock for a higher-priority client) is dangerous: the current holder may be mid-write. Only offer it with fencing tokens, so the preempted holder&#39;s later writes are rejected.</li>
+</ul>
+<h3 id="section-4">4. Semaphores (N Concurrent Holders)</h3>
+<p>&quot;At most 10 workers may call the rate-limited partner API.&quot;</p>
+<ul>
+<li>Store a counter and holder list under one key and update them with compare-and-set on the key&#39;s revision.</li>
+<li>Or use sequential nodes and grant to the first N.</li>
+<li>Each holder is tied to its session, so crashed workers free their slot when the session expires.</li>
+</ul>
+<h3 id="section-5">5. Hierarchical (Intention) Locks</h3>
+<p>Locking <code>/app/db</code> should block someone locking <code>/app/db/table1</code>, and the reverse.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Intention modes (from database lock managers):
+  IS / IX  = &quot;I intend to take S / X locks below this node&quot;
+  S / X    = shared / exclusive on this node and its subtree
 
-<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Client-side lock ordering</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Server-side timeout enforcement</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Periodic deadlock detection</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Automatic lock release</span></code></pre></div><h3 id="section-6">Q: &quot;How do you handle split-brain?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Prevention</span>:
-<span class="hljs-literal">-</span> Quorum-based decisions
-<span class="hljs-literal">-</span> Fencing tokens
-<span class="hljs-literal">-</span> Lease-based leadership
+To write table1:   IX on /app → IX on /app/db → X on /app/db/table1
+To back up the db: S on /app/db (conflicts with IX held by writers)</code></pre></div><p>Acquire top-down and release bottom-up. This avoids scanning every child to check for conflicts.</p>
+<h3 id="section-6">6. Leader Election</h3>
+<p>Leader election is a lock that one process holds indefinitely.</p>
+<ul>
+<li>Candidates create ephemeral sequential nodes; the lowest sequence number is the leader.</li>
+<li>Others watch their predecessor, so only one candidate wakes on failure.</li>
+<li>The leader publishes its identity and <strong>fencing token</strong> (election epoch); downstream systems reject requests carrying older epochs.</li>
+</ul>
+<h2 id="section-7">Follow-Up Questions</h2>
+<h3 id="section-8">Q: How do you prevent deadlocks?</h3>
+<p>The lock service can&#39;t know application semantics, so prevention is layered:</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Where</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Global lock ordering</td>
+<td>Client convention</td>
+<td>Always acquire in sorted path order; prevents cycles entirely</td>
+</tr>
+<tr>
+<td>Timeouts on acquire</td>
+<td>Client</td>
+<td><code>acquire(timeout=5s)</code> turns a deadlock into a retriable error</td>
+</tr>
+<tr>
+<td>Lease expiry</td>
+<td>Server</td>
+<td>A crashed or stuck holder loses its locks when its session expires</td>
+</tr>
+<tr>
+<td>Try-lock with backoff</td>
+<td>Client</td>
+<td>Never blocks; retries with jitter</td>
+</tr>
+<tr>
+<td>Wait-for graph detection</td>
+<td>Server (optional)</td>
+<td>Detects cycles among waiting sessions and aborts the youngest</td>
+</tr>
+</tbody></table>
+<p>The strongest answer is <strong>ordering plus timeouts</strong>; detection is a backstop.</p>
+<h3 id="section-9">Q: A client holds a lock, then pauses for 30 seconds (GC or VM migration). What happens?</h3>
+<p>This is the classic correctness trap:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">t=0s    Client A acquires lock, token=33, lease=10s
+t=1s    A enters a 30s GC pause
+t=11s   Lease expires; Client B acquires lock, token=34
+t=12s   B writes to storage with token 34   ✓
+t=31s   A wakes up, still believes it holds the lock, writes with token 33
+        Storage has already seen 34 → rejects 33   ✓ (with fencing)</code></pre></div><p>Without fencing tokens, A&#39;s write would silently corrupt data. Leases alone <strong>cannot</strong> guarantee mutual exclusion against pauses; fencing tokens checked by the protected resource can.</p>
+<h3 id="section-10">Q: How do you handle split-brain?</h3>
+<ul>
+<li><strong>Quorum</strong>: only a partition holding a majority can elect a leader or commit writes, so at most one side makes progress.</li>
+<li><strong>Leader lease</strong>: an old leader stops serving lease-based reads once its lease expires, before a new leader can be elected (election timeout &gt; lease duration + clock drift bound).</li>
+<li><strong>Fencing tokens</strong>: even if an old leader or client keeps acting, its stale epoch is rejected downstream.</li>
+</ul>
+<h3 id="section-11">Q: What happens during a network partition?</h3>
+<p>Scenario: a 5-node cluster splits 3–2.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Majority side (3 nodes)</th>
+<th>Minority side (2 nodes)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Leader</td>
+<td>Keeps or elects a leader</td>
+<td>Cannot elect one</td>
+</tr>
+<tr>
+<td>Writes (acquire/release)</td>
+<td>Continue</td>
+<td>Rejected</td>
+</tr>
+<tr>
+<td>Linearizable reads</td>
+<td>Continue</td>
+<td>Rejected</td>
+</tr>
+<tr>
+<td>Stale reads</td>
+<td>Allowed</td>
+<td>Allowed (may be wrong)</td>
+</tr>
+<tr>
+<td>Sessions</td>
+<td>Clients connected here stay alive</td>
+<td>Clients here can&#39;t keep alive and their sessions expire</td>
+</tr>
+</tbody></table>
+<p>Clients on the minority side should treat a lost session as a lost lock and <strong>stop work immediately</strong>. When the partition heals, minority nodes catch up from the leader&#39;s log; no committed data is lost.</p>
+<h3 id="section-12">Q: Why not just use Redis <code>SET key value NX PX 30000</code>?</h3>
+<table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Single Redis</th>
+<th>Redlock (5 independent Redis nodes)</th>
+<th>Consensus service (etcd/ZooKeeper)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Survives node loss</td>
+<td>No (async replica may lose the key)</td>
+<td>Partly</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Depends on clock behavior</td>
+<td>Yes (TTL)</td>
+<td>Yes, heavily</td>
+<td>Only for leases; safety comes from the log</td>
+</tr>
+<tr>
+<td>Fencing token</td>
+<td>No native support</td>
+<td>No</td>
+<td>Yes (revision / zxid)</td>
+</tr>
+<tr>
+<td>Latency</td>
+<td>&lt;1 ms</td>
+<td>~5 ms</td>
+<td>~2–10 ms</td>
+</tr>
+<tr>
+<td>Good for</td>
+<td>Efficiency locks (avoid duplicate work)</td>
+<td>Debated</td>
+<td>Correctness locks</td>
+</tr>
+</tbody></table>
+<p>If a duplicate execution only wastes some CPU, Redis is fine. If it corrupts money or data, use a consensus-backed service with fencing.</p>
+<h3 id="section-13">Q: How do clients find out they lost a lock?</h3>
+<ul>
+<li>Session-expiry events delivered over the client&#39;s stream.</li>
+<li>A local lease timer: the client assumes the lock is lost slightly <strong>before</strong> the server-side lease ends (lease minus a safety margin for clock drift).</li>
+<li>Any operation returning &quot;session expired.&quot;</li>
+</ul>
+<p>The client library should cancel in-progress work through a context or cancellation token as soon as any of these fires.</p>
+<h2 id="section-14">Edge Cases</h2>
+<ul>
+<li><strong>Lock released by the wrong client</strong>: release must check ownership (<code>delete if owner == session_id</code>), never delete unconditionally.</li>
+<li><strong>Reentrancy</strong>: track a hold count per (session, lock) and release only when it reaches zero.</li>
+<li><strong>Very long holds</strong>: a lock held for hours blocks compaction-sensitive revisions; prefer leader election with epochs for long-lived ownership.</li>
+<li><strong>Mass session expiry after a leader failover</strong>: leases should be extended by the election duration, so a 3-second election doesn&#39;t expire every client.</li>
+<li><strong>Clock jumps</strong>: use monotonic clocks for lease timers, never wall-clock time.</li>
+</ul>
+<h2 id="section-15">Interview Talking Points</h2>
+<ul>
+<li>Each variation maps to a data-structure trick: sequential nodes for fairness, prefix ordering for priority, intention modes for hierarchy.</li>
+<li>Leases provide liveness; fencing tokens provide safety. Say both.</li>
+<li>Walk through the GC-pause timeline; it is the most common follow-up.</li>
+<li>In a partition the majority makes progress and the minority stops; clients must treat session loss as lock loss.</li>
+<li>Separate &quot;efficiency locks&quot; (Redis is fine) from &quot;correctness locks&quot; (consensus plus fencing).</li>
+</ul>
 
-<span class="hljs-attribute">Detection</span>:
-<span class="hljs-literal">-</span> Monitor cluster membership
-<span class="hljs-literal">-</span> Track leader elections
-<span class="hljs-literal">-</span> Verify quorum
 
-<span class="hljs-attribute">Resolution</span>:
-<span class="hljs-literal">-</span> Automatic: Minority partition stops serving
-<span class="hljs-literal">-</span> Manual: Operator intervention if needed</code></pre></div><h3 id="section-7">Q: &quot;What happens during network partition?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Scenario</span><span class="hljs-punctuation">:</span> <span class="hljs-string">5-node cluster splits 3-2</span>
-
-<span class="hljs-attribute">Majority Partition (3 nodes)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Continues operating normally</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Elects new leader if needed</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Serves read/write requests</span>
-
-<span class="hljs-attribute">Minority Partition (2 nodes)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Cannot form quorum</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Stops accepting writes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">May serve stale reads</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Waits for partition heal</span>
-
-<span class="hljs-attribute">Recovery</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Automatic when partition heals</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Minority catches up from majority</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">No data loss</span></code></pre></div><p>This guide covers common variations and answers typical follow-up questions about distributed locking systems.</p>
 
       </article>
 
@@ -170,17 +367,39 @@ Compatibility Matrix:
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Common Variations</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Read-Write Locks</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Priority Locks</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Hierarchical Locks</a>
-<a href="#section-4" class="toc-link ">Follow-Up Questions</a>
-<a href="#section-5" class="toc-link toc-link--sub">Q: &quot;How do you prevent deadlocks?&quot;</a>
-<a href="#section-6" class="toc-link toc-link--sub">Q: &quot;How do you handle split-brain?&quot;</a>
-<a href="#section-7" class="toc-link toc-link--sub">Q: &quot;What happens during network partition?&quot;</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. Read-Write (Shared/Exclusive) Locks</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Fair (FIFO) vs. Unfair Locks</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. Priority Locks</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Semaphores (N Concurrent Holders)</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Hierarchical (Intention) Locks</a>
+<a href="#section-6" class="toc-link toc-link--sub">6. Leader Election</a>
+<a href="#section-7" class="toc-link ">Follow-Up Questions</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q: How do you prevent deadlocks?</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q: A client holds a lock, then pauses for 30 seconds (GC or VM migration). What happens?</a>
+<a href="#section-10" class="toc-link toc-link--sub">Q: How do you handle split-brain?</a>
+<a href="#section-11" class="toc-link toc-link--sub">Q: What happens during a network partition?</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q: Why not just use Redis SET key value NX PX 30000?</a>
+<a href="#section-13" class="toc-link toc-link--sub">Q: How do clients find out they lost a lock?</a>
+<a href="#section-14" class="toc-link ">Edge Cases</a>
+<a href="#section-15" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

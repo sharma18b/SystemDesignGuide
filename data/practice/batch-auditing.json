@@ -1,0 +1,132 @@
+{
+ "slug": "batch-auditing",
+ "title": "Design a Batch Auditing Service",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Source databases produce 10,000 changes per second on average. How many audit records is that per day?",
+   "answer": 864,
+   "tolerance": 0.25,
+   "unit": "million/day",
+   "explain": "10,000 × 86,400 s = 864,000,000 ≈ 864 million changes/day. At about 1 KB each, that is about 864 GB/day raw."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "864 GB/day of raw audit data compresses about 5:1 in columnar storage. How much is stored per day?",
+   "answer": 173,
+   "tolerance": 0.25,
+   "unit": "GB/day",
+   "explain": "864 GB / 5 ≈ 173 GB/day of compressed data, before replication."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "At 173 GB/day compressed, how much data accumulates over the 7-year SOX retention period, before replication?",
+   "answer": 442,
+   "tolerance": 0.25,
+   "unit": "TB",
+   "explain": "173 GB × 365 × 7 ≈ 442 TB. Re-compressing older data into Parquet with ZSTD (~4:1 more) brings the long-term archive down to about 100 TB."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why does the design use log-based CDC (reading the database's write-ahead log or binlog) instead of database triggers?",
+   "options": [
+    "Triggers cannot see updates",
+    "Log-based CDC adds almost no overhead to source writes, while triggers run inside every transaction and break the < 10 ms overhead requirement",
+    "Triggers are not supported in PostgreSQL",
+    "CDC requires no infrastructure"
+   ],
+   "answer": 1,
+   "explain": "The WAL is written anyway, so reading it asynchronously (for example with Debezium) costs the source almost nothing. Triggers add synchronous work and extra writes to every hot-table transaction."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does the integrity sealer make tampering detectable?",
+   "options": [
+    "By encrypting records",
+    "By hashing each batch and chaining it to the previous batch's hash (or a Merkle root), then anchoring the chain head somewhere independent",
+    "By storing two copies",
+    "By restricting reads"
+   ],
+   "answer": 1,
+   "explain": "Changing any sealed record changes its batch hash and breaks every later link. Anchoring the latest hash outside the system means an insider cannot quietly rewrite the whole chain."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "SOX requires keeping audit data for 7 years, but GDPR gives users the right to erasure. How does the design reconcile them?",
+   "options": [
+    "It ignores GDPR",
+    "Crypto-shredding: personal fields are encrypted with a per-subject key, and deleting the key makes them unreadable while the audit records and hash chain remain intact",
+    "It deletes the whole audit record",
+    "It keeps two copies"
+   ],
+   "answer": 1,
+   "explain": "Destroying the key effectively erases personal data without modifying immutable records, so tamper evidence still holds. Non-personal facts, such as which account changed what and when, stay auditable."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "04-database-design",
+   "q": "Which mechanisms enforce immutability of archived audit data? Select all that apply.",
+   "options": [
+    "Object storage with Object Lock in compliance mode (WORM)",
+    "Append-only tables with no UPDATE or DELETE permissions granted",
+    "Giving auditors permission to correct rows in place",
+    "Hash-chain verification during reads and periodic audits"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Write-once storage, append-only permissions and continuous verification all protect integrity. Corrections should be new records that reference the original, never in-place edits."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "CDC delivery is at-least-once, so the processor may see the same change twice after a restart. How are duplicates removed?",
+   "options": [
+    "They are kept, since auditors like extra data",
+    "By deduplicating on the source position (for example the log sequence number plus table and primary key)",
+    "By comparing timestamps only",
+    "By turning off retries"
+   ],
+   "answer": 1,
+   "explain": "The source log position uniquely identifies a change. An idempotent write keyed on it makes reprocessing safe, which is essential when audit completeness matters."
+  },
+  {
+   "id": "q9",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "An auditor asks: \"How do you prove that no changes are missing from the audit trail?\" How do you answer?",
+   "hints": [
+    "What gives you a gap-free sequence?",
+    "How would you reconcile with the source?"
+   ],
+   "answer": "Completeness comes from the source log. Each database's write-ahead log has a monotonically increasing position, and the CDC connector records every position it processes. The audit processor checks that positions are contiguous per source and raises an alert on any gap. Periodically, a reconciliation job compares counts and checksums per table and time window between the source database and the audit store; any difference triggers investigation and replay from Kafka, which retains 7 days of changes. Sealed batches record their first and last positions, so the hash chain also proves that no batch was removed later. Finally, I would show the auditor the monitoring: CDC lag, gap alerts and reconciliation results over time. The point to make is that completeness is monitored continuously, not assumed."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "A team adds a column to a heavily audited table and renames another. How does the audit pipeline handle schema changes without losing data?",
+   "hints": [
+    "Where does schema information travel?",
+    "What do old records look like after the change?"
+   ],
+   "answer": "CDC tools like Debezium emit schema change events and attach a schema version to each change record, usually stored in a schema registry. The audit processor should treat schemas as versioned data: new columns are added as nullable fields in the audit store, and old records keep their original schema version, so they remain readable exactly as they were captured. Renames are dangerous because they look like a drop plus an add, so the processor keeps a mapping table that links the old and new names, and reports show both. Breaking changes, such as type changes, are validated against compatibility rules before deployment, and the pipeline alerts instead of silently dropping fields. Never rewrite historical audit records to match the new schema, since that would break the hash chain."
+  }
+ ]
+}

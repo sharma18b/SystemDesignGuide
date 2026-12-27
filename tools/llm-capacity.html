@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM Serving Calculator | Learn System Design</title>
+  <meta name="description" content="Estimate GPU memory, KV cache, concurrent sequences, decode throughput, replicas and cost per million tokens for serving a large language model, with every formula and assumption shown.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="LLM Serving Calculator | Learn System Design">
+  <meta property="og:description" content="Estimate GPU memory, KV cache, concurrent sequences, decode throughput, replicas and cost per million tokens for serving a large language model, with every formula and assumption shown.">
+  <meta property="og:url" content="https://learnsystemdesign.in/tools/llm-capacity.html">
+  <meta property="og:image" content="https://learnsystemdesign.in/images/heroes/fundamentals-estimation.webp">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/tools/llm-capacity.html">
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="stylesheet" href="/css/tools.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+</head>
+<body class="generated-page" data-theme="dark">
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">LLM serving calculator</span>
+    </div>
+    <div class="gen-nav-actions" data-search-slot></div>
+  </nav>
+
+  <main class="tools-layout" id="main">
+    <nav class="gen-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/tools/">Tools</a> › LLM serving</nav>
+    <p class="t-eyebrow"><span class="ai-chip">AI track</span> Calculator</p>
+    <h1 class="tools-title">LLM serving calculator</h1>
+    <p class="tools-lede">Size a model deployment from first principles: how much GPU memory the weights and KV cache take, how many sequences fit, how fast decode can possibly go, how many replicas your traffic needs and what a million tokens costs. Results are <strong>estimates and roofline upper bounds</strong>, not benchmarks; every assumption is an input you can change. For the reasoning behind each line, read the <a href="/fundamentals/llm-inference-and-gpus.html">inference and GPU economics guide</a>.</p>
+    <div class="est-grid">
+      <form class="est-inputs t-panel llm-inputs" id="llm-form" aria-label="LLM serving inputs">
+        <div>
+          <p class="t-eyebrow" id="llm-presets-label">Start from a model shape</p>
+          <div class="est-presets" role="group" aria-labelledby="llm-presets-label">
+            <button type="button" data-preset="m8" aria-pressed="false">8B-class</button>
+            <button type="button" data-preset="m70" aria-pressed="false">70B-class</button>
+            <button type="button" data-preset="moe400" aria-pressed="false">400B-class MoE</button>
+          </div>
+          <p class="t-hint llm-note">Approximate, Llama-style shapes for practice, not vendor specifications.</p>
+        </div>
+        <fieldset class="llm-set"><legend>Model</legend>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-params">Total parameters</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-params" min="0" step="any" value="70" aria-describedby="llm-params-hint"><span>B</span></div><span class="t-hint" id="llm-params-hint">Everything that must sit in GPU memory.</span></div>
+            <div class="t-field"><label for="llm-active">Active parameters</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-active" min="0" step="any" value="70" aria-describedby="llm-active-hint"><span>B</span></div><span class="t-hint" id="llm-active-hint">Used per token. Equal to total unless MoE.</span></div>
+          </div>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-prec">Weight precision</label><select class="t-select" id="llm-prec"><option value="2" selected>FP16/BF16 · 2 B</option><option value="1">FP8/INT8 · 1 B</option><option value="0.5">4-bit · 0.5 B</option></select></div>
+            <div class="t-field"><label for="llm-kvprec">KV cache precision</label><select class="t-select" id="llm-kvprec"><option value="2" selected>FP16 · 2 B</option><option value="1">FP8 · 1 B</option></select></div>
+          </div>
+          <div class="t-row3">
+            <div class="t-field"><label for="llm-layers">Layers</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-layers" min="1" step="1" value="80"></div></div>
+            <div class="t-field"><label for="llm-kvheads">KV heads</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-kvheads" min="1" step="1" value="8" aria-describedby="llm-kvheads-hint"></div><span class="t-hint" id="llm-kvheads-hint">After grouped-query attention.</span></div>
+            <div class="t-field"><label for="llm-headdim">Head dim</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-headdim" min="1" step="1" value="128"></div></div>
+          </div>
+        </fieldset>
+        <fieldset class="llm-set"><legend>Hardware (one replica)</legend>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-gpus">GPUs per replica</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-gpus" min="1" step="1" value="8"></div></div>
+            <div class="t-field"><label for="llm-mem">Memory per GPU</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-mem" min="0" step="any" value="80"><span>GB</span></div></div>
+          </div>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-bw">HBM bandwidth per GPU</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-bw" min="0" step="any" value="3.35"><span>TB/s</span></div></div>
+            <div class="t-field"><label for="llm-tflops">Dense BF16 per GPU</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-tflops" min="0" step="any" value="1000"><span>TFLOPS</span></div></div>
+          </div>
+          <div class="t-field"><label for="llm-reserve">Reserved for activations and runtime</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-reserve" min="0" max="90" step="1" value="15" aria-describedby="llm-reserve-hint"><span>%</span></div><span class="t-hint" id="llm-reserve-hint">Memory you cannot use for KV cache.</span></div>
+        </fieldset>
+        <fieldset class="llm-set"><legend>Workload</legend>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-prompt">Prompt tokens</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-prompt" min="0" step="100" value="2000"><span>tok</span></div></div>
+            <div class="t-field"><label for="llm-output">Output tokens</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-output" min="0" step="50" value="400"><span>tok</span></div></div>
+          </div>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-batch">Decode batch size</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-batch" min="1" step="1" value="128" aria-describedby="llm-batch-hint"><span>seqs</span></div><span class="t-hint" id="llm-batch-hint">Sequences decoding together.</span></div>
+            <div class="t-field"><label for="llm-rps">Average requests</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-rps" min="0" step="100" value="4600"><span>req/s</span></div></div>
+          </div>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-peak">Peak factor</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-peak" min="1" step="any" value="3"><span>×</span></div></div>
+            <div class="t-field"><label for="llm-eff">Decode efficiency</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-eff" min="0" max="100" step="1" value="40" aria-describedby="llm-eff-hint"><span>%</span></div><span class="t-hint" id="llm-eff-hint">Share of the roofline you plan to reach.</span></div>
+          </div>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-mfu">Prefill compute use (MFU)</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-mfu" min="0" max="100" step="1" value="40"><span>%</span></div></div>
+            <div class="t-field"><label for="llm-cachehit">Prompt served from prefix cache</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-cachehit" min="0" max="100" step="5" value="60" aria-describedby="llm-cachehit-hint"><span>%</span></div><span class="t-hint" id="llm-cachehit-hint">Shared history and system prompts.</span></div>
+          </div>
+        </fieldset>
+        <fieldset class="llm-set"><legend>Cost</legend>
+          <div class="t-row2">
+            <div class="t-field"><label for="llm-price">GPU price (assumed)</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-price" min="0" step="0.1" value="2.5"><span>$/h</span></div></div>
+            <div class="t-field"><label for="llm-util">Average utilisation</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="llm-util" min="1" max="100" step="1" value="40" aria-describedby="llm-util-hint"><span>%</span></div><span class="t-hint" id="llm-util-hint">Real fleets run 30–50%.</span></div>
+          </div>
+        </fieldset>
+      </form>
+      <section aria-labelledby="llm-ws-title">
+        <div class="llm-hbm t-panel" aria-labelledby="llm-hbm-title">
+          <div class="llm-hbm-head"><h2 id="llm-hbm-title">GPU memory, one replica</h2><span class="llm-hbm-total" id="llm-hbm-total"></span></div>
+          <div class="llm-hbm-bar" id="llm-hbm-bar" role="img" aria-label=""></div>
+          <ul class="llm-hbm-legend" id="llm-hbm-legend"></ul>
+        </div>
+        <div class="worksheet">
+          <div class="worksheet-head">
+            <h2 id="llm-ws-title">Worksheet</h2>
+            <button type="button" class="t-btn t-btn--ghost" id="llm-copy">Copy link to this estimate</button>
+          </div>
+          <div id="llm-sheet"></div>
+        </div>
+        <p class="visually-hidden" aria-live="polite" id="llm-summary"></p>
+        <div class="est-takeaways" id="llm-takeaways"></div>
+        <details class="llm-why t-panel">
+          <summary>Why these are upper bounds</summary>
+          <ul>
+            <li><strong>Decode reads the weights every step.</strong> One step for the whole batch takes at least weights ÷ aggregate HBM bandwidth, so steps per second can never beat that ratio. Real steps also read every sequence's KV cache and pay kernel and scheduling overhead, which is why the plan applies an efficiency factor.</li>
+            <li><strong>Prefill is compute-bound.</strong> A forward pass costs about 2 × active parameters FLOPs per token. Reaching 40% of peak FLOPS is a reasonable planning assumption, not a promise.</li>
+            <li><strong>Prefill and decode share the GPUs.</strong> Long prompts steal time from decode, which raises TPOT for everyone in the batch. Chunked prefill and disaggregated serving exist to manage exactly this.</li>
+            <li><strong>MoE models</strong> compute with their active parameters, but at large batch sizes almost every expert is touched each step, so this calculator charges decode for reading all weights.</li>
+          </ul>
+        </details>
+      </section>
+    </div>
+
+  </main>
+  <script src="/js/tools/llm-capacity.js"></script>
+  <!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

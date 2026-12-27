@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed File System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,91 +100,160 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed File System - Variations and Follow-ups</h1>
-<h2 id="section-0">Common Variations</h2>
+        <h2 id="section-0">Common Variations</h2>
+<p>Interviewers often take the base HDFS/GFS design and change one requirement. Recognize which part of the design the change stresses.</p>
 <h3 id="section-1">1. Object Storage (S3-like)</h3>
 <p><strong>Key Differences:</strong></p>
 <ul>
-<li>Flat namespace (buckets + keys)</li>
-<li>HTTP API instead of POSIX</li>
-<li>Eventual consistency</li>
-<li>Versioning support</li>
-<li>Lifecycle policies</li>
+<li>Flat namespace (bucket + key); &quot;directories&quot; are just key prefixes</li>
+<li>HTTP API (<code>PUT</code>, <code>GET</code>, <code>DELETE</code>, <code>LIST</code>) instead of a file API</li>
+<li>Objects are immutable; an overwrite creates a new version</li>
+<li>Versioning, lifecycle rules (e.g. expire after 365 days, transition to cold tier)</li>
+<li>Modern services offer strong read-after-write consistency</li>
 </ul>
-<h3 id="section-2">2. Distributed Block Storage</h3>
+<p><strong>Design changes:</strong></p>
+<ul>
+<li>Replace the in-RAM namespace with a <strong>sharded, replicated metadata index</strong> partitioned by <code>(bucket, key)</code>. Range partitioning keeps <code>LIST prefix</code> efficient.</li>
+<li>Store object data in large append-only <strong>extents</strong> shared by many objects, so a 4 KB object does not cost a separate file.</li>
+<li>Garbage collection compacts extents after deletes.</li>
+<li>Large uploads use <strong>multipart upload</strong>: parts are written independently and stitched together by a final metadata commit.</li>
+</ul>
+<h3 id="section-2">2. Distributed Block Storage (EBS-like)</h3>
 <p><strong>Key Differences:</strong></p>
 <ul>
-<li>Block-level access</li>
-<li>Attached to VMs</li>
-<li>Lower latency</li>
-<li>Smaller block sizes (4KB-64KB)</li>
-<li>Snapshot support</li>
+<li>Exposes a virtual disk to one VM; the guest OS runs its own file system</li>
+<li>Small, random I/O (4–64 KB), latency-sensitive (sub-millisecond targets)</li>
+<li>Point-in-time snapshots</li>
 </ul>
-<h3 id="section-3">3. Distributed Database Storage</h3>
+<p><strong>Design changes:</strong></p>
+<ul>
+<li>Split each volume into fixed chunks (e.g. 1–4 GB) mapped to storage server replicas.</li>
+<li>Use <strong>primary-replica replication with synchronous acks</strong> for each write, because applications expect durable <code>fsync</code>.</li>
+<li>Snapshots are copy-on-write: freeze the chunk map and redirect new writes to new chunks. Incremental snapshots upload only changed chunks to object storage.</li>
+</ul>
+<h3 id="section-3">3. POSIX Shared File System (Lustre/CephFS-like)</h3>
 <p><strong>Key Differences:</strong></p>
 <ul>
-<li>Structured data</li>
-<li>ACID transactions</li>
-<li>Query support</li>
-<li>Indexes</li>
-<li>Smaller files</li>
+<li>Random writes, file locking, hard links, <code>mmap</code></li>
+<li>Many clients writing the same file (HPC checkpoints)</li>
 </ul>
-<h2 id="section-4">Interview Follow-up Questions</h2>
-<h3 id="section-5">Q: How do you handle NameNode failure?</h3>
+<p><strong>Design changes:</strong></p>
+<ul>
+<li>Metadata servers issue <strong>capabilities or leases</strong> to clients so they can cache safely; conflicting access revokes them.</li>
+<li>Files are striped across many object storage targets for parallel bandwidth.</li>
+<li>Byte-range locking is required for concurrent writers.</li>
+</ul>
+<h3 id="section-4">4. Geo-Distributed File System</h3>
+<p><strong>Key Differences:</strong></p>
+<ul>
+<li>Clusters in multiple regions; survive a full region outage</li>
+</ul>
+<p><strong>Design changes:</strong></p>
+<ul>
+<li>Asynchronous cross-region replication of closed files (cheap, RPO in minutes).</li>
+<li>Or synchronous metadata with Paxos/Raft across regions (consistent but adds 50–150 ms per mutation).</li>
+<li>Read from the nearest region; route writes to the region that owns the namespace subtree.</li>
+</ul>
+<h3 id="section-5">5. Small-Files-Dominant Workload (photo storage)</h3>
+<p>For billions of small images, a per-file namespace entry is too expensive. Facebook&#39;s <strong>Haystack</strong> design packs many photos into large volume files and keeps a compact in-memory index of <code>photo_id → (volume, offset, size)</code>, about 10 bytes per photo. One disk seek per read, no file-system metadata lookups.</p>
+<h2 id="section-6">Interview Follow-up Questions</h2>
+<h3 id="section-7">Q: How do you handle NameNode failure?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Active-Standby HA setup</li>
-<li>Shared edit log (NFS or QJM)</li>
-<li>Automatic failover (&lt;30s)</li>
-<li>ZooKeeper for coordination</li>
-<li>Clients retry on failover</li>
+<li>Run Active and Standby NameNodes. Both receive block reports.</li>
+<li>The Active writes edits to a quorum of 3 or 5 JournalNodes; the Standby tails them.</li>
+<li>ZooKeeper Failover Controllers detect failure through session expiry and promote the Standby.</li>
+<li><strong>Fencing</strong> is critical: JournalNodes accept writes only from the highest epoch, so a paused old Active cannot write after it wakes up.</li>
+<li>Clients retry against the new Active with a failover proxy. Failover usually completes in 10–30 s.</li>
 </ul>
-<h3 id="section-6">Q: How do you ensure data locality?</h3>
+<h3 id="section-8">Q: What happens if a DataNode fails mid-write?</h3>
+<p><strong>Answer:</strong></p>
+<ol>
+<li>The pipeline detects the failure through a missing ack or socket error.</li>
+<li>The client removes the failed node, asks the NameNode for a new generation stamp, and rebuilds the pipeline with the survivors.</li>
+<li>Optionally a replacement DataNode is added so the block keeps full replication.</li>
+<li>Unacknowledged packets are resent. Replicas with the old generation stamp are deleted later.</li>
+</ol>
+<h3 id="section-9">Q: How do you ensure data locality?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Track block locations in NameNode</li>
-<li>Schedule tasks on nodes with data</li>
-<li>Rack-aware placement</li>
-<li>Network topology awareness</li>
-<li>Fallback to remote reads if needed</li>
+<li>The NameNode exposes block locations, including rack.</li>
+<li>Schedulers place tasks node-local, then rack-local, then anywhere, with a short delay to wait for a local slot (&quot;delay scheduling&quot;).</li>
+<li>Readers choose the closest replica by network distance.</li>
+<li>Fall back to remote reads if no local slot opens within a few seconds.</li>
 </ul>
-<h3 id="section-7">Q: How do you handle small files?</h3>
+<h3 id="section-10">Q: How do you handle small files?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Combine small files into larger files</li>
-<li>Use HAR (Hadoop Archive)</li>
-<li>Sequence files for key-value pairs</li>
-<li>Increase block size</li>
-<li>Consider object storage instead</li>
+<li>The real cost is NameNode memory: ~150 bytes per file plus ~150 per block.</li>
+<li>Fix producers to write fewer, larger files.</li>
+<li>Run compaction into Parquet/ORC, or pack into SequenceFiles/HAR.</li>
+<li>Enforce namespace quotas per directory.</li>
+<li>For extreme counts, use object storage or a Haystack-style packed design.</li>
 </ul>
-<h3 id="section-8">Q: How do you recover from disk failure?</h3>
+<h3 id="section-11">Q: How do you detect and repair silent data corruption?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Detect via heartbeat/block report</li>
-<li>Mark disk as failed</li>
-<li>Re-replicate blocks from other replicas</li>
-<li>Automatic recovery</li>
-<li>Alert administrators</li>
+<li>Each block has CRC32C checksums per 512-byte chunk, stored in a <code>.meta</code> file.</li>
+<li>Clients verify on every read and report bad replicas to the NameNode.</li>
+<li>A background <strong>block scanner</strong> on each DataNode reads every replica about every three weeks.</li>
+<li>The NameNode marks the corrupt replica, re-replicates from a good one, then deletes the bad copy.</li>
 </ul>
-<h3 id="section-9">Q: How do you handle network partitions?</h3>
+<h3 id="section-12">Q: How do you recover from disk failure?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>NameNode uses majority quorum</li>
-<li>DataNodes in minority partition marked dead</li>
-<li>Blocks re-replicated from majority</li>
-<li>Clients retry on failure</li>
-<li>Eventual consistency after partition heals</li>
+<li>The DataNode detects the failed volume and keeps running on remaining disks (up to a tolerated-failures limit).</li>
+<li>The next heartbeat reports the failed volume; the NameNode marks its replicas as missing.</li>
+<li>Re-replication is prioritized: blocks with only one surviving replica go first.</li>
+<li>Throttling keeps recovery from overloading the network.</li>
 </ul>
-<h3 id="section-10">Q: How do you optimize for read-heavy workloads?</h3>
+<h3 id="section-13">Q: How do you handle network partitions?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Increase replication factor</li>
-<li>Cache frequently accessed blocks</li>
-<li>Short-circuit local reads</li>
-<li>Use SSDs for hot data</li>
-<li>CDN for static content</li>
+<li>Metadata is never split-brained: only the NameNode that holds the JournalNode quorum can write.</li>
+<li>DataNodes that stop heartbeating for ~10 minutes are declared dead, and their blocks are re-replicated from reachable replicas.</li>
+<li>The 10-minute delay avoids a &quot;replication storm&quot; from a brief network blip.</li>
+<li>When the partition heals, returning replicas are reconciled. Extra copies are deleted, and stale generation stamps are discarded.</li>
 </ul>
-<p>This guide covers common variations and deep-dive questions for distributed file system interviews.</p>
+<h3 id="section-14">Q: How do you optimize for read-heavy workloads?</h3>
+<p><strong>Answer:</strong></p>
+<ul>
+<li>Raise the replication factor on hot files (e.g. 10x for a job JAR read by every task).</li>
+<li>Use centralized caching to pin hot blocks in DataNode memory.</li>
+<li>Use short-circuit local reads.</li>
+<li>Put hot data on SSD storage policies.</li>
+<li>For read-mostly analytics, use columnar formats so readers fetch only the columns they need.</li>
+</ul>
+<h3 id="section-15">Q: How do you delete data safely?</h3>
+<p><strong>Answer:</strong></p>
+<ul>
+<li>Deletes go to a <strong>trash</strong> directory first (retained for e.g. 24 hours), which protects against accidental <code>rm -r</code>.</li>
+<li>Snapshots of important directories enable point-in-time restore.</li>
+<li>When the trash expires, the NameNode removes the INodes and sends <code>DELETE</code> commands to DataNodes asynchronously in batches, so a huge delete does not hold the namespace lock for minutes.</li>
+</ul>
+<h3 id="section-16">Q: How would you support snapshots?</h3>
+<p><strong>Answer:</strong></p>
+<ul>
+<li>Snapshots are metadata-only: mark a directory snapshottable, then record modifications as diffs against the snapshot.</li>
+<li>Blocks are never copied, because files are append-only. A snapshot just remembers the file length at that time.</li>
+<li>Creating a snapshot is O(1); storage grows only with later changes.</li>
+</ul>
+<h3 id="section-17">Q: How do you upgrade the cluster without downtime?</h3>
+<p><strong>Answer:</strong></p>
+<ul>
+<li>Rolling upgrade: upgrade the Standby, fail over, upgrade the old Active.</li>
+<li>Upgrade DataNodes a rack at a time. Rack-aware placement ensures every block still has a replica on another rack.</li>
+<li>Keep a rollback image so a bad upgrade can be reverted.</li>
+</ul>
+<h2 id="section-18">Interview Talking Points</h2>
+<ul>
+<li>For each variation, name the part of the design it stresses: metadata, write semantics, latency, or geography.</li>
+<li>Generation stamps plus pipeline recovery are the answer to &quot;what if a node dies mid-write&quot;.</li>
+<li>Fencing is the answer to split brain.</li>
+<li>Haystack is the canonical answer to &quot;billions of tiny files&quot;.</li>
+</ul>
+
+
 
       </article>
 
@@ -185,19 +269,41 @@
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Common Variations</a>
 <a href="#section-1" class="toc-link toc-link--sub">1. Object Storage (S3-like)</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Distributed Block Storage</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Distributed Database Storage</a>
-<a href="#section-4" class="toc-link ">Interview Follow-up Questions</a>
-<a href="#section-5" class="toc-link toc-link--sub">Q: How do you handle NameNode failure?</a>
-<a href="#section-6" class="toc-link toc-link--sub">Q: How do you ensure data locality?</a>
-<a href="#section-7" class="toc-link toc-link--sub">Q: How do you handle small files?</a>
-<a href="#section-8" class="toc-link toc-link--sub">Q: How do you recover from disk failure?</a>
-<a href="#section-9" class="toc-link toc-link--sub">Q: How do you handle network partitions?</a>
-<a href="#section-10" class="toc-link toc-link--sub">Q: How do you optimize for read-heavy workloads?</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Distributed Block Storage (EBS-like)</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. POSIX Shared File System (Lustre/CephFS-like)</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Geo-Distributed File System</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Small-Files-Dominant Workload (photo storage)</a>
+<a href="#section-6" class="toc-link ">Interview Follow-up Questions</a>
+<a href="#section-7" class="toc-link toc-link--sub">Q: How do you handle NameNode failure?</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q: What happens if a DataNode fails mid-write?</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q: How do you ensure data locality?</a>
+<a href="#section-10" class="toc-link toc-link--sub">Q: How do you handle small files?</a>
+<a href="#section-11" class="toc-link toc-link--sub">Q: How do you detect and repair silent data corruption?</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q: How do you recover from disk failure?</a>
+<a href="#section-13" class="toc-link toc-link--sub">Q: How do you handle network partitions?</a>
+<a href="#section-14" class="toc-link toc-link--sub">Q: How do you optimize for read-heavy workloads?</a>
+<a href="#section-15" class="toc-link toc-link--sub">Q: How do you delete data safely?</a>
+<a href="#section-16" class="toc-link toc-link--sub">Q: How would you support snapshots?</a>
+<a href="#section-17" class="toc-link toc-link--sub">Q: How do you upgrade the cluster without downtime?</a>
+<a href="#section-18" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

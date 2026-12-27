@@ -1,0 +1,166 @@
+{
+ "slug": "google-docs",
+ "title": "Design Google Docs",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "What problem do Operational Transformation (OT) and CRDTs solve?",
+   "options": [
+    "Compressing documents",
+    "Merging concurrent edits from multiple users so that every replica converges to the same document without locking",
+    "Spell checking",
+    "Storing revisions"
+   ],
+   "answer": 1,
+   "explain": "Both make concurrent inserts and deletes commute so that every replica converges. OT transforms operations against concurrent ones (usually with a central server); CRDTs use unique position IDs so operations merge in any order."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why does Google Docs traditionally use OT with a central server per document?",
+   "options": [
+    "OT works without any server",
+    "A single authoritative server orders operations, which keeps OT correct and simple, and Docs is always online-first",
+    "CRDTs did not exist",
+    "OT uses less bandwidth than any alternative in all cases"
+   ],
+   "answer": 1,
+   "explain": "With a central sequencer, each client only transforms against operations it has not seen yet. CRDTs suit peer-to-peer and offline-heavy apps but carry metadata overhead."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How are all editors of one document routed so that operations are ordered consistently?",
+   "options": [
+    "Randomly across servers",
+    "Each active document is owned by one collaboration server (via consistent hashing or a lease), and all its editors connect there",
+    "Each user hosts the document",
+    "DNS round-robin"
+   ],
+   "answer": 1,
+   "explain": "Sticky ownership gives a single ordering point per document. If the owner fails, another server takes the lease and replays state from the log."
+  },
+  {
+   "id": "q4",
+   "type": "multi",
+   "section": "04-database-design",
+   "q": "How is document history stored efficiently? Select all that apply.",
+   "options": [
+    "An append-only operation log",
+    "Periodic snapshots (checkpoints) so loading does not replay all history",
+    "A full copy of the document on every keystroke",
+    "Named versions referencing snapshot IDs"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Log plus snapshots gives fast load and full history; storing full copies per keystroke would be wasteful."
+  },
+  {
+   "id": "q5",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "A busy document has 50 editors each generating ~5 operations/sec while typing. How many operations per second must its server sequence and broadcast?",
+   "answer": 250,
+   "tolerance": 0.1,
+   "unit": "ops/sec",
+   "explain": "50 × 5 = 250 ops/sec in; each is broadcast to 49 other editors, about 12K messages/sec out. Batching operations every ~50–100 ms keeps this manageable."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How should cursor positions and selections (\"presence\") of collaborators be handled?",
+   "options": [
+    "Written to the database on every change",
+    "Sent as ephemeral, throttled messages through the collaboration server and never persisted",
+    "Encoded into the document text",
+    "Ignored"
+   ],
+   "answer": 1,
+   "explain": "Presence is high-frequency, low-value and ephemeral; it should not pollute the operation log."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "Why do clients batch local operations before sending?",
+   "options": [
+    "To hide typing from others",
+    "To cut message rate and server work while keeping perceived latency low, since local edits apply instantly",
+    "Because WebSockets need it",
+    "For compression only"
+   ],
+   "answer": 1,
+   "explain": "Optimistic local apply plus small batches gives a responsive UI and efficient network use."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which access-control features does a document service need? Select all that apply.",
+   "options": [
+    "Per-document ACLs (owner, editor, commenter, viewer)",
+    "Link sharing with scope (anyone with the link, or domain-only)",
+    "Checking permissions only when the document is first created",
+    "Re-checking permissions when a WebSocket session is established, and revoking live sessions on change"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Permissions can change while users are connected, so the collaboration server must enforce and revoke in real time."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "What does a client send when it submits an operation?",
+   "options": [
+    "The full document",
+    "The operation plus the revision number it was based on, so the server can transform it against newer operations",
+    "Only the cursor position",
+    "A screenshot"
+   ],
+   "answer": 1,
+   "explain": "The base revision tells the server which concurrent operations to transform against; it then assigns the next revision and broadcasts."
+  },
+  {
+   "id": "q10",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "A document receives 250 ops/sec during an active session and the server snapshots every 1,000 operations. Roughly how many snapshots per minute are written?",
+   "answer": 15,
+   "tolerance": 0.15,
+   "unit": "snapshots/min",
+   "explain": "250 ops/sec × 60 = 15,000 ops/min; / 1,000 = 15 snapshots/min. Loading then replays at most 1,000 operations on top of the latest snapshot."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "How would you support offline editing in Google Docs?",
+   "hints": [
+    "Local storage of pending operations, then reconciliation."
+   ],
+   "answer": "Keep a local copy of the document plus a queue of pending operations in IndexedDB, applying edits locally. On reconnect, send the pending operations with their base revision; the server transforms them against everything that happened meanwhile and returns the transformed result, and the client rebases its view.\n\nFor long offline periods with conflicting structural changes, show a conflict summary. Limit offline mode to documents explicitly made available offline to bound storage and sync cost."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "Explain in plain words, with an example, why naive \"last write wins\" breaks collaborative editing.",
+   "hints": [
+    "Two users insert at the same position concurrently."
+   ],
+   "answer": "Start with the document \"abc\". Alice inserts \"X\" at position 1 (\"aXbc\") while Bob deletes position 2 (the \"c\"). If Bob's delete is applied to Alice's version without transformation, it removes the \"b\" instead of the \"c\". Last write wins would instead discard one person's whole change.\n\nOT shifts Bob's delete to position 3 because Alice inserted before it, so both intents are preserved and every replica converges to \"aXb\". That intent preservation is the core reason OT or CRDTs exist."
+  }
+ ]
+}

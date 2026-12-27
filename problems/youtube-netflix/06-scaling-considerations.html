@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Youtube Netflix</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,64 +100,234 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design YouTube/Netflix - Scaling Considerations</h1>
-<h2 id="section-0">CDN Strategy</h2>
-<ul>
-<li><strong>Hit Rate</strong>: 95%+ for video content</li>
-<li><strong>Edge Locations</strong>: 200+ globally</li>
-<li><strong>Cache Duration</strong>: 7-30 days for videos</li>
-<li><strong>Origin Shield</strong>: Reduce origin load</li>
+        <h2 id="section-0">Where the Load Actually Is</h2>
+<p>Using the numbers from the problem statement, the bottlenecks rank roughly like this:</p>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Scale</th>
+<th>Main Lever</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Streaming egress</td>
+<td>~7 TB/s average, ~25 TB/s at evening peak</td>
+<td>CDN + ISP-embedded caches</td>
+</tr>
+<tr>
+<td>Concurrent streams</td>
+<td>100M</td>
+<td>Stateless edges, client-side ABR</td>
+</tr>
+<tr>
+<td>Transcoding</td>
+<td>500 hours uploaded/minute</td>
+<td>Parallel, chunked, GPU/ASIC encoding</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>~6.5 EB over 5 years (originals + renditions)</td>
+<td>Codec efficiency, tiering</td>
+</tr>
+<tr>
+<td>Metadata reads</td>
+<td>Hundreds of thousands req/s</td>
+<td>Caching, read replicas</td>
+</tr>
+<tr>
+<td>Telemetry writes</td>
+<td>Millions of events/s</td>
+<td>Kafka, batching</td>
+</tr>
+</tbody></table>
+<p>Everything except the first two rows is a &quot;normal&quot; distributed systems problem. Egress is what makes video unique, so most of the scaling effort goes there.</p>
+<h2 id="section-1">CDN Strategy</h2>
+<h3 id="section-2">Tiered Caching</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client ──► ISP-embedded cache <span class="hljs-punctuation">(</span><span class="hljs-type">in</span> the ISP&#x27;s network<span class="hljs-punctuation">)</span>
+             │ miss
+             ▼
+           Edge PoP <span class="hljs-punctuation">(</span><span class="hljs-number">200</span>+ locations<span class="hljs-punctuation">)</span>
+             │ miss
+             ▼
+           Regional mid-tier / origin shield
+             │ miss
+             ▼
+           Origin object storage</code></pre></div><ul>
+<li><strong>ISP-embedded appliances</strong> (the Netflix Open Connect model) put storage servers inside large ISPs. Netflix serves the large majority of its traffic this way, which cuts transit cost and latency.</li>
+<li><strong>Origin shield</strong> collapses misses from many edges into one fetch, so a newly popular video causes one origin read per region rather than one per PoP.</li>
+<li>Target <strong>95%+ hit rate</strong> overall; the long tail (videos with few views) is served from mid-tier or origin.</li>
 </ul>
-<h2 id="section-1">Transcoding at Scale</h2>
+<h3 id="section-3">Popularity-Aware Placement</h3>
+<p>Video popularity follows a steep power law: a small fraction of videos produce most views.</p>
 <ul>
-<li><strong>Workers</strong>: 100,000 GPU servers</li>
-<li><strong>Queue</strong>: SQS with priority queues</li>
-<li><strong>Parallel Processing</strong>: Process multiple resolutions simultaneously</li>
-<li><strong>Spot Instances</strong>: Use AWS Spot for cost savings</li>
+<li><strong>Netflix-style (catalog known in advance)</strong>: nightly &quot;fill&quot; jobs push tomorrow&#39;s predicted popular titles to edge appliances during off-peak hours, when bandwidth is cheap.</li>
+<li><strong>YouTube-style (UGC, unpredictable)</strong>: pull-through caching with LRU/LFU hybrids. A video that goes viral is cached on first request at each edge.</li>
+<li>Cache <strong>segments, not whole files</strong>: most viewers watch only the first few minutes, so caching the opening segments of many videos beats caching all of a few.</li>
 </ul>
-<h2 id="section-2">Adaptive Bitrate Streaming</h2>
+<h3 id="section-4">Request Steering</h3>
+<p>The playback API chooses the CDN node per session using client IP geolocation, node health, current load and the cache&#39;s content map (&quot;which nodes have this title&quot;). A client-side fallback list handles node failure mid-stream without user-visible errors.</p>
+<h2 id="section-5">Transcoding at Scale</h2>
+<p>500 hours/minute = 30,000 hours of video every hour. At 4–8 renditions per video and several codecs, that is hundreds of thousands of encode-hours per hour.</p>
+<h3 id="section-6">Chunked Parallel Encoding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title function_ invoke__">Original</span> (<span class="hljs-number">60</span> <span class="hljs-title function_">min</span>) ──► Split into <span class="hljs-number">2</span>–<span class="hljs-number">10</span> s chunks on keyframes
+                        │
+          ┌─────────────┼─────────────┐
+          ▼             ▼             ▼
+     Worker <span class="hljs-number">1</span>       Worker <span class="hljs-number">2</span>  ...  <span class="hljs-property">Worker</span> <span class="hljs-title function_ invoke__">N</span>     (<span class="hljs-variable">each</span>: chunk × rendition)
+          └─────────────┼─────────────┘
+                        ▼
+                 Stitch + <span class="hljs-title function_ invoke__">package</span> (HLS/DASH, CMAF)</code></pre></div><ul>
+<li>Splitting turns a 1-hour encode into hundreds of independent tasks; wall-clock time drops from hours to minutes, which is how the &quot;&lt;30 min for 1 GB&quot; target is met.</li>
+<li>Failed chunks retry individually; a crashed worker loses seconds of work, not the whole job.</li>
+</ul>
+<h3 id="section-7">Prioritization</h3>
+<table>
+<thead>
+<tr>
+<th>Queue</th>
+<th>Content</th>
+<th>SLA</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>P0</td>
+<td>Low-res (360p/720p) renditions for all new uploads</td>
+<td>Minutes, so the video becomes playable</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>1080p and 4K for channels with large audiences</td>
+<td>&lt; 1 hour</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>Advanced codecs (AV1/VP9) once a video crosses a view threshold</td>
+<td>Hours to days</td>
+</tr>
+<tr>
+<td>P3</td>
+<td>Re-encoding back-catalog with new codecs</td>
+<td>Background, spot capacity</td>
+</tr>
+</tbody></table>
+<p>Encoding expensive codecs only for videos that get views is a large cost saving: most uploads are watched rarely, so an AV1 encode is wasted on them.</p>
+<h3 id="section-8">Compute</h3>
 <ul>
-<li><strong>HLS/DASH</strong>: Industry standard protocols</li>
-<li><strong>Multiple Resolutions</strong>: 360p, 480p, 720p, 1080p, 4K</li>
-<li><strong>Client Selection</strong>: Client chooses quality based on bandwidth</li>
-<li><strong>Smooth Transitions</strong>: Seamless quality switching</li>
+<li>GPU or dedicated video ASICs for hardware encoders; CPU for highest-quality software encodes of premium content.</li>
+<li><strong>Spot/preemptible instances</strong> for P2–P3, since chunked tasks tolerate preemption.</li>
+<li>Autoscale on <strong>queue depth × average task time</strong>, not CPU.</li>
 </ul>
-<h2 id="section-3">Recommendation System</h2>
+<h2 id="section-9">Adaptive Bitrate Streaming</h2>
 <ul>
-<li><strong>Collaborative Filtering</strong>: User-user similarity</li>
-<li><strong>Content-Based</strong>: Video metadata similarity</li>
-<li><strong>Neural Networks</strong>: Deep learning models</li>
-<li><strong>Real-time</strong>: Update recommendations based on current session</li>
-<li><strong>A/B Testing</strong>: Experiment with different algorithms</li>
+<li>Segments of 2–6 seconds; the client picks the next rendition based on measured throughput and buffer level.</li>
+<li><strong>Buffer-based ABR</strong> algorithms are more stable than pure throughput-based ones and reduce rebuffering.</li>
+<li><strong>Per-title encoding</strong>: an animated show needs a much lower bitrate than a sports broadcast for the same quality, so the bitrate ladder is computed per title (or per shot).</li>
+<li><strong>Startup optimization</strong>: begin at a conservative rendition, prefetch the first segment with the manifest, and use a CDN node already warm for that title to hit the &lt;2s start target.</li>
 </ul>
-<h2 id="section-4">Storage Optimization</h2>
+<h2 id="section-10">Storage Optimization</h2>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>HEVC/VP9/AV1 instead of H.264</td>
+<td>30–50% smaller at same quality</td>
+</tr>
+<tr>
+<td>Encode advanced codecs only for popular videos</td>
+<td>Avoids paying for rarely watched encodes</td>
+</tr>
+<tr>
+<td>Tiered storage (hot → infrequent access → archive)</td>
+<td>Old, unwatched renditions move to cheaper tiers</td>
+</tr>
+<tr>
+<td>Drop rarely used renditions, re-encode from original on demand</td>
+<td>Trades compute for storage</td>
+</tr>
+<tr>
+<td>Duplicate detection on upload via content hash/fingerprint</td>
+<td>Avoids storing re-uploads twice</td>
+</tr>
+</tbody></table>
+<p>The <strong>original upload is always kept</strong> (in cold storage) so the catalog can be re-encoded when better codecs arrive.</p>
+<h2 id="section-11">Metadata and API Tier</h2>
 <ul>
-<li><strong>Compression</strong>: H.265 for 50% size reduction</li>
-<li><strong>Deduplication</strong>: Detect duplicate uploads</li>
-<li><strong>Tiered Storage</strong>: Hot (S3), Cold (Glacier)</li>
-<li><strong>Lifecycle Policies</strong>: Move old content to Glacier</li>
+<li>Stateless services behind load balancers; autoscale on request rate and p99 latency.</li>
+<li>Read replicas plus Redis/Memcached in front of sharded metadata stores (98%+ hit rate).</li>
+<li><strong>Request coalescing</strong> when a viral video&#39;s metadata expires, to avoid a cache stampede.</li>
+<li>Home feed and related videos are precomputed candidates plus a fast online re-rank (&lt;500ms budget), so the recommendation model is not run from scratch per request.</li>
 </ul>
-<h2 id="section-5">Performance Optimization</h2>
+<h2 id="section-12">Recommendation System at Scale</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Offline <span class="hljs-punctuation">(</span>daily<span class="hljs-punctuation">)</span>: train models on watch logs ──► candidate embeddings
+Nearline <span class="hljs-punctuation">(</span>minutes<span class="hljs-punctuation">)</span>: update user embeddings from recent sessions
+Online <span class="hljs-punctuation">(</span>&lt;<span class="hljs-number">100</span> ms<span class="hljs-punctuation">)</span>: ANN candidate retrieval <span class="hljs-punctuation">(</span>thousands<span class="hljs-punctuation">)</span> ──► ranking model <span class="hljs-punctuation">(</span>hundreds<span class="hljs-punctuation">)</span> ──► top <span class="hljs-number">30</span></code></pre></div><ul>
+<li>Two-stage <strong>retrieval + ranking</strong> keeps online compute bounded.</li>
+<li>Approximate nearest neighbor indexes over video embeddings serve candidate retrieval in milliseconds.</li>
+<li>A/B testing infrastructure attributes watch time to model versions via the <code>rec_token</code> on each item.</li>
+</ul>
+<h2 id="section-13">Live Streaming Differences</h2>
 <ul>
-<li><strong>Preloading</strong>: Preload next video segment</li>
-<li><strong>Prefetching</strong>: Prefetch recommended videos</li>
-<li><strong>Lazy Loading</strong>: Load thumbnails on demand</li>
-<li><strong>Image Optimization</strong>: WebP for thumbnails</li>
+<li>Transcoding must be real-time: one encoder per stream with a hot standby.</li>
+<li>Short segments (1–2 s) or low-latency HLS/CMAF chunked transfer to get glass-to-glass latency under ~5 seconds.</li>
+<li>CDN caching still works because thousands of viewers request the same segment at the same time; origin shield is critical to avoid stampedes on each new segment.</li>
 </ul>
-<h2 id="section-6">Auto-Scaling</h2>
+<h2 id="section-14">Failure Modes and Mitigations</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Impact</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDN PoP outage</td>
+<td>Viewers in one region rebuffer</td>
+<td>Client fallback list, DNS/anycast steering</td>
+</tr>
+<tr>
+<td>Origin region outage</td>
+<td>Cache misses fail</td>
+<td>Cross-region replicated storage, shield in another region</td>
+</tr>
+<tr>
+<td>Transcoding backlog</td>
+<td>New uploads delayed</td>
+<td>Priority queues, spot burst capacity, publish low-res first</td>
+</tr>
+<tr>
+<td>Viral video</td>
+<td>Hot cache keys, counter hotspots</td>
+<td>Origin shield, request coalescing, sharded counters</td>
+</tr>
+<tr>
+<td>Recommendation service down</td>
+<td>Empty home page</td>
+<td>Fall back to cached/trending feed per region</td>
+</tr>
+</tbody></table>
+<h2 id="section-15">Monitoring</h2>
 <ul>
-<li><strong>Transcoding</strong>: Scale based on queue depth</li>
-<li><strong>Streaming</strong>: Scale based on concurrent viewers</li>
-<li><strong>Search</strong>: Scale based on query rate</li>
+<li><strong>Quality of experience</strong>: video start time, rebuffer ratio (target &lt;1%), average bitrate, playback failures — sliced by CDN node, ISP, device and region.</li>
+<li><strong>CDN</strong>: hit rate per tier, egress per PoP, origin fetch rate.</li>
+<li><strong>Pipeline</strong>: queue depth per priority, time-to-playable, encode failure rate.</li>
+<li><strong>Business</strong>: watch time, session length, recommendation click-through.</li>
 </ul>
-<h2 id="section-7">Monitoring</h2>
+<h2 id="section-16">Interview Talking Points</h2>
 <ul>
-<li><strong>Playback Quality</strong>: Rebuffer rate, start time</li>
-<li><strong>CDN Performance</strong>: Hit rate, latency</li>
-<li><strong>Transcoding</strong>: Queue depth, processing time</li>
-<li><strong>User Engagement</strong>: Watch time, completion rate</li>
+<li>Egress dominates: talk about tiered CDN, ISP-embedded caches and popularity-aware placement first.</li>
+<li>Chunked parallel transcoding plus priority queues make uploads playable in minutes.</li>
+<li>Spend expensive codecs only where views justify them.</li>
+<li>Degrade gracefully: lower bitrate before rebuffering, trending feed before an empty page.</li>
 </ul>
-<p>This scaling strategy ensures YouTube/Netflix can handle billions of video views globally.</p>
+
+
+
 
       </article>
 
@@ -156,18 +341,41 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">CDN Strategy</a>
-<a href="#section-1" class="toc-link ">Transcoding at Scale</a>
-<a href="#section-2" class="toc-link ">Adaptive Bitrate Streaming</a>
-<a href="#section-3" class="toc-link ">Recommendation System</a>
-<a href="#section-4" class="toc-link ">Storage Optimization</a>
-<a href="#section-5" class="toc-link ">Performance Optimization</a>
-<a href="#section-6" class="toc-link ">Auto-Scaling</a>
-<a href="#section-7" class="toc-link ">Monitoring</a>
+        <a href="#section-0" class="toc-link ">Where the Load Actually Is</a>
+<a href="#section-1" class="toc-link ">CDN Strategy</a>
+<a href="#section-2" class="toc-link toc-link--sub">Tiered Caching</a>
+<a href="#section-3" class="toc-link toc-link--sub">Popularity-Aware Placement</a>
+<a href="#section-4" class="toc-link toc-link--sub">Request Steering</a>
+<a href="#section-5" class="toc-link ">Transcoding at Scale</a>
+<a href="#section-6" class="toc-link toc-link--sub">Chunked Parallel Encoding</a>
+<a href="#section-7" class="toc-link toc-link--sub">Prioritization</a>
+<a href="#section-8" class="toc-link toc-link--sub">Compute</a>
+<a href="#section-9" class="toc-link ">Adaptive Bitrate Streaming</a>
+<a href="#section-10" class="toc-link ">Storage Optimization</a>
+<a href="#section-11" class="toc-link ">Metadata and API Tier</a>
+<a href="#section-12" class="toc-link ">Recommendation System at Scale</a>
+<a href="#section-13" class="toc-link ">Live Streaming Differences</a>
+<a href="#section-14" class="toc-link ">Failure Modes and Mitigations</a>
+<a href="#section-15" class="toc-link ">Monitoring</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -1,0 +1,146 @@
+{
+ "slug": "distributed-locking",
+ "title": "Design a Distributed Locking Service",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The service handles 10,000 lock acquisitions per second on average. How many acquisitions is that per day?",
+   "answer": 864,
+   "tolerance": 0.25,
+   "unit": "million/day",
+   "explain": "10,000 × 86,400 s = 864,000,000 ≈ 864 million acquisitions/day, with the same number of releases, plus heartbeats from 10,000 clients."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "03-architecture",
+   "q": "A Raft cluster has 5 nodes. How many node failures can it tolerate and still make progress?",
+   "answer": 2,
+   "tolerance": 0.01,
+   "unit": "nodes",
+   "explain": "Raft needs a majority (quorum) of 3 out of 5 to elect a leader and commit writes, so it tolerates 2 failures. A 3-node cluster tolerates 1, and a 4-node cluster still only tolerates 1."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "There are 100,000 active locks, each stored with about 200 bytes of state. How much memory does the lock table need?",
+   "answer": 20,
+   "tolerance": 0.25,
+   "unit": "MB",
+   "explain": "100,000 × 200 bytes = 20,000,000 bytes ≈ 20 MB, so the full lock state fits in memory on every node. The Raft log (~300 GB/day) is the part that needs compaction via snapshots."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Client A holds a lock, pauses for 40 seconds in garbage collection, and its lease expires. Client B gets the lock. A wakes up and writes to storage. What prevents corruption?",
+   "options": [
+    "A longer lease",
+    "A fencing token: every grant carries a monotonically increasing number, and storage rejects writes with a token lower than one it has already seen",
+    "Client A checks the lock before writing",
+    "Redis persistence"
+   ],
+   "answer": 1,
+   "explain": "A cannot know it was paused, and checking just before writing still leaves a window. Fencing moves the check into the storage system, which sees B's higher token first and rejects A's stale write."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "When is a Redis-based lock (single node or Redlock) an acceptable choice?",
+   "options": [
+    "Always, because it is the fastest",
+    "When the lock only prevents duplicate work for efficiency, and an occasional double execution is harmless",
+    "When the lock protects money movements",
+    "When strict correctness is required under network partitions and clock drift"
+   ],
+   "answer": 1,
+   "explain": "Redis locks depend on timing assumptions and do not give fencing tokens by default. They are fine for efficiency locks, such as avoiding two workers recomputing the same cache. Correctness locks need consensus (etcd, ZooKeeper) and fencing."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does the service detect that a client holding a lock has crashed?",
+   "options": [
+    "It never does; locks are held forever",
+    "Locks are tied to a session lease that the client keeps alive with heartbeats; if heartbeats stop, the lease expires and its locks are released",
+    "The client sends a crash message",
+    "An operator releases the lock manually"
+   ],
+   "answer": 1,
+   "explain": "Leases turn a crash into a bounded wait. Lease length trades recovery speed (short lease) against false expiry during network hiccups or GC pauses (long lease)."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "1,000 clients wait for the same lock. When it is released, how do you avoid waking all 1,000 at once?",
+   "options": [
+    "Have every client poll every 10 ms",
+    "Queue waiters in order, and have each waiter watch only its immediate predecessor",
+    "Broadcast the release to all clients",
+    "Use a longer lease"
+   ],
+   "answer": 1,
+   "explain": "Watching only the predecessor (as in the ZooKeeper sequential-node recipe) means a release wakes exactly one client, avoiding a thundering herd. It also gives fair, first-come first-served ordering."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which statements about fair versus unfair locks are true? Select all that apply.",
+   "options": [
+    "Fair locks grant the lock in request order, preventing starvation",
+    "Unfair locks can give higher throughput, because the current holder's node can reacquire without a handoff",
+    "Fair locks always have lower latency",
+    "Unfair locks can starve some clients under contention"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Fairness costs a handoff to the next waiter, which adds latency but guarantees progress for everyone. Unfair locks favor whoever happens to be fastest."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "Why should lock names be scoped per tenant or application with access control?",
+   "options": [
+    "To make names shorter",
+    "So one application cannot acquire, hold or release another application's locks, either by mistake or as a denial-of-service attack",
+    "Because Raft requires it",
+    "It improves fencing"
+   ],
+   "answer": 1,
+   "explain": "A shared namespace lets any client block others indefinitely by holding their lock names. Namespaces, ACLs and per-client quotas on locks and watches contain mistakes and abuse."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "The interviewer asks you to \"design a distributed lock\". What is the first question you ask, and why?",
+   "hints": [
+    "Efficiency or correctness?",
+    "What happens if two holders run at the same time?"
+   ],
+   "answer": "Ask what the lock is for, specifically what happens if two clients believe they hold it at the same time. If the answer is \"some work is wasted\", the lock is for efficiency: a simple Redis lock with a TTL is fine, cheap and fast, and an occasional overlap is acceptable. If the answer is \"data is corrupted or money moves twice\", the lock is for correctness: you need a consensus-backed service such as etcd or ZooKeeper, leases with heartbeats, and fencing tokens checked by the resource being protected, since no lock service alone can stop a paused client from writing late. This question shows the interviewer you understand that distributed locks are leases, not true mutual exclusion, and it determines the whole design, from consistency model to cluster size."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "A client holding a lock is partitioned from the lock service but can still reach the database it is writing to. Walk through what happens.",
+   "hints": [
+    "What does each side believe?",
+    "Who decides the lock is expired?"
+   ],
+   "answer": "The client stops receiving heartbeat acknowledgments, but it may not notice immediately. On the lock service side, the session lease expires after its timeout, the lock is released and granted to the next waiter with a new, higher fencing token. At this point two clients may believe they hold the lock. A well-written client should stop work itself when it cannot renew its lease within a safety margin before expiry, but that is best effort, since a GC pause can hide the problem. The real protection is in the database: writes include the fencing token, and the database rejects any write with a token lower than the highest it has already accepted. Once the new holder writes with its token, the partitioned client's writes fail, so correctness holds even though mutual exclusion was briefly lost."
+  }
+ ]
+}

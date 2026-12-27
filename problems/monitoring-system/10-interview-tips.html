@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Monitoring System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -85,115 +100,166 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Metrics Monitoring System - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
-<h3 id="section-1">1. Clarify Requirements (5 minutes)</h3>
-<p><strong>Key Questions</strong>:</p>
+        <p>&quot;Design a monitoring system like Prometheus or Datadog&quot; tests whether you understand time-series data, not whether you can draw boxes. Interviewers listen for three things: that you know series count is the real constraint, that you can explain the write and query paths, and that you treat alerting as a product with its own reliability needs.</p>
+<h2 id="section-0">A 45-Minute Plan</h2>
+<table>
+<thead>
+<tr>
+<th>Minutes</th>
+<th>Goal</th>
+<th>What to say or draw</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0-5</td>
+<td>Clarify scope</td>
+<td>Metrics only, or logs and traces too? Pull or push? How many targets, what scrape interval, what retention? Multi-tenant?</td>
+</tr>
+<tr>
+<td>5-10</td>
+<td>Estimate</td>
+<td>100K targets × 100 series = 10M active series; ÷ 15 s = 667K samples/sec; 16 bytes raw, ~1.3 bytes compressed</td>
+</tr>
+<tr>
+<td>10-20</td>
+<td>High-level design</td>
+<td>Scrapers → Kafka → distributors → ingesters (WAL + head) → object storage; queriers + store gateways; rule evaluators + Alertmanager; Grafana</td>
+</tr>
+<tr>
+<td>20-35</td>
+<td>Deep dive (pick 2)</td>
+<td>Compression and blocks, cardinality limits, query fan-out and caching, alert evaluation and deduplication</td>
+</tr>
+<tr>
+<td>35-42</td>
+<td>Trade-offs and failures</td>
+<td>Pull vs push, RF=3, Kafka, eventual consistency, ingester loss, cardinality explosion</td>
+</tr>
+<tr>
+<td>42-45</td>
+<td>Wrap up</td>
+<td>Meta-monitoring, cost, what you would build next</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Clarifying Questions That Score Points</h2>
+<ol>
+<li>&quot;What is the scrape interval and how many series per target?&quot; This sets the sample rate.</li>
+<li>&quot;How long do we keep full-resolution data?&quot; This decides between local disks and object storage.</li>
+<li>&quot;Who are the users: SREs paging at 3 a.m. or analysts looking at trends?&quot; This decides how much you invest in alerting reliability.</li>
+<li>&quot;Is it multi-tenant?&quot; This brings in per-tenant limits and isolation.</li>
+<li>&quot;Do we need to accept data from short-lived jobs?&quot; This brings in the push gateway.</li>
+</ol>
+<h2 id="section-2">Estimation You Should Be Able to Do Out Loud</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Targets:            100K
+Series per target:  100           → 10M active series
+Scrape interval:    15 s          → 667K samples/sec (2M/sec peak)
+Per day:            57.6B samples → 922 GB raw, ~75 GB compressed (1.3 B/sample)
+15 days:            ~13.8 TB raw  → ~9.8 TB stored after compaction
+Ingester memory:    100M ceiling × 3 replicas × 5 KB ≈ 1.5 TB → ~35 ingesters</code></pre></div><p>The key insight to state: <strong>sample rate needs about 14 nodes of CPU, but series memory needs about 35 ingesters.</strong> Saying this unprompted is a strong signal.</p>
+<h2 id="section-3">Deep-Dive Topics and What Good Looks Like</h2>
+<h3 id="section-4">Time-series storage</h3>
 <ul>
-<li>Scale: How many services? Metrics per service?</li>
-<li>Scrape interval: 15s, 60s?</li>
-<li>Retention: How long to keep data?</li>
-<li>Query patterns: Real-time dashboards or historical analysis?</li>
-<li>Alert volume: How many alert rules?</li>
+<li>Gorilla encoding: delta-of-delta for timestamps, XOR for values, ~12x compression.</li>
+<li>Head block in memory for ~2 hours, WAL for durability, immutable blocks uploaded to object storage, compactor merges and deduplicates.</li>
+<li>Downsampling that keeps count/sum/min/max, not just averages.</li>
 </ul>
-<h3 id="section-2">2. High-Level Design (10 minutes)</h3>
-<p><strong>Components</strong>:</p>
+<h3 id="section-5">Cardinality</h3>
 <ul>
-<li>Service discovery</li>
-<li>Metric collection (pull/push)</li>
-<li>Time-series database</li>
-<li>Alert manager</li>
-<li>Query engine</li>
-<li>Visualization</li>
+<li>Define it: the number of unique label combinations.</li>
+<li>Give the failure: a <code>user_id</code> or <code>request_id</code> label creates millions of series and runs ingesters out of memory.</li>
+<li>Give the fix: per-tenant and per-metric limits at the distributor, relabeling at scrape time, cardinality dashboards.</li>
 </ul>
-<h3 id="section-3">3. Deep Dive (20 minutes)</h3>
-<p><strong>Focus Areas</strong>:</p>
+<h3 id="section-6">Query performance</h3>
 <ul>
-<li>Time-series storage format</li>
-<li>Query optimization</li>
-<li>Alert evaluation</li>
-<li>High cardinality handling</li>
-<li>Scaling strategy</li>
+<li>Queries are postings-list intersections followed by chunk decoding.</li>
+<li>Query frontend splits long ranges by day and caches completed days (~80% hit rate for dashboards).</li>
+<li>Limits on series fetched and samples loaded stop runaway queries.</li>
+<li>Recording rules precompute expensive aggregations.</li>
 </ul>
-<h3 id="section-4">4. Tradeoffs (10 minutes)</h3>
-<p><strong>Discuss</strong>:</p>
+<h3 id="section-7">Alerting</h3>
 <ul>
-<li>Pull vs push</li>
-<li>Storage engine choice</li>
-<li>Sampling vs full collection</li>
-<li>Alert fatigue prevention</li>
+<li>Rule groups evaluated every 30 s on a dedicated query pool.</li>
+<li><code>for: 5m</code> to avoid flapping; Alertmanager groups, deduplicates, silences and routes.</li>
+<li>Meta-monitoring plus a dead man&#39;s switch: the alerting path must alert on its own failure.</li>
 </ul>
-<h2 id="section-5">Common Pitfalls</h2>
-<h3 id="section-6">Don&#39;t</h3>
+<h2 id="section-8">Common Pitfalls</h2>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Why it hurts</th>
+<th>Better</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Storing metrics in a relational or document database</td>
+<td>Cannot handle 667K writes/sec or compress time series</td>
+<td>Purpose-built TSDB</td>
+</tr>
+<tr>
+<td>Sizing by samples/sec only</td>
+<td>Ingesters run out of memory on series count</td>
+<td>Size memory by series ceiling × replicas</td>
+</tr>
+<tr>
+<td>Ignoring cardinality</td>
+<td>The classic production outage</td>
+<td>Limits and relabeling</td>
+</tr>
+<tr>
+<td>One database for samples and configuration</td>
+<td>Different access patterns</td>
+<td>TSDB + PostgreSQL</td>
+</tr>
+<tr>
+<td>Alerts that query the same overloaded path as dashboards</td>
+<td>Alerts are late during incidents</td>
+<td>Separate query pool for rules</td>
+</tr>
+<tr>
+<td>&quot;We&#39;ll sample metrics&quot;</td>
+<td>Breaks <code>rate()</code> on counters</td>
+<td>Drop unused metrics, lengthen intervals</td>
+</tr>
+<tr>
+<td>No answer for &quot;who monitors the monitor?&quot;</td>
+<td>Silent failures</td>
+<td>Meta-monitoring + heartbeat alert</td>
+</tr>
+</tbody></table>
+<h2 id="section-9">Strong Signals vs Weak Signals</h2>
+<p><strong>Strong:</strong></p>
 <ul>
-<li>Ignore high cardinality issues</li>
-<li>Forget about alert fatigue</li>
-<li>Overlook storage costs</li>
-<li>Ignore query performance</li>
-<li>Forget about retention policies</li>
+<li>Names concrete numbers and derives them.</li>
+<li>Separates the write path, read path and alerting path, each with its own scaling story.</li>
+<li>Discusses failure modes unprompted: ingester loss, Kafka backlog, query overload during an incident.</li>
+<li>Mentions operational detail: rolling ingester upgrades with WAL replay, rebalancing taking up to 2 hours as head blocks age out.</li>
 </ul>
-<h3 id="section-7">Do</h3>
+<p><strong>Weak:</strong></p>
 <ul>
-<li>Discuss time-series optimizations</li>
-<li>Consider operational aspects</li>
-<li>Think about cost optimization</li>
-<li>Mention monitoring the monitoring system</li>
-<li>Discuss failure modes</li>
+<li>Treats &quot;time-series database&quot; as a black box.</li>
+<li>Cannot explain what a label or a series is.</li>
+<li>Proposes strong consistency for dashboards.</li>
 </ul>
-<h2 id="section-8">Key Topics</h2>
-<h3 id="section-9">Time-Series Storage</h3>
+<h2 id="section-10">Sample Answers to Common Questions</h2>
+<p><strong>&quot;Why not just use one big Prometheus?&quot;</strong>
+&quot;A single Prometheus keeps every active series in one process&#39;s memory and has no built-in replication. Around 10M series it needs hundreds of gigabytes of RAM and a restart means a gap. We shard series across ingesters with consistent hashing and replicate each 3 times, then put older data in object storage so storage scales separately from compute.&quot;</p>
+<p><strong>&quot;How do you make dashboards fast over 30 days?&quot;</strong>
+&quot;Three things: the query frontend splits the range by day and serves completed days from cache; the 1-minute downsampled tier means 30 days is 43K points per series instead of 173K; and recording rules precompute the heavy aggregations the dashboard needs.&quot;</p>
+<p><strong>&quot;What happens when an ingester dies?&quot;</strong>
+&quot;Each series is on 3 ingesters and writes need 2 acknowledgements, so writes continue. Queries read the other replicas. When the node comes back, it replays its WAL to rebuild the head. If it never returns, a replacement takes over its ring tokens and the gap heals at the next block cut.&quot;</p>
+<p><strong>&quot;How do you avoid alert fatigue?&quot;</strong>
+&quot;Alert on symptoms with SLO burn rates rather than on every cause, require a <code>for</code> duration, group related alerts by service and cluster, inhibit downstream alerts when an upstream one fires, and review noisy alerts weekly.&quot;</p>
+<h2 id="section-11">Interview Talking Points</h2>
 <ul>
-<li>Compression techniques</li>
-<li>Indexing strategies</li>
-<li>Retention and downsampling</li>
-<li>Sharding and replication</li>
+<li>Lead with the estimate: 10M series, 667K samples/sec, ~1.3 bytes/sample, ~35 memory-bound ingesters.</li>
+<li>Draw three paths (write, read, alert) and scale each independently.</li>
+<li>Make cardinality limits part of the core design, not an afterthought.</li>
+<li>Explain compression, blocks in object storage, and downsampling that preserves spikes.</li>
+<li>Close with reliability: RF=3 quorum writes, Kafka buffering, meta-monitoring and a dead man&#39;s switch.</li>
 </ul>
-<h3 id="section-10">Query Performance</h3>
-<ul>
-<li>Query optimization</li>
-<li>Caching strategies</li>
-<li>Downsampling</li>
-<li>Parallel execution</li>
-</ul>
-<h3 id="section-11">Alerting</h3>
-<ul>
-<li>Rule evaluation</li>
-<li>State management</li>
-<li>Notification routing</li>
-<li>Deduplication</li>
-</ul>
-<h3 id="section-12">Scaling</h3>
-<ul>
-<li>Horizontal scaling</li>
-<li>Federation</li>
-<li>Regional deployment</li>
-<li>Cost optimization</li>
-</ul>
-<h2 id="section-13">Strong Signals</h2>
-<h3 id="section-14">Technical Depth</h3>
-<ul>
-<li>Understand time-series databases</li>
-<li>Know compression techniques</li>
-<li>Familiar with PromQL</li>
-<li>Understand distributed systems</li>
-<li>Know monitoring best practices</li>
-</ul>
-<h3 id="section-15">System Thinking</h3>
-<ul>
-<li>Consider operational complexity</li>
-<li>Think about failure modes</li>
-<li>Discuss monitoring costs</li>
-<li>Consider alert fatigue</li>
-<li>Think about data lifecycle</li>
-</ul>
-<h2 id="section-16">Sample Answers</h2>
-<p><strong>Q: How do you handle high cardinality?</strong>
-A: Limit labels, use metric relabeling, monitor cardinality, use recording rules for pre-aggregation, drop problematic metrics.</p>
-<p><strong>Q: How do you scale to millions of metrics?</strong>
-A: Shard by metric hash, use VictoriaMetrics for better compression, implement federation, use regional clusters, apply sampling for high-volume.</p>
-<p><strong>Q: How do you prevent alert fatigue?</strong>
-A: Group related alerts, implement smart routing, use severity levels, add runbooks, implement auto-resolution, rate limit notifications.</p>
-<p>This structured approach demonstrates comprehensive understanding of monitoring systems.</p>
+
+
 
       </article>
 
@@ -207,27 +273,36 @@ A: Group related alerts, implement smart routing, use severity levels, add runbo
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Interview Approach</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Clarify Requirements (5 minutes)</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. High-Level Design (10 minutes)</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Deep Dive (20 minutes)</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Tradeoffs (10 minutes)</a>
-<a href="#section-5" class="toc-link ">Common Pitfalls</a>
-<a href="#section-6" class="toc-link toc-link--sub">Don&#39;t</a>
-<a href="#section-7" class="toc-link toc-link--sub">Do</a>
-<a href="#section-8" class="toc-link ">Key Topics</a>
-<a href="#section-9" class="toc-link toc-link--sub">Time-Series Storage</a>
-<a href="#section-10" class="toc-link toc-link--sub">Query Performance</a>
-<a href="#section-11" class="toc-link toc-link--sub">Alerting</a>
-<a href="#section-12" class="toc-link toc-link--sub">Scaling</a>
-<a href="#section-13" class="toc-link ">Strong Signals</a>
-<a href="#section-14" class="toc-link toc-link--sub">Technical Depth</a>
-<a href="#section-15" class="toc-link toc-link--sub">System Thinking</a>
-<a href="#section-16" class="toc-link ">Sample Answers</a>
+        <a href="#section-0" class="toc-link ">A 45-Minute Plan</a>
+<a href="#section-1" class="toc-link ">Clarifying Questions That Score Points</a>
+<a href="#section-2" class="toc-link ">Estimation You Should Be Able to Do Out Loud</a>
+<a href="#section-3" class="toc-link ">Deep-Dive Topics and What Good Looks Like</a>
+<a href="#section-4" class="toc-link toc-link--sub">Time-series storage</a>
+<a href="#section-5" class="toc-link toc-link--sub">Cardinality</a>
+<a href="#section-6" class="toc-link toc-link--sub">Query performance</a>
+<a href="#section-7" class="toc-link toc-link--sub">Alerting</a>
+<a href="#section-8" class="toc-link ">Common Pitfalls</a>
+<a href="#section-9" class="toc-link ">Strong Signals vs Weak Signals</a>
+<a href="#section-10" class="toc-link ">Sample Answers to Common Questions</a>
+<a href="#section-11" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

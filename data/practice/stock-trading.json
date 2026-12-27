@@ -1,0 +1,148 @@
+{
+ "slug": "stock-trading",
+ "title": "Design a Stock Trading Platform",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The exchange receives 100 million orders per day. What is the average order rate?",
+   "answer": 1157,
+   "tolerance": 0.2,
+   "unit": "orders/sec",
+   "explain": "100,000,000 / 86,400 s ≈ 1,157 orders/second on average. Trading is concentrated around the open and close, so the peak (10,000/s) matters more than the average."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "The exchange records 50 million trades per day. How many trades accumulate over 5 years of retention?",
+   "answer": 91,
+   "tolerance": 0.25,
+   "unit": "billion trades",
+   "explain": "50,000,000 × 365 × 5 ≈ 91 billion trades. At 500 bytes each that is about 45 TB, well within regulatory archive storage."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "There are 10 million active orders resting in the order books, at about 200 bytes each. How much memory do the books need?",
+   "answer": 2,
+   "tolerance": 0.25,
+   "unit": "GB",
+   "explain": "10,000,000 × 200 bytes = 2,000,000,000 bytes ≈ 2 GB, small enough to keep every order book in memory on the matching engine."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why is the matching engine for each symbol usually single-threaded?",
+   "options": [
+    "Threads are expensive",
+    "Processing orders in one sequence makes matching deterministic and avoids lock contention, which gives predictable microsecond latency",
+    "Because there is only one CPU",
+    "To reduce memory"
+   ],
+   "answer": 1,
+   "explain": "Determinism means the same input sequence always produces the same trades, which enables replay and replication. Throughput scales by spreading different symbols across engines."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Two buy limit orders at the same price are resting in the book. A sell order arrives that fills only one. Which buy order is filled under price-time priority?",
+   "options": [
+    "The larger order",
+    "The order that arrived first",
+    "A random order",
+    "The order from the bigger firm"
+   ],
+   "answer": 1,
+   "explain": "Orders are matched by best price first and, at the same price, by arrival time (FIFO). This rewards providing liquidity early and is the most common rule on exchanges."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does a hot standby matching engine take over without losing or changing any trades?",
+   "options": [
+    "It reads trades from the database",
+    "It consumes the same sequenced input log of orders and replays it deterministically, so its state is identical to the primary",
+    "It copies the primary's memory every hour",
+    "It asks clients to resend orders"
+   ],
+   "answer": 1,
+   "explain": "Sequencing every input and replaying it is a form of event sourcing. Because matching is deterministic, the standby reaches exactly the same order books and trades."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Where is the pre-trade risk check performed?",
+   "options": [
+    "After matching, during settlement",
+    "In the order gateway, before the order reaches the matching engine, checking buying power, position limits and price bands",
+    "In the client application only",
+    "Once a day"
+   ],
+   "answer": 1,
+   "explain": "Rejecting an invalid order before matching is cheap and prevents bad trades. Checks are kept in memory so they add only microseconds."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "Which techniques help reach sub-millisecond order processing? Select all that apply.",
+   "options": [
+    "Kernel-bypass networking",
+    "Co-locating trading servers in the exchange data center",
+    "Keeping order books in memory",
+    "Writing each order synchronously to a relational database before matching",
+    "Avoiding garbage-collection pauses (pre-allocated memory, or languages without GC on the hot path)"
+   ],
+   "answers": [
+    0,
+    1,
+    2,
+    4
+   ],
+   "explain": "Every microsecond counts on the hot path. Durability comes from the replicated, sequenced input log written to fast storage, not from database transactions before every match."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "How is market data efficiently sent to many trading firms at once?",
+   "options": [
+    "A separate TCP connection per firm, each sending every update",
+    "UDP multicast feeds with sequence numbers, plus a retransmission service for gaps",
+    "Email updates",
+    "Clients poll an HTTP endpoint every second"
+   ],
+   "answer": 1,
+   "explain": "Multicast sends each update once to all subscribers on the network, which is fair and fast. Sequence numbers let receivers detect gaps and request missing messages."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "09-security-privacy",
+   "q": "A trader accidentally submits an order for 1,000,000 shares instead of 1,000 (a \"fat finger\" error). What protections should the platform have?",
+   "hints": [
+    "Think about checks before matching",
+    "What happens if the market moves wildly anyway?"
+   ],
+   "answer": "Prevention starts in the pre-trade risk layer: per-account and per-order limits on quantity and notional value, price collars that reject orders far from the current price, and position and buying-power checks. Orders that exceed soft limits can require an extra confirmation. At the market level, volatility circuit breakers pause trading in a symbol, or the whole market, if prices move too far too fast, which gives participants time to react. A kill switch lets a firm or the exchange cancel all of a participant's open orders instantly. Finally, there are rules for reviewing and breaking clearly erroneous trades after the fact. Mention that these controls run in microseconds in memory, and that every rejection and override is logged for audit and regulators."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "The primary matching engine crashes in the middle of the trading day. Walk through recovery.",
+   "hints": [
+    "What is the source of truth?",
+    "What do clients see?"
+   ],
+   "answer": "The source of truth is the sequenced input log, which is durably replicated before an order is acknowledged. The hot standby has been consuming the same log and replaying it deterministically, so its order books match the primary's up to the last sequenced message. When the failure detector declares the primary dead, the standby is promoted, a fencing step ensures the old primary cannot publish anything, and the standby continues from the next sequence number. Orders that were received but not yet sequenced were never acknowledged, so clients get a timeout and resubmit, with client order IDs preventing duplicates. Market data subscribers see a short pause and use sequence numbers to confirm nothing was missed. Explain that failover takes milliseconds to seconds, and that regulators may require a brief trading halt to verify state."
+  }
+ ]
+}

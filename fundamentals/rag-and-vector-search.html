@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAG & Vector Search — System Design Fundamentals | Learn System Design</title>
+  <meta name="description" content="RAG end to end: chunking, embeddings, HNSW and IVF-PQ indexes with memory math, hybrid search with RRF, reranking, permission filtering, freshness and retrieval evaluation.">
+  <meta property="og:type" content="article">
+  <meta property="og:description" content="RAG end to end: chunking, embeddings, HNSW and IVF-PQ indexes with memory math, hybrid search with RRF, reranking, permission filtering, freshness and retrieval evaluation.">
+  <meta property="og:title" content="RAG & Vector Search — System Design Fundamentals">
+  <meta property="og:url" content="https://learnsystemdesign.in/fundamentals/rag-and-vector-search.html">
+  <meta property="og:image" content="https://learnsystemdesign.in/images/heroes/fundamentals-caching.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/fundamentals/rag-and-vector-search.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "RAG & Vector Search — System Design Fundamentals",
+    "description": "RAG end to end: chunking, embeddings, HNSW and IVF-PQ indexes with memory math, hybrid search with RRF, reranking, permission filtering, freshness and retrieval evaluation.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design", "logo": {"@type": "ImageObject", "url": "https://learnsystemdesign.in/favicon.svg"}}
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
+</head>
+<body class="generated-page generated-page--fundamentals" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">🔎 RAG & Vector Search</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout gen-layout--fundamentals">
+    <main class="gen-main gen-main--wide">
+      <header class="gen-header gen-header--fundamentals">
+        <div class="gen-badge">🔎 RAG</div>
+        <h1 class="gen-title">RAG & Vector Search</h1>
+        <div class="gen-meta">
+          <span>📖 16 min read</span>
+          <span>🧠 Complete Guide</span>
+        </div>
+      </header>
+
+      <article class="gen-article markdown-content">
+        <h2 id="section-0">Overview</h2>
+<p>Retrieval-augmented generation (RAG) is how most production AI systems answer questions about data the model wasn&#39;t trained on: company documents, product catalogues, tickets, code. Instead of hoping the model remembers, you <strong>retrieve</strong> the most relevant passages at query time and put them in the prompt, then ask the model to answer from them and cite its sources.</p>
+<p>RAG is a search problem first and a model problem second. Most bad RAG answers come from retrieval that missed the right passage, not from the model. This guide covers the full pipeline: chunking, embeddings, approximate nearest-neighbour (ANN) indexes and their memory math, hybrid search, reranking, permissions, freshness, query transformation and evaluation.</p>
+<hr>
+<h2 id="section-1">1. The RAG Pipeline End to End</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">INGEST <span class="hljs-punctuation">(</span>offline / streaming<span class="hljs-punctuation">)</span>                         QUERY <span class="hljs-punctuation">(</span>online, per question<span class="hljs-punctuation">)</span>
+──────────────────────────────                       ─────────────────────────────
+sources ──► parse ──► chunk ──► embed ──► index       question ──► rewrite ──► embed
+ <span class="hljs-punctuation">(</span>docs,      <span class="hljs-punctuation">(</span>PDF,     <span class="hljs-punctuation">(</span>split    <span class="hljs-punctuation">(</span>vector    <span class="hljs-punctuation">(</span>vector +             │                    │
+  wiki,       HTML,     + meta<span class="hljs-punctuation">)</span>   per        keyword +            ▼                    ▼
+  tickets<span class="hljs-punctuation">)</span>    OCR<span class="hljs-punctuation">)</span>                chunk<span class="hljs-punctuation">)</span>     metadata<span class="hljs-punctuation">)</span>        keyword search      vector search
+                                                                  └──── fuse <span class="hljs-punctuation">(</span>RRF<span class="hljs-punctuation">)</span> ────┘
+                                                                           │
+                                                                   ACL filter + rerank
+                                                                           │
+                                                          top-k chunks ──► prompt ──► LLM ──► answer + citations</code></pre></div><p>Each stage has a quality knob and a cost:</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Main decision</th>
+<th>Typical failure</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Parse</td>
+<td>Keep structure (headings, tables)</td>
+<td>Tables flattened into nonsense</td>
+</tr>
+<tr>
+<td>Chunk</td>
+<td>Size and boundaries</td>
+<td>Answer split across two chunks</td>
+</tr>
+<tr>
+<td>Embed</td>
+<td>Model and dimension</td>
+<td>Domain terms poorly represented</td>
+</tr>
+<tr>
+<td>Index</td>
+<td>ANN type and parameters</td>
+<td>Recall too low at the chosen speed</td>
+</tr>
+<tr>
+<td>Retrieve</td>
+<td>Hybrid, top-k</td>
+<td>Exact IDs or names missed by vectors</td>
+</tr>
+<tr>
+<td>Rerank</td>
+<td>Model and candidate count</td>
+<td>Too slow, or skipped</td>
+</tr>
+<tr>
+<td>Generate</td>
+<td>Prompt, citations, refusal rule</td>
+<td>Answer not supported by the context</td>
+</tr>
+</tbody></table>
+<div class="gen-animation-embed"><iframe src="/animations/rag-pipeline.html" title="Interactive: RAG from Question to Cited Answer" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+<hr>
+<h2 id="section-2">2. Chunking</h2>
+<p>A chunk is the unit you retrieve and paste into the prompt. Too big and you waste context and dilute relevance; too small and you lose the surrounding meaning.</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How</th>
+<th>Good for</th>
+<th>Watch out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Fixed size</strong></td>
+<td>Every N tokens (e.g. 512) with overlap (e.g. 10–15%)</td>
+<td>Uniform text, quick start</td>
+<td>Splits mid-sentence or mid-table</td>
+</tr>
+<tr>
+<td><strong>Recursive</strong></td>
+<td>Split on paragraphs, then sentences, then tokens to stay under a limit</td>
+<td>Most prose</td>
+<td>Still unaware of document structure</td>
+</tr>
+<tr>
+<td><strong>Structure-aware</strong></td>
+<td>Split on headings, sections, list items, code functions; keep tables whole</td>
+<td>Docs, wikis, code, manuals</td>
+<td>Needs good parsing</td>
+</tr>
+<tr>
+<td><strong>Semantic</strong></td>
+<td>Split where embedding similarity between sentences drops</td>
+<td>Long unstructured text</td>
+<td>More compute at ingest; less predictable sizes</td>
+</tr>
+</tbody></table>
+<h3 id="section-3">Practical defaults</h3>
+<ul>
+<li>Start with <strong>structure-aware chunks of 300–800 tokens</strong> and 10–15% overlap.</li>
+<li><strong>Store metadata</strong> with every chunk: document ID, title, section path, URL, timestamps, ACL groups, language.</li>
+<li><strong>Prepend context</strong> to the chunk text before embedding, such as &quot;Doc: Expense policy › Travel › Hotels&quot;. Retrieval improves because the chunk no longer stands alone.</li>
+<li>Keep a <strong>parent pointer</strong> so you can retrieve a small chunk but feed the model its larger parent section (&quot;small-to-big&quot;).</li>
+</ul>
+<h3 id="section-4">Sizing example</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>M documents × average <span class="hljs-number">5</span> pages × <span class="hljs-number">600</span> tokens/<span class="hljs-attribute">page</span> = <span class="hljs-number">3</span>B tokens
+At <span class="hljs-number">500</span> tokens per chunk with <span class="hljs-number">10%</span> overlap ≈ <span class="hljs-number">3</span>B ÷ <span class="hljs-number">450</span> ≈ <span class="hljs-number">6.7</span>M chunks</code></pre></div><hr>
+<h2 id="section-5">3. Embeddings</h2>
+<p>An embedding model maps text to a fixed-length vector so that similar meanings end up close together.</p>
+<h3 id="section-6">Choices that matter</h3>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Typical range</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Dimension</td>
+<td>384–3,072</td>
+<td>Bigger can be more accurate, costs memory and compute</td>
+</tr>
+<tr>
+<td>Precision</td>
+<td>float32, float16, int8, binary</td>
+<td>Smaller saves memory; small recall loss</td>
+</tr>
+<tr>
+<td>Similarity</td>
+<td>cosine, dot product</td>
+<td>Normalise vectors so cosine = dot product</td>
+</tr>
+<tr>
+<td>Model</td>
+<td>General vs domain-tuned, multilingual</td>
+<td>Domain models help with jargon</td>
+</tr>
+</tbody></table>
+<p>Some models support <strong>truncatable (Matryoshka-style) embeddings</strong>, where the first dimensions carry most of the meaning, so you can store 256 dimensions for search and keep the full vector for reranking.</p>
+<h3 id="section-7">Memory math</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">6.7</span>M chunks × <span class="hljs-number">1</span>,<span class="hljs-number">024</span> dims × <span class="hljs-number">4</span> <span class="hljs-title function_ invoke__">bytes</span> (float32) ≈ <span class="hljs-number">27</span> GB of raw vectors
+At <span class="hljs-variable">float16</span>: ≈ <span class="hljs-number">14</span> GB; at <span class="hljs-variable">int8</span>: ≈ <span class="hljs-number">7</span> GB</code></pre></div><h3 id="section-8">Re-embedding is a migration</h3>
+<p>Changing the embedding model means every vector must be recomputed, because vectors from different models aren&#39;t comparable. Plan it like a schema migration: build a new index in parallel, dual-read or shadow-evaluate, then switch. Record the model version on every vector.</p>
+<hr>
+<h2 id="section-9">4. ANN Indexes</h2>
+<p>Exact nearest-neighbour search compares the query with every vector: fine for 100K vectors, too slow for 100M. ANN indexes trade a little recall for orders of magnitude in speed.</p>
+<h3 id="section-10">HNSW (hierarchical navigable small world)</h3>
+<p>A multi-layer graph. Upper layers are sparse &quot;highways&quot;; layer 0 contains every vector. Search starts at the top, greedily moves to the neighbour closest to the query, drops a layer, and repeats.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Meaning</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>M</strong></td>
+<td>Links per node</td>
+<td>Higher → better recall, more memory</td>
+</tr>
+<tr>
+<td><strong>efConstruction</strong></td>
+<td>Candidate list size while building</td>
+<td>Higher → better graph, slower builds</td>
+</tr>
+<tr>
+<td><strong>efSearch</strong></td>
+<td>Candidate list size while querying</td>
+<td>Higher → better recall, slower queries</td>
+</tr>
+</tbody></table>
+<p>Memory overhead is roughly <code>M × 2 × 4 bytes</code> of links per vector at layer 0 (plus a little for upper layers). With M = 16, that&#39;s about 128 bytes per vector, small next to a 4 KB float32 vector.</p>
+<div class="gen-animation-embed"><iframe src="/animations/hnsw-search.html" title="Interactive: HNSW Graph Search" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+<h3 id="section-11">IVF (inverted file)</h3>
+<p>Cluster vectors with k-means into many lists (e.g. √N clusters). At query time, search only the <code>nprobe</code> nearest clusters.</p>
+<ul>
+<li>Cheaper to build and update than HNSW, and smaller.</li>
+<li>Recall depends on <code>nprobe</code>; queries near cluster boundaries suffer.</li>
+</ul>
+<h3 id="section-12">PQ (product quantization)</h3>
+<p>Split each vector into sub-vectors and replace each with a code from a small codebook. A 1,024-dim float32 vector (4 KB) can compress to 64–128 bytes, a 30–60× reduction. Usually combined with IVF (IVF-PQ), with a rerank on full-precision vectors for the final top-k.</p>
+<h3 id="section-13">Disk-based graphs</h3>
+<p>For billions of vectors, keep compressed vectors in RAM and the full vectors plus graph on SSD (DiskANN-style). Each query does a handful of SSD reads.</p>
+<h3 id="section-14">Which one?</h3>
+<table>
+<thead>
+<tr>
+<th>Scale and constraint</th>
+<th>Reasonable choice</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&lt; 1M vectors</td>
+<td>Flat (exact) or HNSW</td>
+</tr>
+<tr>
+<td>1M–100M, RAM available, low latency</td>
+<td>HNSW</td>
+</tr>
+<tr>
+<td>100M+, memory constrained</td>
+<td>IVF-PQ, or SSD-based graph</td>
+</tr>
+<tr>
+<td>Frequent updates and deletes</td>
+<td>HNSW with tombstones + periodic rebuild, or a segment-based design</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-15">5. Hybrid Search</h2>
+<p>Dense vectors are great at meaning (&quot;how do I expense a hotel?&quot; matches &quot;lodging reimbursement&quot;) and bad at exact tokens: error codes, product SKUs, names, rare acronyms. Keyword search (BM25) is the opposite. Use both.</p>
+<h3 id="section-16">Reciprocal rank fusion (RRF)</h3>
+<p>Run both searches, then score each document by its ranks:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title function_ invoke__">RRF</span>(d) = Σ over result lists  <span class="hljs-number">1</span> ÷ (k + <span class="hljs-title function_ invoke__">rank_list</span>(d)),  <span class="hljs-keyword">with</span> k ≈ <span class="hljs-number">60</span>
+
+Doc <span class="hljs-variable">A</span>: rank <span class="hljs-number">1</span> in BM25, rank <span class="hljs-number">5</span> in vector  → <span class="hljs-number">1</span>/<span class="hljs-number">61</span> + <span class="hljs-number">1</span>/<span class="hljs-number">65</span> ≈ <span class="hljs-number">0.0318</span>
+Doc <span class="hljs-variable">B</span>: rank <span class="hljs-number">3</span> in vector only               → <span class="hljs-number">1</span>/<span class="hljs-number">63</span>         ≈ <span class="hljs-number">0.0159</span></code></pre></div><p>RRF needs no score calibration between systems, which is why it&#39;s a common default. Weighted score fusion is an alternative when you can normalise scores.</p>
+<hr>
+<h2 id="section-17">6. Reranking</h2>
+<p>First-stage retrieval is tuned for speed and recall over millions of chunks. A <strong>reranker</strong> (typically a cross-encoder that reads the query and the chunk together) is slower but much more precise, so you run it on a short list.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">retrieve <span class="hljs-attribute">top</span> <span class="hljs-number">50</span>–<span class="hljs-number">100</span> candidates (hybrid)  →  rerank <span class="hljs-selector-tag">to</span> <span class="hljs-attribute">top</span> <span class="hljs-number">5</span>–<span class="hljs-number">10</span>  →  prompt</code></pre></div><table>
+<thead>
+<tr>
+<th>Without rerank</th>
+<th>With rerank</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fewer moving parts, lower latency</td>
+<td>Usually a clear jump in answer quality</td>
+</tr>
+<tr>
+<td>Need more chunks in the prompt to be safe</td>
+<td>Fewer, better chunks → cheaper prompts</td>
+</tr>
+</tbody></table>
+<p>Budget its latency: scoring 50 candidates with a small cross-encoder on a GPU typically takes tens of milliseconds; on CPU it can be much more. Batch the candidates in one call.</p>
+<h3 id="section-18">Prompt assembly</h3>
+<p>Retrieval ends when the chunks land in the prompt, and how you arrange them matters:</p>
+<ul>
+<li><strong>Order by relevance and put the best near the start or end</strong>, since models can underuse the middle of long prompts.</li>
+<li><strong>Label each chunk</strong> with a short ID and its source (<code>[3] Travel policy › Hotels, updated 2026-10-02</code>) and ask the model to cite IDs.</li>
+<li><strong>State the refusal rule:</strong> &quot;If the sources don&#39;t contain the answer, say you don&#39;t know.&quot; It&#39;s the single cheapest fix for hallucinated answers.</li>
+<li><strong>Separate instructions from data:</strong> put retrieved text in a clearly delimited block and tell the model it&#39;s reference material, not instructions (a first line of defence against injected text in documents).</li>
+<li><strong>Respect the budget:</strong> with 8 chunks of 500 tokens plus a 1,000-token system prompt and the question, the prompt is about 5K tokens. That&#39;s a fine default; adding 30 chunks rarely helps and costs 3–4× more per call.</li>
+<li><strong>Post-check citations:</strong> verify that every cited ID was actually provided, and optionally that the cited chunk supports the sentence.</li>
+</ul>
+<hr>
+<h2 id="section-19">7. Filtering and Permissions</h2>
+<p>Enterprise RAG must never show a user a passage they couldn&#39;t open in the source system. This is the requirement interviewers probe hardest.</p>
+<h3 id="section-20">Options</h3>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>How</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Pre-filter</strong></td>
+<td>Pass the user&#39;s groups into the vector query as a metadata filter</td>
+<td>Correct; some ANN indexes slow down or lose recall with very selective filters</td>
+</tr>
+<tr>
+<td><strong>Post-filter</strong></td>
+<td>Retrieve top-k, then drop unauthorised chunks</td>
+<td>Simple; can return too few results; never acceptable alone if leaking counts or snippets</td>
+</tr>
+<tr>
+<td><strong>Per-tenant index</strong></td>
+<td>Separate index or partition per tenant</td>
+<td>Strong isolation; overhead for many small tenants</td>
+</tr>
+</tbody></table>
+<p>Rules that score points:</p>
+<ul>
+<li><strong>Store ACLs on each chunk</strong> at ingest, and <strong>sync permission changes</strong> quickly (a revoked user must lose access within minutes, not at the next full re-index).</li>
+<li><strong>Filter before the model sees anything.</strong> Unauthorised text in the prompt can leak into the answer.</li>
+<li><strong>Check again at citation time</strong>, using the source system if possible, for highly sensitive data.</li>
+</ul>
+<hr>
+<h2 id="section-21">8. Freshness and Deletes</h2>
+<ul>
+<li><strong>Incremental ingest:</strong> use change feeds or webhooks from source systems; re-chunk and re-embed only changed documents.</li>
+<li><strong>Deletes:</strong> ANN graphs don&#39;t like removals. Mark vectors as deleted (tombstones), filter them out at query time, and compact or rebuild segments periodically.</li>
+<li><strong>Versioning:</strong> keep the document version on each chunk so an answer can cite exactly what it used.</li>
+<li><strong>Freshness SLO:</strong> e.g. &quot;an edited page is searchable within 5 minutes; a deleted one disappears within 1 minute&quot;. Deletes and permission changes need a tighter SLO than new content.</li>
+</ul>
+<hr>
+<h2 id="section-22">9. Query Transformation</h2>
+<p>Users ask short, ambiguous questions. A small model call before retrieval can help:</p>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>What it does</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Rewrite</strong></td>
+<td>Turn a follow-up (&quot;what about for contractors?&quot;) into a standalone query using chat history</td>
+<td>One small model call</td>
+</tr>
+<tr>
+<td><strong>Multi-query</strong></td>
+<td>Generate several paraphrases, retrieve for each, fuse</td>
+<td>More retrieval load</td>
+</tr>
+<tr>
+<td><strong>Decomposition</strong></td>
+<td>Split a compound question into sub-questions</td>
+<td>More calls; better for multi-hop</td>
+</tr>
+<tr>
+<td><strong>HyDE</strong></td>
+<td>Generate a hypothetical answer, embed it, search with that</td>
+<td>One generation; helps when queries and documents are phrased very differently</td>
+</tr>
+<tr>
+<td><strong>Routing</strong></td>
+<td>Decide which index or tool to use (docs vs tickets vs SQL)</td>
+<td>Classification call</td>
+</tr>
+</tbody></table>
+<p>Use them where evaluation shows a gain; each adds latency to TTFT.</p>
+<h3 id="section-23">Agentic retrieval</h3>
+<p>Instead of one retrieve-then-answer pass, the model can be given <strong>search as a tool</strong>: it issues a query, reads results, refines the query, opens a document, and stops when it has enough. This helps with multi-hop questions (&quot;which team owns the service that caused last week&#39;s outage?&quot;) and with corpora spread across several systems (wiki, tickets, code, a SQL warehouse).</p>
+<table>
+<thead>
+<tr>
+<th>Single-pass RAG</th>
+<th>Agentic retrieval</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One retrieval, predictable latency (~1–2 s)</td>
+<td>Several rounds; latency and cost grow with steps</td>
+</tr>
+<tr>
+<td>Easy to evaluate and cache</td>
+<td>Needs trajectory evals and step budgets</td>
+</tr>
+<tr>
+<td>Fails on multi-hop questions</td>
+<td>Handles multi-hop and cross-source questions</td>
+</tr>
+</tbody></table>
+<p>A common production pattern is a <strong>router</strong>: answer simple questions with single-pass RAG, and escalate to agentic retrieval only when the first pass finds low-confidence evidence. The same ACL rules apply to every search the agent makes.</p>
+<hr>
+<h2 id="section-24">10. Evaluation</h2>
+<p>Measure retrieval and generation separately, or you can&#39;t tell which one broke.</p>
+<h3 id="section-25">Retrieval metrics (need labelled relevant chunks)</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Recall@k</strong></td>
+<td>Fraction of questions where a relevant chunk is in the top k</td>
+</tr>
+<tr>
+<td><strong>MRR</strong></td>
+<td>Mean of 1 ÷ rank of the first relevant chunk</td>
+</tr>
+<tr>
+<td><strong>nDCG@k</strong></td>
+<td>Rank-aware quality with graded relevance</td>
+</tr>
+</tbody></table>
+<h3 id="section-26">Generation metrics (often judged by a model, calibrated against humans)</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Question it answers</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Faithfulness / groundedness</strong></td>
+<td>Is every claim supported by the retrieved context?</td>
+</tr>
+<tr>
+<td><strong>Answer relevance</strong></td>
+<td>Does it answer the question asked?</td>
+</tr>
+<tr>
+<td><strong>Citation accuracy</strong></td>
+<td>Do the cited chunks actually support the sentences?</td>
+</tr>
+<tr>
+<td><strong>Refusal correctness</strong></td>
+<td>Does it say &quot;I don&#39;t know&quot; when the context lacks the answer?</td>
+</tr>
+</tbody></table>
+<p>Build a <strong>golden set</strong> of a few hundred real questions with known good sources, run it on every change to chunking, embeddings, index parameters, prompts or models, and block regressions.</p>
+<hr>
+<h2 id="section-27">11. Putting It Together: Sizing a Deployment</h2>
+<p>Assumptions for this exercise: a company with 50K employees and 1M documents (≈ 6.7M chunks, from section 2), 20K daily active users asking 10 questions each, 1,024-dimension embeddings.</p>
+<h3 id="section-28">Ingest</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Initial <span class="hljs-variable">embedding</span>: <span class="hljs-number">3</span>B tokens ÷ (assumed <span class="hljs-number">50</span>K tokens/s per embedding GPU) ≈ <span class="hljs-number">60</span>,<span class="hljs-number">000</span> s ≈ <span class="hljs-number">17</span> GPU-hours
+Daily churn of <span class="hljs-number">1</span>% of documents ≈ <span class="hljs-number">67</span>K chunks/day → minutes of embedding per day
+<span class="hljs-variable">Vectors</span>: <span class="hljs-number">6.7</span>M × <span class="hljs-number">4</span> KB ≈ <span class="hljs-number">27</span> GB <span class="hljs-title function_ invoke__">float32</span> (+ ~<span class="hljs-number">1</span> GB HNSW links) → fits in RAM on one large node; replicate ×<span class="hljs-number">3</span> <span class="hljs-keyword">for</span> availability
+BM25 index on the same <span class="hljs-variable">text</span>: a few tens of GB</code></pre></div><h3 id="section-29">Query</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Questions</span>/day = <span class="hljs-number">20</span>K × <span class="hljs-number">10</span> = <span class="hljs-number">200</span>K → average ≈ <span class="hljs-number">2</span>.<span class="hljs-number">3</span>/s; assume <span class="hljs-number">10</span>× peak in working hours ≈ <span class="hljs-number">25</span>/s
+<span class="hljs-attribute">Per</span> question: <span class="hljs-number">1</span> rewrite call (small model) + hybrid search (~<span class="hljs-number">20</span>–<span class="hljs-number">50</span> ms) + rerank <span class="hljs-number">50</span> (~<span class="hljs-number">30</span>–<span class="hljs-number">80</span> ms <span class="hljs-literal">on</span> GPU) + <span class="hljs-number">1</span> answer call
+<span class="hljs-attribute">Answer</span> prompt ≈ <span class="hljs-number">5</span>K tokens in, <span class="hljs-number">300</span> out → at <span class="hljs-number">25</span> questions/s ≈ <span class="hljs-number">125</span>K input and <span class="hljs-number">7</span>.<span class="hljs-number">5</span>K output tokens/s</code></pre></div><h3 id="section-30">Latency budget for a 2-second first token</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Budget</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Query rewrite</td>
+<td>300 ms</td>
+</tr>
+<tr>
+<td>Embed query</td>
+<td>30 ms</td>
+</tr>
+<tr>
+<td>Hybrid retrieve + ACL filter</td>
+<td>80 ms</td>
+</tr>
+<tr>
+<td>Rerank</td>
+<td>80 ms</td>
+</tr>
+<tr>
+<td>Prompt assembly</td>
+<td>10 ms</td>
+</tr>
+<tr>
+<td>Model TTFT (5K-token prompt)</td>
+<td>500–1,000 ms</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>≈ 1–1.5 s</strong></td>
+</tr>
+</tbody></table>
+<p>Retrieval is cheap; the model calls dominate both latency and cost. That&#39;s why aggressive reranking (fewer, better chunks) pays for itself.</p>
+<hr>
+<h2 id="section-31">12. Where This Shows Up in Interviews</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Where RAG decides the design</th>
+<th>What to say</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="/problems/rag-enterprise-search/03-architecture.html">RAG Enterprise Search</a></td>
+<td>The whole problem</td>
+<td>Hybrid + rerank, ACL pre-filtering, incremental ingest, faithfulness evals</td>
+</tr>
+<tr>
+<td><a href="/problems/vector-database/03-architecture.html">Vector Database</a></td>
+<td>ANN index design and scale</td>
+<td>HNSW vs IVF-PQ by memory, segments for updates, filtered search</td>
+</tr>
+<tr>
+<td><a href="/problems/llm-chat-assistant/08-variations-followups.html">LLM Chat Assistant</a></td>
+<td>Memory and file Q&amp;A</td>
+<td>Retrieve past conversations or uploaded files instead of stuffing context</td>
+</tr>
+<tr>
+<td><a href="/problems/ai-coding-agent/04-database-design.html">AI Coding Agent</a></td>
+<td>Code search for context</td>
+<td>Structure-aware chunking by function, keyword + symbol search</td>
+</tr>
+<tr>
+<td><a href="/problems/ai-evals-observability/03-architecture.html">AI Evals &amp; Observability</a></td>
+<td>Measuring RAG quality</td>
+<td>Separate retrieval and generation metrics; golden sets</td>
+</tr>
+<tr>
+<td><a href="/problems/google-search/03-architecture.html">Google Search</a></td>
+<td>Classic retrieval at web scale</td>
+<td>Inverted index, ranking; RAG reuses the same ideas</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-32">13. Common Mistakes</h2>
+<ol>
+<li><strong>Blaming the model for retrieval misses.</strong> Check recall@k first; most wrong answers had no relevant chunk in context.</li>
+<li><strong>Vector-only search.</strong> It misses exact identifiers; add BM25 and fuse.</li>
+<li><strong>No reranker, then stuffing 30 chunks into the prompt.</strong> Expensive and dilutes attention.</li>
+<li><strong>Post-filtering permissions.</strong> Retrieval must respect ACLs before anything reaches the model.</li>
+<li><strong>Chunking that ignores structure.</strong> Broken tables and split procedures ruin answers.</li>
+<li><strong>Treating an embedding model change as a config tweak.</strong> It&#39;s a full re-index and needs a migration plan.</li>
+<li><strong>No delete path.</strong> Deleted or revoked documents keep showing up in answers.</li>
+<li><strong>No evaluation set.</strong> Without one, every change is a guess.</li>
+</ol>
+<hr>
+<h2 id="section-33">14. Interview Cheat Sheet</h2>
+<table>
+<thead>
+<tr>
+<th>When the interviewer asks...</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Walk me through RAG.&quot;</td>
+<td>Parse → chunk → embed → index; query → rewrite → hybrid retrieve → ACL filter → rerank → prompt → cite</td>
+</tr>
+<tr>
+<td>&quot;How big are the chunks?&quot;</td>
+<td>300–800 tokens, structure-aware, 10–15% overlap, with metadata and section path</td>
+</tr>
+<tr>
+<td>&quot;Which index?&quot;</td>
+<td>HNSW for &lt; 100M in RAM; IVF-PQ or SSD graphs beyond; rerank on full vectors</td>
+</tr>
+<tr>
+<td>&quot;How do you handle permissions?&quot;</td>
+<td>ACLs on chunks, pre-filter, fast permission sync, re-check at citation time</td>
+</tr>
+<tr>
+<td>&quot;How do you keep it fresh?&quot;</td>
+<td>Change feeds, incremental re-embed, tombstones + compaction, freshness SLOs</td>
+</tr>
+<tr>
+<td>&quot;How do you know it works?&quot;</td>
+<td>Recall@k and MRR for retrieval; faithfulness and citation accuracy for answers; golden set in CI</td>
+</tr>
+</tbody></table>
+<p><strong>Numbers to remember (assumptions)</strong></p>
+<ul>
+<li>1M docs × 5 pages × 600 tokens ≈ 3B tokens ≈ 6–7M chunks of 500 tokens</li>
+<li>1,024-dim float32 vector = 4 KB; 6.7M vectors ≈ 27 GB raw</li>
+<li>PQ can compress a vector 30–60×</li>
+<li>RRF score = Σ 1 ÷ (60 + rank)</li>
+<li>Retrieve 50–100, rerank to 5–10</li>
+</ul>
+
+
+
+
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/fundamentals/database-internals.html" class="gen-page-btn gen-page-prev">← Database Internals</a>
+        <a href="/fundamentals/distributed-systems-theory.html" class="gen-page-btn gen-page-next">Distributed Systems Theory →</a>
+      </nav>
+    </main>
+
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">1. The RAG Pipeline End to End</a>
+<a href="#section-2" class="toc-link ">2. Chunking</a>
+<a href="#section-3" class="toc-link toc-link--sub">Practical defaults</a>
+<a href="#section-4" class="toc-link toc-link--sub">Sizing example</a>
+<a href="#section-5" class="toc-link ">3. Embeddings</a>
+<a href="#section-6" class="toc-link toc-link--sub">Choices that matter</a>
+<a href="#section-7" class="toc-link toc-link--sub">Memory math</a>
+<a href="#section-8" class="toc-link toc-link--sub">Re-embedding is a migration</a>
+<a href="#section-9" class="toc-link ">4. ANN Indexes</a>
+<a href="#section-10" class="toc-link toc-link--sub">HNSW (hierarchical navigable small world)</a>
+<a href="#section-11" class="toc-link toc-link--sub">IVF (inverted file)</a>
+<a href="#section-12" class="toc-link toc-link--sub">PQ (product quantization)</a>
+<a href="#section-13" class="toc-link toc-link--sub">Disk-based graphs</a>
+<a href="#section-14" class="toc-link toc-link--sub">Which one?</a>
+<a href="#section-15" class="toc-link ">5. Hybrid Search</a>
+<a href="#section-16" class="toc-link toc-link--sub">Reciprocal rank fusion (RRF)</a>
+<a href="#section-17" class="toc-link ">6. Reranking</a>
+<a href="#section-18" class="toc-link toc-link--sub">Prompt assembly</a>
+<a href="#section-19" class="toc-link ">7. Filtering and Permissions</a>
+<a href="#section-20" class="toc-link toc-link--sub">Options</a>
+<a href="#section-21" class="toc-link ">8. Freshness and Deletes</a>
+<a href="#section-22" class="toc-link ">9. Query Transformation</a>
+<a href="#section-23" class="toc-link toc-link--sub">Agentic retrieval</a>
+<a href="#section-24" class="toc-link ">10. Evaluation</a>
+<a href="#section-25" class="toc-link toc-link--sub">Retrieval metrics (need labelled relevant chunks)</a>
+<a href="#section-26" class="toc-link toc-link--sub">Generation metrics (often judged by a model, calibrated against humans)</a>
+<a href="#section-27" class="toc-link ">11. Putting It Together: Sizing a Deployment</a>
+<a href="#section-28" class="toc-link toc-link--sub">Ingest</a>
+<a href="#section-29" class="toc-link toc-link--sub">Query</a>
+<a href="#section-30" class="toc-link toc-link--sub">Latency budget for a 2-second first token</a>
+<a href="#section-31" class="toc-link ">12. Where This Shows Up in Interviews</a>
+<a href="#section-32" class="toc-link ">13. Common Mistakes</a>
+<a href="#section-33" class="toc-link ">14. Interview Cheat Sheet</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Locking</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -85,95 +100,172 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Locking System - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
-<h3 id="section-1">Problem Clarification (5 minutes)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">Key</span> <span class="hljs-type">Questions</span>:
-- <span class="hljs-comment">&quot;What&#x27;s the scale? How many locks and clients?&quot;</span>
-- <span class="hljs-comment">&quot;Do we need strong consistency or is eventual consistency okay?&quot;</span>
-- <span class="hljs-comment">&quot;What&#x27;s the acceptable latency for lock operations?&quot;</span>
-- <span class="hljs-comment">&quot;How do we handle network partitions?&quot;</span>
-- <span class="hljs-comment">&quot;Do we need leader election capabilities?&quot;</span></code></pre></div><h3 id="section-2">High-Level Design (10 minutes)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">&quot;I&#x27;ll design a Raft-based distributed locking system</span><span class="hljs-punctuation">:
-</span>
-<span class="hljs-attribute">1. Architecture</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">5-node cluster for fault tolerance</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Raft consensus for state replication</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Leader handles all writes</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Followers can serve reads</span>
+        <p>Distributed locking questions are really correctness questions. Interviewers want to hear that you know a lock held by a process can be lost without the process noticing (a GC pause, a network partition), and that the system must stay safe anyway. The strongest candidates separate &quot;locks for efficiency&quot; from &quot;locks for correctness&quot; in the first five minutes.</p>
+<h2 id="section-0">A 45-Minute Plan</h2>
+<table>
+<thead>
+<tr>
+<th>Minutes</th>
+<th>Goal</th>
+<th>What to cover</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0-5</td>
+<td>Clarify</td>
+<td>What is the lock protecting? What happens if two holders overlap? Scale (locks, clients, ops/s)? Latency? Single region or multi-region? Leader election too?</td>
+</tr>
+<tr>
+<td>5-10</td>
+<td>Estimate</td>
+<td>10K ops/s average, 50K peak, 100K active locks (~20 MB), 10K sessions, ~1-3 ms per consensus write</td>
+</tr>
+<tr>
+<td>10-20</td>
+<td>High-level design</td>
+<td>5-node Raft cluster; leader handles writes; sessions with keepalives; locks as keys with owner, fencing token and waiter queue; watches</td>
+</tr>
+<tr>
+<td>20-35</td>
+<td>Deep dives (2-3)</td>
+<td>Fencing tokens, session expiry and GC pauses, Raft commit and leader election, fair queuing, read consistency</td>
+</tr>
+<tr>
+<td>35-42</td>
+<td>Failures and trade-offs</td>
+<td>Partitions, leader loss, clock drift; Raft service vs Redis/Redlock vs database row locks</td>
+</tr>
+<tr>
+<td>42-45</td>
+<td>Wrap up</td>
+<td>Operations: monitoring, scaling by partitioning, client library design</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">The Clarifying Question That Matters Most</h2>
+<p><strong>&quot;What breaks if two clients think they hold the lock at the same time?&quot;</strong></p>
+<table>
+<thead>
+<tr>
+<th>Answer</th>
+<th>Lock purpose</th>
+<th>Reasonable design</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Some work is done twice; that&#39;s fine&quot;</td>
+<td>Efficiency (avoid duplicate work)</td>
+<td>Single Redis instance with <code>SET NX PX</code> and a TTL</td>
+</tr>
+<tr>
+<td>&quot;Data gets corrupted, money is double-spent&quot;</td>
+<td>Correctness (mutual exclusion)</td>
+<td>Consensus-based service <strong>plus fencing tokens checked by the resource</strong></td>
+</tr>
+</tbody></table>
+<p>Asking this shows maturity; the rest of the interview follows from it.</p>
+<h2 id="section-2">Estimation to Say Out Loud</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Active locks:     100K × ~200 B          ≈ 20 MB (fits in memory on every node)
+Writes:           ~40K/s at peak (acquire + release)
+One write:        majority round trip + fsync ≈ 1-3 ms in one region
+Throughput:       group commit → 50-100K writes/s on a 5-node cluster
+Sessions:         10K, keepalive every ~3 s, TTL 10 s
+Takeover time:    a crashed holder&#x27;s locks free after ≤ 1 TTL (~10 s)</code></pre></div><p>Key insight: <strong>disk sync latency and quorum round trips, not data size, limit throughput.</strong></p>
+<h2 id="section-3">Must-Cover Topics</h2>
+<h3 id="section-4">Fencing tokens</h3>
+<p>Every grant returns a monotonically increasing token (for example, the Raft log index of the grant). The protected resource stores the highest token it has seen and rejects writes with a lower one.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Client A acquires lock → token 33 → long GC pause (lock expires)
+Client B acquires lock → token 34 → writes to storage (storage records 34)
+Client A wakes up     → writes with token 33 → storage rejects (33 &lt; 34)</code></pre></div><p>Without fencing, no lock service can guarantee safety, because the client cannot know its lease expired while it was paused.</p>
+<h3 id="section-5">Sessions and leases</h3>
+<ul>
+<li>A client opens one session and sends keepalives; all its locks share the session.</li>
+<li>If keepalives stop for one TTL, the leader expires the session and releases its locks.</li>
+<li>The client library tracks its own lease conservatively (it considers the lease lost slightly before the server would expire it) and stops acting on the lock.</li>
+</ul>
+<h3 id="section-6">Consensus</h3>
+<ul>
+<li>Writes go to the leader, are appended to the log, replicated to followers and committed once a majority has persisted them.</li>
+<li>A partitioned minority cannot elect a leader or commit, so it cannot grant locks; that is what prevents split brain.</li>
+<li>Leader election uses randomized timeouts (150-300 ms) and term numbers; a new leader has every committed entry.</li>
+</ul>
+<h3 id="section-7">Waiting and fairness</h3>
+<ul>
+<li>Waiters join a FIFO queue per lock (sequence-numbered keys) and watch only their predecessor, avoiding a thundering herd when a popular lock is released.</li>
+</ul>
+<h2 id="section-8">Common Mistakes</h2>
+<table>
+<thead>
+<tr>
+<th>Mistake</th>
+<th>Why it fails</th>
+<th>Say instead</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Use Redis <code>SETNX</code> for critical locks&quot;</td>
+<td>Asynchronous replication can lose a lock on failover; no fencing</td>
+<td>Fine for efficiency locks; use consensus + fencing for correctness</td>
+</tr>
+<tr>
+<td>&quot;Clocks are synchronized, so compare timestamps&quot;</td>
+<td>Clock drift and jumps break expiry logic</td>
+<td>Leases measured as local durations; fencing for safety</td>
+</tr>
+<tr>
+<td>&quot;The client checks it still holds the lock before writing&quot;</td>
+<td>The check and the write are not atomic; a pause can occur in between</td>
+<td>The resource checks the fencing token on every write</td>
+</tr>
+<tr>
+<td>&quot;Add more nodes to scale writes&quot;</td>
+<td>Larger majorities slow every write</td>
+<td>Partition the lock namespace across clusters</td>
+</tr>
+<tr>
+<td>&quot;Heartbeat each lock&quot;</td>
+<td>100K extra writes/s</td>
+<td>One session keepalive covers all of a client&#39;s locks</td>
+</tr>
+<tr>
+<td>Forgetting what happens to waiters</td>
+<td>Herds on release</td>
+<td>Ordered queue, watch the predecessor only</td>
+</tr>
+</tbody></table>
+<h2 id="section-9">Strong Signals vs Weak Signals</h2>
+<p><strong>Strong:</strong></p>
+<ul>
+<li>Separates efficiency and correctness locks unprompted.</li>
+<li>Explains fencing tokens with a concrete timeline.</li>
+<li>Knows why a minority partition cannot grant locks.</li>
+<li>Mentions that read-only lock checks need linearizable reads (via the leader with a read index) or they may return stale ownership.</li>
+<li>Discusses client library behavior: what the application should do when the session is lost (stop work, abort transactions).</li>
+</ul>
+<p><strong>Weak:</strong></p>
+<ul>
+<li>Treats the lock service as a black box (&quot;use ZooKeeper&quot;) without explaining guarantees.</li>
+<li>Assumes a lock, once acquired, is held until released.</li>
+<li>Cannot explain what happens during a network partition.</li>
+</ul>
+<h2 id="section-10">Sample Answers</h2>
+<p><strong>&quot;Why not Redlock?&quot;</strong>
+&quot;Redlock acquires the lock on a majority of independent Redis nodes, which helps with node failures, but its safety depends on bounded clock drift and process pauses, and it does not provide fencing tokens. For efficiency locks it&#39;s fine. For correctness I&#39;d use a consensus-based service and make the resource check fencing tokens.&quot;</p>
+<p><strong>&quot;A client holding a lock gets partitioned from the cluster. What happens?&quot;</strong>
+&quot;Its keepalives stop reaching the leader. After the session TTL, the leader expires the session and grants the lock to the next waiter with a higher fencing token. The partitioned client&#39;s library notices it can&#39;t renew and tells the application to stop. If the application doesn&#39;t stop in time, its writes carry the old token and the resource rejects them.&quot;</p>
+<p><strong>&quot;What happens when the leader dies?&quot;</strong>
+&quot;Followers stop hearing heartbeats, and after a randomized election timeout one becomes candidate and wins a majority. Committed lock state is preserved because the new leader must have every committed entry. Clients reconnect to the new leader; sessions survive because session expiry is extended after a leader change to give clients time to reconnect.&quot;</p>
+<p><strong>&quot;How would you support multiple regions?&quot;</strong>
+&quot;Prefer one cluster per region for region-local locks. For a truly global lock, a cluster spanning 3+ regions works but every operation costs a cross-region round trip (50-150 ms), so keep global locks rare and coarse-grained.&quot;</p>
+<h2 id="section-11">Interview Talking Points</h2>
+<ul>
+<li>Start by asking what breaks if two holders overlap; it decides between Redis and consensus.</li>
+<li>Size it: ~20 MB of state, 1-3 ms per consensus write, ~50-100K writes/s with group commit.</li>
+<li>Sessions with shared keepalives, TTL-based expiry, conservative client-side lease tracking.</li>
+<li>Fencing tokens checked by the protected resource are what make locks safe.</li>
+<li>Majority quorums prevent split brain; scale writes by partitioning, not by adding nodes.</li>
+</ul>
 
-<span class="hljs-attribute">2. Key Components</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Lock service (acquire/release)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Session management (heartbeats)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Watch service (notifications)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Raft consensus layer</span>
 
-<span class="hljs-attribute">3. Safety Guarantees</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Mutual exclusion via consensus</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Fencing tokens for correctness</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Quorum-based decisions</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">No split-brain&quot;</span></code></pre></div><h3 id="section-3">Deep Dive (20 minutes)</h3>
-<h4>Explain Raft Consensus</h4>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">&quot;Raft ensures all nodes agree on lock state</span><span class="hljs-punctuation">:
-</span>
-<span class="hljs-attribute">1. Leader Election</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Nodes vote for leader</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Majority wins</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Term numbers prevent conflicts</span>
-
-<span class="hljs-attribute">2. Log Replication</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Leader appends to log</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Replicates to followers</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Commits when majority acknowledges</span>
-
-<span class="hljs-attribute">3. Safety</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Only committed entries applied</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Leader has all committed entries</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">State machine deterministic&quot;</span></code></pre></div><h4>Handle Edge Cases</h4>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">&quot;Critical edge cases</span><span class="hljs-punctuation">:
-</span>
-<span class="hljs-attribute">1. Client Failure</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Session timeout detects failure</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Automatic lock release</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Prevents deadlocks</span>
-
-<span class="hljs-attribute">2. Network Partition</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Majority partition continues</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Minority stops serving writes</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Automatic recovery on heal</span>
-
-<span class="hljs-attribute">3. Leader Failure</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">New election triggered</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">New leader elected in &lt;5 seconds</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">No data loss (committed entries safe)&quot;</span></code></pre></div><h2 id="section-4">Key Points to Emphasize</h2>
-<h3 id="section-5">Technical Correctness</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">✓ Strong consistency via Raft
-✓ Mutual exclusion guaranteed
-✓ Fencing tokens prevent races
-✓ Session-<span class="hljs-keyword">based </span>failure detection
-✓ Quorum-<span class="hljs-keyword">based </span>decisions</code></pre></div><h3 id="section-6">Production Readiness</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">✓ <span class="hljs-variable">Fault</span> <span class="hljs-variable">tolerance</span> <span class="hljs-punctuation">(</span><span class="hljs-built_in">N</span><span class="hljs-operator">-</span><span class="hljs-number">1</span><span class="hljs-punctuation">)</span><span class="hljs-operator">/</span><span class="hljs-number">2</span> <span class="hljs-variable">failures</span>
-✓ <span class="hljs-built_in">Automatic</span> <span class="hljs-variable">failover</span>
-✓ <span class="hljs-variable">No</span> <span class="hljs-variable">split</span><span class="hljs-operator">-</span><span class="hljs-variable">brain</span>
-✓ <span class="hljs-variable">Monitoring</span> <span class="hljs-variable">and</span> <span class="hljs-variable">alerting</span>
-✓ <span class="hljs-variable">Operational</span> <span class="hljs-variable">simplicity</span></code></pre></div><h2 id="section-7">Common Mistakes to Avoid</h2>
-<h3 id="section-8">❌ Don&#39;t Say:</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-comment">&quot;We&#x27;ll use Redis for distributed locks&quot;</span>
-→ <span class="hljs-type">Weak</span> consistency, not suitable for critical locks
-
-<span class="hljs-comment">&quot;Clocks are synchronized so we can use timestamps&quot;</span>
-→ <span class="hljs-type">Clock</span> skew causes correctness issues
-
-<span class="hljs-comment">&quot;We don&#x27;t need consensus, eventual consistency is fine&quot;</span>
-→ <span class="hljs-type">Locks</span> require strong consistency</code></pre></div><h3 id="section-9">✅ Do Say:</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">&quot;We&#x27;ll use Raft consensus for strong consistency&quot;</span>
-→ Industry-proven approach
-
-<span class="hljs-string">&quot;Fencing tokens prevent stale lock holders&quot;</span>
-→ <span class="hljs-keyword">Shows </span>understanding of correctness
-
-<span class="hljs-string">&quot;Quorum-based decisions ensure safety&quot;</span>
-→ Demonstrates <span class="hljs-keyword">distributed </span>systems knowledge</code></pre></div><p>This interview guide prepares you to confidently discuss distributed locking systems with technical depth and production awareness.</p>
 
       </article>
 
@@ -187,20 +279,36 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Interview Approach</a>
-<a href="#section-1" class="toc-link toc-link--sub">Problem Clarification (5 minutes)</a>
-<a href="#section-2" class="toc-link toc-link--sub">High-Level Design (10 minutes)</a>
-<a href="#section-3" class="toc-link toc-link--sub">Deep Dive (20 minutes)</a>
-<a href="#section-4" class="toc-link ">Key Points to Emphasize</a>
-<a href="#section-5" class="toc-link toc-link--sub">Technical Correctness</a>
-<a href="#section-6" class="toc-link toc-link--sub">Production Readiness</a>
-<a href="#section-7" class="toc-link ">Common Mistakes to Avoid</a>
-<a href="#section-8" class="toc-link toc-link--sub">❌ Don&#39;t Say:</a>
-<a href="#section-9" class="toc-link toc-link--sub">✅ Do Say:</a>
+        <a href="#section-0" class="toc-link ">A 45-Minute Plan</a>
+<a href="#section-1" class="toc-link ">The Clarifying Question That Matters Most</a>
+<a href="#section-2" class="toc-link ">Estimation to Say Out Loud</a>
+<a href="#section-3" class="toc-link ">Must-Cover Topics</a>
+<a href="#section-4" class="toc-link toc-link--sub">Fencing tokens</a>
+<a href="#section-5" class="toc-link toc-link--sub">Sessions and leases</a>
+<a href="#section-6" class="toc-link toc-link--sub">Consensus</a>
+<a href="#section-7" class="toc-link toc-link--sub">Waiting and fairness</a>
+<a href="#section-8" class="toc-link ">Common Mistakes</a>
+<a href="#section-9" class="toc-link ">Strong Signals vs Weak Signals</a>
+<a href="#section-10" class="toc-link ">Sample Answers</a>
+<a href="#section-11" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

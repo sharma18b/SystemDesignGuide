@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Top K Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 13 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,43 +100,1020 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Top-K Analysis System - API Design</h1>
-<h2 id="section-0">Query API</h2>
-<h3 id="section-1">Get Top-K</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/topk?dimension=url&amp;window=1hour&amp;k=100
+        <h2 id="section-0">API Architecture Overview</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────┐
+│                    API <span class="hljs-title class_">Gateway</span>                            │
+│  (<span class="hljs-title class_">Rate</span> <span class="hljs-title class_">Limiting</span>, <span class="hljs-title class_">Auth</span>, <span class="hljs-title class_">Routing</span>, TLS <span class="hljs-title class_">Termination</span>)        │
+└────────┬──────────────┬──────────────┬──────────────────┘
+         │              │              │
+    ┌────▼────┐   ┌─────▼─────┐  ┌────▼────┐
+    │  REST   │   │ <span class="hljs-title class_">WebSocket</span> │  │  gRPC   │
+    │  API    │   │   API     │  │  API    │
+    │(<span class="hljs-title class_">Public</span>) │   │(<span class="hljs-title class_">Streaming</span>)│  │(<span class="hljs-title class_">Internal</span>│
+    └─────────┘   └───────────┘  └─────────┘</code></pre></div><h2 id="section-1">RESTful API</h2>
+<h3 id="section-2">Get Top-K Items</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/topk</code></pre></div><h4>Request Parameters</h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>dimension</td>
+<td>string</td>
+<td>yes</td>
+<td>-</td>
+<td>Ranking dimension (url, hashtag, product, search)</td>
+</tr>
+<tr>
+<td>window</td>
+<td>string</td>
+<td>yes</td>
+<td>-</td>
+<td>Time window (1min, 5min, 1hour, 1day, 1week)</td>
+</tr>
+<tr>
+<td>k</td>
+<td>integer</td>
+<td>no</td>
+<td>100</td>
+<td>Number of top items to return (1-10000)</td>
+</tr>
+<tr>
+<td>region</td>
+<td>string</td>
+<td>no</td>
+<td>global</td>
+<td>Geographic region filter</td>
+</tr>
+<tr>
+<td>offset</td>
+<td>integer</td>
+<td>no</td>
+<td>0</td>
+<td>Pagination offset for large K values</td>
+</tr>
+<tr>
+<td>include_metadata</td>
+<td>boolean</td>
+<td>no</td>
+<td>false</td>
+<td>Include item metadata in response</td>
+</tr>
+</tbody></table>
+<h4>Response Schema</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;success&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;dimension&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;url&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;window&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1hour&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;global&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;k&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;total_events&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">152340000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;snapshot_time&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:00Z&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;freshness_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1200</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;items&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/home&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15234</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;unique_users&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12890</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;previous_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;rank_change&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;velocity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1.02</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;percentage&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0.01</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;metadata&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;landing_page&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;title&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Homepage&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/products&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12341</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;unique_users&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10234</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;previous_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;rank_change&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;velocity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1.45</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;percentage&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0.008</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;pagination&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;offset&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;limit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;has_more&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;meta&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;request_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;req_abc123&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;processing_time_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;cache_hit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;accuracy_estimate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0.97</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-3">Get Trending Items</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/trending</code></pre></div><h4>Request Parameters</h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>dimension</td>
+<td>string</td>
+<td>yes</td>
+<td>-</td>
+<td>Ranking dimension</td>
+</tr>
+<tr>
+<td>window</td>
+<td>string</td>
+<td>no</td>
+<td>1hour</td>
+<td>Comparison window</td>
+</tr>
+<tr>
+<td>threshold</td>
+<td>float</td>
+<td>no</td>
+<td>2.0</td>
+<td>Minimum growth rate to qualify as trending</td>
+</tr>
+<tr>
+<td>limit</td>
+<td>integer</td>
+<td>no</td>
+<td>50</td>
+<td>Maximum trending items to return</td>
+</tr>
+<tr>
+<td>region</td>
+<td>string</td>
+<td>no</td>
+<td>global</td>
+<td>Geographic region</td>
+</tr>
+<tr>
+<td>category</td>
+<td>string</td>
+<td>no</td>
+<td>-</td>
+<td>Filter by item category</td>
+</tr>
+</tbody></table>
+<h4>Response Schema</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;success&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;dimension&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;hashtag&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;window&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1hour&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;global&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;threshold&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2.0</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;trending_items&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;#AI&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;current_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">52340</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;baseline_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15230</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;growth_rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3.44</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;trending_since&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T09:15:00Z&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;duration_minutes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">75</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;peak_rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">4.12</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;technology&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;related_items&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;#MachineLearning&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;#GPT&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;#LLM&quot;</span><span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;#SuperBowl&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;current_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">234500</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;baseline_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">89000</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;growth_rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2.63</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;trending_since&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;duration_minutes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;peak_rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3.01</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sports&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;total_trending&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">47</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-4">Get Item Details</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/items/{item_id}/stats</code></pre></div><h4>Response Schema</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;success&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/home&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;dimension&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;url&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;current_stats&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;1min&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">254</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;unique_users&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">230</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;5min&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1230</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;unique_users&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1100</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;1hour&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15234</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;unique_users&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12890</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;1day&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">345000</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;unique_users&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">298000</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;1week&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2340000</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;unique_users&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1890000</span><span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;velocity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;current_rate_per_min&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">254</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;avg_rate_per_min&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">240</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;growth_rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1.06</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;is_trending&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;history&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;last_24h_hourly&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;hour&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T00:00:00Z&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12000</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;hour&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T01:00:00Z&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">8500</span><span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-5">Compare Top-K Across Time Periods</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/topk/compare</code></pre></div><h4>Request Parameters</h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>dimension</td>
+<td>string</td>
+<td>yes</td>
+<td>Ranking dimension</td>
+</tr>
+<tr>
+<td>window</td>
+<td>string</td>
+<td>yes</td>
+<td>Window size</td>
+</tr>
+<tr>
+<td>period1_start</td>
+<td>datetime</td>
+<td>yes</td>
+<td>Start of first period (ISO 8601)</td>
+</tr>
+<tr>
+<td>period2_start</td>
+<td>datetime</td>
+<td>yes</td>
+<td>Start of second period (ISO 8601)</td>
+</tr>
+<tr>
+<td>k</td>
+<td>integer</td>
+<td>no</td>
+<td>Number of items to compare</td>
+</tr>
+</tbody></table>
+<h4>Response Schema</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;success&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;dimension&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;url&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;window&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1day&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;period1&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;start&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-07T00:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;end&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T00:00:00Z&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;period2&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;start&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T00:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;end&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-09T00:00:00Z&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;comparison&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/home&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period1_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period1_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">340000</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period2_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period2_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">345000</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;count_change&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5000</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;count_change_pct&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1.47</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/new-feature&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period1_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period1_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period2_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period2_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">125000</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;count_change&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">125000</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;count_change_pct&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;label&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;new_entry&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;summary&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;new_entries&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;dropped_entries&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;rank_improvements&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;rank_declines&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">8</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-6">Historical Top-K Query</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/topk/history</code></pre></div><h4>Request Parameters</h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>dimension</td>
+<td>string</td>
+<td>yes</td>
+<td>Ranking dimension</td>
+</tr>
+<tr>
+<td>window</td>
+<td>string</td>
+<td>yes</td>
+<td>Window size</td>
+</tr>
+<tr>
+<td>start_time</td>
+<td>datetime</td>
+<td>yes</td>
+<td>Start of historical range</td>
+</tr>
+<tr>
+<td>end_time</td>
+<td>datetime</td>
+<td>yes</td>
+<td>End of historical range</td>
+</tr>
+<tr>
+<td>granularity</td>
+<td>string</td>
+<td>no</td>
+<td>Snapshot granularity (minute, hour, day)</td>
+</tr>
+<tr>
+<td>k</td>
+<td>integer</td>
+<td>no</td>
+<td>Top K items per snapshot</td>
+</tr>
+<tr>
+<td>cursor</td>
+<td>string</td>
+<td>no</td>
+<td>Pagination cursor</td>
+</tr>
+<tr>
+<td>page_size</td>
+<td>integer</td>
+<td>no</td>
+<td>Results per page (max 1000)</td>
+</tr>
+</tbody></table>
+<h4>Response Schema</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;success&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;dimension&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;url&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;window&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1hour&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;granularity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;hour&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;snapshots&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T09:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;items&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+          <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/home&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">14500</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/products&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">11200</span><span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;items&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+          <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/home&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15234</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/products&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12341</span><span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;pagination&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;cursor&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;eyJ0IjoiMjAyNi0wMS0wOFQxMTowMDowMFoifQ==&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;has_more&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;total_snapshots&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">24</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-7">WebSocket API for Real-time Streaming</h2>
+<h3 id="section-8">Connection</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">wss://api.<span class="hljs-property">topk</span>.<span class="hljs-property">example</span>.<span class="hljs-property">com</span>/ws/v1/stream</code></pre></div><h3 id="section-9">Subscribe to Top-K Updates</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-comment">// Client -&gt; Server: Subscribe</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;subscribe&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;subscription_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sub_001&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;params&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;dimension&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;url&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;window&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1hour&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;global&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;k&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;update_interval_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;include_deltas_only&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
 
-<span class="hljs-attribute">Response</span>:
-{
-  &quot;dimension&quot;: &quot;url&quot;,
-  &quot;window&quot;: &quot;1hour&quot;,
-  &quot;timestamp&quot;: &quot;2026-01-08T10:30:00Z&quot;,
-  &quot;items&quot;: [
-    {&quot;rank&quot;: 1, &quot;item&quot;: &quot;/home&quot;, &quot;count&quot;: 15234},
-    {&quot;rank&quot;: 2, &quot;item&quot;: &quot;/products&quot;, &quot;count&quot;: 12341},
-    {&quot;rank&quot;: 3, &quot;item&quot;: &quot;/about&quot;, &quot;count&quot;: 9876}
-  ]
-}</code></pre></div><h3 id="section-2">Get Trending Items</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/trending?dimension=hashtag&amp;window=1hour&amp;threshold=2.0
+<span class="hljs-comment">// Server -&gt; Client: Subscription confirmed</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;subscription_confirmed&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;subscription_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sub_001&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Subscribed to topk:url:1hour:global&quot;</span>
+<span class="hljs-punctuation">}</span>
 
-<span class="hljs-attribute">Response</span>:
-{
-  &quot;trending&quot;: [
-    {
-      &quot;item&quot;: &quot;#AI&quot;,
-      &quot;current_count&quot;: 5234,
-      &quot;previous_count&quot;: 1523,
-      &quot;growth_rate&quot;: 3.43
-    }
-  ]
-}</code></pre></div><h3 id="section-3">Track Event</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/track
-{
-  &quot;dimension&quot;: &quot;url&quot;,
-  &quot;item&quot;: &quot;/home&quot;,
-  &quot;timestamp&quot;: 1704729600000
+<span class="hljs-comment">// Server -&gt; Client: Initial snapshot</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;snapshot&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;subscription_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sub_001&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;items&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/home&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15234</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/products&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12341</span><span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment">// Server -&gt; Client: Delta update (only changes)</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;delta&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;subscription_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sub_001&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:01Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;changes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/products&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;old_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;new_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;old_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12341</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;new_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12387</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;change_type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;count_update&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/new-page&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;old_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;new_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">8</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;new_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5432</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;change_type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;entered&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/old-page&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;old_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;new_rank&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;change_type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;exited&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-10">Subscribe to Trending Alerts</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-comment">// Client -&gt; Server: Subscribe to trending</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;subscribe_trending&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;subscription_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sub_002&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;params&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;dimension&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;hashtag&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;min_growth_rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2.0</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;regions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;us&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;eu&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;categories&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;technology&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sports&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment">// Server -&gt; Client: Trending alert</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;trending_alert&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;subscription_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sub_002&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:31:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;item_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;#BreakingNews&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;growth_rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5.67</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;current_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">45000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;baseline_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">7940</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;news&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-11">Unsubscribe and Connection Management</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-comment">// Client -&gt; Server: Unsubscribe</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;unsubscribe&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;subscription_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sub_001&quot;</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment">// Client -&gt; Server: Ping (keepalive)</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ping&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1704729600000</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment">// Server -&gt; Client: Pong</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;pong&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1704729600001</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;server_time&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1704729600001</span>
+<span class="hljs-punctuation">}</span>
+
+<span class="hljs-comment">// Server -&gt; Client: Error</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;error&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;RATE_LIMITED&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Maximum 10 subscriptions per connection&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;subscription_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sub_011&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-12">gRPC API for Internal Service Communication</h2>
+<h3 id="section-13">Proto Definition</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-protobuf">syntax = <span class="hljs-string">&quot;proto3&quot;</span>;
+<span class="hljs-keyword">package</span> topk.v1;
+
+<span class="hljs-keyword">service </span><span class="hljs-title class_">TopKService</span> {
+  <span class="hljs-comment">// Real-time top-K query</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> GetTopK(GetTopKRequest) <span class="hljs-keyword">returns</span> (GetTopKResponse)</span>;
+
+  <span class="hljs-comment">// Streaming top-K updates (server-side streaming)</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> StreamTopK(StreamTopKRequest) <span class="hljs-keyword">returns</span> (stream TopKUpdate)</span>;
+
+  <span class="hljs-comment">// Batch ingest events</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> IngestEvents(stream IngestEventRequest) <span class="hljs-keyword">returns</span> (IngestResponse)</span>;
+
+  <span class="hljs-comment">// Get item count estimate</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> GetItemCount(GetItemCountRequest) <span class="hljs-keyword">returns</span> (GetItemCountResponse)</span>;
+
+  <span class="hljs-comment">// Internal: merge partial top-K from partitions</span>
+  <span class="hljs-function"><span class="hljs-keyword">rpc</span> MergePartialTopK(MergeRequest) <span class="hljs-keyword">returns</span> (MergeResponse)</span>;
 }
 
-<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>200 OK</code></pre></div><p>This API design provides comprehensive top-K query capabilities.</p>
+<span class="hljs-keyword">message </span><span class="hljs-title class_">GetTopKRequest</span> {
+  <span class="hljs-type">string</span> dimension = <span class="hljs-number">1</span>;
+  <span class="hljs-type">string</span> window = <span class="hljs-number">2</span>;
+  <span class="hljs-type">int32</span> k = <span class="hljs-number">3</span>;
+  <span class="hljs-type">string</span> region = <span class="hljs-number">4</span>;
+  <span class="hljs-type">bool</span> include_metadata = <span class="hljs-number">5</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">GetTopKResponse</span> {
+  <span class="hljs-keyword">repeated</span> TopKItem items = <span class="hljs-number">1</span>;
+  <span class="hljs-type">int64</span> total_events = <span class="hljs-number">2</span>;
+  google.protobuf.Timestamp snapshot_time = <span class="hljs-number">3</span>;
+  <span class="hljs-type">int32</span> freshness_ms = <span class="hljs-number">4</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">TopKItem</span> {
+  <span class="hljs-type">int32</span> rank = <span class="hljs-number">1</span>;
+  <span class="hljs-type">string</span> item_id = <span class="hljs-number">2</span>;
+  <span class="hljs-type">int64</span> count = <span class="hljs-number">3</span>;
+  <span class="hljs-type">int64</span> unique_users = <span class="hljs-number">4</span>;
+  <span class="hljs-type">int32</span> previous_rank = <span class="hljs-number">5</span>;
+  <span class="hljs-type">float</span> velocity = <span class="hljs-number">6</span>;
+  map&lt;<span class="hljs-type">string</span>, <span class="hljs-type">string</span>&gt; metadata = <span class="hljs-number">7</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">StreamTopKRequest</span> {
+  <span class="hljs-type">string</span> dimension = <span class="hljs-number">1</span>;
+  <span class="hljs-type">string</span> window = <span class="hljs-number">2</span>;
+  <span class="hljs-type">int32</span> k = <span class="hljs-number">3</span>;
+  <span class="hljs-type">string</span> region = <span class="hljs-number">4</span>;
+  <span class="hljs-type">int32</span> update_interval_ms = <span class="hljs-number">5</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">TopKUpdate</span> {
+  google.protobuf.Timestamp timestamp = <span class="hljs-number">1</span>;
+  <span class="hljs-keyword">repeated</span> TopKChange changes = <span class="hljs-number">2</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">TopKChange</span> {
+  <span class="hljs-type">string</span> item_id = <span class="hljs-number">1</span>;
+  <span class="hljs-type">int32</span> old_rank = <span class="hljs-number">2</span>;
+  <span class="hljs-type">int32</span> new_rank = <span class="hljs-number">3</span>;
+  <span class="hljs-type">int64</span> new_count = <span class="hljs-number">4</span>;
+  ChangeType change_type = <span class="hljs-number">5</span>;
+
+  <span class="hljs-keyword">enum </span><span class="hljs-title class_">ChangeType</span> {
+    COUNT_UPDATE = <span class="hljs-number">0</span>;
+    RANK_CHANGE = <span class="hljs-number">1</span>;
+    ENTERED = <span class="hljs-number">2</span>;
+    EXITED = <span class="hljs-number">3</span>;
+  }
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">IngestEventRequest</span> {
+  <span class="hljs-type">string</span> event_id = <span class="hljs-number">1</span>;
+  <span class="hljs-type">string</span> dimension = <span class="hljs-number">2</span>;
+  <span class="hljs-type">string</span> item_id = <span class="hljs-number">3</span>;
+  <span class="hljs-type">int64</span> timestamp_ms = <span class="hljs-number">4</span>;
+  <span class="hljs-type">int64</span> count = <span class="hljs-number">5</span>;
+  <span class="hljs-type">string</span> source = <span class="hljs-number">6</span>;
+  map&lt;<span class="hljs-type">string</span>, <span class="hljs-type">string</span>&gt; metadata = <span class="hljs-number">7</span>;
+}
+
+<span class="hljs-keyword">message </span><span class="hljs-title class_">IngestResponse</span> {
+  <span class="hljs-type">int64</span> events_accepted = <span class="hljs-number">1</span>;
+  <span class="hljs-type">int64</span> events_rejected = <span class="hljs-number">2</span>;
+  <span class="hljs-keyword">repeated</span> <span class="hljs-type">string</span> errors = <span class="hljs-number">3</span>;
+}</code></pre></div><h2 id="section-14">Batch Ingestion API</h2>
+<h3 id="section-15">Bulk Event Upload</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/events/batch
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
+{
+  &quot;events&quot;: [
+    {
+      &quot;dimension&quot;: &quot;url&quot;,
+      &quot;item_id&quot;: &quot;/home&quot;,
+      &quot;timestamp&quot;: 1704729600000,
+      &quot;count&quot;: 1,
+      &quot;source&quot;: &quot;web&quot;,
+      &quot;metadata&quot;: {&quot;user_agent&quot;: &quot;Chrome/120&quot;}
+    },
+    {
+      &quot;dimension&quot;: &quot;url&quot;,
+      &quot;item_id&quot;: &quot;/products&quot;,
+      &quot;timestamp&quot;: 1704729600100,
+      &quot;count&quot;: 1,
+      &quot;source&quot;: &quot;mobile&quot;
+    }
+  ],
+  &quot;options&quot;: {
+    &quot;deduplication&quot;: true,
+    &quot;async&quot;: true
+  }
+}</code></pre></div><h4>Response</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;accepted&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;batch_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;batch_abc123&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;events_received&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;events_accepted&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;events_rejected&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;estimated_processing_time_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">500</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-16">CSV/Parquet File Upload</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/events/upload
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>multipart/form-data
+
+<span class="hljs-attribute">file</span><span class="hljs-punctuation">: </span>events_20260108.parquet
+<span class="hljs-attribute">dimension</span><span class="hljs-punctuation">: </span>url
+timestamp_column: ts
+item_id_column: page_url
+count_column: views</code></pre></div><h4>Response</h4>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;accepted&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;upload_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;upload_xyz789&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;file_size_bytes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">52428800</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;estimated_rows&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1000000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;status_url&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/api/v1/events/upload/upload_xyz789/status&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-17">Admin API</h2>
+<h3 id="section-18">Configure Dimensions</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/admin/dimensions
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+
+{
+  &quot;name&quot;: &quot;product_category&quot;,
+  &quot;display_name&quot;: &quot;Product Category&quot;,
+  &quot;description&quot;: &quot;Track top products by category&quot;,
+  &quot;windows&quot;: [&quot;1hour&quot;, &quot;1day&quot;, &quot;1week&quot;],
+  &quot;k_values&quot;: [10, 100, 1000],
+  &quot;regions&quot;: [&quot;global&quot;, &quot;us&quot;, &quot;eu&quot;, &quot;apac&quot;],
+  &quot;deduplication&quot;: {
+    &quot;enabled&quot;: true,
+    &quot;field&quot;: &quot;user_id&quot;,
+    &quot;window&quot;: &quot;1hour&quot;
+  },
+  &quot;retention&quot;: {
+    &quot;real_time_hours&quot;: 168,
+    &quot;historical_days&quot;: 365
+  }
+}</code></pre></div><h3 id="section-19">Configure Alert Rules</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/admin/alerts/rules
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;admin_token&gt;
+
+{
+  &quot;name&quot;: &quot;new_trending_hashtag&quot;,
+  &quot;description&quot;: &quot;Alert when a hashtag starts trending&quot;,
+  &quot;dimension&quot;: &quot;hashtag&quot;,
+  &quot;conditions&quot;: [
+    {&quot;type&quot;: &quot;growth_rate&quot;, &quot;operator&quot;: &quot;gte&quot;, &quot;value&quot;: 3.0},
+    {&quot;type&quot;: &quot;current_count&quot;, &quot;operator&quot;: &quot;gte&quot;, &quot;value&quot;: 1000},
+    {&quot;type&quot;: &quot;duration_minutes&quot;, &quot;operator&quot;: &quot;gte&quot;, &quot;value&quot;: 5}
+  ],
+  &quot;logic&quot;: &quot;AND&quot;,
+  &quot;actions&quot;: [
+    {
+      &quot;type&quot;: &quot;webhook&quot;,
+      &quot;url&quot;: &quot;https://hooks.slack.com/services/xxx&quot;,
+      &quot;payload_template&quot;: &quot;New trending: {{item_id}} (growth: {{growth_rate}}x)&quot;
+    },
+    {
+      &quot;type&quot;: &quot;email&quot;,
+      &quot;recipients&quot;: [&quot;analytics-team@company.com&quot;]
+    }
+  ],
+  &quot;cooldown_minutes&quot;: 60,
+  &quot;enabled&quot;: true
+}</code></pre></div><h3 id="section-20">System Health and Metrics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/admin/health
+
+<span class="hljs-attribute">Response</span>:
+{
+  &quot;status&quot;: &quot;healthy&quot;,
+  &quot;components&quot;: {
+    &quot;kafka&quot;: {&quot;status&quot;: &quot;healthy&quot;, &quot;lag_seconds&quot;: 2},
+    &quot;flink&quot;: {&quot;status&quot;: &quot;healthy&quot;, &quot;backpressure_pct&quot;: 1.2},
+    &quot;redis&quot;: {&quot;status&quot;: &quot;healthy&quot;, &quot;memory_used_pct&quot;: 62},
+    &quot;clickhouse&quot;: {&quot;status&quot;: &quot;healthy&quot;, &quot;query_latency_p95_ms&quot;: 45}
+  },
+  &quot;metrics&quot;: {
+    &quot;events_per_second&quot;: 1023000,
+    &quot;queries_per_second&quot;: 52000,
+    &quot;active_websockets&quot;: 8500,
+    &quot;active_dimensions&quot;: 47,
+    &quot;active_alert_rules&quot;: 234
+  }
+}</code></pre></div><h2 id="section-21">Rate Limiting Strategy</h2>
+<h3 id="section-22">Tier-based Limits</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">rate_limits:</span>
+  <span class="hljs-attr">free_tier:</span>
+    <span class="hljs-attr">queries_per_minute:</span> <span class="hljs-number">60</span>
+    <span class="hljs-attr">events_per_second:</span> <span class="hljs-number">100</span>
+    <span class="hljs-attr">websocket_connections:</span> <span class="hljs-number">2</span>
+    <span class="hljs-attr">max_k:</span> <span class="hljs-number">100</span>
+    <span class="hljs-attr">historical_range_days:</span> <span class="hljs-number">7</span>
+
+  <span class="hljs-attr">standard_tier:</span>
+    <span class="hljs-attr">queries_per_minute:</span> <span class="hljs-number">600</span>
+    <span class="hljs-attr">events_per_second:</span> <span class="hljs-number">10000</span>
+    <span class="hljs-attr">websocket_connections:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">max_k:</span> <span class="hljs-number">1000</span>
+    <span class="hljs-attr">historical_range_days:</span> <span class="hljs-number">90</span>
+
+  <span class="hljs-attr">enterprise_tier:</span>
+    <span class="hljs-attr">queries_per_minute:</span> <span class="hljs-number">6000</span>
+    <span class="hljs-attr">events_per_second:</span> <span class="hljs-number">100000</span>
+    <span class="hljs-attr">websocket_connections:</span> <span class="hljs-number">100</span>
+    <span class="hljs-attr">max_k:</span> <span class="hljs-number">10000</span>
+    <span class="hljs-attr">historical_range_days:</span> <span class="hljs-number">365</span>
+
+  <span class="hljs-attr">internal_tier:</span>
+    <span class="hljs-attr">queries_per_minute:</span> <span class="hljs-string">unlimited</span>
+    <span class="hljs-attr">events_per_second:</span> <span class="hljs-string">unlimited</span>
+    <span class="hljs-attr">websocket_connections:</span> <span class="hljs-number">1000</span>
+    <span class="hljs-attr">max_k:</span> <span class="hljs-number">10000</span>
+    <span class="hljs-attr">historical_range_days:</span> <span class="hljs-string">unlimited</span></code></pre></div><h3 id="section-23">Rate Limit Headers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">200</span> OK
+<span class="hljs-attribute">X-RateLimit-Limit</span><span class="hljs-punctuation">: </span>600
+<span class="hljs-attribute">X-RateLimit-Remaining</span><span class="hljs-punctuation">: </span>542
+<span class="hljs-attribute">X-RateLimit-Reset</span><span class="hljs-punctuation">: </span>1704729660
+<span class="hljs-attribute">X-RateLimit-Policy</span><span class="hljs-punctuation">: </span>standard_tier
+
+<span class="language-dart"># <span class="hljs-title class_">When</span> rate limited:
+HTTP/<span class="hljs-number">1.1</span> <span class="hljs-number">429</span> <span class="hljs-title class_">Too</span> <span class="hljs-title class_">Many</span> <span class="hljs-title class_">Requests</span>
+<span class="hljs-title class_">Retry</span>-<span class="hljs-title class_">After</span>: <span class="hljs-number">30</span>
+X-<span class="hljs-title class_">RateLimit</span>-<span class="hljs-title class_">Limit</span>: <span class="hljs-number">600</span>
+X-<span class="hljs-title class_">RateLimit</span>-<span class="hljs-title class_">Remaining</span>: <span class="hljs-number">0</span>
+X-<span class="hljs-title class_">RateLimit</span>-<span class="hljs-title class_">Reset</span>: <span class="hljs-number">1704729660</span></span></code></pre></div><h2 id="section-24">Authentication and Authorization</h2>
+<h3 id="section-25">Authentication Methods</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"># API Key (for server-to-server)
+GET /api/v1/topk?dimension=url&amp;window=1hour
+<span class="hljs-attribute">X-API-Key</span><span class="hljs-punctuation">: </span>tk_live_abc123def456
+
+# Bearer Token (OAuth 2.0 / JWT)
+GET /api/v1/topk?dimension=url&amp;window=1hour
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer eyJhbGciOiJSUzI1NiIs...
+
+# WebSocket authentication
+wss://api.topk.example.com/ws/v1/stream?token=eyJhbGci...</code></pre></div><h3 id="section-26">Authorization Scopes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">scopes:</span>
+  <span class="hljs-string">topk:read</span>        <span class="hljs-comment"># Query top-K results</span>
+  <span class="hljs-string">topk:stream</span>      <span class="hljs-comment"># WebSocket streaming</span>
+  <span class="hljs-string">events:write</span>     <span class="hljs-comment"># Ingest events</span>
+  <span class="hljs-string">events:batch</span>     <span class="hljs-comment"># Batch upload</span>
+  <span class="hljs-string">admin:read</span>       <span class="hljs-comment"># View configuration</span>
+  <span class="hljs-string">admin:write</span>      <span class="hljs-comment"># Modify configuration</span>
+  <span class="hljs-string">alerts:manage</span>    <span class="hljs-comment"># Create/modify alert rules</span>
+  <span class="hljs-string">historical:read</span>  <span class="hljs-comment"># Query historical data</span></code></pre></div><h2 id="section-27">Error Handling and Status Codes</h2>
+<h3 id="section-28">Standard Error Response</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;error&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;INVALID_DIMENSION&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Dimension &#x27;unknown_dim&#x27; is not configured&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;details&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;available_dimensions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;url&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;hashtag&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;product&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;search&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;documentation&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://docs.topk.example.com/dimensions&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;request_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;req_abc123&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:00Z&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-29">Status Codes</h3>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+<th>When Used</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>200</td>
+<td>Success</td>
+<td>Successful query</td>
+</tr>
+<tr>
+<td>202</td>
+<td>Accepted</td>
+<td>Async event ingestion accepted</td>
+</tr>
+<tr>
+<td>400</td>
+<td>Bad Request</td>
+<td>Invalid parameters, malformed request</td>
+</tr>
+<tr>
+<td>401</td>
+<td>Unauthorized</td>
+<td>Missing or invalid authentication</td>
+</tr>
+<tr>
+<td>403</td>
+<td>Forbidden</td>
+<td>Insufficient permissions/scope</td>
+</tr>
+<tr>
+<td>404</td>
+<td>Not Found</td>
+<td>Dimension or item not found</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Too Many Requests</td>
+<td>Rate limit exceeded</td>
+</tr>
+<tr>
+<td>500</td>
+<td>Internal Error</td>
+<td>Server-side failure</td>
+</tr>
+<tr>
+<td>503</td>
+<td>Service Unavailable</td>
+<td>System overloaded, try later</td>
+</tr>
+<tr>
+<td>504</td>
+<td>Gateway Timeout</td>
+<td>Upstream timeout (ClickHouse slow query)</td>
+</tr>
+</tbody></table>
+<h3 id="section-30">Error Codes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">INVALID_DIMENSION      - <span class="hljs-title class_">Dimension</span> not configured
+INVALID_WINDOW         - <span class="hljs-title class_">Window</span> size not supported
+INVALID_K_VALUE        - K exceeds maximum <span class="hljs-keyword">for</span> tier
+INVALID_TIME_RANGE     - <span class="hljs-title class_">Historical</span> range exceeds retention
+RATE_LIMITED           - <span class="hljs-title class_">Too</span> many requests
+QUOTA_EXCEEDED         - <span class="hljs-title class_">Monthly</span> quota exhausted
+DIMENSION_DISABLED     - <span class="hljs-title class_">Dimension</span> temporarily disabled
+DATA_NOT_AVAILABLE     - <span class="hljs-title class_">Data</span> not yet available <span class="hljs-keyword">for</span> time range
+STALE_DATA             - <span class="hljs-title class_">Results</span> may be stale (degraded mode)
+BATCH_TOO_LARGE        - <span class="hljs-title class_">Batch</span> exceeds maximum size (<span class="hljs-number">10</span>,<span class="hljs-number">000</span> events)</code></pre></div><h2 id="section-31">Pagination for Historical Queries</h2>
+<h3 id="section-32">Cursor-based Pagination</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"># First request
+GET /api/v1/topk/history?dimension=url&amp;window=1hour&amp;start_time=2026-01-01&amp;end_time=2026-01-08&amp;page_size=100
+
+# Response includes cursor
+{
+  &quot;data&quot;: { ... },
+  &quot;pagination&quot;: {
+    &quot;cursor&quot;: &quot;eyJ0IjoiMjAyNi0wMS0wMVQwNDowMDowMFoiLCJvIjoxMDB9&quot;,
+    &quot;has_more&quot;: true,
+    &quot;total_results&quot;: 168,
+    &quot;page_size&quot;: 100
+  }
+}
+
+# Next page
+GET /api/v1/topk/history?dimension=url&amp;window=1hour&amp;start_time=2026-01-01&amp;end_time=2026-01-08&amp;page_size=100&amp;cursor=eyJ0IjoiMjAyNi0wMS0wMVQwNDowMDowMFoiLCJvIjoxMDB9</code></pre></div><h2 id="section-33">SDK Examples</h2>
+<h3 id="section-34">Python SDK</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">from</span> topk_client <span class="hljs-keyword">import</span> TopKClient
+
+<span class="hljs-comment"># Initialize client</span>
+client = TopKClient(
+    api_key=<span class="hljs-string">&quot;tk_live_abc123def456&quot;</span>,
+    base_url=<span class="hljs-string">&quot;https://api.topk.example.com&quot;</span>,
+    timeout=<span class="hljs-number">5.0</span>
+)
+
+<span class="hljs-comment"># Query top-K</span>
+result = client.<span class="hljs-title function_ invoke__">get_top_k</span>(
+    dimension=<span class="hljs-string">&quot;url&quot;</span>,
+    window=<span class="hljs-string">&quot;1hour&quot;</span>,
+    k=<span class="hljs-number">10</span>,
+    region=<span class="hljs-string">&quot;us&quot;</span>
+)
+<span class="hljs-keyword">for</span> item <span class="hljs-keyword">in</span> result.<span class="hljs-property">items</span>:
+    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;#<span class="hljs-subst">{item.rank}</span>: <span class="hljs-subst">{item.item_id}</span> (<span class="hljs-subst">{item.count}</span> hits)&quot;</span>)
+
+<span class="hljs-comment"># Ingest events</span>
+client.<span class="hljs-title function_ invoke__">track_event</span>(
+    dimension=<span class="hljs-string">&quot;url&quot;</span>,
+    item_id=<span class="hljs-string">&quot;/home&quot;</span>,
+    metadata={<span class="hljs-string">&quot;source&quot;</span>: <span class="hljs-string">&quot;web&quot;</span>}
+)
+
+<span class="hljs-comment"># Batch ingest</span>
+events = [
+    {<span class="hljs-string">&quot;dimension&quot;</span>: <span class="hljs-string">&quot;url&quot;</span>, <span class="hljs-string">&quot;item_id&quot;</span>: <span class="hljs-string">&quot;/home&quot;</span>, <span class="hljs-string">&quot;count&quot;</span>: <span class="hljs-number">1</span>},
+    {<span class="hljs-string">&quot;dimension&quot;</span>: <span class="hljs-string">&quot;url&quot;</span>, <span class="hljs-string">&quot;item_id&quot;</span>: <span class="hljs-string">&quot;/products&quot;</span>, <span class="hljs-string">&quot;count&quot;</span>: <span class="hljs-number">1</span>},
+]
+client.<span class="hljs-title function_ invoke__">track_batch</span>(events)
+
+<span class="hljs-comment"># Streaming updates via WebSocket</span>
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">on_update</span>(<span class="hljs-params">update</span>):
+    <span class="hljs-keyword">for</span> change <span class="hljs-keyword">in</span> update.<span class="hljs-property">changes</span>:
+        <span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;<span class="hljs-subst">{change.item_id}</span>: rank <span class="hljs-subst">{change.old_rank}</span> -&gt; <span class="hljs-subst">{change.new_rank}</span>&quot;</span>)
+
+subscription = <span class="hljs-keyword">await</span> client.<span class="hljs-title function_ invoke__">stream_top_k</span>(
+    dimension=<span class="hljs-string">&quot;url&quot;</span>,
+    window=<span class="hljs-string">&quot;1hour&quot;</span>,
+    k=<span class="hljs-number">10</span>,
+    callback=on_update
+)</code></pre></div><h3 id="section-35">Java SDK</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-java"><span class="hljs-keyword">import</span> com.topk.client.TopKClient;
+<span class="hljs-keyword">import</span> com.topk.client.model.*;
+
+<span class="hljs-comment">// Initialize client</span>
+<span class="hljs-type">TopKClient</span> <span class="hljs-variable">client</span> <span class="hljs-operator">=</span> TopKClient.builder()
+    .apiKey(<span class="hljs-string">&quot;tk_live_abc123def456&quot;</span>)
+    .baseUrl(<span class="hljs-string">&quot;https://api.topk.example.com&quot;</span>)
+    .timeout(Duration.ofSeconds(<span class="hljs-number">5</span>))
+    .build();
+
+<span class="hljs-comment">// Query top-K</span>
+<span class="hljs-type">TopKResponse</span> <span class="hljs-variable">response</span> <span class="hljs-operator">=</span> client.getTopK(GetTopKRequest.builder()
+    .dimension(<span class="hljs-string">&quot;url&quot;</span>)
+    .window(<span class="hljs-string">&quot;1hour&quot;</span>)
+    .k(<span class="hljs-number">10</span>)
+    .region(<span class="hljs-string">&quot;us&quot;</span>)
+    .build());
+
+<span class="hljs-keyword">for</span> (TopKItem item : response.getItems()) {
+    System.out.printf(<span class="hljs-string">&quot;#%d: %s (%d hits)%n&quot;</span>,
+        item.getRank(), item.getItemId(), item.getCount());
+}
+
+<span class="hljs-comment">// Ingest event</span>
+client.trackEvent(TrackEventRequest.builder()
+    .dimension(<span class="hljs-string">&quot;url&quot;</span>)
+    .itemId(<span class="hljs-string">&quot;/home&quot;</span>)
+    .metadata(Map.of(<span class="hljs-string">&quot;source&quot;</span>, <span class="hljs-string">&quot;web&quot;</span>))
+    .build());
+
+<span class="hljs-comment">// Streaming updates</span>
+client.streamTopK(StreamRequest.builder()
+    .dimension(<span class="hljs-string">&quot;url&quot;</span>)
+    .window(<span class="hljs-string">&quot;1hour&quot;</span>)
+    .k(<span class="hljs-number">10</span>)
+    .build(),
+    update -&gt; {
+        <span class="hljs-keyword">for</span> (TopKChange change : update.getChanges()) {
+            log.info(<span class="hljs-string">&quot;{}: rank {} -&gt; {}&quot;</span>,
+                change.getItemId(), change.getOldRank(), change.getNewRank());
+        }
+    });</code></pre></div><h2 id="section-36">API Versioning Strategy</h2>
+<h3 id="section-37">URL-based Versioning</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">/api/v1/topk    - Current stable version
+/api/v2/topk    - Next version (beta)
+/api/v1-beta/   - Pre-release features</code></pre></div><h3 id="section-38">Version Lifecycle</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">versioning:</span>
+  <span class="hljs-attr">v1:</span>
+    <span class="hljs-attr">status:</span> <span class="hljs-string">stable</span>
+    <span class="hljs-attr">released:</span> <span class="hljs-string">&quot;2025-06-01&quot;</span>
+    <span class="hljs-attr">sunset:</span> <span class="hljs-literal">null</span>
+    <span class="hljs-attr">breaking_changes:</span> <span class="hljs-string">none</span>
+
+  <span class="hljs-attr">v2:</span>
+    <span class="hljs-attr">status:</span> <span class="hljs-string">beta</span>
+    <span class="hljs-attr">released:</span> <span class="hljs-string">&quot;2026-01-01&quot;</span>
+    <span class="hljs-attr">sunset:</span> <span class="hljs-literal">null</span>
+    <span class="hljs-attr">breaking_changes:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;Response envelope changed&quot;</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;Pagination uses cursor instead of offset&quot;</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;Timestamps are Unix milliseconds instead of ISO 8601&quot;</span>
+
+<span class="hljs-attr">deprecation_policy:</span>
+  <span class="hljs-attr">notice_period:</span> <span class="hljs-number">6</span> <span class="hljs-string">months</span>
+  <span class="hljs-attr">sunset_header:</span> <span class="hljs-string">&quot;Sunset: Sat, 01 Jul 2027 00:00:00 GMT&quot;</span>
+  <span class="hljs-attr">migration_guide:</span> <span class="hljs-string">&quot;https://docs.topk.example.com/migration/v1-to-v2&quot;</span></code></pre></div><h3 id="section-39">Deprecation Headers</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"># Response for deprecated endpoint
+<span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">200</span> OK
+<span class="hljs-attribute">Deprecation</span><span class="hljs-punctuation">: </span>true
+<span class="hljs-attribute">Sunset</span><span class="hljs-punctuation">: </span>Sat, 01 Jul 2027 00:00:00 GMT
+<span class="hljs-attribute">Link</span><span class="hljs-punctuation">: </span>&lt;https://docs.topk.example.com/migration/v1-to-v2&gt;; rel=&quot;successor-version&quot;</code></pre></div>
+
 
       </article>
 
@@ -135,14 +1127,64 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Query API</a>
-<a href="#section-1" class="toc-link toc-link--sub">Get Top-K</a>
-<a href="#section-2" class="toc-link toc-link--sub">Get Trending Items</a>
-<a href="#section-3" class="toc-link toc-link--sub">Track Event</a>
+        <a href="#section-0" class="toc-link ">API Architecture Overview</a>
+<a href="#section-1" class="toc-link ">RESTful API</a>
+<a href="#section-2" class="toc-link toc-link--sub">Get Top-K Items</a>
+<a href="#section-3" class="toc-link toc-link--sub">Get Trending Items</a>
+<a href="#section-4" class="toc-link toc-link--sub">Get Item Details</a>
+<a href="#section-5" class="toc-link toc-link--sub">Compare Top-K Across Time Periods</a>
+<a href="#section-6" class="toc-link toc-link--sub">Historical Top-K Query</a>
+<a href="#section-7" class="toc-link ">WebSocket API for Real-time Streaming</a>
+<a href="#section-8" class="toc-link toc-link--sub">Connection</a>
+<a href="#section-9" class="toc-link toc-link--sub">Subscribe to Top-K Updates</a>
+<a href="#section-10" class="toc-link toc-link--sub">Subscribe to Trending Alerts</a>
+<a href="#section-11" class="toc-link toc-link--sub">Unsubscribe and Connection Management</a>
+<a href="#section-12" class="toc-link ">gRPC API for Internal Service Communication</a>
+<a href="#section-13" class="toc-link toc-link--sub">Proto Definition</a>
+<a href="#section-14" class="toc-link ">Batch Ingestion API</a>
+<a href="#section-15" class="toc-link toc-link--sub">Bulk Event Upload</a>
+<a href="#section-16" class="toc-link toc-link--sub">CSV/Parquet File Upload</a>
+<a href="#section-17" class="toc-link ">Admin API</a>
+<a href="#section-18" class="toc-link toc-link--sub">Configure Dimensions</a>
+<a href="#section-19" class="toc-link toc-link--sub">Configure Alert Rules</a>
+<a href="#section-20" class="toc-link toc-link--sub">System Health and Metrics</a>
+<a href="#section-21" class="toc-link ">Rate Limiting Strategy</a>
+<a href="#section-22" class="toc-link toc-link--sub">Tier-based Limits</a>
+<a href="#section-23" class="toc-link toc-link--sub">Rate Limit Headers</a>
+<a href="#section-24" class="toc-link ">Authentication and Authorization</a>
+<a href="#section-25" class="toc-link toc-link--sub">Authentication Methods</a>
+<a href="#section-26" class="toc-link toc-link--sub">Authorization Scopes</a>
+<a href="#section-27" class="toc-link ">Error Handling and Status Codes</a>
+<a href="#section-28" class="toc-link toc-link--sub">Standard Error Response</a>
+<a href="#section-29" class="toc-link toc-link--sub">Status Codes</a>
+<a href="#section-30" class="toc-link toc-link--sub">Error Codes</a>
+<a href="#section-31" class="toc-link ">Pagination for Historical Queries</a>
+<a href="#section-32" class="toc-link toc-link--sub">Cursor-based Pagination</a>
+<a href="#section-33" class="toc-link ">SDK Examples</a>
+<a href="#section-34" class="toc-link toc-link--sub">Python SDK</a>
+<a href="#section-35" class="toc-link toc-link--sub">Java SDK</a>
+<a href="#section-36" class="toc-link ">API Versioning Strategy</a>
+<a href="#section-37" class="toc-link toc-link--sub">URL-based Versioning</a>
+<a href="#section-38" class="toc-link toc-link--sub">Version Lifecycle</a>
+<a href="#section-39" class="toc-link toc-link--sub">Deprecation Headers</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

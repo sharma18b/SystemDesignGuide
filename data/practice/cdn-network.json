@@ -1,0 +1,152 @@
+{
+ "slug": "cdn-network",
+ "title": "Design a CDN",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "What is the difference between pull and push CDNs?",
+   "options": [
+    "There is none",
+    "A pull CDN fetches from origin on the first miss and caches; a push CDN has content uploaded to the edges ahead of time",
+    "Push CDNs are always cheaper",
+    "Pull CDNs cannot cache images"
+   ],
+   "answer": 1,
+   "explain": "Pull is simple and suits long-tail content; push suits large, predictable releases such as software updates or video. Many CDNs offer both."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "How does anycast routing direct users to a nearby PoP?",
+   "options": [
+    "GeoIP lookup at DNS",
+    "The same IP prefix is announced via BGP from many PoPs, and internet routing delivers packets to the topologically closest one",
+    "Round-robin DNS",
+    "Client-side configuration"
+   ],
+   "answer": 1,
+   "explain": "Anycast also absorbs DDoS by spreading attack traffic; GeoDNS gives finer control but depends on resolver location."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What problem does origin shielding (a mid-tier cache) solve?",
+   "options": [
+    "DNS latency",
+    "Misses from hundreds of edge PoPs collapse into one regional shield, so the origin sees one request per object instead of hundreds",
+    "TLS handshakes",
+    "Compression"
+   ],
+   "answer": 1,
+   "explain": "Tiered caching raises the effective hit ratio and protects origins during cache-cold events."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "A PoP serves 2 Tbps of egress and each edge server delivers 40 Gbps at a 50% utilization target. How many servers does the PoP need?",
+   "answer": 100,
+   "tolerance": 0.1,
+   "unit": "servers",
+   "explain": "Effective per server: 40 Gbps × 0.5 = 20 Gbps. 2,000 Gbps / 20 = 100 servers (plus spares for failures)."
+  },
+  {
+   "id": "q5",
+   "type": "multi",
+   "section": "03-architecture",
+   "q": "Which techniques reduce latency for cache misses? Select all that apply.",
+   "options": [
+    "Persistent, pre-warmed connections from edge to shield to origin",
+    "Request coalescing for concurrent misses",
+    "Opening a new TLS connection to the origin for every request",
+    "Routing over the CDN's private backbone instead of the public internet"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Connection reuse, coalescing and optimized backbone routes cut miss latency dramatically."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Why do CDN edges use Bloom filters in the cache index?",
+   "options": [
+    "To encrypt content",
+    "To quickly confirm that an object is definitely not in a cache tier (for example on disk), avoiding expensive lookups",
+    "To compress objects",
+    "To route DNS"
+   ],
+   "answer": 1,
+   "explain": "Negative lookups are common; a Bloom filter answers \"definitely absent\" in memory."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "How is a purge (invalidation) propagated quickly worldwide?",
+   "options": [
+    "Wait for TTL expiry",
+    "A control-plane message fans out to all PoPs (pub/sub tree), which mark matching keys or tags stale; surrogate keys allow purging groups of objects at once",
+    "Email the PoPs",
+    "Restart all servers"
+   ],
+   "answer": 1,
+   "explain": "Fast purge (often in seconds) relies on a separate control plane; tag-based purges avoid enumerating URLs."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which security functions do CDNs commonly provide? Select all that apply.",
+   "options": [
+    "DDoS absorption at the edge",
+    "Web application firewall (WAF) rules",
+    "Storing customers' database passwords",
+    "TLS termination with managed certificates"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "The edge is the first line of defense; origin credentials stay with the customer."
+  },
+  {
+   "id": "q9",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "The global hit ratio rises from 90% to 95% on 100 Tbps of user traffic. By how many Tbps does origin egress drop?",
+   "answer": 5,
+   "tolerance": 0.1,
+   "unit": "Tbps",
+   "explain": "Origin at 90%: 10 Tbps. At 95%: 5 Tbps. Drop: 5 Tbps, which halves origin cost from a 5-point hit-ratio gain."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "What happens inside your CDN when a whole PoP goes offline?",
+   "hints": [
+    "Routing, capacity and cold caches."
+   ],
+   "answer": "Anycast BGP announcements from the failed PoP are withdrawn (automatically via health checks), so traffic shifts to the next nearest PoPs within seconds; GeoDNS removes the PoP from answers. Neighboring PoPs see more load and more misses for objects they do not hold, but shielding absorbs the misses so the origin is not flooded.\n\nCapacity planning keeps headroom (40–60% utilization) for exactly this case. When the PoP returns, it is drained back in gradually so its cold cache does not cause a miss storm."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "What are the key metrics you would track for a CDN?",
+   "hints": [
+    "User experience, efficiency and cost."
+   ],
+   "answer": "Cache hit ratio (requests and bytes, overall and per customer), time to first byte and throughput per region, origin offload and origin error rates, PoP utilization and headroom, purge latency, TLS handshake time, error rates (4xx/5xx), and DDoS events mitigated.\n\nTrack egress cost per GB per region. These tie the design to user experience (latency), reliability (errors and headroom) and business (cost and offload)."
+  }
+ ]
+}

@@ -1,0 +1,146 @@
+{
+ "slug": "top-k-analysis",
+ "title": "Design a Top-K Analysis System",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The system averages 1 million events per second. How many events is that per day?",
+   "answer": 86.4,
+   "tolerance": 0.25,
+   "unit": "billion events/day",
+   "explain": "1,000,000 × 86,400 s = 86.4 billion events/day on an average day; peak days reach about 200 billion."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "A count-min sketch has width 2,048, depth 5 and 4-byte cells. How large is one sketch?",
+   "answer": 40,
+   "tolerance": 0.25,
+   "unit": "KB",
+   "explain": "2,048 × 5 × 4 bytes = 40,960 bytes ≈ 40 KB. With 100 dimensions × 5 windows that is only about 20 MB in total, which is why sketches are so attractive for streaming top-k."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Query load is 50,000 real-time top-k, 5,000 historical, 10,000 trending and 10,000 alert evaluations per second. What is the total?",
+   "answer": 75000,
+   "tolerance": 0.25,
+   "unit": "queries/sec",
+   "explain": "50,000 + 5,000 + 10,000 + 10,000 = 75,000 queries/second on average, about 225,000/s at peak. Precomputed top-k lists in Redis make most of these cheap lookups."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What kind of error does a count-min sketch make?",
+   "options": [
+    "It can underestimate counts",
+    "It can only overestimate counts, because hash collisions add other items' counts",
+    "It is always exact",
+    "Its errors are random in both directions"
+   ],
+   "answer": 1,
+   "explain": "Each cell is incremented by every item that hashes to it, and the estimate takes the minimum across rows, so it is never below the true count. The overestimate is bounded by roughly εN with high probability."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "A count-min sketch estimates frequencies but cannot list items. How do you get the actual top-k items from a stream?",
+   "options": [
+    "Scan all cells of the sketch",
+    "Keep a min-heap of size k alongside the sketch and update it whenever an item's estimate beats the heap minimum",
+    "Sort the whole stream every minute",
+    "Use a Bloom filter"
+   ],
+   "answer": 1,
+   "explain": "The heap holds the current top-k candidates and their estimated counts. Each event updates the sketch and, if its new estimate exceeds the smallest heap entry, it replaces that entry. Space-Saving is an alternative that tracks candidates directly."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does the Space-Saving algorithm handle a new item when all k counters are already in use?",
+   "options": [
+    "It discards the new item",
+    "It replaces the item with the smallest count, giving the new item that count plus one",
+    "It allocates more counters",
+    "It resets all counters to zero"
+   ],
+   "answer": 1,
+   "explain": "Inheriting the minimum count bounds the overestimate by that minimum, and true heavy hitters cannot be evicted. It uses only k counters, regardless of how many distinct items exist."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "You keep per-minute count-min sketches. How do you answer \"top items in the last hour\"?",
+   "options": [
+    "Sketches cannot be combined",
+    "Add the 60 per-minute sketches cell by cell (they are mergeable when they share hash functions) and query the merged sketch together with the candidate sets",
+    "Use only the most recent minute",
+    "Multiply one minute by 60"
+   ],
+   "answer": 1,
+   "explain": "Count-min sketches with the same dimensions and hash functions merge by element-wise addition. Sliding windows keep a ring of per-minute sketches and candidate lists and merge them on demand or incrementally."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "03-architecture",
+   "q": "Why does the design aggregate in tiers (local, then per partition, then global)? Select all that apply.",
+   "options": [
+    "It sends only partial top lists between tiers, so network traffic is much smaller",
+    "Hot items are pre-counted locally, which reduces skew on any single node",
+    "It gives an exact global sort of every item",
+    "Each tier can scale independently"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Each tier compresses the data it forwards. The result is still approximate, because items that are small everywhere locally may be large globally; sizing local lists larger than k reduces this error."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which delivery guarantee does the design recommend for the top-k pipeline, and why?",
+   "options": [
+    "Exactly-once, because counts must be perfect",
+    "At-least-once, because the results are already approximate and the occasional duplicate barely changes rankings",
+    "At-most-once, to save memory",
+    "No guarantees are needed"
+   ],
+   "answer": 1,
+   "explain": "Exactly-once adds latency and complexity through transactions and checkpoint barriers. For trending dashboards, a few duplicates are noise compared with sketch error. Use exactly-once only if top-k results drive billing or payments."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "Product wants \"trending\" hashtags, not just the most popular ones. How is trending different, and how do you compute it?",
+   "hints": [
+    "Popular means a high count; trending means a change in rate",
+    "What baseline would you compare against?"
+   ],
+   "answer": "Top-k by raw count always shows evergreen items, like the most common hashtags, so it is not useful for trending. Trending means an item's current rate is unusually high compared with its own history. Compute a short-window count (for example the last 5 minutes) and a long-window baseline (for example the same hour over the past week, or an exponentially decayed average), and rank by a score such as the ratio or a z-score, with a minimum volume threshold to filter out noise from tiny counts. Exponentially decayed counters give smooth scores with a single number per item. Count-min sketches can supply both counts, but keep candidate lists per window. Apply spam and bot filters before scoring, since coordinated campaigns are the easiest way to game trending."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "The interviewer asks: \"When would you insist on exact top-k instead of approximate?\" How do you answer?",
+   "hints": [
+    "Who uses the result?",
+    "What does exact cost at this scale?"
+   ],
+   "answer": "Tie the answer to what the result drives. For dashboards, trending lists and recommendations, approximate top-k is fine: the error bounds are small, and users cannot tell whether an item is ranked 9th or 10th. When the ranking drives money or contracts, such as paying the top creators, leaderboards with prizes or billing tiers, you need exact counts. Do that in a batch job over the complete event log with deduplication, rather than in the real-time path: count every item exactly with a distributed aggregation, then sort. That takes minutes and a lot of compute, but runs once per period. Combine both: approximate results in real time for the product, and an exact batch result that is authoritative and replaces the estimate when it is ready."
+  }
+ ]
+}

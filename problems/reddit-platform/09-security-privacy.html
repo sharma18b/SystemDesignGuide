@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Reddit Platform</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,91 +100,233 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Reddit - Security and Privacy</h1>
-<h2 id="section-0">Authentication</h2>
+        <p>Reddit&#39;s main security problems are different from a bank&#39;s. Most content is public, and many users are pseudonymous. The main threats are <strong>manipulation</strong>: vote rings, spam, ban evasion, and coordinated campaigns. These sit alongside the usual account takeover and data protection requirements. The design has to defend ranking integrity at 17K votes/s peak without adding friction for 50M daily users.</p>
+<h2 id="section-0">Threat Model</h2>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Actor</th>
+<th>Impact</th>
+<th>Primary defenses</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Vote manipulation</td>
+<td>Bot farms, paid services, brigades</td>
+<td>Corrupted rankings, front-page abuse</td>
+<td>Vote validation pipeline, account trust scoring, delayed counting</td>
+</tr>
+<tr>
+<td>Spam</td>
+<td>Automated accounts</td>
+<td>Low-quality feeds, phishing links</td>
+<td>Rate limits, link reputation, ML classifiers, shadow bans</td>
+</tr>
+<tr>
+<td>Account takeover</td>
+<td>Credential stuffing</td>
+<td>Hijacked high-karma accounts used for spam</td>
+<td>Breached-password checks, 2FA, login risk scoring</td>
+</tr>
+<tr>
+<td>Ban evasion</td>
+<td>Banned users</td>
+<td>Harassment continues</td>
+<td>Device and network signals, ban-evasion classifier</td>
+</tr>
+<tr>
+<td>Moderator abuse / mod account compromise</td>
+<td>Insiders, attackers</td>
+<td>Community takeover</td>
+<td>Scoped permissions, mod action logs, 2FA for mods</td>
+</tr>
+<tr>
+<td>Privacy leaks</td>
+<td>Scrapers, doxxers</td>
+<td>Exposure of pseudonymous users</td>
+<td>Minimal PII, private vote data, rate-limited APIs</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Authentication</h2>
 <ul>
-<li>OAuth 2.0 + JWT tokens</li>
-<li>Password hashing: bcrypt (cost 12)</li>
-<li>2FA: Optional authenticator apps</li>
-<li>Session management: Redis with TTL</li>
+<li><strong>Passwords</strong>: hashed with bcrypt (cost 12) or Argon2id; checked against breached-password lists at signup and on login.</li>
+<li><strong>Sessions</strong>: opaque session tokens stored server-side in Redis with a TTL, sent as <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code> cookies. Opaque tokens can be revoked immediately, which a long-lived JWT cannot.</li>
+<li><strong>Third-party apps</strong>: OAuth 2.0 authorization code flow with PKCE, scoped tokens (<code>read</code>, <code>vote</code>, <code>submit</code>, <code>modposts</code>), short-lived access tokens, and refresh tokens that can be revoked.</li>
+<li><strong>2FA</strong>: TOTP authenticator apps and passkeys; required for moderators of large communities and for all employees.</li>
 </ul>
-<h2 id="section-1">Authorization</h2>
+<h3 id="section-2">Login Risk Scoring</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">login_risk</span>(<span class="hljs-params">attempt</span>) -&gt; <span class="hljs-built_in">float</span>:
+    score = <span class="hljs-number">0.0</span>
+    <span class="hljs-keyword">if</span> attempt.<span class="hljs-property">ip_reputation</span> == <span class="hljs-string">&quot;known_proxy&quot;</span>:      score += <span class="hljs-number">0.3</span>
+    <span class="hljs-keyword">if</span> attempt.<span class="hljs-property">device_id</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> user.<span class="hljs-property">known_devices</span>: score += <span class="hljs-number">0.2</span>
+    <span class="hljs-keyword">if</span> attempt.<span class="hljs-property">country</span> != user.<span class="hljs-property">usual_country</span>:       score += <span class="hljs-number">0.2</span>
+    <span class="hljs-keyword">if</span> failed_logins(attempt.<span class="hljs-property">ip</span>, minutes=<span class="hljs-number">10</span>) &gt; <span class="hljs-number">20</span>:  score += <span class="hljs-number">0.4</span>   <span class="hljs-comment"># stuffing</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">min</span>(score, <span class="hljs-number">1.0</span>)
+
+<span class="hljs-comment"># &lt; 0.3 allow · 0.3-0.7 require email or 2FA challenge · &gt; 0.7 block and notify</span></code></pre></div><h2 id="section-3">Authorization</h2>
+<p>Permissions are scoped to a subreddit, not global:</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Can do</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>User</td>
+<td>Post, comment, vote, report</td>
+<td>Communities they are not banned from</td>
+</tr>
+<tr>
+<td>Approved user</td>
+<td>Post in restricted or private communities</td>
+<td>One subreddit</td>
+</tr>
+<tr>
+<td>Moderator</td>
+<td>Remove, approve, ban, lock, configure AutoModerator</td>
+<td>One subreddit, with granular permissions (posts, wiki, config, mail)</td>
+</tr>
+<tr>
+<td>Admin (employee)</td>
+<td>Site-wide actions, suspensions</td>
+<td>Global, with audit logging and just-in-time elevation</td>
+</tr>
+</tbody></table>
+<p>Every moderator and admin action is written to an append-only mod log, visible to the community&#39;s other moderators. Admin access to private messages or account data requires a ticket reference and is audited.</p>
+<h2 id="section-4">Vote Manipulation Defense</h2>
+<p>Votes are accepted fast and counted later:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">vote API ──► validate (auth, rate limit, not own post) ──► Kafka &quot;votes&quot;
+                                                              │
+                     ┌────────────────────────────────────────┤
+                     ▼                                        ▼
+            Fraud scoring (stream)                    Counter aggregator
+            - account age, karma, trust score         - batches every ~5 s
+            - IP / device clustering                  - applies weights from
+            - voting-ring graph detection               fraud scoring
+            - velocity on target post                 - writes score to post</code></pre></div><ul>
+<li><strong>Weighted counting</strong>: votes from accounts flagged as suspicious get a weight near zero. The voter sees their vote register normally, so attackers get no feedback about which votes are ignored.</li>
+<li><strong>Ring detection</strong>: a graph of &quot;accounts that repeatedly vote on the same targets within minutes&quot; exposes coordinated groups. Clusters above a threshold are reviewed or auto-discounted.</li>
+<li><strong>Vote fuzzing</strong>: displayed up/down counts include noise so attackers cannot measure the effect of each fake vote. The ranking uses the true score.</li>
+<li><strong>Rate limits</strong>: per-account vote limits (e.g. a few hundred per hour), per-IP limits, and a lower budget for new or low-karma accounts.</li>
+</ul>
+<h2 id="section-5">Anti-Spam</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Mechanism</th>
+<th>Example threshold</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Account</td>
+<td>Minimum age and karma per subreddit (set by mods via AutoModerator)</td>
+<td>7 days, 10 karma</td>
+</tr>
+<tr>
+<td>Rate</td>
+<td>Posting and commenting limits that relax as trust grows</td>
+<td>New account: 1 post per 10 min</td>
+</tr>
+<tr>
+<td>Content</td>
+<td>Link domain reputation, URL shortener expansion, duplicate detection</td>
+<td>Block known phishing domains</td>
+</tr>
+<tr>
+<td>ML</td>
+<td>Spam classifier over text, links, account features</td>
+<td>Score &gt; 0.9 auto-remove; 0.6-0.9 mod queue</td>
+</tr>
+<tr>
+<td>Response</td>
+<td>Shadow ban: spammer&#39;s content is visible only to themselves</td>
+<td>Avoids teaching spammers what triggered detection</td>
+</tr>
+</tbody></table>
+<h2 id="section-6">Content Moderation</h2>
 <ul>
-<li>Subreddit moderators: Hierarchical permissions</li>
-<li>Post visibility: Public, private subreddits</li>
-<li>User blocking: Prevent interactions</li>
-<li>Shadow banning: Hide content from spammers</li>
+<li><strong>AutoModerator</strong>: per-subreddit YAML rules evaluated synchronously on submit (keyword filters, account requirements, flair rules).</li>
+<li><strong>Mod queue</strong>: reported and filtered items, sorted by report count and classifier score.</li>
+<li><strong>User reports</strong>: rate-limited per user to prevent report-spam; reports from users whose reports are usually upheld are weighted higher.</li>
+<li><strong>Safety classifiers</strong>: hash matching against known illegal imagery (industry hash lists), plus classifiers for harassment and violent content, routed to trained staff.</li>
+<li><strong>Moderation actions</strong>: remove, approve, lock, ban (temporary or permanent), mute (blocks mod mail), and sticky posts. All are recorded in the mod log.</li>
 </ul>
-<h2 id="section-2">Data Encryption</h2>
+<h2 id="section-7">Data Encryption</h2>
 <ul>
-<li>At rest: AES-256 for all data</li>
-<li>In transit: TLS 1.3 for all connections</li>
-<li>Passwords: bcrypt with salt</li>
-<li>API keys: Encrypted in database</li>
+<li><strong>In transit</strong>: TLS 1.3 everywhere, HSTS with preload, and mTLS between internal services.</li>
+<li><strong>At rest</strong>: AES-256 encryption for databases, backups, and object storage, with keys in a managed KMS and envelope encryption per data store.</li>
+<li><strong>Sensitive fields</strong>: email addresses and IP logs are encrypted at the field level, with access limited to specific services.</li>
+<li><strong>Secrets</strong>: API keys and OAuth client secrets are stored only as hashes; service credentials come from a secrets manager and are rotated automatically.</li>
 </ul>
-<h2 id="section-3">Privacy Compliance</h2>
+<h2 id="section-8">Privacy</h2>
+<p>Reddit&#39;s privacy model starts from pseudonymity, so collecting less data is the strongest protection.</p>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Visibility</th>
+<th>Retention</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Username, posts, comments</td>
+<td>Public</td>
+<td>Until the user deletes them</td>
+</tr>
+<tr>
+<td>Votes</td>
+<td>Private to the voter; only aggregates are public</td>
+<td>Raw votes ~1 year, then aggregated</td>
+</tr>
+<tr>
+<td>Email address</td>
+<td>Private; optional at signup</td>
+<td>Life of the account</td>
+</tr>
+<tr>
+<td>IP addresses, device data</td>
+<td>Private; used for security</td>
+<td>~100 days, then deleted or aggregated</td>
+</tr>
+<tr>
+<td>Private messages / chat</td>
+<td>Participants only</td>
+<td>Until deleted; admin access audited</td>
+</tr>
+</tbody></table>
 <ul>
-<li>GDPR: Data export, deletion, portability</li>
-<li>CCPA: Opt-out of data sale</li>
-<li>Data retention: 90 days after deletion</li>
-<li>Anonymization: Remove PII from analytics</li>
+<li><strong>GDPR/CCPA</strong>: self-service data export, account deletion, and correction. Deletion removes account identity and anonymizes content authorship (&quot;[deleted]&quot;) within 30 days, and removes data from backups as they expire.</li>
+<li><strong>Logged-out users</strong>: analytics use aggregated and sampled data; advertising personalization requires consent where the law demands it.</li>
+<li><strong>Minors</strong>: minimum age of 13, with stricter defaults for users identified as minors.</li>
+<li><strong>Analytics</strong>: PII is stripped before events reach the data lake; user IDs are pseudonymized with a rotating key.</li>
 </ul>
-<h2 id="section-4">Content Moderation</h2>
+<h2 id="section-9">API Security</h2>
 <ul>
-<li>AutoModerator: Automated rule enforcement</li>
-<li>Mod queue: Human review of flagged content</li>
-<li>User reports: Community-driven moderation</li>
-<li>Admin tools: Site-wide moderation</li>
+<li>Token bucket rate limiting per OAuth client and per user (e.g. 100 requests/minute per client), with <code>X-RateLimit-*</code> headers.</li>
+<li>Required, descriptive <code>User-Agent</code> and registered client IDs, so abusive clients can be blocked individually.</li>
+<li>Input validation and output encoding for Markdown rendering. Rendering uses an allowlist sanitizer, so no raw HTML gets through.</li>
+<li>CSRF protection for cookie-based web sessions; CORS restricted to first-party origins.</li>
 </ul>
-<h3 id="section-5">Moderation Actions</h3>
+<h2 id="section-10">Security Monitoring and Incident Response</h2>
 <ul>
-<li>Remove: Hide rule-breaking content</li>
-<li>Ban: Temporary or permanent</li>
-<li>Mute: Prevent mod mail</li>
-<li>Approve: Override AutoModerator</li>
-<li>Lock: Prevent new comments</li>
+<li><strong>Signals</strong>: login failure spikes, new-account creation bursts per IP range, vote velocity anomalies on single posts, mass-report campaigns, and admin-tool usage outside working patterns.</li>
+<li><strong>Response runbook</strong>: detect → triage by severity → contain (rate-limit, suspend accounts, lock threads) → investigate → remediate → publish a post-mortem.</li>
+<li><strong>Transparency</strong>: a periodic transparency report covers government requests and content removals.</li>
 </ul>
-<h2 id="section-6">Anti-Spam</h2>
+<h2 id="section-11">Interview Talking Points</h2>
 <ul>
-<li>Rate limiting: 10 posts per hour</li>
-<li>Karma threshold: Min karma to post</li>
-<li>Account age: Min 7 days old</li>
-<li>ML detection: Spam classifier (0-1 score)</li>
-<li>Shadow banning: Hide spam without notification</li>
+<li>For Reddit, integrity is the core threat model: vote manipulation and spam matter more than the confidentiality of public content.</li>
+<li>Accept votes quickly, but count them asynchronously with weights, so fraud can be discounted silently.</li>
+<li>Shadow bans and vote fuzzing deny attackers the feedback they need.</li>
+<li>Scope permissions per community, and log every moderator and admin action.</li>
+<li>Pseudonymity plus collecting less data (private votes, optional email, short IP retention) is the strongest privacy protection.</li>
 </ul>
-<h2 id="section-7">Vote Manipulation Prevention</h2>
-<ul>
-<li>Rate limiting: Max 1000 votes per hour</li>
-<li>Vote fuzzing: Add random noise to counts</li>
-<li>IP tracking: Detect multiple accounts</li>
-<li>ML detection: Identify bot patterns</li>
-<li>Delayed counting: Batch updates every 5s</li>
-</ul>
-<h2 id="section-8">API Security</h2>
-<ul>
-<li>Rate limiting: Token bucket algorithm</li>
-<li>API keys: Required for third-party apps</li>
-<li>OAuth scopes: Limited permissions</li>
-<li>Input validation: Sanitize all inputs</li>
-</ul>
-<h2 id="section-9">Security Monitoring</h2>
-<ul>
-<li>Failed login attempts</li>
-<li>Unusual voting patterns</li>
-<li>Suspicious account creation</li>
-<li>API abuse detection</li>
-<li>Automated alerts</li>
-</ul>
-<h2 id="section-10">Incident Response</h2>
-<ul>
-<li>Detection: Automated monitoring</li>
-<li>Triage: Assess severity</li>
-<li>Containment: Isolate affected systems</li>
-<li>Investigation: Root cause analysis</li>
-<li>Remediation: Fix vulnerability</li>
-<li>Post-mortem: Document lessons</li>
-</ul>
-<p>This security framework ensures Reddit protects users and maintains community integrity.</p>
+
+
 
       </article>
 
@@ -183,21 +340,36 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Authentication</a>
-<a href="#section-1" class="toc-link ">Authorization</a>
-<a href="#section-2" class="toc-link ">Data Encryption</a>
-<a href="#section-3" class="toc-link ">Privacy Compliance</a>
-<a href="#section-4" class="toc-link ">Content Moderation</a>
-<a href="#section-5" class="toc-link toc-link--sub">Moderation Actions</a>
-<a href="#section-6" class="toc-link ">Anti-Spam</a>
-<a href="#section-7" class="toc-link ">Vote Manipulation Prevention</a>
-<a href="#section-8" class="toc-link ">API Security</a>
-<a href="#section-9" class="toc-link ">Security Monitoring</a>
-<a href="#section-10" class="toc-link ">Incident Response</a>
+        <a href="#section-0" class="toc-link ">Threat Model</a>
+<a href="#section-1" class="toc-link ">Authentication</a>
+<a href="#section-2" class="toc-link toc-link--sub">Login Risk Scoring</a>
+<a href="#section-3" class="toc-link ">Authorization</a>
+<a href="#section-4" class="toc-link ">Vote Manipulation Defense</a>
+<a href="#section-5" class="toc-link ">Anti-Spam</a>
+<a href="#section-6" class="toc-link ">Content Moderation</a>
+<a href="#section-7" class="toc-link ">Data Encryption</a>
+<a href="#section-8" class="toc-link ">Privacy</a>
+<a href="#section-9" class="toc-link ">API Security</a>
+<a href="#section-10" class="toc-link ">Security Monitoring and Incident Response</a>
+<a href="#section-11" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -1,0 +1,166 @@
+{
+ "slug": "ecommerce-service",
+ "title": "Design an E-commerce Service",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which part of an e-commerce system most needs strong consistency?",
+   "options": [
+    "Product recommendations",
+    "Inventory decrement and order or payment state, to avoid overselling and double charging",
+    "Product review counts",
+    "Search ranking"
+   ],
+   "answer": 1,
+   "explain": "Inventory reservations and payment state must be correct. Catalog, reviews and recommendations can be eventually consistent and heavily cached."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How do you prevent overselling the last unit when 1,000 shoppers check out at once?",
+   "options": [
+    "Check stock in the UI only",
+    "Atomic conditional decrement (UPDATE … SET qty = qty − 1 WHERE qty > 0) or a reservation with a TTL, in the inventory service's database",
+    "Allow overselling and cancel later every time",
+    "Lock the whole products table"
+   ],
+   "answer": 1,
+   "explain": "A conditional update or reservation makes the stock check and decrement atomic per SKU. Reservations expire if payment is not completed."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What is the Saga pattern used for in order processing?",
+   "options": [
+    "Rendering product pages",
+    "Coordinating a multi-service workflow (reserve inventory → charge payment → create shipment) with compensating actions instead of a distributed transaction",
+    "Caching carts",
+    "Search indexing"
+   ],
+   "answer": 1,
+   "explain": "Each step commits locally; on failure, compensations run (release inventory, refund). An orchestrator or events drive the sequence."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "During a flash sale, 20M shoppers visit in one hour and 5% buy. What is the average order rate per second during that hour?",
+   "answer": 278,
+   "tolerance": 0.15,
+   "unit": "orders/sec",
+   "explain": "20M × 0.05 = 1M orders in 3,600 s ≈ 278 orders/sec on average. The first minutes are far spikier, so queue checkout requests and pre-scale."
+  },
+  {
+   "id": "q5",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "Which techniques help survive Black Friday traffic? Select all that apply.",
+   "options": [
+    "A CDN plus aggressive caching for catalog and product pages",
+    "A virtual waiting room or queue in front of checkout",
+    "Turning off all caching to ensure freshness",
+    "Pre-scaling and load testing ahead of the event"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Most traffic is browsing, which cache and CDN absorb. Queues protect checkout; pre-scaling avoids slow autoscaling under sudden load."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Why is the product catalog often stored in a document store or search index rather than only in normalized SQL?",
+   "options": [
+    "SQL cannot store text",
+    "Products have highly variable attributes per category, and read-heavy faceted search fits document and search engines",
+    "Catalogs never change",
+    "To save money only"
+   ],
+   "answer": 1,
+   "explain": "A TV and a T-shirt have different attributes. Document storage plus Elasticsearch for facets and full-text search fits this; orders stay relational."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "Why should \"place order\" accept an idempotency key?",
+   "options": [
+    "To speed up the API",
+    "So a retried request after a timeout does not create a duplicate order or charge",
+    "Because it is required by HTTP",
+    "To track users"
+   ],
+   "answer": 1,
+   "explain": "Clients retry on network failures. The server stores the key with the result and returns the same response for duplicates."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "Where should the shopping cart live?",
+   "options": [
+    "Only in the client",
+    "In a fast key-value store (for example Redis or DynamoDB) keyed by user or session, with durability for logged-in users",
+    "In the orders table",
+    "In the CDN"
+   ],
+   "answer": 1,
+   "explain": "Carts are read and written often and tolerate simple key access; logged-in carts persist across devices."
+  },
+  {
+   "id": "q9",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which practices reduce payment and PCI scope? Select all that apply.",
+   "options": [
+    "Use a payment provider's hosted fields or tokenization so raw card numbers never touch your servers",
+    "Log full card numbers for debugging",
+    "Restrict access to order PII with least privilege",
+    "Use fraud scoring on checkout"
+   ],
+   "answers": [
+    0,
+    2,
+    3
+   ],
+   "explain": "Tokenization keeps card data out of your systems; never log PANs. Least privilege and fraud scoring protect customers."
+  },
+  {
+   "id": "q10",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "Product pages get 500K requests/sec at peak and the CDN plus cache hit ratio is 98%. How many requests per second reach the catalog service?",
+   "answer": 10000,
+   "tolerance": 0.1,
+   "unit": "requests/sec",
+   "explain": "500,000 × (1 − 0.98) = 10,000 requests/sec. At 95% it would be 25,000, so each hit-ratio point matters at peak."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Walk through the checkout flow and say exactly where you would use synchronous calls versus asynchronous events.",
+   "hints": [
+    "What must the user wait for?"
+   ],
+   "answer": "Synchronous (the user waits): validate the cart and price, reserve inventory (atomic, with a TTL) and authorize payment, because the user needs a definitive \"order placed\" or \"declined\".\n\nAsynchronous (events after commit): send the confirmation email, create the fulfillment or shipment, update analytics, recommendations and search popularity, and capture payment at shipment time. Use an outbox pattern so the order commit and the event publish cannot diverge. If authorization fails, release the reservation immediately."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "How would you explain your service boundaries for an e-commerce platform to an interviewer?",
+   "hints": [
+    "Domain-driven design: bounded contexts."
+   ],
+   "answer": "Split by business capability: Catalog (product data, read-heavy, document store plus search), Inventory (stock per SKU per warehouse, strongly consistent), Cart, Order (state machine, relational), Payment (third-party integration, idempotent), Fulfillment and Shipping, User and Account, and Notifications.\n\nEach owns its data; they communicate through APIs for queries and events for state changes. Justify boundaries by different scaling and consistency needs, and acknowledge that a modular monolith is a valid starting point."
+  }
+ ]
+}

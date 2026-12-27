@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Resource Allocation</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -85,49 +100,243 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Resource Allocation Service - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
+        <h2 id="section-0">Interview Approach</h2>
+<p>&quot;Design a resource allocator&quot; is deliberately broad. It can mean a cluster scheduler (Borg, Kubernetes, YARN), a license or quota service, or a cloud capacity system. The first job is to narrow it down. Suggested time split for a 45-minute interview:</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Time</th>
+<th>Goal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Clarify</td>
+<td>5 min</td>
+<td>Resource types, tenants, latency, fairness vs priority</td>
+</tr>
+<tr>
+<td>Estimate</td>
+<td>5 min</td>
+<td>Nodes, requests/sec, state size, churn</td>
+</tr>
+<tr>
+<td>High-level design</td>
+<td>10 min</td>
+<td>Admission → queue → scheduler → state store → node agents</td>
+</tr>
+<tr>
+<td>Deep dives</td>
+<td>20 min</td>
+<td>Concurrency, fairness, preemption, gang scheduling, failures</td>
+</tr>
+<tr>
+<td>Wrap-up</td>
+<td>5 min</td>
+<td>Trade-offs, extensions, metrics</td>
+</tr>
+</tbody></table>
 <h3 id="section-1">Problem Clarification</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">Key</span> <span class="hljs-type">Questions</span>:
-- <span class="hljs-comment">&quot;What types of resources are we allocating?&quot;</span>
-- <span class="hljs-comment">&quot;How many tenants and applications?&quot;</span>
-- <span class="hljs-comment">&quot;What&#x27;s the allocation latency requirement?&quot;</span>
-- <span class="hljs-comment">&quot;Do we need fairness or priority-based allocation?&quot;</span>
-- <span class="hljs-comment">&quot;How do we handle resource contention?&quot;</span></code></pre></div><h3 id="section-2">High-Level Design</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">&quot;I&#x27;ll design a resource allocation system with</span><span class="hljs-punctuation">:
-</span>
-<span class="hljs-attribute">1. Components</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Allocation manager (scheduling)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Resource tracker (state)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Quota enforcer (limits)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Metrics collector (usage)</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Key Questions:
+- &quot;What resources are we allocating? CPU/memory only, or GPUs, licenses, IPs?&quot;
+- &quot;Are requests short-lived tasks, long-running services, or both?&quot;
+- &quot;How many tenants, and do they have guaranteed capacity?&quot;
+- &quot;What&#x27;s the allocation latency requirement? Synchronous or async?&quot;
+- &quot;Is fairness or strict priority more important? Can we preempt?&quot;
+- &quot;Do some jobs need all-or-nothing placement (gang scheduling)?&quot;
+- &quot;Single cluster or multi-region?&quot;</code></pre></div><h3 id="section-2">Back-of-the-Envelope</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Nodes:              50,000
+Resource dimensions:  ~6 per node (CPU, memory, GPU, disk, network, custom)
+Allocations live:   ~2M (≈40 per node)
+State size:         2M × ~1 KB ≈ 2 GB → fits in memory on each scheduler
+Allocation rate:    1,000/sec avg, 10,000/sec peak
+Heartbeats:         50,000/sec → must NOT go through the consensus store</code></pre></div><p>Two things to point out: the whole cluster state fits in memory, so schedulers can decide locally; and heartbeat volume would overwhelm etcd, so it needs a separate path.</p>
+<h3 id="section-3">High-Level Design</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">&quot;I&#x27;ll design it as an admission + scheduling pipeline:
 
-<span class="hljs-attribute">2. Scheduling</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Fair share within priority levels</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Preemption for critical tasks</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Anti-starvation mechanisms</span>
+1. API gateway authenticates and rate-limits per tenant.
+2. Admission controller validates requests and checks hierarchical quotas.
+3. Scheduling queues order work by priority band, then by DRF fair share,
+   with aging to prevent starvation.
+4. Sharded schedulers filter and score nodes using an in-memory cache,
+   then commit with compare-and-swap on the node&#x27;s resource version.
+5. etcd is the source of truth; node agents watch it and enforce limits.
+6. Side controllers handle preemption, rebalancing, and reservations.
+7. PostgreSQL stores history for chargeback; Prometheus holds usage metrics.&quot;</code></pre></div><h2 id="section-4">Deep-Dive Topics</h2>
+<h3 id="section-5">1. Concurrency: Preventing Double Allocation</h3>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>How</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Single scheduler</td>
+<td>One process makes all decisions</td>
+<td>Simple, no conflicts</td>
+<td>Throughput ceiling, single point of failure</td>
+</tr>
+<tr>
+<td>Pessimistic locking</td>
+<td>Lock node before allocation</td>
+<td>Correct</td>
+<td>Lock contention; deadlock risk</td>
+</tr>
+<tr>
+<td>Optimistic CAS (Omega)</td>
+<td>Decide on cached state, commit if version unchanged</td>
+<td>High throughput, horizontal scaling</td>
+<td>Retries on conflict</td>
+</tr>
+<tr>
+<td>Partitioned resources</td>
+<td>Each scheduler owns a disjoint node set</td>
+<td>No conflicts</td>
+<td>Fragmentation; poor global packing</td>
+</tr>
+</tbody></table>
+<p>The expected senior answer is optimistic concurrency with retry, plus a note on conflict rates. Conflicts stay low (a few percent) as long as schedulers score with some randomness instead of all picking the same &quot;best&quot; node.</p>
+<h3 id="section-6">2. Fairness</h3>
+<ul>
+<li><strong>Max-min fairness</strong>: maximize the minimum allocation; works for one resource type.</li>
+<li><strong>Weighted fair share</strong>: tenants get capacity proportional to weights.</li>
+<li><strong>Dominant Resource Fairness (DRF)</strong>: for multiple resource types. A tenant using 30% of CPU and 10% of memory has a dominant share of 30%. Serve the tenant with the lowest dominant share next.</li>
+<li>Measure with <strong>Jain&#39;s fairness index</strong>: <code>(Σx)² / (n · Σx²)</code>, which ranges from 1/n to 1. The target in the problem statement is &gt; 0.95.</li>
+</ul>
+<h3 id="section-7">3. Priority and Preemption</h3>
+<ul>
+<li>Define priority bands such as <code>production &gt; batch &gt; best-effort</code>.</li>
+<li>Preempt only lower bands, and only burst usage above a tenant&#39;s guarantee.</li>
+<li>Choose victims to minimize cost: fewest evictions, lowest priority, least work lost.</li>
+<li>Send graceful eviction notices (e.g. a 30 s termination period) so jobs can checkpoint.</li>
+<li>Respect disruption budgets: never evict more than N replicas of one service at once.</li>
+</ul>
+<h3 id="section-8">4. Gang Scheduling</h3>
+<ul>
+<li>Distributed training needs, for example, 64 GPUs at once. Partial placement wastes the GPUs already held.</li>
+<li>Reserve capacity atomically: tentatively hold all members, then commit together, or release all.</li>
+<li>Avoid deadlock where two gangs each hold half the cluster: order gang admission and set a reservation timeout.</li>
+<li>Use <strong>backfilling</strong> to run short jobs in the gaps while a gang waits.</li>
+</ul>
+<h3 id="section-9">5. Bin Packing and Fragmentation</h3>
+<ul>
+<li>Scoring trade-off: <strong>pack</strong> (better utilization, frees whole nodes for big jobs) vs <strong>spread</strong> (better fault tolerance, less noisy-neighbor impact).</li>
+<li>GPU-specific: prefer nodes where GPUs share NVLink or the same PCIe switch.</li>
+<li>Run a periodic descheduler to consolidate fragmented capacity.</li>
+</ul>
+<h3 id="section-10">6. Failure Handling</h3>
+<ul>
+<li>Scheduler crash: uncommitted reservations are lost from memory only; requests re-queue.</li>
+<li>etcd quorum loss: stop new allocations, keep existing workloads running.</li>
+<li>Node partition: wait a grace period before rescheduling, or you risk running the same workload twice.</li>
+</ul>
+<h2 id="section-11">Common Follow-up Questions</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Strong answer outline</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;How do you schedule 10K pods/sec?&quot;</td>
+<td>Shard schedulers, sample nodes during filtering, cache scores, commit optimistically, batch watch updates</td>
+</tr>
+<tr>
+<td>&quot;How do you support future reservations?&quot;</td>
+<td>Interval tree per resource pool; admission checks overlap; reserved capacity is usable by preemptible jobs until the window starts</td>
+</tr>
+<tr>
+<td>&quot;How do you overcommit safely?&quot;</td>
+<td>Allocate on requests, limit on actual usage; overcommit CPU (compressible) more than memory (not compressible); evict best-effort first under pressure</td>
+</tr>
+<tr>
+<td>&quot;How do you do multi-region?&quot;</td>
+<td>Independent regional allocators; a global layer only routes requests and enforces global quotas with leases of capacity per region</td>
+</tr>
+<tr>
+<td>&quot;How do you bill tenants?&quot;</td>
+<td>Stream allocation start/stop events to PostgreSQL; charge <code>resource × time</code>, at a different rate for guaranteed vs burst</td>
+</tr>
+<tr>
+<td>&quot;How do you allocate software licenses?&quot;</td>
+<td>Same model with a counted resource; leases with TTL and heartbeat renewal so crashed clients return licenses</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Common Mistakes</h2>
+<h3 id="section-13">❌ Don&#39;t Say:</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">&quot;First-come-first-served is always fair&quot;
+→ Large requests block everyone; small tenants starve
 
-<span class="hljs-attribute">3. Storage</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Redis for fast state</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">PostgreSQL for history</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Prometheus for metrics&quot;</span></code></pre></div><h3 id="section-3">Key Points to Emphasize</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">✓ Fair resource distribution
-✓ Starvation prevention
-✓ High utilization (&gt;<span class="hljs-number">80%</span>)
-✓ Low latency (&lt;<span class="hljs-number">100ms</span>)
-✓ Multi-tenant <span class="hljs-attribute">isolation</span>
-✓ Quota enforcement</code></pre></div><h2 id="section-4">Common Mistakes</h2>
-<h3 id="section-5">❌ Don&#39;t Say:</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">&quot;First-come-first-served is always fair&quot;</span>
-→ Can cause starvation
+&quot;We don&#x27;t need preemption&quot;
+→ Production cannot get capacity when batch fills the cluster
 
-<span class="hljs-string">&quot;We don&#x27;t need preemption&quot;</span>
-→ <span class="hljs-keyword">Critical</span> for priority tasks</code></pre></div><h3 id="section-6">✅ Do Say:</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">&quot;Fair share with aging prevents starvation&quot;</span>
-→ <span class="hljs-keyword">Shows </span>understanding of fairness
+&quot;Store heartbeats in etcd&quot;
+→ 50K writes/sec overwhelms the consensus store
 
-<span class="hljs-string">&quot;Preemption enables priority guarantees&quot;</span>
-→ Demonstrates production awareness</code></pre></div><p>This guide prepares you for resource allocation system interviews.</p>
+&quot;Lock the whole cluster for each allocation&quot;
+→ Serializes scheduling; cannot reach thousands per second
+
+&quot;Place gang members one at a time&quot;
+→ Partial gangs hold resources and can deadlock</code></pre></div><h3 id="section-14">✅ Do Say:</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">&quot;Fair share with aging prevents starvation&quot;
+→ Understands fairness and its failure mode
+
+&quot;Optimistic concurrency with CAS on resource versions&quot;
+→ Knows how modern shared-state schedulers scale
+
+&quot;Guaranteed quota is protected; burst usage is preemptible&quot;
+→ Can raise utilization without breaking guarantees
+
+&quot;DRF handles multiple resource types&quot;
+→ Goes beyond single-resource fairness
+
+&quot;Control-plane failure stops new allocations, not running work&quot;
+→ Production awareness</code></pre></div><h2 id="section-15">Evaluation Rubric</h2>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>What the interviewer sees</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Junior</td>
+<td>Single allocator with a database table; FIFO queue</td>
+</tr>
+<tr>
+<td>Mid</td>
+<td>Quotas, priority queue, basic preemption, a replicated store</td>
+</tr>
+<tr>
+<td>Senior</td>
+<td>Optimistic concurrency, DRF, gang scheduling, hierarchical quotas, failure handling</td>
+</tr>
+<tr>
+<td>Staff</td>
+<td>Utilization economics, overcommit policy, multi-region capacity, fleet-wide fragmentation strategy</td>
+</tr>
+</tbody></table>
+<h2 id="section-16">Quick Reference Numbers</h2>
+<ul>
+<li>Simple scheduling P99: &lt; 50 ms; gang scheduling P99: &lt; 2 s</li>
+<li>Quota check: &lt; 10 ms (in-memory)</li>
+<li>Heartbeat interval: 1 s; node unhealthy after ~40 s of silence</li>
+<li>Target utilization: &gt; 80%; fairness (Jain): &gt; 0.95</li>
+<li>Optimistic conflict rate: aim for &lt; 5%</li>
+</ul>
+<h2 id="section-17">Interview Talking Points</h2>
+<ul>
+<li>Narrow the problem first: which resources, which workloads, fairness or priority.</li>
+<li>Show that state fits in memory, then explain why commits still go through consensus.</li>
+<li>Spend deep-dive time on concurrency, fairness, and preemption; those carry the senior signal.</li>
+<li>Close with failure behavior and how utilization is measured and improved.</li>
+</ul>
+
+
 
       </article>
 
@@ -143,15 +352,40 @@
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Interview Approach</a>
 <a href="#section-1" class="toc-link toc-link--sub">Problem Clarification</a>
-<a href="#section-2" class="toc-link toc-link--sub">High-Level Design</a>
-<a href="#section-3" class="toc-link toc-link--sub">Key Points to Emphasize</a>
-<a href="#section-4" class="toc-link ">Common Mistakes</a>
-<a href="#section-5" class="toc-link toc-link--sub">❌ Don&#39;t Say:</a>
-<a href="#section-6" class="toc-link toc-link--sub">✅ Do Say:</a>
+<a href="#section-2" class="toc-link toc-link--sub">Back-of-the-Envelope</a>
+<a href="#section-3" class="toc-link toc-link--sub">High-Level Design</a>
+<a href="#section-4" class="toc-link ">Deep-Dive Topics</a>
+<a href="#section-5" class="toc-link toc-link--sub">1. Concurrency: Preventing Double Allocation</a>
+<a href="#section-6" class="toc-link toc-link--sub">2. Fairness</a>
+<a href="#section-7" class="toc-link toc-link--sub">3. Priority and Preemption</a>
+<a href="#section-8" class="toc-link toc-link--sub">4. Gang Scheduling</a>
+<a href="#section-9" class="toc-link toc-link--sub">5. Bin Packing and Fragmentation</a>
+<a href="#section-10" class="toc-link toc-link--sub">6. Failure Handling</a>
+<a href="#section-11" class="toc-link ">Common Follow-up Questions</a>
+<a href="#section-12" class="toc-link ">Common Mistakes</a>
+<a href="#section-13" class="toc-link toc-link--sub">❌ Don&#39;t Say:</a>
+<a href="#section-14" class="toc-link toc-link--sub">✅ Do Say:</a>
+<a href="#section-15" class="toc-link ">Evaluation Rubric</a>
+<a href="#section-16" class="toc-link ">Quick Reference Numbers</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

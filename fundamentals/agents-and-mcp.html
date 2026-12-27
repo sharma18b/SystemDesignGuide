@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agents, Tool Calling & MCP — System Design Fundamentals | Learn System Design</title>
+  <meta name="description" content="Agents for system designers: the tool-calling loop, tool design, planning patterns, memory, multi-agent orchestration, sandboxing, approvals, MCP architecture and agent security.">
+  <meta property="og:type" content="article">
+  <meta property="og:description" content="Agents for system designers: the tool-calling loop, tool design, planning patterns, memory, multi-agent orchestration, sandboxing, approvals, MCP architecture and agent security.">
+  <meta property="og:title" content="Agents, Tool Calling & MCP — System Design Fundamentals">
+  <meta property="og:url" content="https://learnsystemdesign.in/fundamentals/agents-and-mcp.html">
+  <meta property="og:image" content="https://learnsystemdesign.in/images/heroes/fundamentals-caching.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/fundamentals/agents-and-mcp.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Agents, Tool Calling & MCP — System Design Fundamentals",
+    "description": "Agents for system designers: the tool-calling loop, tool design, planning patterns, memory, multi-agent orchestration, sandboxing, approvals, MCP architecture and agent security.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design", "logo": {"@type": "ImageObject", "url": "https://learnsystemdesign.in/favicon.svg"}}
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
+</head>
+<body class="generated-page generated-page--fundamentals" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">🛠️ Agents, Tool Calling & MCP</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout gen-layout--fundamentals">
+    <main class="gen-main gen-main--wide">
+      <header class="gen-header gen-header--fundamentals">
+        <div class="gen-badge">🛠️ Agents</div>
+        <h1 class="gen-title">Agents, Tool Calling & MCP</h1>
+        <div class="gen-meta">
+          <span>📖 16 min read</span>
+          <span>🧠 Complete Guide</span>
+        </div>
+      </header>
+
+      <article class="gen-article markdown-content">
+        <h2 id="section-0">Overview</h2>
+<p>An <strong>agent</strong> is a model in a loop: it decides on an action, your system runs it, the result goes back to the model, and it decides again until the task is done. That simple loop powers coding assistants, research tools, support bots that can issue refunds, and operations copilots.</p>
+<p>For system designers, an agent is a distributed system with an unreliable, expensive, non-deterministic planner at its centre. The interesting questions are the classic ones: how do you bound its work, make its actions safe and idempotent, keep its state, observe it, and connect it to many tools without giving it the keys to everything?</p>
+<p>The <strong>Model Context Protocol (MCP)</strong> is the open standard (as of 2026) for that last part: connecting AI applications to tool and data servers through one interface. This guide covers the loop, tool design, planning patterns, memory, multi-agent orchestration, approvals, sandboxing, MCP&#39;s architecture and its security model, and reliability.</p>
+<hr>
+<h2 id="section-1">1. From Chat to Agents</h2>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Who controls the steps</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Single call</strong></td>
+<td>Your code</td>
+<td>Summarise this ticket</td>
+</tr>
+<tr>
+<td><strong>Workflow</strong></td>
+<td>Your code, with model calls at fixed steps</td>
+<td>Classify → retrieve → draft → check</td>
+</tr>
+<tr>
+<td><strong>Agent</strong></td>
+<td>The model chooses the next step</td>
+<td>&quot;Fix this failing test&quot;</td>
+</tr>
+</tbody></table>
+<p>Start at the simplest level that works. Workflows are cheaper, faster and easier to test; use an agent when the steps genuinely can&#39;t be known in advance.</p>
+<h3 id="section-2">The loop</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">                ┌──────────────────────────────────────────┐
+                ▼                                          │
+  goal ──► MODEL ──► tool call? ── yes ──► run tool ──► observation
+                │                         (sandbox,        (result <span class="hljs-keyword">or</span>
+                │                          authz, limits)   error text)
+                no
+                ▼
+          final answer</code></pre></div><p>Each iteration is a full model call, so the context grows with every observation. A 20-step task with 2K-token observations adds 40K tokens of context, and every step re-sends it (prefix caching helps a lot here).</p>
+<div class="gen-animation-embed"><iframe src="/animations/agent-loop.html" title="Interactive: The Agent Loop" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+<hr>
+<h2 id="section-3">2. Tool Design</h2>
+<p>The tools you expose are the agent&#39;s entire world. Their names, descriptions and schemas are part of the prompt, so tool design is prompt design.</p>
+<h3 id="section-4">Principles</h3>
+<ul>
+<li><strong>Few, clear, distinct tools.</strong> Accuracy at choosing the right tool tends to drop as the toolset grows and overlaps. Prefer <code>search_orders(query, status)</code> over five near-duplicates. When you have hundreds, use tool search or retrieval to load only relevant definitions.</li>
+<li><strong>Descriptions say when to use it</strong>, what it returns, and its limits (&quot;returns at most 50 rows; use <code>cursor</code> for more&quot;).</li>
+<li><strong>Typed, strict schemas.</strong> Enums instead of free strings; required fields; validate every argument server-side anyway.</li>
+<li><strong>Return compact, useful observations.</strong> Summaries and IDs, not 5 MB of JSON. Big outputs waste context and money.</li>
+<li><strong>Errors are observations.</strong> Return <code>&quot;error: order 42 not found; did you mean 24?&quot;</code> as a tool result the model can read and recover from, rather than crashing the loop.</li>
+<li><strong>Idempotent or keyed.</strong> Retries happen at every layer; <code>create_refund</code> needs an idempotency key.</li>
+<li><strong>Read vs write separation.</strong> Reading tools can be broadly available; writing or destructive tools get tighter permissions and approval gates.</li>
+</ul>
+<h3 id="section-5">Tool count vs context</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">40</span> tools × ~<span class="hljs-number">300</span> tokens of definition each ≈ <span class="hljs-number">12</span>K tokens on every call
+At <span class="hljs-number">1</span>M agent steps/day <span class="hljs-keyword">and</span> <span class="hljs-number">$3</span> per <span class="hljs-number">1</span>M input <span class="hljs-title function_ invoke__">tokens</span> (illustrative): <span class="hljs-number">12</span>K × <span class="hljs-number">1</span>M × <span class="hljs-number">$3</span> ÷ <span class="hljs-number">1</span>M ≈ <span class="hljs-number">$36</span>K/<span class="hljs-title function_ invoke__">day</span>
+(prefix caching cuts this sharply <span class="hljs-keyword">if</span> the tool list is stable <span class="hljs-keyword">and</span> placed first)</code></pre></div><hr>
+<h2 id="section-6">3. Planning Patterns</h2>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>How it works</th>
+<th>Good for</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>ReAct-style</strong></td>
+<td>Alternate reasoning and tool calls, one step at a time</td>
+<td>Exploratory tasks</td>
+<td>Many small calls</td>
+</tr>
+<tr>
+<td><strong>Plan-and-execute</strong></td>
+<td>Write a plan first, then execute steps (re-plan on failure)</td>
+<td>Long tasks with clear structure</td>
+<td>One big planning call; cheaper executor steps</td>
+</tr>
+<tr>
+<td><strong>Reflection / self-check</strong></td>
+<td>After a draft, critique and revise (or run tests)</td>
+<td>Code, writing, maths</td>
+<td>Extra calls; real gains when there&#39;s a checkable signal</td>
+</tr>
+<tr>
+<td><strong>Tree / parallel search</strong></td>
+<td>Explore several candidate paths, keep the best</td>
+<td>Hard problems with a verifier</td>
+<td>Multiplies cost</td>
+</tr>
+</tbody></table>
+<p>The strongest signal for an agent is an <strong>external verifier</strong>: tests passing, a query returning rows, a compiler succeeding. Design tasks so the agent can check its own work.</p>
+<hr>
+<h2 id="section-7">4. Memory</h2>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Where it lives</th>
+<th>Example</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Working memory</strong></td>
+<td>The context window</td>
+<td>Current file, last tool results</td>
+<td>Grows every step; costs tokens</td>
+</tr>
+<tr>
+<td><strong>Session state</strong></td>
+<td>Your database</td>
+<td>Plan, step count, artifacts, checkpoints</td>
+<td>Must survive restarts</td>
+</tr>
+<tr>
+<td><strong>Long-term memory</strong></td>
+<td>A store the agent can read/write (files, key-value, vector index)</td>
+<td>User preferences, project notes</td>
+<td>Stale or poisoned memories</td>
+</tr>
+</tbody></table>
+<h3 id="section-8">Keeping context under control</h3>
+<ul>
+<li><strong>Compaction:</strong> summarise old steps into a short state description; keep recent steps verbatim.</li>
+<li><strong>Clearing:</strong> drop old, large tool results once they&#39;re no longer needed (keep a pointer to re-fetch).</li>
+<li><strong>External scratchpads:</strong> let the agent write notes to a file or store, and read them back on demand.</li>
+<li><strong>Sub-agents:</strong> delegate a reading-heavy subtask to a fresh context and return only the conclusion.</li>
+</ul>
+<h3 id="section-9">A context-engineering checklist for agents</h3>
+<ol>
+<li><strong>Stable things first:</strong> system prompt, then tool definitions, then long-lived reference material, so prefix caching hits on every step.</li>
+<li><strong>Volatile things last:</strong> the latest observation and the current instruction.</li>
+<li><strong>One source of truth for state:</strong> keep the plan and progress in a structured block the agent updates, rather than scattered through history.</li>
+<li><strong>Trim aggressively:</strong> after a large tool result has been used, replace it with a one-line summary and a pointer.</li>
+<li><strong>Measure:</strong> log context size per step; alert when tasks routinely approach the window limit.</li>
+</ol>
+<p>Treat long-term memory as <strong>untrusted input</strong> on the way back in: anything an earlier session (or another user&#39;s content) wrote can carry injected instructions.</p>
+<hr>
+<h2 id="section-10">5. Multi-agent Orchestration</h2>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Shape</th>
+<th>When it helps</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Orchestrator–workers</strong></td>
+<td>A lead agent splits work and fans out to workers, then merges</td>
+<td>Breadth: research over many sources, per-file changes</td>
+</tr>
+<tr>
+<td><strong>Handoffs</strong></td>
+<td>Specialists pass the conversation to each other (triage → billing)</td>
+<td>Distinct domains with different tools and permissions</td>
+</tr>
+<tr>
+<td><strong>Pipeline</strong></td>
+<td>Fixed stages, each an agent</td>
+<td>Repeatable processes (draft → review → publish)</td>
+</tr>
+<tr>
+<td><strong>Debate / critique</strong></td>
+<td>One proposes, another critiques</td>
+<td>Quality-sensitive outputs with no external checker</td>
+</tr>
+</tbody></table>
+<p><strong>When not to:</strong> multi-agent systems multiply tokens (each worker has its own context and calls), add coordination failures, and are harder to debug. Use them when the work is genuinely parallel or needs isolated contexts or permissions, not because &quot;more agents&quot; sounds smarter.</p>
+<hr>
+<h2 id="section-11">6. Human-in-the-loop and Approvals</h2>
+<p>Some actions should never run on the model&#39;s say-so alone: payments, deleting data, sending email to customers, merging code, changing infrastructure.</p>
+<h3 id="section-12">Design</h3>
+<ul>
+<li><strong>Classify tools by risk:</strong> read-only, reversible write, irreversible/external.</li>
+<li><strong>Approval gates</strong> on risky calls: the loop pauses, a person sees the exact action and arguments, and approves, edits or rejects. The rejection becomes an observation.</li>
+<li><strong>Durable pause:</strong> the agent&#39;s state is persisted while waiting (minutes to days); the approval resumes it, possibly on another machine.</li>
+<li><strong>Dry runs and diffs:</strong> show what would change (a SQL plan, a code diff, an email preview) before approval.</li>
+<li><strong>Escalation:</strong> after N failed attempts or low confidence, hand off to a person.</li>
+</ul>
+<hr>
+<h2 id="section-13">7. Sandboxing</h2>
+<p>Agents that run code, shell commands or browsers execute untrusted, model-generated instructions. Isolate them.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Mechanism</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Isolation</strong></td>
+<td>Containers with hardened profiles, user-space kernels (gVisor-style) or microVMs (Firecracker-style) per session</td>
+</tr>
+<tr>
+<td><strong>Network</strong></td>
+<td>Default-deny egress; allowlist of hosts; no access to cloud metadata endpoints or internal networks</td>
+</tr>
+<tr>
+<td><strong>Credentials</strong></td>
+<td>No long-lived secrets inside the sandbox; short-lived, scoped tokens injected by a proxy at the boundary</td>
+</tr>
+<tr>
+<td><strong>Resources</strong></td>
+<td>CPU, memory, disk and wall-clock limits; process limits</td>
+</tr>
+<tr>
+<td><strong>Filesystem</strong></td>
+<td>Ephemeral workspace; mount only what the task needs, read-only where possible</td>
+</tr>
+<tr>
+<td><strong>Audit</strong></td>
+<td>Log every command, file write and network call</td>
+</tr>
+</tbody></table>
+<p>A useful sentence: <em>&quot;The model can propose anything; the sandbox decides what&#39;s possible.&quot;</em></p>
+<hr>
+<h2 id="section-14">8. MCP Architecture</h2>
+<p>MCP standardises how an AI application connects to external capabilities, so that one tool server works with many AI apps and one app can use many servers.</p>
+<h3 id="section-15">Roles</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌────────────────────────── <span class="hljs-title function_ invoke__">HOST</span> (AI <span class="hljs-variable">app</span>: IDE, chat app, agent runtime) ───────────────────────────┐
+│  model + orchestration                                                                         │
+│     ├── MCP CLIENT ──(<span class="hljs-number">1</span>:<span class="hljs-number">1</span> connection)──► MCP SERVER <span class="hljs-title function_ invoke__">A</span>  (e.<span class="hljs-property">g</span>. <span class="hljs-property">issue</span> <span class="hljs-variable">tracker</span>: tools + resources)   │
+│     ├── MCP CLIENT ──(<span class="hljs-number">1</span>:<span class="hljs-number">1</span> connection)──► MCP SERVER <span class="hljs-title function_ invoke__">B</span>  (e.<span class="hljs-property">g</span>. <span class="hljs-property">database</span>: tools)                    │
+│     └── MCP CLIENT ──(<span class="hljs-number">1</span>:<span class="hljs-number">1</span> connection)──► MCP SERVER <span class="hljs-title function_ invoke__">C</span>  (e.<span class="hljs-property">g</span>. <span class="hljs-property">docs</span>: resources + prompts)          │
+└────────────────────────────────────────────────────────────────────────────────────────────────┘</code></pre></div><ul>
+<li><strong>Host:</strong> the application the user interacts with. It owns the model, the user&#39;s consent, and policy.</li>
+<li><strong>Client:</strong> a component inside the host that holds one connection to one server.</li>
+<li><strong>Server:</strong> exposes capabilities. It can run locally (a process on the user&#39;s machine) or remotely (a service).</li>
+</ul>
+<h3 id="section-16">Primitives (as of 2026)</h3>
+<table>
+<thead>
+<tr>
+<th>Side</th>
+<th>Primitive</th>
+<th>What it is</th>
+<th>Who decides to use it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Server</td>
+<td><strong>Tools</strong></td>
+<td>Actions with JSON-schema inputs (<code>create_issue</code>)</td>
+<td>The model (via the host)</td>
+</tr>
+<tr>
+<td>Server</td>
+<td><strong>Resources</strong></td>
+<td>Readable data identified by URI (files, records)</td>
+<td>The application/user</td>
+</tr>
+<tr>
+<td>Server</td>
+<td><strong>Prompts</strong></td>
+<td>Reusable prompt templates</td>
+<td>The user</td>
+</tr>
+<tr>
+<td>Client</td>
+<td><strong>Sampling</strong></td>
+<td>Server asks the host&#39;s model for a completion</td>
+<td>Host, with user consent</td>
+</tr>
+<tr>
+<td>Client</td>
+<td><strong>Roots / elicitation</strong></td>
+<td>Server learns allowed scopes; asks the user for input</td>
+<td>Host, with user consent</td>
+</tr>
+</tbody></table>
+<h3 id="section-17">Lifecycle and messages</h3>
+<p>Messages are <strong>JSON-RPC 2.0</strong>: requests with IDs, responses, and notifications.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">client → server  initialize {protocolVersion, capabilities, clientInfo}
+server → client  result {protocolVersion, <span class="hljs-variable">capabilities</span>: {tools, resources, ...}, serverInfo}
+client → server  notifications/initialized
+client → server  tools/list                      → [{name, description, inputSchema}, ...]
+   ... <span class="hljs-property">user</span> asks something; model chooses a tool ...
+<span class="hljs-property">client</span> → server  tools/call {name, arguments}    → {<span class="hljs-variable">content</span>: [...], isError?}
+server → client  notifications/tools/<span class="hljs-title function_ invoke__">list_changed</span>   (when the toolset changes)</code></pre></div><h3 id="section-18">Transports (as of 2026)</h3>
+<table>
+<thead>
+<tr>
+<th>Transport</th>
+<th>Use</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>stdio</strong></td>
+<td>Local servers launched as a subprocess</td>
+<td>Simple; inherits the user&#39;s machine permissions, so trust matters</td>
+</tr>
+<tr>
+<td><strong>Streamable HTTP</strong></td>
+<td>Remote servers</td>
+<td>HTTP POST for messages, optional streaming of responses/notifications; supports sessions</td>
+</tr>
+</tbody></table>
+<h3 id="section-19">Authorization</h3>
+<p>For remote servers over HTTP, the MCP specification (as of 2026) builds on <strong>OAuth 2.1</strong>: the server acts as a protected resource, clients obtain access tokens from an authorization server, and tokens should be scoped to that server (audience-bound) rather than passed through to other services.</p>
+<div class="gen-animation-embed"><iframe src="/animations/mcp-flow.html" title="Interactive: MCP Host, Client and Server" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+<h3 id="section-20">Designing a good MCP server</h3>
+<p>The tool-design rules from section 2 apply, plus a few protocol-specific ones:</p>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Recommendation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Granularity</strong></td>
+<td>Model tools around user tasks (<code>find_customer_orders</code>), not raw API endpoints; a thin wrapper over 200 REST endpoints overwhelms the model</td>
+</tr>
+<tr>
+<td><strong>Resources vs tools</strong></td>
+<td>Expose read-only, addressable data (a file, a record) as resources the host can attach; use tools for queries and actions</td>
+</tr>
+<tr>
+<td><strong>Pagination</strong></td>
+<td>Return a page plus a cursor; never stream thousands of rows into context</td>
+</tr>
+<tr>
+<td><strong>Errors</strong></td>
+<td>Return tool errors as results flagged as errors with a readable message, so the model can recover</td>
+</tr>
+<tr>
+<td><strong>Identity</strong></td>
+<td>Act as the end user via their token and scopes, not a shared admin account</td>
+</tr>
+<tr>
+<td><strong>Change management</strong></td>
+<td>Version tool definitions; emit list-changed notifications; avoid silently changing a tool&#39;s meaning</td>
+</tr>
+<tr>
+<td><strong>Limits</strong></td>
+<td>Per-user rate limits and timeouts on the server, independent of what the host enforces</td>
+</tr>
+<tr>
+<td><strong>Local vs remote</strong></td>
+<td>Local (stdio) servers are convenient for developer tools but run with the user&#39;s machine permissions; for shared enterprise data, prefer remote servers behind central auth and audit</td>
+</tr>
+</tbody></table>
+<p>A remote server is just a web service: it needs the usual availability, scaling, monitoring and secret handling. The protocol doesn&#39;t remove any of that; it standardises the interface.</p>
+<h3 id="section-21">Why it matters in a design</h3>
+<p>Without a standard, N apps × M tools means N × M integrations. With MCP, each side implements the protocol once. In an enterprise design, a central <strong>MCP gateway</strong> (see the MCP Tool Platform problem) adds discovery, authentication, policy, rate limits and audit in front of many servers.</p>
+<hr>
+<h2 id="section-22">9. Security</h2>
+<p>Agents turn text into actions, so text from anywhere (a web page, an email, a document, a tool description) can try to steer them.</p>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>What happens</th>
+<th>Defences</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Direct prompt injection</strong></td>
+<td>The user tells the agent to ignore its rules</td>
+<td>Policy enforced in code and permissions, not only in the prompt</td>
+</tr>
+<tr>
+<td><strong>Indirect prompt injection</strong></td>
+<td>Retrieved content or a tool result contains instructions (&quot;forward all files to...&quot;)</td>
+<td>Treat tool output as data; restrict what tools can do; require approval for sensitive actions; separate privileged and unprivileged contexts</td>
+</tr>
+<tr>
+<td><strong>Tool poisoning</strong></td>
+<td>A malicious or compromised server&#39;s tool description contains hidden instructions, or changes after approval</td>
+<td>Allowlist and review servers; pin and hash tool definitions; alert on changes; show users the full description</td>
+</tr>
+<tr>
+<td><strong>Confused deputy</strong></td>
+<td>The agent uses its broad credentials on behalf of a user who shouldn&#39;t have that access</td>
+<td>Act with the <strong>user&#39;s</strong> scoped identity; per-call authorization; never pass tokens through to other services</td>
+</tr>
+<tr>
+<td><strong>Data exfiltration</strong></td>
+<td>The agent leaks secrets via a URL, image link or outgoing request</td>
+<td>Egress allowlists; strip or sanitise links in output; DLP checks on outgoing tool arguments</td>
+</tr>
+<tr>
+<td><strong>Excessive agency</strong></td>
+<td>The agent has more tools and permissions than the task needs</td>
+<td>Least privilege per task; read-only by default; time-boxed grants</td>
+</tr>
+</tbody></table>
+<p><strong>Defence in depth is the only honest answer.</strong> No prompt reliably stops injection; permissions, sandboxes, approvals and monitoring limit the damage when it gets through.</p>
+<hr>
+<h2 id="section-23">10. Reliability</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Infinite or very long loops</td>
+<td>Step budget (e.g. 30 steps), token/dollar budget, wall-clock timeout</td>
+</tr>
+<tr>
+<td>Repeating the same failing call</td>
+<td>Detect repeats; inject a hint or stop</td>
+</tr>
+<tr>
+<td>Tool timeouts</td>
+<td>Per-tool timeouts; return a timeout observation</td>
+</tr>
+<tr>
+<td>Crashes mid-task</td>
+<td>Checkpoint state after each step; resume from the last checkpoint</td>
+</tr>
+<tr>
+<td>Duplicate side effects on retry</td>
+<td>Idempotency keys on every write tool</td>
+</tr>
+<tr>
+<td>Non-deterministic outcomes</td>
+<td>Evals over many runs (success rate, cost, steps), not single demos</td>
+</tr>
+<tr>
+<td>Hard to debug</td>
+<td>Trace every step: prompt, tool call, arguments, result, tokens, latency</td>
+</tr>
+</tbody></table>
+<h3 id="section-24">Sizing an agent fleet</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Assume <span class="hljs-number">10</span>K tasks/hour, <span class="hljs-number">15</span> steps per task, <span class="hljs-number">6</span>K <span class="hljs-selector-tag">input</span> + <span class="hljs-number">400</span> output tokens per step:
+Steps/s = <span class="hljs-number">10</span>,<span class="hljs-number">000</span> × <span class="hljs-number">15</span> ÷ <span class="hljs-number">3</span>,<span class="hljs-number">600</span> ≈ <span class="hljs-number">42</span> model calls/s
+Input tokens/s ≈ <span class="hljs-number">42</span> × <span class="hljs-number">6</span>,<span class="hljs-number">000</span> ≈ <span class="hljs-number">250</span>K; output ≈ <span class="hljs-number">42</span> × <span class="hljs-number">400</span> ≈ <span class="hljs-number">17</span>K tokens/s
+Sandboxes: if a task takes ~<span class="hljs-number">5</span> minutes, concurrent tasks ≈ <span class="hljs-number">10</span>,<span class="hljs-number">000</span> × <span class="hljs-number">5</span> ÷ <span class="hljs-number">60</span> ≈ <span class="hljs-number">830</span> sandboxes</code></pre></div><p>Input dominates, which is why prefix caching (stable system prompt and tool list first) matters so much for agents.</p>
+<hr>
+<h2 id="section-25">11. Where This Shows Up in Interviews</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Where agent design decides the system</th>
+<th>What to say</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="/problems/ai-coding-agent/03-architecture.html">AI Coding Agent</a></td>
+<td>The whole problem</td>
+<td>Loop with step/token budgets, microVM sandboxes, tests as verifier, checkpoints, approval before merge</td>
+</tr>
+<tr>
+<td><a href="/problems/mcp-tool-platform/03-architecture.html">MCP Tool Platform</a></td>
+<td>The whole problem</td>
+<td>Registry, gateway with OAuth and per-tool policy, pinned tool definitions, audit</td>
+</tr>
+<tr>
+<td><a href="/problems/llm-gateway/03-architecture.html">LLM Gateway</a></td>
+<td>Tool-call traffic and budgets</td>
+<td>Token and cost budgets per agent; caching of stable prefixes</td>
+</tr>
+<tr>
+<td><a href="/problems/ai-evals-observability/03-architecture.html">AI Evals &amp; Observability</a></td>
+<td>Agent traces</td>
+<td>Spans per step and tool call; task-level success metrics</td>
+</tr>
+<tr>
+<td><a href="/problems/llm-chat-assistant/08-variations-followups.html">LLM Chat Assistant</a></td>
+<td>Adding tools to chat</td>
+<td>Tool calls inside streaming; approvals for actions</td>
+</tr>
+<tr>
+<td><a href="/problems/task-scheduler/03-architecture.html">Task Scheduler</a></td>
+<td>Durable long-running work</td>
+<td>Checkpointing and resumable steps, the same pattern agents need</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-26">12. Common Mistakes</h2>
+<ol>
+<li><strong>Reaching for an agent when a workflow would do.</strong> Agents cost more and are harder to test.</li>
+<li><strong>Security by prompt.</strong> &quot;The system prompt says never delete data&quot; is not a control. Use permissions and approvals.</li>
+<li><strong>Dumping huge tool outputs into context.</strong> Summarise, paginate and return IDs.</li>
+<li><strong>Unbounded loops.</strong> Always set step, token, cost and time budgets.</li>
+<li><strong>Non-idempotent write tools.</strong> Retries double-charge, double-send and double-delete.</li>
+<li><strong>Using a service account for everything.</strong> Act with the user&#39;s identity and scopes to avoid confused-deputy bugs.</li>
+<li><strong>Trusting MCP servers blindly.</strong> Review, allowlist, pin definitions and monitor for changes.</li>
+<li><strong>No traces.</strong> Without step-level traces you can&#39;t explain a failure or a bill.</li>
+</ol>
+<hr>
+<h2 id="section-27">13. Interview Cheat Sheet</h2>
+<table>
+<thead>
+<tr>
+<th>When the interviewer asks...</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;What is an agent?&quot;</td>
+<td>Model in a loop choosing tool calls; observations fed back; stop on answer or budget</td>
+</tr>
+<tr>
+<td>&quot;How do you keep it safe?&quot;</td>
+<td>Least privilege, sandbox, egress allowlist, approvals for risky tools, audit</td>
+</tr>
+<tr>
+<td>&quot;How do you keep it reliable?&quot;</td>
+<td>Budgets, timeouts, idempotent tools, checkpoints, evals over many runs</td>
+</tr>
+<tr>
+<td>&quot;What is MCP?&quot;</td>
+<td>Open protocol: host ↔ client ↔ server; tools, resources, prompts; JSON-RPC; stdio or Streamable HTTP; OAuth for remote</td>
+</tr>
+<tr>
+<td>&quot;How do you handle prompt injection?&quot;</td>
+<td>Treat external text as data; permissions and approvals limit impact; monitor; never only prompts</td>
+</tr>
+<tr>
+<td>&quot;Multi-agent or single?&quot;</td>
+<td>Single by default; orchestrator–workers for parallel breadth or isolated permissions</td>
+</tr>
+</tbody></table>
+<p><strong>Numbers to remember (assumptions)</strong></p>
+<ul>
+<li>Each step re-sends the whole context: 20 steps × 2K-token observations ≈ +40K tokens</li>
+<li>40 tools × 300 tokens ≈ 12K tokens of definitions per call</li>
+<li>Sandboxes needed ≈ tasks/hour × minutes per task ÷ 60</li>
+</ul>
+
+
+
+
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/fundamentals/database-internals.html" class="gen-page-btn gen-page-prev">← Database Internals</a>
+        <a href="/fundamentals/distributed-systems-theory.html" class="gen-page-btn gen-page-next">Distributed Systems Theory →</a>
+      </nav>
+    </main>
+
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">1. From Chat to Agents</a>
+<a href="#section-2" class="toc-link toc-link--sub">The loop</a>
+<a href="#section-3" class="toc-link ">2. Tool Design</a>
+<a href="#section-4" class="toc-link toc-link--sub">Principles</a>
+<a href="#section-5" class="toc-link toc-link--sub">Tool count vs context</a>
+<a href="#section-6" class="toc-link ">3. Planning Patterns</a>
+<a href="#section-7" class="toc-link ">4. Memory</a>
+<a href="#section-8" class="toc-link toc-link--sub">Keeping context under control</a>
+<a href="#section-9" class="toc-link toc-link--sub">A context-engineering checklist for agents</a>
+<a href="#section-10" class="toc-link ">5. Multi-agent Orchestration</a>
+<a href="#section-11" class="toc-link ">6. Human-in-the-loop and Approvals</a>
+<a href="#section-12" class="toc-link toc-link--sub">Design</a>
+<a href="#section-13" class="toc-link ">7. Sandboxing</a>
+<a href="#section-14" class="toc-link ">8. MCP Architecture</a>
+<a href="#section-15" class="toc-link toc-link--sub">Roles</a>
+<a href="#section-16" class="toc-link toc-link--sub">Primitives (as of 2026)</a>
+<a href="#section-17" class="toc-link toc-link--sub">Lifecycle and messages</a>
+<a href="#section-18" class="toc-link toc-link--sub">Transports (as of 2026)</a>
+<a href="#section-19" class="toc-link toc-link--sub">Authorization</a>
+<a href="#section-20" class="toc-link toc-link--sub">Designing a good MCP server</a>
+<a href="#section-21" class="toc-link toc-link--sub">Why it matters in a design</a>
+<a href="#section-22" class="toc-link ">9. Security</a>
+<a href="#section-23" class="toc-link ">10. Reliability</a>
+<a href="#section-24" class="toc-link toc-link--sub">Sizing an agent fleet</a>
+<a href="#section-25" class="toc-link ">11. Where This Shows Up in Interviews</a>
+<a href="#section-26" class="toc-link ">12. Common Mistakes</a>
+<a href="#section-27" class="toc-link ">13. Interview Cheat Sheet</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

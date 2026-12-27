@@ -1,0 +1,148 @@
+{
+ "slug": "monitoring-system",
+ "title": "Design a Monitoring and Alerting System",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "There are 10 million active time series, each scraped every 15 seconds. How many samples per second does ingestion handle?",
+   "answer": 666667,
+   "tolerance": 0.2,
+   "unit": "samples/sec",
+   "explain": "10,000,000 / 15 s ≈ 666,667 samples/second. Note that the 100M figure on the page is the series ceiling including churn, not the steady-state active count."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "At ~666,667 samples/second and 16 bytes per raw sample, how much raw sample data is produced per day?",
+   "answer": 922,
+   "tolerance": 0.25,
+   "unit": "GB/day",
+   "explain": "666,667 × 86,400 ≈ 57.6 billion samples/day. 57.6B × 16 bytes ≈ 922 GB/day raw (about 1 TB with overhead). Gorilla-style compression reduces this by roughly 10x on disk."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "10,000 dashboards each have 10 panels and auto-refresh every 30 seconds. What query rate does that create?",
+   "answer": 3333,
+   "tolerance": 0.25,
+   "unit": "queries/sec",
+   "explain": "10,000 × 10 / 30 s ≈ 3,333 queries/second, just from dashboards. Query result caching and recording rules (precomputed aggregates) keep this from overloading the storage tier."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "How do time-series databases like Prometheus compress samples to about 1–2 bytes each?",
+   "options": [
+    "gzip on every individual sample",
+    "Delta-of-delta encoding for timestamps and XOR encoding for float values (Gorilla compression)",
+    "Storing only every 10th sample",
+    "Converting floats to integers"
+   ],
+   "answer": 1,
+   "explain": "Scrape intervals are regular, so delta-of-delta timestamps are mostly zero, and consecutive values are similar, so XOR with the previous value has many leading and trailing zeros. Together they reach about 1.37 bytes per sample."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Which label would most likely cause a cardinality explosion?",
+   "options": [
+    "service=\"checkout\"",
+    "region=\"us-east-1\"",
+    "user_id=\"8c1f...\" on every request metric",
+    "status_code=\"500\""
+   ],
+   "answer": 2,
+   "explain": "Each unique label combination is a new series. A user ID label multiplies series by the number of users, which blows up memory and the index. Per-user data belongs in logs or traces, not metric labels."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What is a key advantage of pull-based collection (the server scrapes targets) over push?",
+   "options": [
+    "Pull works better for short-lived batch jobs",
+    "The server knows when a target is down because the scrape fails, and it controls the ingestion rate",
+    "Pull needs no service discovery",
+    "Pull removes the need for storage"
+   ],
+   "answer": 1,
+   "explain": "A failed scrape is itself a signal (the up metric), and the collector decides how often to scrape, which protects it from overload. Short-lived jobs are the main exception, so they push to a gateway."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "Which techniques help the system scale to long retention and many series? Select all that apply.",
+   "options": [
+    "Shard series across ingesters by a hash of the series labels",
+    "Downsample old data, for example to 1-minute resolution after 15 days",
+    "Store every raw sample forever on SSD",
+    "Precompute expensive queries with recording rules",
+    "Replicate each series to 3 ingesters"
+   ],
+   "answers": [
+    0,
+    1,
+    3,
+    4
+   ],
+   "explain": "Hash sharding spreads load, downsampling cuts long-term storage (1-minute data for a year is far smaller than 15-second data), recording rules make dashboards cheap, and replication protects against ingester loss. Raw data forever on SSD is the expensive mistake."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "An alert rule has \"for: 5m\". What does this do?",
+   "options": [
+    "Sends the alert 5 times",
+    "The condition must stay true for 5 minutes before the alert fires, which reduces flapping",
+    "The alert expires after 5 minutes",
+    "Evaluates the rule every 5 minutes"
+   ],
+   "answer": 1,
+   "explain": "A pending period filters out brief spikes that resolve on their own. The trade-off is slower detection, so critical alerts use short or no pending periods and noisy ones use longer."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "A database outage triggers 300 alerts from many services in one minute. Which Alertmanager feature keeps on-call from receiving 300 pages?",
+   "options": [
+    "Increasing the scrape interval",
+    "Grouping related alerts, plus inhibition rules that suppress downstream alerts while the root-cause alert is firing",
+    "Deleting the alert rules",
+    "Sending everything to email instead of paging"
+   ],
+   "answer": 1,
+   "explain": "Grouping by labels like cluster or service bundles alerts into one notification, and inhibition suppresses \"service X errors\" alerts while \"database down\" is active. Deduplication also removes repeats from replicated rule evaluators."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "09-security-privacy",
+   "q": "Who monitors the monitoring system? How do you make sure you notice when it is broken?",
+   "hints": [
+    "What happens if the alerting pipeline itself fails silently?",
+    "Think about an independent path"
+   ],
+   "answer": "The monitoring system cannot reliably alert on its own failure, because the component that broke may be the one that sends alerts. Run a small, independent meta-monitoring stack, in a different region or account, that scrapes the main system's health metrics: ingestion rate, rule evaluation lag, notification success and storage errors. Add a dead man's switch: an always-firing \"watchdog\" alert that the main system sends every minute to an external service, which pages if the heartbeat stops. Synthetic checks should push a known test metric and verify it can be queried and that a test alert reaches the notification channel end to end. Keep runbooks for operating without dashboards, and treat a silent monitoring outage as a high-severity incident, since it hides every other problem."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "How would you design alerting on an SLO of 99.9% successful requests per 30 days instead of alerting on raw error rate?",
+   "hints": [
+    "What is an error budget?",
+    "Look into burn rate and multiple windows"
+   ],
+   "answer": "A 99.9% SLO over 30 days gives an error budget of 0.1% of requests, about 43 minutes of full outage. Instead of alerting whenever errors exceed a threshold, alert on how fast the budget is being consumed, called the burn rate. A burn rate of 1 uses the budget exactly over 30 days; 14.4 would use 2% of it in one hour. Use multi-window, multi-burn-rate alerts: page when the 1-hour and 5-minute burn rates both exceed 14.4, and open a ticket when the 6-hour and 30-minute rates both exceed 6. The short window makes alerts reset quickly after recovery, and the long window filters out blips. Implement the error ratios as recording rules so evaluation is cheap. This reduces noise while still catching both sudden outages and slow degradations."
+  }
+ ]
+}

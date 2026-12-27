@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Log Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -86,9 +101,17 @@
 
       <div class="gen-animation-embed"><iframe src="/animations/pub-sub.html" title="Interactive: Log Event Pub/Sub Pipeline" loading="lazy" sandbox="allow-scripts" scrolling="no"></iframe></div>
 
+      <div class="gen-animation-embed"><iframe src="/animations/kafka-consumer-groups.html" title="Interactive: Kafka Partitions and Consumer Groups" loading="lazy" sandbox="allow-scripts"></iframe></div>
       <article class="gen-article markdown-content">
-        <h1>Log Analysis System - Architecture</h1>
-<h2 id="section-0">High-Level Architecture</h2>
+        <h2 id="section-0">Architectural Principles</h2>
+<ol>
+<li><strong>Decouple producers from indexers.</strong> Applications must never block or crash because the logging backend is slow.</li>
+<li><strong>Buffer durably at every hop.</strong> Agent disk buffer, then Kafka, then the index. Each layer can absorb the failure of the next.</li>
+<li><strong>Parse once, use many times.</strong> Structure logs early so search, alerting, metrics and archival all share the same parsed event.</li>
+<li><strong>Tier by age.</strong> Recent data is fast and expensive; old data is slow and cheap.</li>
+<li><strong>Isolate tenants and workloads.</strong> One noisy service or one heavy query should not degrade everyone else.</li>
+</ol>
+<h2 id="section-1">High-Level Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 440" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
   <!-- Log Sources -->
   <rect x="130" y="10" width="460" height="50" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
@@ -122,61 +145,138 @@
   <!-- Kibana -->
   <rect x="160" y="395" width="400" height="40" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
   <text x="360" y="420" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">📊 Kibana Dashboard • API • Alert Manager</text>
-</svg><div class="arch-diagram-caption">Log Analysis — ELK Stack Pipeline Architecture</div></div><h2 id="section-1">Components</h2>
-<h3 id="section-2">1. Log Collectors</h3>
+</svg><div class="arch-diagram-caption">Log Analysis — ELK Stack Pipeline Architecture</div></div><h2 id="section-2">Components</h2>
+<h3 id="section-3">1. Collection Agents</h3>
 <ul>
-<li>Filebeat for file-based logs</li>
-<li>Fluentd for container logs</li>
-<li>Logstash for processing</li>
-<li>Cloud-native collectors</li>
+<li><strong>Node-level DaemonSet</strong> (one agent per Kubernetes node) rather than a sidecar per pod. One agent reads every container&#39;s stdout from <code>/var/log/containers</code>, which costs far less memory than thousands of sidecars.</li>
+<li>Agents track <strong>file offsets</strong> (checkpoint files) so that restarts resume where they stopped, and they handle log rotation and truncation.</li>
+<li><strong>Disk-backed buffer</strong>: if the gateway is unreachable, the agent spools to local disk up to a configured cap. When the cap is reached, it drops the lowest-priority logs (DEBUG first) and records a counter of dropped lines.</li>
+<li>Lightweight processing at the edge: multiline joining (stack traces), Kubernetes metadata (namespace, pod, labels), and optional sampling of noisy sources.</li>
 </ul>
-<h3 id="section-3">2. Message Queue</h3>
+<h3 id="section-4">2. Ingest Gateway</h3>
 <ul>
-<li>Kafka for buffering</li>
-<li>Partitioning by source</li>
-<li>Retention for replay</li>
-<li>Backpressure handling</li>
+<li>Authenticates the source (mTLS certificate or API key) and maps it to a <strong>tenant</strong>.</li>
+<li>Enforces per-tenant rate and byte quotas. Over-quota traffic is rejected with <code>429</code>, and agents back off and buffer.</li>
+<li>Performs cheap validation such as size limits, timestamp sanity and required fields.</li>
+<li>Produces to Kafka with <code>acks=all</code> and only then acknowledges the agent. This is the point where delivery becomes durable.</li>
 </ul>
-<h3 id="section-4">3. Processing Pipeline</h3>
+<h3 id="section-5">3. Kafka as the Durability Backbone</h3>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Key</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>logs-raw</td>
+<td>tenant + service</td>
+<td>Unparsed events, replay source</td>
+</tr>
+<tr>
+<td>logs-parsed</td>
+<td>tenant + service</td>
+<td>Structured events for indexing, alerting and tail</td>
+</tr>
+<tr>
+<td>logs-dlq</td>
+<td>—</td>
+<td>Events that failed parsing, kept for inspection</td>
+</tr>
+</tbody></table>
+<p>Kafka gives three properties that an agent-to-index pipe cannot: <strong>absorbing spikes</strong> (indexers consume at their own pace), <strong>fan-out</strong> (index, archive, alerting and tail all read the same stream), and <strong>replay</strong> (re-index after a mapping or parser fix).</p>
+<h3 id="section-6">4. Processing Pipeline</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">logs-raw
+  → detect format (<span class="hljs-type">JSON</span> / logfmt / syslog / nginx / free <span class="hljs-type">text</span>)
+  → parse (<span class="hljs-type">JSON</span> decoder, grok patterns, regex)
+  → normalize (@<span class="hljs-type">timestamp</span> <span class="hljs-keyword">to</span> UTC, <span class="hljs-keyword">level</span> <span class="hljs-keyword">to</span> enum, service <span class="hljs-type">name</span>)
+  → enrich (host → team, region, deploy <span class="hljs-keyword">version</span>; trace_id extraction)
+  → redact (PII patterns, secrets, credit card numbers)
+  → route (tenant → <span class="hljs-keyword">index</span>, retention <span class="hljs-keyword">class</span>, sampling)
+  → logs-parsed</code></pre></div><ul>
+<li>Parsing failures never drop data. The original line is indexed with <code>parse_error: true</code>, plus a copy to the DLQ.</li>
+<li>Redaction happens <strong>before</strong> indexing and archiving, because removing sensitive data from immutable segments and object storage later is very hard.</li>
+</ul>
+<h3 id="section-7">5. Indexing Tier</h3>
 <ul>
-<li>Parse structured/unstructured logs</li>
-<li>Extract fields</li>
-<li>Enrich with metadata</li>
-<li>Filter and transform</li>
+<li><strong>Data streams with time-based backing indexes</strong>, rolled over by size (~50 GB primary shards) or age (1 day).</li>
+<li><strong>Hot nodes</strong> take all writes and recent queries. <strong>Warm nodes</strong> hold read-only, force-merged indexes. The <strong>cold tier</strong> uses searchable snapshots on object storage, cached on demand.</li>
+<li>Dedicated cluster-manager nodes keep cluster state stable. Dedicated coordinating nodes handle scatter-gather so data nodes spend their CPU on searching.</li>
+<li>Large or noisy tenants get their own indexes, which enables per-tenant retention and avoids one tenant&#39;s mapping explosion affecting others.</li>
 </ul>
-<h3 id="section-5">4. Storage</h3>
+<h3 id="section-8">6. Query Service</h3>
 <ul>
-<li>Elasticsearch for indexing</li>
-<li>Tiered storage (hot/warm/cold)</li>
-<li>Index lifecycle management</li>
-<li>Replication and sharding</li>
+<li>Authenticates users (SSO) and applies RBAC by rewriting queries with tenant and index filters.</li>
+<li>Translates a user-friendly query language (for example <code>service:api level:ERROR &quot;timeout&quot;</code>) into the engine&#39;s DSL.</li>
+<li><strong>Federates</strong> across tiers: hot and warm queries run synchronously, while cold or archive queries become async jobs.</li>
+<li>Applies guardrails such as maximum time range, maximum buckets and timeouts, and caches popular dashboard queries.</li>
 </ul>
-<h3 id="section-6">5. Query Layer</h3>
+<h3 id="section-9">7. Stream Alerting and Live Tail</h3>
 <ul>
-<li>Full-text search</li>
-<li>Aggregations</li>
-<li>Real-time streaming</li>
-<li>Saved searches</li>
+<li>Simple threshold alerts (for example &quot;more than 100 ERROR lines from payment-service in 1 minute&quot;) are evaluated <strong>on the stream</strong> from <code>logs-parsed</code>, with no index query at all. That keeps alert latency low and removes hundreds of queries per second from the cluster.</li>
+<li>Live tail subscribes to <code>logs-parsed</code>, filters server-side, and pushes matching events to the browser over WebSocket.</li>
 </ul>
-<h3 id="section-7">6. Visualization</h3>
+<h3 id="section-10">8. Archive</h3>
+<p>An independent consumer writes compressed Parquet files to object storage, partitioned by <code>tenant/date/hour</code>. The archive is the long-term system of record. It serves compliance retention, and it can be queried with Trino/Athena or re-hydrated into the index for investigations.</p>
+<h2 id="section-11">Data Flow</h2>
+<h3 id="section-12">Ingestion Path</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. App writes JSON <span class="hljs-selector-tag">line</span> <span class="hljs-selector-tag">to</span> stdout
+<span class="hljs-number">2</span>. <span class="hljs-attribute">Container</span> runtime writes it <span class="hljs-selector-tag">to</span> <span class="hljs-selector-tag">a</span> node file
+<span class="hljs-number">3</span>. Agent tails the file, adds k8s metadata, batches <span class="hljs-number">1</span> s / <span class="hljs-number">1</span> MB
+<span class="hljs-number">4</span>. Gateway authenticates, checks quota, produces <span class="hljs-selector-tag">to</span> logs-raw
+<span class="hljs-number">5</span>. Processor parses, enriches, redacts, produces <span class="hljs-selector-tag">to</span> logs-parsed
+<span class="hljs-number">6</span>. Indexer bulk-writes <span class="hljs-selector-tag">to</span> the hot index (<span class="hljs-number">5</span>–<span class="hljs-number">10</span> MB bulk requests)
+<span class="hljs-number">7</span>. Refresh (every <span class="hljs-number">5</span> s) makes the document searchable
+   Total: typically <span class="hljs-number">3</span>–<span class="hljs-number">8</span> s from write to searchable</code></pre></div><h3 id="section-13">Query Path</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. User runs: service:checkout level:ERROR last <span class="hljs-number">1</span>h
+<span class="hljs-number">2</span>. Query service checks RBAC, rewrites to DSL with tenant <span class="hljs-attribute">filter</span>
+<span class="hljs-number">3</span>. Coordinator selects indexes whose <span class="hljs-selector-tag">time</span> range overlaps (index pruning)
+<span class="hljs-number">4</span>. Scatter to relevant shards → each returns <span class="hljs-attribute">top</span> hits + partial aggregations
+<span class="hljs-number">5</span>. Gather, merge, sort, return first <span class="hljs-attribute">page</span> in &lt; <span class="hljs-number">1</span> s</code></pre></div><h2 id="section-14">Failure Modes</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Effect</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Indexing cluster slow</td>
+<td>Kafka lag grows</td>
+<td>Logs searchable later, not lost; autoscale indexers</td>
+</tr>
+<tr>
+<td>Kafka unavailable</td>
+<td>Gateway rejects</td>
+<td>Agents buffer to disk</td>
+</tr>
+<tr>
+<td>Parser bug</td>
+<td>Bad fields</td>
+<td>DLQ + replay from logs-raw after fix</td>
+</tr>
+<tr>
+<td>Mapping explosion (too many fields)</td>
+<td>Cluster state bloat</td>
+<td>Field limits, unknown fields stored as unindexed <code>flattened</code></td>
+</tr>
+<tr>
+<td>Hot shard from noisy service</td>
+<td>Slow writes for neighbors</td>
+<td>Per-tenant quotas, dedicated indexes</td>
+</tr>
+</tbody></table>
+<h2 id="section-15">Interview Talking Points</h2>
 <ul>
-<li>Kibana dashboards</li>
-<li>Custom visualizations</li>
-<li>Alerting</li>
-<li>Reporting</li>
+<li>Start with &quot;applications must never be blocked by logging&quot;, and then justify every buffer.</li>
+<li>Explain why Kafka sits between agents and the index: spikes, fan-out and replay.</li>
+<li>Redact before indexing and archiving.</li>
+<li>Evaluate simple alerts on the stream rather than by polling the index.</li>
 </ul>
-<h2 id="section-8">Data Flow</h2>
-<h3 id="section-9">Ingestion</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Collectors read logs
-<span class="hljs-bullet">2.</span> Send to Kafka
-<span class="hljs-bullet">3.</span> Processors consume
-<span class="hljs-bullet">4.</span> Parse and enrich
-<span class="hljs-bullet">5.</span> Index in Elasticsearch</code></pre></div><h3 id="section-10">Query</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> <span class="hljs-keyword">User</span> submits query
-<span class="hljs-number">2.</span> Query coordinator
-<span class="hljs-number">3.</span> Shard-<span class="hljs-keyword">level</span> <span class="hljs-keyword">search</span>
-<span class="hljs-number">4.</span> <span class="hljs-keyword">Aggregate</span> results
-<span class="hljs-number">5.</span> <span class="hljs-keyword">Return</span> <span class="hljs-keyword">to</span> <span class="hljs-keyword">user</span></code></pre></div><p>This architecture provides scalable, reliable log analysis at massive scale.</p>
+
+
 
       </article>
 
@@ -190,21 +290,40 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
-<a href="#section-1" class="toc-link ">Components</a>
-<a href="#section-2" class="toc-link toc-link--sub">1. Log Collectors</a>
-<a href="#section-3" class="toc-link toc-link--sub">2. Message Queue</a>
-<a href="#section-4" class="toc-link toc-link--sub">3. Processing Pipeline</a>
-<a href="#section-5" class="toc-link toc-link--sub">4. Storage</a>
-<a href="#section-6" class="toc-link toc-link--sub">5. Query Layer</a>
-<a href="#section-7" class="toc-link toc-link--sub">6. Visualization</a>
-<a href="#section-8" class="toc-link ">Data Flow</a>
-<a href="#section-9" class="toc-link toc-link--sub">Ingestion</a>
-<a href="#section-10" class="toc-link toc-link--sub">Query</a>
+        <a href="#section-0" class="toc-link ">Architectural Principles</a>
+<a href="#section-1" class="toc-link ">High-Level Architecture</a>
+<a href="#section-2" class="toc-link ">Components</a>
+<a href="#section-3" class="toc-link toc-link--sub">1. Collection Agents</a>
+<a href="#section-4" class="toc-link toc-link--sub">2. Ingest Gateway</a>
+<a href="#section-5" class="toc-link toc-link--sub">3. Kafka as the Durability Backbone</a>
+<a href="#section-6" class="toc-link toc-link--sub">4. Processing Pipeline</a>
+<a href="#section-7" class="toc-link toc-link--sub">5. Indexing Tier</a>
+<a href="#section-8" class="toc-link toc-link--sub">6. Query Service</a>
+<a href="#section-9" class="toc-link toc-link--sub">7. Stream Alerting and Live Tail</a>
+<a href="#section-10" class="toc-link toc-link--sub">8. Archive</a>
+<a href="#section-11" class="toc-link ">Data Flow</a>
+<a href="#section-12" class="toc-link toc-link--sub">Ingestion Path</a>
+<a href="#section-13" class="toc-link toc-link--sub">Query Path</a>
+<a href="#section-14" class="toc-link ">Failure Modes</a>
+<a href="#section-15" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

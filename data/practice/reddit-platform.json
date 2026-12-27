@@ -1,0 +1,152 @@
+{
+ "slug": "reddit-platform",
+ "title": "Design Reddit",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Reddit receives about 500M votes per day. What is the average vote rate per second?",
+   "answer": 5787,
+   "tolerance": 0.15,
+   "unit": "votes/sec",
+   "explain": "500,000,000 / 86,400 ≈ 5,787 votes/sec, with peaks ~3× higher. Votes are the dominant write type."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Reddit's \"hot\" ranking roughly combines which two factors?",
+   "options": [
+    "Comment length and author age",
+    "A logarithm of the net vote score and the post's submission time",
+    "Number of images and subreddit size",
+    "Random noise and author karma"
+   ],
+   "answer": 1,
+   "explain": "Hot score ≈ sign(s)·log10(max(|s|,1)) + time/45000, where s is upvotes minus downvotes. Log scaling means the first votes matter most; the time term steadily favors newer posts."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why are vote counts usually updated asynchronously?",
+   "options": [
+    "Votes are not important",
+    "Vote volume is huge and spiky; buffering through a queue and aggregating avoids hot-row contention while counts stay close to real time",
+    "Databases cannot count",
+    "To hide votes from users"
+   ],
+   "answer": 1,
+   "explain": "A viral post can get thousands of votes per minute. Recording the vote durably, then aggregating counts and recomputing ranks in batches, removes write contention at the cost of a few seconds of staleness."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "How are deeply nested comment trees typically stored and read efficiently?",
+   "options": [
+    "One table per comment depth",
+    "Flat comment rows with parent_id plus a materialized path or ancestor key, fetched by post and assembled into a tree in the application",
+    "A separate database per thread",
+    "As a single JSON blob updated on every reply"
+   ],
+   "answer": 1,
+   "explain": "Flat rows keyed by post_id allow one indexed fetch per thread; a path or parent pointer lets the app build the tree, sort siblings by score, and truncate deep branches with \"load more\"."
+  },
+  {
+   "id": "q5",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "Which practices help serve front-page and popular subreddit listings? Select all that apply.",
+   "options": [
+    "Precompute ranked listings (post IDs) per subreddit and cache them",
+    "Recompute hot scores for every post on every page view",
+    "Serve logged-out users from a CDN or full-page cache",
+    "Cache hydrated post objects separately from listings"
+   ],
+   "answers": [
+    0,
+    2,
+    3
+   ],
+   "explain": "Most traffic is logged-out reading of the same listings, which caches very well. Precomputed listings and object caches avoid recomputing ranks per request."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "Why should voting be idempotent per (user, target)?",
+   "options": [
+    "To reduce payload size",
+    "So retries or double clicks do not count twice; the request sets the vote state (up, down, none) instead of incrementing",
+    "Because REST requires it",
+    "So votes can be anonymous"
+   ],
+   "answer": 1,
+   "explain": "Modeling a vote as \"set my vote to X\" makes retries safe. The server computes the delta from the previous vote state."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "Which technique is commonly used against vote manipulation?",
+   "options": [
+    "Showing exact vote counts instantly",
+    "Vote fuzzing, rate limits and detecting rings of coordinated accounts",
+    "Allowing unlimited votes from new accounts",
+    "Disabling downvotes"
+   ],
+   "answer": 1,
+   "explain": "Fuzzing displayed counts, rate limiting, weighting new or low-trust accounts, and graph analysis of coordinated behavior make manipulation harder to tune and detect."
+  },
+  {
+   "id": "q8",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Each vote record is ~16 bytes. How much storage do 500M votes/day use per year (in TB), before replication?",
+   "answer": 2.92,
+   "tolerance": 0.2,
+   "unit": "TB/year",
+   "explain": "500M × 16 B = 8 GB/day; 8 GB × 365 ≈ 2.92 TB/year. Small per event, but the write rate is what makes votes hard."
+  },
+  {
+   "id": "q9",
+   "type": "multi",
+   "section": "03-architecture",
+   "q": "Which components should consume the \"post created\" event? Select all that apply.",
+   "options": [
+    "Search indexer",
+    "Anti-spam and moderation pipeline",
+    "Listing and ranking service",
+    "The user's password service"
+   ],
+   "answers": [
+    0,
+    1,
+    2
+   ],
+   "explain": "Search, moderation and ranking all react to new posts. Fan-out via an event bus keeps the post write path fast and decoupled."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "A thread goes viral with 50K votes and 2K comments in an hour. What breaks first and how do you protect it?",
+   "hints": [
+    "Think about hot keys: one post, one counter, one comment tree."
+   ],
+   "answer": "The hot spots are the post's vote counter, its comment tree and its cached listing entry. Votes go through a queue and are aggregated per post every few seconds, so the database sees one update instead of thousands. The comment tree is cached and served in pages (top N branches with \"load more\"), with new comments appended to the cache rather than invalidating it.\n\nThe post object is replicated across cache nodes, with request coalescing so that a cache miss triggers one rebuild instead of a stampede. Rate limits and spam filters keep abuse from amplifying the load."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "How would you scope a Reddit design in the first five minutes of an interview?",
+   "hints": [
+    "Pick the core features and explicitly defer others."
+   ],
+   "answer": "Clarify that the core is subreddits, posts, nested comments, voting and ranked listings (hot, new, top). Confirm scale assumptions: ~50M DAU, mostly read traffic, ~500M votes/day. State non-goals: chat, ads, recommendations and live video.\n\nAgree on latency targets (listings under ~200 ms from cache) and consistency (vote counts may lag seconds). Then sketch the read path first, because reads dominate, followed by the vote and comment write paths."
+  }
+ ]
+}

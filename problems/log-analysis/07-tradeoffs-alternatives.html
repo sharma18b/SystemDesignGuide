@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Log Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -85,90 +100,349 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Log Analysis System - Tradeoffs and Alternatives</h1>
-<h2 id="section-0">Storage Engine Tradeoffs</h2>
-<h3 id="section-1">Elasticsearch</h3>
+        <h2 id="section-0">How to Frame Trade-offs in an Interview</h2>
+<p>Every major decision in a log platform trades among four things: <strong>query flexibility</strong>, <strong>cost per GB</strong>, <strong>freshness</strong>, and <strong>operational burden</strong>. Stating which one you are optimizing for, and why, matters more than which product you pick.</p>
+<h2 id="section-1">Storage Engine</h2>
+<h3 id="section-2">Options Compared</h3>
+<table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Model</th>
+<th>Strengths</th>
+<th>Weaknesses</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Elasticsearch / OpenSearch</td>
+<td>Inverted index per field</td>
+<td>Fast full-text and ad-hoc field search, rich aggregations, mature tooling</td>
+<td>High storage overhead, heap tuning, shard management</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>Columnar, sorted, skip indexes</td>
+<td>5–10x cheaper storage, very fast aggregations and filtered scans</td>
+<td>Full-text search relies on Bloom filters; weaker phrase and fuzzy search</td>
+</tr>
+<tr>
+<td>Loki-style (label index + compressed chunks)</td>
+<td>Index only labels; brute-force grep chunks</td>
+<td>Extremely cheap ingestion and storage</td>
+<td>Slow for needle-in-haystack queries without good labels</td>
+</tr>
+<tr>
+<td>Splunk (commercial)</td>
+<td>Proprietary index + SPL</td>
+<td>Powerful query language, enterprise features, support</td>
+<td>Very expensive at high volume, licensing tied to ingest</td>
+</tr>
+<tr>
+<td>Managed cloud logging</td>
+<td>Vendor-run</td>
+<td>No operations, integrated with the cloud provider</td>
+<td>Cost grows quickly with volume; limited tuning and portability</td>
+</tr>
+</tbody></table>
+<h3 id="section-3">When Each Wins</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Need arbitrary full-text search on unstructured logs?   → Inverted <span class="hljs-title function_ invoke__">index</span> (OpenSearch)
+Logs mostly structured, queries mostly filters + aggs?   → <span class="hljs-title function_ invoke__">Columnar</span> (ClickHouse)
+Huge volume, queries always scoped by service/pod?       → Label index + <span class="hljs-title function_ invoke__">chunks</span> (Loki-style)
+Small team, moderate volume, no ops capacity?             → Managed service</code></pre></div><h3 id="section-4">Decision</h3>
+<p><strong>OpenSearch/Elasticsearch for the hot and warm tiers</strong>, because incident debugging depends on fast free-text search over unstructured messages. <strong>Parquet on object storage for the long-term archive</strong>, queried with Trino or Spark, because inverted indexes are too expensive to keep for years.</p>
+<p>For very high-volume structured sources (load balancer and CDN access logs), a <strong>ClickHouse side store</strong> is a reasonable addition: those queries are almost always aggregations, where columnar storage is much faster and cheaper.</p>
+<h2 id="section-5">Schema-on-Write vs. Schema-on-Read</h2>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Description</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Schema-on-write</td>
+<td>Parse and type fields at ingestion</td>
+<td>Fast queries, smaller index, consistent fields</td>
+<td>Parser maintenance; a parser bug requires reprocessing</td>
+</tr>
+<tr>
+<td>Schema-on-read</td>
+<td>Store raw text, extract fields at query time</td>
+<td>Flexible, nothing lost at ingest</td>
+<td>Every query re-parses; slow at scale</td>
+</tr>
+<tr>
+<td>Hybrid</td>
+<td>Parse the common envelope at write; keep raw <code>message</code>; extract ad-hoc fields at query time</td>
+<td>Fast for common queries, flexible for rare ones</td>
+<td>Two code paths to support</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: Hybrid. The envelope (timestamp, level, service, host, trace_id) is parsed at write time, because 90% of queries filter on those fields. Ad-hoc extraction (for example regex over <code>message</code>) is supported at query time with clear cost warnings.</p>
+<h2 id="section-6">Collection Method</h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Pros</th>
+<th>Cons</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Node agent (DaemonSet / host agent)</td>
+<td>One agent per node, low overhead, disk buffering, independent of app</td>
+<td>Must read files or the container runtime log path</td>
+<td>Default for Kubernetes and VMs</td>
+</tr>
+<tr>
+<td>Sidecar per pod</td>
+<td>Per-app configuration and isolation</td>
+<td>Memory and CPU overhead × number of pods</td>
+<td>Apps that log to files inside the container, or need special parsing</td>
+</tr>
+<tr>
+<td>Direct from app (SDK/HTTP)</td>
+<td>No agent; rich structured context</td>
+<td>App must handle buffering and retries, and logs are lost if the app crashes before sending</td>
+<td>Serverless functions, short-lived jobs</td>
+</tr>
+<tr>
+<td>OpenTelemetry Collector</td>
+<td>Vendor-neutral; logs, metrics and traces in one pipeline</td>
+<td>Still maturing for some log sources</td>
+<td>New platforms standardizing on OTel</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: Node-level agents by default, with OTLP ingestion for serverless and SDK-instrumented services. Applications log to stdout as structured JSON.</p>
+<h2 id="section-7">Buffering: Kafka or Direct to Index</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Agents → Kafka → Indexers</th>
+<th>Agents → Indexers</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Spike absorption</td>
+<td>Excellent (days of retention)</td>
+<td>Limited to agent disk buffer</td>
+</tr>
+<tr>
+<td>Fan-out to archive, alerts, tail</td>
+<td>Natural (consumer groups)</td>
+<td>Each consumer needs its own pipeline</td>
+</tr>
+<tr>
+<td>Replay after a parser bug</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Operational cost</td>
+<td>Another distributed system to run</td>
+<td>Simpler</td>
+</tr>
+<tr>
+<td>Latency</td>
+<td>+100–500 ms</td>
+<td>Lowest</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: Kafka. At 100 billion lines a day the extra half second is irrelevant, while replay and spike absorption are essential.</p>
+<h2 id="section-8">Freshness vs. Indexing Cost</h2>
+<table>
+<thead>
+<tr>
+<th><code>refresh_interval</code></th>
+<th>Time to searchable</th>
+<th>Indexing cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1 s</td>
+<td>~1–2 s</td>
+<td>Highest: many tiny segments, heavy merging</td>
+</tr>
+<tr>
+<td>5 s</td>
+<td>~5–8 s</td>
+<td>Moderate (chosen default)</td>
+</tr>
+<tr>
+<td>30 s</td>
+<td>~30–35 s</td>
+<td>Lowest; good for bulk-heavy, low-urgency tenants</td>
+</tr>
+</tbody></table>
+<p>Live tail is served from the stream, not the index, so the index refresh interval can stay at 5 seconds while users still see logs within about one second.</p>
+<h2 id="section-9">Sampling vs. Full Collection</h2>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Keep everything</td>
+<td>Complete forensic record</td>
+<td>Cost scales with the noisiest service</td>
+</tr>
+<tr>
+<td>Uniform sampling</td>
+<td>Simple, predictable cost</td>
+<td>Rare errors may be dropped</td>
+</tr>
+<tr>
+<td>Level-aware sampling (100% WARN/ERROR, 10% INFO, 0% DEBUG in prod)</td>
+<td>Keeps what matters most</td>
+<td>INFO context around an error may be missing</td>
+</tr>
+<tr>
+<td>Trace-aware sampling</td>
+<td>Keeps complete traces for sampled requests</td>
+<td>Requires trace_id propagation</td>
+</tr>
+<tr>
+<td>Dynamic sampling (raise to 100% for a service during an incident)</td>
+<td>Best of both</td>
+<td>More moving parts</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: Level-aware sampling by default. Keep 100% for security and audit tenants (compliance requires completeness), and allow a temporary &quot;full capture&quot; toggle per service during incidents.</p>
+<h2 id="section-10">Multi-Tenancy Model</h2>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Isolation</th>
+<th>Efficiency</th>
+<th>Fit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Shared indexes with a tenant field</td>
+<td>Logical (query filter)</td>
+<td>Highest</td>
+<td>Many small tenants</td>
+</tr>
+<tr>
+<td>Index per tenant</td>
+<td>Strong; per-tenant retention and mappings</td>
+<td>Shard-count heavy</td>
+<td>Medium and large tenants</td>
+</tr>
+<tr>
+<td>Cluster per tenant (cell)</td>
+<td>Strongest; blast-radius isolation</td>
+<td>Lowest</td>
+<td>Regulated or very large tenants</td>
+</tr>
+</tbody></table>
+<p><strong>Decision</strong>: Tiered. Small tenants share indexes, large tenants get dedicated data streams, and regulated tenants get dedicated cells.</p>
+<h2 id="section-11">Build vs. Buy</h2>
+<table>
+<thead>
+<tr>
+<th>Factor</th>
+<th>Self-hosted</th>
+<th>Managed / commercial</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cost at 50 TB/day</td>
+<td>Lower (infrastructure plus a platform team)</td>
+<td>Often several times higher (per-GB pricing)</td>
+</tr>
+<tr>
+<td>Time to value</td>
+<td>Months</td>
+<td>Days</td>
+</tr>
+<tr>
+<td>Control and customization</td>
+<td>Full</td>
+<td>Limited</td>
+</tr>
+<tr>
+<td>Operational burden</td>
+<td>Significant (upgrades, shard management, on-call)</td>
+<td>Vendor&#39;s problem</td>
+</tr>
+<tr>
+<td>Data residency</td>
+<td>Fully controlled</td>
+<td>Depends on vendor regions</td>
+</tr>
+</tbody></table>
+<p>A common middle ground is to self-host the high-volume pipeline and archive, and use a managed service for a curated subset, such as security logs that feed a SIEM.</p>
+<h2 id="section-12">Logs vs. Metrics vs. Traces</h2>
+<p>Logs are the most expensive telemetry per unit of information. Good platform design pushes data to the cheapest signal that answers the question:</p>
 <ul>
-<li>Pros: Full-text search, mature, rich ecosystem</li>
-<li>Cons: Resource intensive, complex operations</li>
-<li>Best for: Full-text search, complex queries</li>
+<li><strong>&quot;How many / how fast?&quot;</strong> Metrics. Pre-aggregated, cheap, fast.</li>
+<li><strong>&quot;Where did this request spend its time?&quot;</strong> Traces, sampled.</li>
+<li><strong>&quot;What exactly happened, with details?&quot;</strong> Logs.</li>
 </ul>
-<h3 id="section-2">ClickHouse</h3>
+<p>Encouraging teams to emit metrics for counters and use logs for context often reduces log volume more than any storage optimization.</p>
+<h2 id="section-13">Summary of Decisions</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Choice</th>
+<th>Main reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hot/warm store</td>
+<td>OpenSearch / Elasticsearch</td>
+<td>Full-text incident search</td>
+</tr>
+<tr>
+<td>Archive</td>
+<td>Parquet on object storage</td>
+<td>Cost over 7 years</td>
+</tr>
+<tr>
+<td>Schema</td>
+<td>Hybrid</td>
+<td>Fast common queries, flexible rare ones</td>
+</tr>
+<tr>
+<td>Collection</td>
+<td>Node agents + OTLP</td>
+<td>Low overhead, durable buffering</td>
+</tr>
+<tr>
+<td>Buffer</td>
+<td>Kafka</td>
+<td>Spikes, fan-out, replay</td>
+</tr>
+<tr>
+<td>Sampling</td>
+<td>Level-aware + incident override</td>
+<td>Cost control without losing errors</td>
+</tr>
+<tr>
+<td>Tenancy</td>
+<td>Shared → dedicated → cell</td>
+<td>Match isolation to tenant size and risk</td>
+</tr>
+</tbody></table>
+<h2 id="section-14">Interview Talking Points</h2>
 <ul>
-<li>Pros: Faster, cheaper, better compression</li>
-<li>Cons: Limited full-text search, less mature for logs</li>
-<li>Best for: Structured logs, analytics</li>
+<li>Name the trade-off axes (flexibility, cost, freshness, operations) before naming products.</li>
+<li>Explain why the archive is not in the inverted index.</li>
+<li>Live tail from the stream decouples user-perceived freshness from index refresh cost.</li>
+<li>Steer data to metrics and traces where possible; logs are the most expensive signal.</li>
 </ul>
-<h3 id="section-3">Splunk</h3>
-<ul>
-<li>Pros: Enterprise features, support, easy to use</li>
-<li>Cons: Very expensive, vendor lock-in</li>
-<li>Best for: Enterprise, budget available</li>
-</ul>
-<p><strong>Decision</strong>: Elasticsearch for full-text search capabilities</p>
-<h2 id="section-4">Collection Method Tradeoffs</h2>
-<h3 id="section-5">Agent-based (Filebeat)</h3>
-<ul>
-<li>Pros: Lightweight, reliable, handles backpressure</li>
-<li>Cons: Requires deployment, configuration</li>
-<li>Use when: File-based logs, need reliability</li>
-</ul>
-<h3 id="section-6">Sidecar (Fluentd)</h3>
-<ul>
-<li>Pros: Container-native, flexible routing</li>
-<li>Cons: Resource overhead per pod</li>
-<li>Use when: Kubernetes, need flexibility</li>
-</ul>
-<h3 id="section-7">Direct API</h3>
-<ul>
-<li>Pros: Simple, no agent needed</li>
-<li>Cons: Application dependency, no buffering</li>
-<li>Use when: Application can handle failures</li>
-</ul>
-<p><strong>Decision</strong>: Agent-based for reliability</p>
-<h2 id="section-8">Processing Tradeoffs</h2>
-<h3 id="section-9">Stream Processing (Logstash)</h3>
-<ul>
-<li>Pros: Real-time, flexible pipelines</li>
-<li>Cons: Resource intensive, complex</li>
-<li>Use when: Need transformations, enrichment</li>
-</ul>
-<h3 id="section-10">Batch Processing</h3>
-<ul>
-<li>Pros: Efficient, simpler</li>
-<li>Cons: Higher latency</li>
-<li>Use when: Latency acceptable, cost-sensitive</li>
-</ul>
-<p><strong>Decision</strong>: Stream for real-time requirements</p>
-<h2 id="section-11">Alternative Approaches</h2>
-<h3 id="section-12">Managed Services</h3>
-<p><strong>AWS CloudWatch, Datadog</strong></p>
-<ul>
-<li>Pros: No operations, integrated</li>
-<li>Cons: High cost, vendor lock-in</li>
-<li>Best for: Small scale, AWS-native</li>
-</ul>
-<p><strong>Self-hosted ELK</strong></p>
-<ul>
-<li>Pros: Full control, lower cost at scale</li>
-<li>Cons: Operational burden</li>
-<li>Best for: Large scale, specific needs</li>
-</ul>
-<h3 id="section-13">Sampling vs Full Collection</h3>
-<p><strong>Full Collection</strong></p>
-<ul>
-<li>Pros: Complete data, no blind spots</li>
-<li>Cons: High cost, more storage</li>
-<li>Use when: Need all logs, compliance</li>
-</ul>
-<p><strong>Sampling</strong></p>
-<ul>
-<li>Pros: Lower cost, reduced volume</li>
-<li>Cons: May miss issues</li>
-<li>Use when: High volume, trends sufficient</li>
-</ul>
-<p><strong>Decision</strong>: Full for errors, sampling for info logs</p>
-<p>These tradeoffs guide architectural decisions for log analysis systems.</p>
+
+
 
       </article>
 
@@ -182,24 +456,39 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Storage Engine Tradeoffs</a>
-<a href="#section-1" class="toc-link toc-link--sub">Elasticsearch</a>
-<a href="#section-2" class="toc-link toc-link--sub">ClickHouse</a>
-<a href="#section-3" class="toc-link toc-link--sub">Splunk</a>
-<a href="#section-4" class="toc-link ">Collection Method Tradeoffs</a>
-<a href="#section-5" class="toc-link toc-link--sub">Agent-based (Filebeat)</a>
-<a href="#section-6" class="toc-link toc-link--sub">Sidecar (Fluentd)</a>
-<a href="#section-7" class="toc-link toc-link--sub">Direct API</a>
-<a href="#section-8" class="toc-link ">Processing Tradeoffs</a>
-<a href="#section-9" class="toc-link toc-link--sub">Stream Processing (Logstash)</a>
-<a href="#section-10" class="toc-link toc-link--sub">Batch Processing</a>
-<a href="#section-11" class="toc-link ">Alternative Approaches</a>
-<a href="#section-12" class="toc-link toc-link--sub">Managed Services</a>
-<a href="#section-13" class="toc-link toc-link--sub">Sampling vs Full Collection</a>
+        <a href="#section-0" class="toc-link ">How to Frame Trade-offs in an Interview</a>
+<a href="#section-1" class="toc-link ">Storage Engine</a>
+<a href="#section-2" class="toc-link toc-link--sub">Options Compared</a>
+<a href="#section-3" class="toc-link toc-link--sub">When Each Wins</a>
+<a href="#section-4" class="toc-link toc-link--sub">Decision</a>
+<a href="#section-5" class="toc-link ">Schema-on-Write vs. Schema-on-Read</a>
+<a href="#section-6" class="toc-link ">Collection Method</a>
+<a href="#section-7" class="toc-link ">Buffering: Kafka or Direct to Index</a>
+<a href="#section-8" class="toc-link ">Freshness vs. Indexing Cost</a>
+<a href="#section-9" class="toc-link ">Sampling vs. Full Collection</a>
+<a href="#section-10" class="toc-link ">Multi-Tenancy Model</a>
+<a href="#section-11" class="toc-link ">Build vs. Buy</a>
+<a href="#section-12" class="toc-link ">Logs vs. Metrics vs. Traces</a>
+<a href="#section-13" class="toc-link ">Summary of Decisions</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

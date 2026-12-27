@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Tracing</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -85,49 +100,234 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Tracing System - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
+        <h2 id="section-0">Interview Approach</h2>
+<p>A strong answer for distributed tracing moves through five phases in about 45 minutes. The most common failure is spending 20 minutes on the span schema and never discussing sampling, which is where the interesting trade-offs are.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Time</th>
+<th>Goal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Clarify requirements</td>
+<td>5 min</td>
+<td>Scale, overhead budget, retention, query needs</td>
+</tr>
+<tr>
+<td>Estimate</td>
+<td>5 min</td>
+<td>Spans/sec generated vs stored, storage per day</td>
+</tr>
+<tr>
+<td>High-level design</td>
+<td>10 min</td>
+<td>Pipeline from SDK to storage to UI</td>
+</tr>
+<tr>
+<td>Deep dives</td>
+<td>20 min</td>
+<td>Sampling, context propagation, storage, trace assembly</td>
+</tr>
+<tr>
+<td>Wrap-up</td>
+<td>5 min</td>
+<td>Failure modes, extensions, trade-offs</td>
+</tr>
+</tbody></table>
 <h3 id="section-1">Problem Clarification</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">Key</span> <span class="hljs-type">Questions</span>:
-- <span class="hljs-comment">&quot;How many services and requests per second?&quot;</span>
-- <span class="hljs-comment">&quot;What&#x27;s the acceptable overhead on applications?&quot;</span>
-- <span class="hljs-comment">&quot;How long should we retain trace data?&quot;</span>
-- <span class="hljs-comment">&quot;Do we need real-time or batch processing?&quot;</span>
-- <span class="hljs-comment">&quot;What&#x27;s the sampling strategy?&quot;</span></code></pre></div><h3 id="section-2">High-Level Design</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">&quot;I&#x27;ll design a distributed tracing system with</span><span class="hljs-punctuation">:
-</span>
-<span class="hljs-attribute">1. Components</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Tracing agents (instrumentation)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Collectors (ingestion)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Processors (enrichment)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Storage (Cassandra + Elasticsearch)</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Query API (search and visualization)</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Key Questions:
+- &quot;How many services, and what&#x27;s total request rate?&quot;
+- &quot;What overhead is acceptable on applications? CPU, latency?&quot;
+- &quot;How long should we retain traces? Is older data queried?&quot;
+- &quot;Is this for debugging individual requests, aggregate analytics, or both?&quot;
+- &quot;Do we need every error trace, or is statistical coverage enough?&quot;
+- &quot;Are services polyglot? Do we control the instrumentation libraries?&quot;
+- &quot;Does traffic flow through queues and async jobs as well as RPC?&quot;</code></pre></div><p>The answers change the design. If the interviewer says &quot;we must keep every error,&quot; you need tail-based sampling. If they say &quot;we only need latency dashboards,&quot; metrics alone might be enough.</p>
+<h3 id="section-2">Back-of-the-Envelope</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Requests:   1M req/sec across the system
+Spans:      ~10 spans/request → 10M spans/sec
+Span size:  ~500 bytes → 5 GB/sec raw (430 TB/day) — far too much to store
+Sampling:   keep ~1–1.5% → 100–150K spans/sec → ~2 TB/day after compression
+Retention:  7 days hot ≈ 15 TB, ×3 replicas ≈ 45 TB</code></pre></div><p>The point to make out loud: storing every span would cost more than the services being traced. <strong>Sampling is not an optimization; it is the core of the design.</strong></p>
+<h3 id="section-3">High-Level Design</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">&quot;I&#x27;ll design the system as a telemetry pipeline:
 
-<span class="hljs-attribute">2. Data Flow</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Apps → Agents → Collectors → Kafka → Processors → Storage</span>
+1. Instrumentation: OpenTelemetry SDK in every service. It creates
+   spans, propagates W3C traceparent, and exports asynchronously.
+2. Agents: per-host collectors that buffer, enrich, and rate-limit.
+3. Collectors: route by trace_id so one node sees a whole trace,
+   then apply tail-based sampling.
+4. Kafka: a durable buffer between ingest and storage.
+5. Storage: Cassandra for trace-by-ID, Elasticsearch for search,
+   ClickHouse for aggregates and the service graph.
+6. Query service: search → fetch → assemble → render.&quot;</code></pre></div><h2 id="section-4">Deep-Dive Topics</h2>
+<h3 id="section-5">1. Sampling (always comes up)</h3>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How it works</th>
+<th>Strength</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Head-based probabilistic</td>
+<td>Root decides randomly (e.g. 1%)</td>
+<td>Simple, no buffering, consistent</td>
+<td>Misses most rare errors</td>
+</tr>
+<tr>
+<td>Rate-limiting</td>
+<td>N traces/sec per service</td>
+<td>Protects low-traffic services</td>
+<td>Uneven coverage</td>
+</tr>
+<tr>
+<td>Tail-based</td>
+<td>Decide after the trace completes</td>
+<td>Keeps all errors and slow traces</td>
+<td>Must buffer spans; needs trace-ID affinity</td>
+</tr>
+<tr>
+<td>Adaptive</td>
+<td>Adjust rates to hit a storage target</td>
+<td>Stable cost during spikes</td>
+<td>More moving parts</td>
+</tr>
+</tbody></table>
+<p>A good answer combines them: <strong>head-sample generously (e.g. 10%) to cut volume early, then tail-sample to keep 100% of errors and slow traces plus ~1% of normal ones.</strong></p>
+<h3 id="section-6">2. Context Propagation</h3>
+<ul>
+<li>Explain the <code>traceparent</code> header: trace ID, parent span ID, sampled flag.</li>
+<li>Mention async boundaries: Kafka message headers, thread pools, and scheduled jobs all need explicit propagation.</li>
+<li>Mention <strong>baggage</strong> for passing small key-values (e.g. tenant ID) and warn that it adds bytes to every downstream call.</li>
+</ul>
+<h3 id="section-7">3. Storage Choice</h3>
+<ul>
+<li>Trace-by-ID is a key-value lookup, so use a wide-column store with TTL.</li>
+<li>Search needs an inverted index, so use Elasticsearch or similar.</li>
+<li>Percentiles over time need columnar aggregation, so use ClickHouse or a time-series database.</li>
+<li>Control index cardinality by indexing only allowlisted tags. Indexing <code>user_id</code> on every span will cause a cardinality explosion.</li>
+</ul>
+<h3 id="section-8">4. Trace Assembly</h3>
+<ul>
+<li>Spans arrive out of order and from many hosts.</li>
+<li>Build the tree from <code>parent_span_id</code>; handle missing parents (&quot;orphan spans&quot;) by attaching them to the root with a warning.</li>
+<li>Correct clock skew using client-send and server-receive timestamps.</li>
+<li>Compute the <strong>critical path</strong>: the chain of spans that actually determined end-to-end latency.</li>
+</ul>
+<h3 id="section-9">5. Overhead Control</h3>
+<ul>
+<li>Non-blocking ring buffers; drop on overflow.</li>
+<li>Batch exports; compress.</li>
+<li>Unsampled traces still propagate context but skip span recording.</li>
+<li>Measure overhead with continuous benchmarks; target &lt; 1% CPU.</li>
+</ul>
+<h2 id="section-10">Common Follow-up Questions</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Strong answer outline</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;How do you find all traces for a failing customer?&quot;</td>
+<td>Index a customer attribute on root spans only; use tail sampling to always keep their errors</td>
+</tr>
+<tr>
+<td>&quot;How do you link traces with logs and metrics?&quot;</td>
+<td>Inject <code>trace_id</code> into log lines; attach exemplars (trace IDs) to latency histogram buckets</td>
+</tr>
+<tr>
+<td>&quot;What if a service isn&#39;t instrumented?&quot;</td>
+<td>Infer it from client spans (<code>peer.service</code>); the service map shows it as an uninstrumented node</td>
+</tr>
+<tr>
+<td>&quot;How do you handle a 10x traffic spike?&quot;</td>
+<td>Adaptive sampling keeps stored volume flat; Kafka absorbs bursts; agents drop low-priority spans</td>
+</tr>
+<tr>
+<td>&quot;How do you build the service dependency graph?&quot;</td>
+<td>Stream-aggregate parent/child service pairs per minute into ClickHouse before sampling</td>
+</tr>
+<tr>
+<td>&quot;How do you trace through Kafka?&quot;</td>
+<td>Producer span injects context into message headers; consumer span links to it via a span link</td>
+</tr>
+</tbody></table>
+<h2 id="section-11">Common Mistakes</h2>
+<h3 id="section-12">❌ Don&#39;t Say:</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">&quot;We&#x27;ll trace every request and store everything&quot;
+→ Petabytes per month; costs more than the system being traced
 
-<span class="hljs-attribute">3. Key Features</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">1% sampling for cost efficiency</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">OpenTelemetry compatibility</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Sub-1% application overhead</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">7-day retention&quot;</span></code></pre></div><h3 id="section-3">Key Points to Emphasize</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">✓ Low <span class="hljs-title function_">overhead</span> <span class="hljs-params">(&lt;<span class="hljs-number">1</span>% CPU)</span>
-✓ Scalable <span class="hljs-title function_">ingestion</span> <span class="hljs-params">(100K+ spans/sec)</span>
-✓ Intelligent sampling
-✓ Fast <span class="hljs-title function_">queries</span> <span class="hljs-params">(&lt;<span class="hljs-number">1</span> second)</span>
-✓ Cost-effective storage
-✓ OpenTelemetry standard</code></pre></div><h2 id="section-4">Common Mistakes</h2>
-<h3 id="section-5">❌ Don&#39;t Say:</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">&quot;We&#x27;ll trace every request&quot;</span>
-→ Too expensive <span class="hljs-built_in">at</span> <span class="hljs-built_in">scale</span>
+&quot;The tracing library sends each span synchronously&quot;
+→ Adds latency to every request and couples app availability to tracing
 
-<span class="hljs-string">&quot;Sampling doesn&#x27;t matter&quot;</span>
-→ Critical <span class="hljs-keyword">for</span> cost control</code></pre></div><h3 id="section-6">✅ Do Say:</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-string">&quot;Adaptive sampling balances cost and coverage&quot;</span>
-→ <span class="hljs-keyword">Shows </span>production awareness
+&quot;We&#x27;ll index all tags&quot;
+→ Cardinality explosion in the search index
 
-<span class="hljs-string">&quot;OpenTelemetry provides vendor neutrality&quot;</span>
-→ Demonstrates industry knowledge</code></pre></div><p>This guide prepares you for distributed tracing system interviews.</p>
+&quot;Sampling doesn&#x27;t matter&quot;
+→ It is the main cost and coverage lever</code></pre></div><h3 id="section-13">✅ Do Say:</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">&quot;Head sampling cuts volume early; tail sampling keeps every error&quot;
+→ Shows you know both techniques and their limits
+
+&quot;Collectors route by trace_id so tail sampling sees complete traces&quot;
+→ Shows you understand the hard part of tail sampling
+
+&quot;Tracing drops data rather than slowing the application&quot;
+→ Shows production awareness
+
+&quot;RED metrics are computed before sampling&quot;
+→ Dashboards stay accurate even at 1% retention
+
+&quot;OpenTelemetry keeps us vendor neutral&quot;
+→ Industry-standard instrumentation and wire format</code></pre></div><h2 id="section-14">Evaluation Rubric</h2>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>What the interviewer sees</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Junior</td>
+<td>Describes spans and a database; no sampling strategy</td>
+</tr>
+<tr>
+<td>Mid</td>
+<td>Pipeline with collectors and storage; mentions head sampling</td>
+</tr>
+<tr>
+<td>Senior</td>
+<td>Tail sampling with trace-ID affinity, multi-store design, overhead control, failure modes</td>
+</tr>
+<tr>
+<td>Staff</td>
+<td>Cost model tied to sampling, trace/log/metric correlation, org-wide adoption and governance of semantic conventions</td>
+</tr>
+</tbody></table>
+<h2 id="section-15">Quick Reference Numbers</h2>
+<ul>
+<li>Span size: ~500 bytes binary, about 5–10x smaller after compression</li>
+<li>Spans per request: 5–20 typical, hundreds for fan-out-heavy requests</li>
+<li>Tail sampling window: 10–30 seconds</li>
+<li>Trace freshness target: &lt; 1–2 minutes</li>
+<li>Overhead target: &lt; 1% CPU, &lt; 0.1 ms per request</li>
+<li>Hot retention: 7 days; cold archive: 30–90 days</li>
+</ul>
+<h2 id="section-16">Interview Talking Points</h2>
+<ul>
+<li>Start from the overhead budget and the stored-versus-generated volume gap.</li>
+<li>Spend real time on sampling. It is where the senior signal is.</li>
+<li>Name the three query patterns and the store for each.</li>
+<li>Close with failure modes: tracing must degrade by dropping data, never by hurting the application.</li>
+</ul>
+
+
 
       </article>
 
@@ -143,15 +343,39 @@
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Interview Approach</a>
 <a href="#section-1" class="toc-link toc-link--sub">Problem Clarification</a>
-<a href="#section-2" class="toc-link toc-link--sub">High-Level Design</a>
-<a href="#section-3" class="toc-link toc-link--sub">Key Points to Emphasize</a>
-<a href="#section-4" class="toc-link ">Common Mistakes</a>
-<a href="#section-5" class="toc-link toc-link--sub">❌ Don&#39;t Say:</a>
-<a href="#section-6" class="toc-link toc-link--sub">✅ Do Say:</a>
+<a href="#section-2" class="toc-link toc-link--sub">Back-of-the-Envelope</a>
+<a href="#section-3" class="toc-link toc-link--sub">High-Level Design</a>
+<a href="#section-4" class="toc-link ">Deep-Dive Topics</a>
+<a href="#section-5" class="toc-link toc-link--sub">1. Sampling (always comes up)</a>
+<a href="#section-6" class="toc-link toc-link--sub">2. Context Propagation</a>
+<a href="#section-7" class="toc-link toc-link--sub">3. Storage Choice</a>
+<a href="#section-8" class="toc-link toc-link--sub">4. Trace Assembly</a>
+<a href="#section-9" class="toc-link toc-link--sub">5. Overhead Control</a>
+<a href="#section-10" class="toc-link ">Common Follow-up Questions</a>
+<a href="#section-11" class="toc-link ">Common Mistakes</a>
+<a href="#section-12" class="toc-link toc-link--sub">❌ Don&#39;t Say:</a>
+<a href="#section-13" class="toc-link toc-link--sub">✅ Do Say:</a>
+<a href="#section-14" class="toc-link ">Evaluation Rubric</a>
+<a href="#section-15" class="toc-link ">Quick Reference Numbers</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

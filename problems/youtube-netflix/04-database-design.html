@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Youtube Netflix</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Database Design</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 4 of 10</span>
         </div>
       </header>
@@ -85,61 +100,288 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design YouTube/Netflix - Database Design</h1>
-<h2 id="section-0">PostgreSQL Schema</h2>
-<h3 id="section-1">Videos Table</h3>
+        <h2 id="section-0">Data Landscape</h2>
+<p>A video platform stores several kinds of data with very different access patterns. Picking one database for all of them is the most common interview mistake.</p>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Size</th>
+<th>Access Pattern</th>
+<th>Store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Video bytes (originals + renditions)</td>
+<td>~6.5 EB over 5 years</td>
+<td>Write once, read many, sequential</td>
+<td>Object storage (S3) + CDN</td>
+</tr>
+<tr>
+<td>Video metadata</td>
+<td>500M videos × ~5 KB ≈ 2.5 TB</td>
+<td>Read-heavy, point lookups by ID</td>
+<td>Sharded relational (PostgreSQL/Vitess-style)</td>
+</tr>
+<tr>
+<td>Channels, users, subscriptions</td>
+<td>Billions of rows</td>
+<td>Read-heavy, relational queries</td>
+<td>Sharded relational</td>
+</tr>
+<tr>
+<td>Watch history, resume position</td>
+<td>1B views/day</td>
+<td>Write-heavy, per-user time ordered</td>
+<td>Cassandra</td>
+</tr>
+<tr>
+<td>Counters (views, likes)</td>
+<td>Hot keys</td>
+<td>Very high write rate</td>
+<td>Redis + async rollup</td>
+</tr>
+<tr>
+<td>Comments</td>
+<td>Tens of billions</td>
+<td>Per-video, time/score ordered</td>
+<td>Cassandra or sharded MySQL</td>
+</tr>
+<tr>
+<td>Search index</td>
+<td>Metadata + transcripts</td>
+<td>Full-text queries</td>
+<td>Elasticsearch</td>
+</tr>
+<tr>
+<td>Analytics events</td>
+<td>PBs/year</td>
+<td>Append-only, batch scans</td>
+<td>Kafka → data lake (Parquet)</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Video Metadata (PostgreSQL)</h2>
+<h3 id="section-2">Videos Table</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> videos (
-    video_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    channel_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    title <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
-    description TEXT,
-    duration <span class="hljs-type">INT</span>,
-    view_count <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    like_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    dislike_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    comment_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    upload_date <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
-    status <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
-    INDEX idx_channel_date (channel_id, upload_date),
-    INDEX idx_views (view_count <span class="hljs-keyword">DESC</span>)
-);</code></pre></div><h3 id="section-2">Video Files Table</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> video_files (
-    file_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    video_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    resolution <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>),
-    format <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>),
-    bitrate <span class="hljs-type">INT</span>,
-    file_url <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">500</span>),
-    file_size <span class="hljs-type">BIGINT</span>,
-    INDEX idx_video_resolution (video_id, resolution)
-);</code></pre></div><h3 id="section-3">Channels Table</h3>
+    video_id        <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,          <span class="hljs-comment">-- Snowflake-style ID, time-sortable</span>
+    channel_id      <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    title           <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>) <span class="hljs-keyword">NOT NULL</span>,
+    description     TEXT,
+    duration_sec    <span class="hljs-type">INT</span>,
+    <span class="hljs-keyword">language</span>        <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">8</span>),
+    category_id     <span class="hljs-type">SMALLINT</span>,
+    visibility      <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>) <span class="hljs-keyword">NOT NULL</span>,        <span class="hljs-comment">-- public | unlisted | private</span>
+    status          <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>) <span class="hljs-keyword">NOT NULL</span>,        <span class="hljs-comment">-- uploading | processing | ready | blocked | deleted</span>
+    age_restricted  <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    made_for_kids   <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    original_key    <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">300</span>),                <span class="hljs-comment">-- object storage key of the source file</span>
+    content_hash    BYTEA,                       <span class="hljs-comment">-- for duplicate detection</span>
+    published_at    <span class="hljs-type">TIMESTAMP</span>,
+    created_at      <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    updated_at      <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-keyword">CREATE</span> INDEX idx_videos_channel_pub <span class="hljs-keyword">ON</span> videos (channel_id, published_at <span class="hljs-keyword">DESC</span>);
+<span class="hljs-keyword">CREATE</span> INDEX idx_videos_hash <span class="hljs-keyword">ON</span> videos (content_hash);</code></pre></div><p>Counters (<code>view_count</code>, <code>like_count</code>) are <strong>intentionally not updated in this table on every event.</strong> At 35K views/second, a popular video would turn its row into a lock hotspot. Instead, counters are aggregated elsewhere (see below) and written back in batches every few minutes as a denormalized snapshot:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> video_stats (
+    video_id       <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    view_count     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    like_count     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    dislike_count  <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    comment_count  <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    updated_at     <span class="hljs-type">TIMESTAMP</span>
+);</code></pre></div><h3 id="section-3">Renditions Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> video_renditions (
+    video_id      <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    rendition_id  <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>) <span class="hljs-keyword">NOT NULL</span>,     <span class="hljs-comment">-- e.g. &quot;av1_1080p_4500k&quot;</span>
+    codec         <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>),              <span class="hljs-comment">-- h264 | hevc | vp9 | av1</span>
+    resolution    <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>),
+    bitrate_kbps  <span class="hljs-type">INT</span>,
+    segment_sec   <span class="hljs-type">SMALLINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">4</span>,
+    storage_prefix <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">300</span>),            <span class="hljs-comment">-- prefix holding segments + playlist</span>
+    size_bytes    <span class="hljs-type">BIGINT</span>,
+    status        <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">12</span>),              <span class="hljs-comment">-- queued | processing | ready | failed</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> (video_id, rendition_id)
+);</code></pre></div><p>A single video has 10–30 renditions (codec × resolution × bitrate ladder). Segment URLs are never stored individually; they are derived from <code>storage_prefix</code> plus segment number, which keeps this table small.</p>
+<h3 id="section-4">Channels and Subscriptions</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> channels (
-    channel_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
-    description TEXT,
-    subscriber_count <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    video_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
-);</code></pre></div><h3 id="section-4">Watch History Table (Cassandra)</h3>
+    channel_id        <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    owner_user_id     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    handle            <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">30</span>) <span class="hljs-keyword">UNIQUE</span>,
+    name              <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
+    description       TEXT,
+    country           <span class="hljs-type">CHAR</span>(<span class="hljs-number">2</span>),
+    verified          <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    created_at        <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> subscriptions (
+    user_id      <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    channel_id   <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    notify_level <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;personalized&#x27;</span>,
+    created_at   <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, channel_id)
+);</code></pre></div><p>Subscriptions are sharded by <code>user_id</code> so &quot;list my subscriptions&quot; is a single-shard query. The reverse direction (&quot;who subscribes to channel X&quot;, needed for new-upload notifications) is served from a separate table sharded by <code>channel_id</code>, maintained asynchronously from the change stream. Large channels with 100M+ subscribers are fanned out in batches by a notification worker, never in a single query.</p>
+<h2 id="section-5">Watch History (Cassandra)</h2>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> watch_history (
-    user_id <span class="hljs-type">BIGINT</span>,
-    video_id <span class="hljs-type">BIGINT</span>,
-    watched_at <span class="hljs-type">TIMESTAMP</span>,
-    watch_duration <span class="hljs-type">INT</span>,
-    completed <span class="hljs-type">BOOLEAN</span>,
-    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, watched_at, video_id)
-) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (watched_at <span class="hljs-keyword">DESC</span>);</code></pre></div><h2 id="section-5">Sharding Strategy</h2>
+    user_id        <span class="hljs-type">BIGINT</span>,
+    watched_at     <span class="hljs-type">TIMESTAMP</span>,
+    video_id       <span class="hljs-type">BIGINT</span>,
+    watch_seconds  <span class="hljs-type">INT</span>,
+    completed      <span class="hljs-type">BOOLEAN</span>,
+    device_type    <span class="hljs-type">TEXT</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> ((user_id), watched_at, video_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (watched_at <span class="hljs-keyword">DESC</span>)
+  <span class="hljs-keyword">AND</span> default_time_to_live = <span class="hljs-number">63072000</span>;     <span class="hljs-comment">-- 2 years, unless user pauses/deletes history</span>
+
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> resume_position (
+    user_id      <span class="hljs-type">BIGINT</span>,
+    video_id     <span class="hljs-type">BIGINT</span>,
+    position_sec <span class="hljs-type">INT</span>,
+    updated_at   <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> ((user_id), video_id)
+);</code></pre></div><p>Why Cassandra:</p>
 <ul>
-<li><strong>Videos</strong>: Shard by video_id (1000 shards)</li>
-<li><strong>Watch History</strong>: Shard by user_id (5000 shards)</li>
-<li><strong>Channels</strong>: Shard by channel_id (500 shards)</li>
+<li><strong>Write volume</strong>: playback heartbeats every 30s across 100M concurrent streams is ~3M writes/second.</li>
+<li><strong>Partition per user</strong> gives &quot;recent history, newest first&quot; in one sequential read.</li>
+<li><strong>Last-write-wins</strong> semantics are acceptable for resume position; losing one heartbeat moves the resume point by at most 30s.</li>
+<li>Linear horizontal scaling and multi-region replication (<code>NetworkTopologyStrategy</code>, RF=3 per region).</li>
 </ul>
-<h2 id="section-6">Caching Strategy</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Video</span> Metadata: Redis (<span class="hljs-number">1</span> hour <span class="hljs-meta">TTL</span>)
-<span class="hljs-symbol">Trending</span> Videos: Redis (<span class="hljs-number">5</span> min <span class="hljs-meta">TTL</span>)
-<span class="hljs-symbol">Channel</span> <span class="hljs-meta">Info</span>: Redis (<span class="hljs-number">1</span> day <span class="hljs-meta">TTL</span>)
-<span class="hljs-symbol">User</span> Preferences: Redis (<span class="hljs-number">1</span> hour <span class="hljs-meta">TTL</span>)</code></pre></div><p>This database design supports YouTube/Netflix&#39;s video streaming platform.</p>
+<p>To keep write volume down, the client sends heartbeats to Kafka, and a consumer writes <code>resume_position</code> at most once per 30s per (user, video) and writes <code>watch_history</code> once per session.</p>
+<h2 id="section-6">Counters</h2>
+<p>Views and likes are the classic hot-key problem.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client heartbeat → <span class="hljs-title function_ invoke__">Kafka</span> (views topic, partitioned by video_id)
+                    → Stream <span class="hljs-title function_ invoke__">processor</span> (dedup + fraud filter + <span class="hljs-number">10</span>s window)
+                    → Redis INCRBY <span class="hljs-variable">video</span>:{<span class="hljs-variable language_">id</span>}:<span class="hljs-title function_ invoke__">views</span>  (sharded counters <span class="hljs-keyword">for</span> hot videos)
+                    → Every <span class="hljs-number">5</span> <span class="hljs-variable">min</span>: flush to video_stats + data warehouse</code></pre></div><ul>
+<li>Viral videos use <strong>sharded counters</strong> (<code>video:{id}:views:{0..63}</code>) summed on read, avoiding a single hot Redis key.</li>
+<li>The warehouse total is the <strong>source of truth</strong> for monetization; the Redis number is the display value.</li>
+<li>Likes need per-user deduplication, so they are stored as rows <code>(video_id, user_id) → rating</code> in a sharded table and the count is derived.</li>
+</ul>
+<h2 id="section-7">Comments</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> comments_by_video (
+    video_id     <span class="hljs-type">BIGINT</span>,
+    bucket       <span class="hljs-type">INT</span>,              <span class="hljs-comment">-- month bucket to bound partition size</span>
+    comment_id   TIMEUUID,
+    user_id      <span class="hljs-type">BIGINT</span>,
+    parent_id    TIMEUUID,
+    <span class="hljs-type">text</span>         <span class="hljs-type">TEXT</span>,
+    like_count   <span class="hljs-type">INT</span>,
+    status       <span class="hljs-type">TEXT</span>,             <span class="hljs-comment">-- visible | held_for_review | removed</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> ((video_id, bucket), comment_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (comment_id <span class="hljs-keyword">DESC</span>);</code></pre></div><p>The time <code>bucket</code> prevents a single viral video&#39;s comments from growing an unbounded partition. &quot;Top comments&quot; ordering is computed by a ranking job and cached in Redis as a sorted list per video.</p>
+<h2 id="section-8">Sharding Strategy</h2>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Shard Key</th>
+<th>Shards</th>
+<th>Reasoning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>videos, video_stats, renditions</td>
+<td>video_id</td>
+<td>1,000 logical</td>
+<td>Uniform distribution; point lookups by ID</td>
+</tr>
+<tr>
+<td>channels</td>
+<td>channel_id</td>
+<td>500 logical</td>
+<td>Channel page queries stay on one shard</td>
+</tr>
+<tr>
+<td>channel → videos index</td>
+<td>channel_id</td>
+<td>co-located with channels</td>
+<td>&quot;Videos on this channel&quot; without scatter-gather</td>
+</tr>
+<tr>
+<td>subscriptions (by user)</td>
+<td>user_id</td>
+<td>2,000 logical</td>
+<td>&quot;My subscriptions&quot; single shard</td>
+</tr>
+<tr>
+<td>watch_history</td>
+<td>user_id</td>
+<td>Cassandra token ring</td>
+<td>Per-user locality</td>
+</tr>
+<tr>
+<td>comments</td>
+<td>(video_id, bucket)</td>
+<td>Cassandra token ring</td>
+<td>Bounded partitions</td>
+</tr>
+</tbody></table>
+<p>Logical shards are mapped to fewer physical clusters through a directory service, so rebalancing moves logical shards rather than re-hashing every row.</p>
+<h2 id="section-9">Caching Strategy</h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Store</th>
+<th>TTL</th>
+<th>Invalidation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>video:{id}:meta</code></td>
+<td>Redis/Memcached</td>
+<td>1 hour</td>
+<td>Delete on PATCH via change stream</td>
+</tr>
+<tr>
+<td><code>video:{id}:stats</code></td>
+<td>Redis</td>
+<td>60 s</td>
+<td>Overwritten by counter flush</td>
+</tr>
+<tr>
+<td><code>trending:{country}</code></td>
+<td>Redis</td>
+<td>5 min</td>
+<td>Recomputed by batch job</td>
+</tr>
+<tr>
+<td><code>channel:{id}</code></td>
+<td>Redis</td>
+<td>1 day</td>
+<td>Delete on update</td>
+</tr>
+<tr>
+<td><code>user:{id}:prefs</code></td>
+<td>Redis</td>
+<td>1 hour</td>
+<td>Delete on update</td>
+</tr>
+<tr>
+<td>Manifests, segments, thumbnails</td>
+<td>CDN</td>
+<td>7–30 days</td>
+<td>Versioned URLs; never invalidated in place</td>
+</tr>
+</tbody></table>
+<p>Metadata caches run at 98%+ hit rate. To prevent a <strong>thundering herd</strong> when a viral video&#39;s cache entry expires, the cache layer uses request coalescing (single-flight) and slightly randomized TTLs.</p>
+<h2 id="section-10">Consistency Choices</h2>
+<ul>
+<li><strong>Strong</strong> (relational, primary writes): video status transitions, visibility changes, ownership. A &quot;private&quot; flag must take effect immediately.</li>
+<li><strong>Eventual</strong>: counts, watch history, recommendations, search index (seconds to minutes lag).</li>
+<li><strong>Change data capture</strong> from the relational primaries feeds Kafka, which updates Elasticsearch, caches and the reverse-subscription index, so services never dual-write.</li>
+</ul>
+<h2 id="section-11">Interview Talking Points</h2>
+<ul>
+<li>Bytes in object storage, metadata in a sharded relational store, high-velocity user activity in Cassandra.</li>
+<li>Keep counters out of the hot metadata row; aggregate via stream processing.</li>
+<li>Bound partition sizes (time buckets) for comments and history.</li>
+<li>CDC instead of dual writes to keep search and caches in sync.</li>
+</ul>
+
+
+
 
       </article>
 
@@ -153,17 +395,36 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">PostgreSQL Schema</a>
-<a href="#section-1" class="toc-link toc-link--sub">Videos Table</a>
-<a href="#section-2" class="toc-link toc-link--sub">Video Files Table</a>
-<a href="#section-3" class="toc-link toc-link--sub">Channels Table</a>
-<a href="#section-4" class="toc-link toc-link--sub">Watch History Table (Cassandra)</a>
-<a href="#section-5" class="toc-link ">Sharding Strategy</a>
-<a href="#section-6" class="toc-link ">Caching Strategy</a>
+        <a href="#section-0" class="toc-link ">Data Landscape</a>
+<a href="#section-1" class="toc-link ">Video Metadata (PostgreSQL)</a>
+<a href="#section-2" class="toc-link toc-link--sub">Videos Table</a>
+<a href="#section-3" class="toc-link toc-link--sub">Renditions Table</a>
+<a href="#section-4" class="toc-link toc-link--sub">Channels and Subscriptions</a>
+<a href="#section-5" class="toc-link ">Watch History (Cassandra)</a>
+<a href="#section-6" class="toc-link ">Counters</a>
+<a href="#section-7" class="toc-link ">Comments</a>
+<a href="#section-8" class="toc-link ">Sharding Strategy</a>
+<a href="#section-9" class="toc-link ">Caching Strategy</a>
+<a href="#section-10" class="toc-link ">Consistency Choices</a>
+<a href="#section-11" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

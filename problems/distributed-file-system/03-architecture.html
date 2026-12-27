@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed File System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -87,7 +102,7 @@
       <div class="gen-animation-embed"><iframe src="/animations/consistent-hashing.html" title="Interactive: Chunk Distribution Across Nodes" loading="lazy" sandbox="allow-scripts" scrolling="no"></iframe></div>
 
       <article class="gen-article markdown-content">
-        <h1>Distributed File System - Architecture</h1>
+        <p>The design follows the GFS/HDFS model: one logical metadata service (the NameNode) and many storage servers (DataNodes). Clients ask the NameNode <em>where</em> data lives, then move the bytes directly to and from DataNodes. Metadata traffic is small and centralized; data traffic is large and spread across 1,000 nodes. That split is what lets a single metadata service front 10 PB of raw capacity.</p>
 <h2 id="section-0">High-Level Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 520" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
   <defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
@@ -107,7 +122,7 @@
 
   <!-- NameNode -->
   <rect x="140" y="95" width="440" height="80" rx="10" fill="#f59e0b15" stroke="#f59e0b" stroke-width="1.5"/>
-  <text x="360" y="115" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="600">🧠 NameNode (Master)</text>
+  <text x="360" y="115" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="600">🧠 NameNode (Leader)</text>
   <text x="220" y="138" text-anchor="middle" fill="#e2e8f0" font-size="9">📂 Namespace Mgmt</text>
   <text x="360" y="138" text-anchor="middle" fill="#e2e8f0" font-size="9">🗺️ Block Mapping</text>
   <text x="500" y="138" text-anchor="middle" fill="#e2e8f0" font-size="9">🔄 Replication Mgmt</text>
@@ -175,50 +190,137 @@
   <text x="360" y="472" text-anchor="middle" fill="#e2e8f0" font-size="9">📍 Replica 2: Remote Rack</text>
   <text x="540" y="472" text-anchor="middle" fill="#e2e8f0" font-size="9">📍 Replica 3: Same Remote Rack</text>
   <text x="360" y="492" text-anchor="middle" fill="#64748b" font-size="8">Minimizes cross-rack traffic while protecting against rack failures</text>
-</svg><div class="arch-diagram-caption">Distributed File System Architecture — HDFS/GFS-style with NameNode metadata management and replicated DataNodes</div></div><h2 id="section-1">NameNode (Master)</h2>
+</svg><div class="arch-diagram-caption">Distributed File System Architecture — HDFS/GFS-style with NameNode metadata management and replicated DataNodes</div></div><h2 id="section-1">Component Responsibilities</h2>
+<h3 id="section-2">NameNode (metadata service)</h3>
+<table>
+<thead>
+<tr>
+<th>Responsibility</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Namespace</td>
+<td>Directory tree, file attributes, permissions, quotas; held entirely in RAM (~66 GB for 100M files / 250M blocks)</td>
+</tr>
+<tr>
+<td>Block map</td>
+<td>File → ordered list of block IDs, and block ID → current replica locations</td>
+</tr>
+<tr>
+<td>Placement</td>
+<td>Chooses DataNodes for new blocks using rack topology and free space</td>
+</tr>
+<tr>
+<td>Replication manager</td>
+<td>Detects under-replicated blocks from heartbeats and block reports, schedules re-copies</td>
+</tr>
+<tr>
+<td>Leases</td>
+<td>Grants a single-writer lease per file to prevent concurrent appends</td>
+</tr>
+<tr>
+<td>Durability</td>
+<td>Every mutation is appended to an edit log before it is acknowledged; periodic checkpoints produce an FSImage</td>
+</tr>
+</tbody></table>
+<p>Block <em>locations</em> are not persisted. They are rebuilt from DataNode block reports after a restart. That keeps the edit log small and means the DataNodes, not the NameNode, are the source of truth for where bytes live.</p>
+<h3 id="section-3">DataNode (storage server)</h3>
 <ul>
-<li><strong>Namespace Management</strong>: Directory tree, file metadata</li>
-<li><strong>Block Mapping</strong>: File → Block locations</li>
-<li><strong>Replication Policy</strong>: Maintain replication factor</li>
-<li><strong>Heartbeat Processing</strong>: Monitor DataNode health</li>
-<li><strong>Block Reports</strong>: Track block locations</li>
-<li><strong>Metadata Persistence</strong>: Edit log + FSImage</li>
+<li>Stores each block as a local file plus a checksum file (a 4-byte CRC32C per 512 bytes of data).</li>
+<li>Sends a heartbeat every 3 seconds (capacity, load, in-flight transfers) and a full block report every 6 hours, with incremental reports as blocks are added or removed.</li>
+<li>Serves reads and accepts pipelined writes over a streaming TCP protocol.</li>
+<li>Runs a background scanner that re-reads every block within about 3 weeks to catch silent disk corruption.</li>
 </ul>
-<h2 id="section-2">DataNode (Worker)</h2>
-<ul>
-<li><strong>Block Storage</strong>: Store file blocks on local disks</li>
-<li><strong>Block Serving</strong>: Serve blocks to clients</li>
-<li><strong>Heartbeat</strong>: Send periodic heartbeats to NameNode</li>
-<li><strong>Block Reports</strong>: Report block inventory</li>
-<li><strong>Replication</strong>: Replicate blocks to other DataNodes</li>
-<li><strong>Checksums</strong>: Verify data integrity</li>
+<h2 id="section-4">Metadata High Availability</h2>
+<p>A single NameNode is a single point of failure, so production deployments run an active/standby pair:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">      ┌──────────────┐  edit log   ┌──────────────────────┐
+      │ Active       │────────────►│ JournalNodes (3 or 5) │  quorum write
+      │ NameNode     │             └──────────┬───────────┘
+      └──────┬───────┘                        │ tail edits
+             │ lock held in                   ▼
+             │ ZooKeeper            ┌──────────────────┐
+             └─────────────────────►│ Standby NameNode │  hot: same in-memory
+                                    │ (also checkpoints)│  state, ready in &lt;1 min
+                                    └──────────────────┘
+      DataNodes send heartbeats + block reports to BOTH NameNodes</code></pre></div><ul>
+<li>The active NameNode writes each edit to a quorum (e.g. 2 of 3) of JournalNodes before acknowledging the client.</li>
+<li>The standby continuously replays edits, so its namespace is seconds behind.</li>
+<li>Failover is triggered by a ZooKeeper-based controller. <strong>Fencing</strong> ensures the old active can no longer write: JournalNodes reject writes carrying an older epoch number, so a paused-then-resumed former active cannot corrupt the log.</li>
 </ul>
-<h2 id="section-3">Write Flow</h2>
-<ol>
-<li>Client requests NameNode for block locations</li>
-<li>NameNode allocates blocks and returns DataNode list</li>
-<li>Client writes to first DataNode</li>
-<li>First DataNode pipelines to second DataNode</li>
-<li>Second DataNode pipelines to third DataNode</li>
-<li>Acknowledgments flow back through pipeline</li>
-<li>Client notifies NameNode of completion</li>
+<h2 id="section-5">Write Path</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Client                NameNode               DN1 (rack A)   DN2 (rack B)   DN3 (rack B)
+  │ create(/logs/f)      │                       │              │              │
+  │─────────────────────►│ lease + edit log      │              │              │
+  │ addBlock()           │                       │              │              │
+  │─────────────────────►│ pick DN1, DN2, DN3    │              │              │
+  │◄─────────────────────│                       │              │              │
+  │ 64 KB packets ──────────────────────────────►│─────────────►│─────────────►│
+  │◄───────────────────────────────────── acks ◄─│◄─────────────│◄─────────────│
+  │ complete()           │                       │              │              │
+  │─────────────────────►│ file closed, lease released          │              │</code></pre></div><ol>
+<li>The client streams data in 64 KB packets. Each DataNode writes a packet locally and forwards it to the next node before acknowledging, so the client sends each byte only once.</li>
+<li>A block is finished at 128 MB, then the client asks for the next one.</li>
+<li>If a DataNode in the pipeline fails, the client removes it and continues with the remaining two. The NameNode later re-replicates the block back to three copies.</li>
+<li>Data becomes visible to readers once the block is complete, or earlier if the writer calls <code>hflush()</code>.</li>
 </ol>
-<h2 id="section-4">Read Flow</h2>
+<h2 id="section-6">Read Path</h2>
 <ol>
-<li>Client requests NameNode for block locations</li>
-<li>NameNode returns list of DataNodes with blocks</li>
-<li>Client reads from nearest DataNode</li>
-<li>Client verifies checksums</li>
-<li>Client reads next block if needed</li>
+<li>The client calls <code>open()</code> and receives the block list with replica locations, sorted by network distance (same node, same rack, then remote).</li>
+<li>It reads each block from the closest replica and verifies checksums as it goes.</li>
+<li>On a checksum mismatch it reports the bad replica to the NameNode and switches to another replica. The NameNode schedules a replacement copy.</li>
+<li>Clients cache block locations, so a large sequential scan costs one metadata round trip per file, not per block.</li>
 </ol>
-<h2 id="section-5">Replication Strategy</h2>
+<h2 id="section-7">Replica Placement</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Replica 1: writer&#x27;s node (or a random node if the client is outside the cluster)
+Replica 2: a node on a different rack
+Replica 3: a different node on the same rack as replica 2</code></pre></div><p>This survives the loss of any whole rack while sending only one copy across the rack boundary during the write. Cross-rack bandwidth is usually the scarcest network resource in the cluster.</p>
+<h2 id="section-8">Failure Handling</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Detection</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Disk failure</td>
+<td>I/O errors, scanner</td>
+<td>DataNode drops the volume; blocks re-replicated from other copies</td>
+</tr>
+<tr>
+<td>DataNode dies</td>
+<td>No heartbeat for ~10 minutes</td>
+<td>All its blocks (~750K replicas) re-replicated in parallel across the cluster</td>
+</tr>
+<tr>
+<td>Rack power loss</td>
+<td>Many heartbeats lost at once</td>
+<td>Placement policy guarantees surviving copies; re-replication throttled to protect foreground traffic</td>
+</tr>
+<tr>
+<td>NameNode crash</td>
+<td>ZooKeeper session expiry</td>
+<td>Standby promoted within seconds, after fencing</td>
+</tr>
+<tr>
+<td>Corrupt replica</td>
+<td>Checksum mismatch on read or scan</td>
+<td>Marked corrupt, replaced from a healthy copy</td>
+</tr>
+</tbody></table>
+<p>Re-replicating a dead 10 TB node takes about 10 TB of reads and writes spread over ~1,000 nodes, roughly 10 GB per node, which finishes in minutes rather than the hours a single-disk rebuild would take.</p>
+<h2 id="section-9">Interview Talking Points</h2>
 <ul>
-<li><strong>Rack-Aware</strong>: First replica on local rack, second on different rack, third on same rack as second</li>
-<li><strong>Load Balancing</strong>: Distribute replicas evenly</li>
-<li><strong>Network Topology</strong>: Minimize cross-rack traffic</li>
-<li><strong>Failure Domains</strong>: Protect against rack failures</li>
+<li>Separate metadata from data. The NameNode never touches file bytes, so it scales to thousands of DataNodes.</li>
+<li>Keep the namespace in RAM for speed, and make it durable with a quorum-replicated edit log plus checkpoints.</li>
+<li>Pipelined writes send each byte from the client once; rack-aware placement survives rack loss with one cross-rack copy.</li>
+<li>Know the limit: NameNode heap grows with file and block count, which is why small files are a problem and why federation exists.</li>
+<li>Explain fencing during failover. Two active NameNodes would corrupt the namespace.</li>
 </ul>
-<p>This architecture provides high throughput, fault tolerance, and scalability for big data workloads.</p>
+
+
 
       </article>
 
@@ -233,15 +335,33 @@
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">High-Level Architecture</a>
-<a href="#section-1" class="toc-link ">NameNode (Master)</a>
-<a href="#section-2" class="toc-link ">DataNode (Worker)</a>
-<a href="#section-3" class="toc-link ">Write Flow</a>
-<a href="#section-4" class="toc-link ">Read Flow</a>
-<a href="#section-5" class="toc-link ">Replication Strategy</a>
+<a href="#section-1" class="toc-link ">Component Responsibilities</a>
+<a href="#section-2" class="toc-link toc-link--sub">NameNode (metadata service)</a>
+<a href="#section-3" class="toc-link toc-link--sub">DataNode (storage server)</a>
+<a href="#section-4" class="toc-link ">Metadata High Availability</a>
+<a href="#section-5" class="toc-link ">Write Path</a>
+<a href="#section-6" class="toc-link ">Read Path</a>
+<a href="#section-7" class="toc-link ">Replica Placement</a>
+<a href="#section-8" class="toc-link ">Failure Handling</a>
+<a href="#section-9" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

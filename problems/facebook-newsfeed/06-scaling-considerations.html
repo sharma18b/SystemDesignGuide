@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Facebook Newsfeed</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,106 +100,244 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Facebook Newsfeed - Scaling Considerations</h1>
-<h2 id="section-0">Horizontal Scaling</h2>
-<h3 id="section-1">Application Layer</h3>
+        <p>The numbers that drive scaling: 2B daily active users, 500M new posts per day (<del>5,800/s, ~17K/s peak), and 100B feed requests per day (</del>1.16M/s average, ~3.5M/s peak). Reads outnumber writes by roughly 200 to 1, so almost every decision optimizes the read path.</p>
+<h2 id="section-0">What Limits the System</h2>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Driver</th>
+<th>Scale</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Feed read QPS</td>
+<td>1.16M feed loads/s, ~20 posts each</td>
+<td>~23M post hydrations/s before caching</td>
+</tr>
+<tr>
+<td>Fan-out writes</td>
+<td>5,800 posts/s × ~200 friends average</td>
+<td>~1.2M feed inserts/s, bursty</td>
+</tr>
+<tr>
+<td>Ranking compute</td>
+<td>Score ~500 candidates per feed load</td>
+<td>~580M candidate scores/s</td>
+</tr>
+<tr>
+<td>Cache memory</td>
+<td>Posts, users, counts, feeds</td>
+<td>~100 TB Memcached</td>
+</tr>
+<tr>
+<td>Media egress</td>
+<td>Photos and video</td>
+<td>~1,200 GB/s, 90% from CDN</td>
+</tr>
+</tbody></table>
+<p>Ranking compute, not storage, is usually the most expensive part.</p>
+<h2 id="section-1">Horizontal Scaling</h2>
+<h3 id="section-2">Application Layer</h3>
 <ul>
-<li>200,000+ stateless application servers</li>
-<li>Auto-scaling based on CPU/memory</li>
-<li>Independent scaling per service</li>
-<li>Geographic distribution</li>
+<li><strong>Stateless services</strong> (feed, post, ranking, hydration) behind regional load balancers; any instance can serve any user.</li>
+<li><strong>Regional deployment:</strong> users are served from the nearest of ~10 regions. Each region has a full copy of hot data in cache and read replicas of the databases.</li>
+<li><strong>Cell architecture:</strong> within a region, users are partitioned into cells of a few million users each, with their own cache pools and service instances. A bad deploy or overloaded cache affects one cell, not the region.</li>
 </ul>
-<h3 id="section-2">Database Scaling</h3>
+<h3 id="section-3">Database Scaling</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Write path</th>
+<th>Read path</th>
+<th>Scale-out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>MySQL (users)</td>
+<td>Primary per shard in one region</td>
+<td>Read replicas in every region</td>
+<td>Add logical-shard moves</td>
+</tr>
+<tr>
+<td>Cassandra (posts, feeds)</td>
+<td>Local quorum in the writer&#39;s region, async cross-region</td>
+<td>Local quorum</td>
+<td>Add nodes; vnodes rebalance automatically</td>
+</tr>
+<tr>
+<td>TAO (graph)</td>
+<td>Leader cache → MySQL primary</td>
+<td>Follower caches per region</td>
+<td>Add follower tiers</td>
+</tr>
+</tbody></table>
+<p>Cross-region replication lag is typically under a second. Users see their own posts immediately because their own region serves them (read-your-writes is per region).</p>
+<h3 id="section-4">Caching Strategy</h3>
 <ul>
-<li>5,000 database shards</li>
-<li>5 read replicas per shard</li>
-<li>Async replication</li>
-<li>Cross-region replication</li>
+<li><strong>Feed cache</strong> for users active in the last few hours: a ranked list of post IDs, refreshed incrementally.</li>
+<li><strong>Object caches</strong> for posts, users and counts with 95%+ hit rates; hydration is a handful of batched multi-gets.</li>
+<li><strong>Hot-key replication:</strong> a viral post&#39;s cache entry is replicated to many cache servers and requests pick one at random, so no single server handles millions of reads per second.</li>
 </ul>
-<h3 id="section-3">Caching Strategy</h3>
+<h2 id="section-5">Fan-out at Scale</h2>
+<h3 id="section-6">Hybrid strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Post created
+   │
+   ├── author has &lt; 10K friends/followers (99.9% of authors)
+   │      → fan-out on write: insert post_id into each friend&#x27;s feed
+   │
+   └── author has ≥ 10K (celebrities, big pages)
+          → no fan-out; add post_id to author&#x27;s recent-posts list
+            → merged into followers&#x27; feeds at read time</code></pre></div><ul>
+<li><strong>Batching:</strong> the fan-out workers read friend lists in pages of 1,000 and write feed rows in batches, reaching ~1.2M inserts/s across the cluster.</li>
+<li><strong>Prioritization:</strong> active users (seen in the last day) get their feed rows first; inactive users&#39; feeds are built lazily when they return. Since ~1/3 of users are not active on a given day, this skips a large share of writes.</li>
+<li><strong>Back-pressure:</strong> fan-out is asynchronous through Kafka. During spikes the queue grows and feeds are slightly delayed, but posting itself never slows.</li>
+</ul>
+<h3 id="section-7">Read-time merge for celebrity content</h3>
+<p>At feed load, the service fetches recent posts from the ~50 high-follower accounts the user follows (cached per author, so one fetch serves millions of followers), merges them with the pre-computed feed, then ranks.</p>
+<h2 id="section-8">Ranking at Scale</h2>
+<h3 id="section-9">Multi-stage funnel</h3>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Candidates</th>
+<th>Model</th>
+<th>Latency budget</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Candidate generation</td>
+<td>~1,500 (feed + celebrity + groups + suggested)</td>
+<td>Rules and simple filters</td>
+<td>20 ms</td>
+</tr>
+<tr>
+<td>First-pass ranking</td>
+<td>1,500 → 500</td>
+<td>Lightweight model (logistic regression / small trees)</td>
+<td>20 ms</td>
+</tr>
+<tr>
+<td>Main ranking</td>
+<td>500 → ~50</td>
+<td>Deep neural network predicting like, comment, share, hide</td>
+<td>60 ms</td>
+</tr>
+<tr>
+<td>Final pass</td>
+<td>50 → page of 20</td>
+<td>Diversity, integrity demotions, ad insertion</td>
+<td>10 ms</td>
+</tr>
+</tbody></table>
+<p>Total ranking budget is about 100 ms within the overall ~300 ms feed SLA.</p>
+<h3 id="section-10">Feature serving</h3>
 <ul>
-<li>L1: Application memory (1 min TTL)</li>
-<li>L2: Memcached 100TB (5-60 min TTL)</li>
-<li>L3: CDN (24 hours - 7 days TTL)</li>
-<li>95%+ cache hit rate target</li>
+<li>Features (author affinity, post age, content type, past engagement) are precomputed and stored in a low-latency feature store keyed by user and post.</li>
+<li>Real-time counters (reactions in the last 10 minutes) come from the streaming pipeline.</li>
+<li>Model inference runs on dedicated GPU/CPU pools; batching 500 candidates into one inference call is far cheaper than 500 calls.</li>
 </ul>
-<h2 id="section-4">ML-Based Feed Ranking</h2>
-<h3 id="section-5">Ranking Model</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Score = f(
-  affinity (<span class="hljs-keyword">user</span>-author relationship),
-  weight (post <span class="hljs-keyword">type</span>),
-  time_decay (recency),
-  engagement (likes, comments),
-  content_quality,
-  diversity
-)
+<h2 id="section-11">Handling Celebrity Users and Viral Posts</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Effect</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>150M-follower page posts</td>
+<td>150M feed writes if fanned out</td>
+<td>Pull model for high-follower authors</td>
+</tr>
+<tr>
+<td>Viral post reads</td>
+<td>Millions of reads/s on one cache key</td>
+<td>Hot-key replication, client-side caching of counts</td>
+</tr>
+<tr>
+<td>Viral post reactions</td>
+<td>100K+ increments/min on one counter</td>
+<td>Sharded counters, flushed every few seconds</td>
+</tr>
+<tr>
+<td>Comment storms</td>
+<td>Large, fast-growing comment lists</td>
+<td>Paginate, rank top comments, cache first page</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Performance Optimization</h2>
+<h3 id="section-13">Feed generation</h3>
+<ul>
+<li><strong>Precompute on activity:</strong> when the app opens in the background, prefetch and rank the first page so it appears instantly.</li>
+<li><strong>Incremental refresh:</strong> pulling to refresh only ranks new candidates since the last load and merges them.</li>
+<li><strong>Pagination by cursor:</strong> the cursor encodes the last ranked position and the candidate snapshot, so page 2 is consistent with page 1.</li>
+</ul>
+<h3 id="section-14">Media delivery</h3>
+<ul>
+<li>Upload once, transcode to several sizes (thumbnail, mobile, full) and formats (WebP/AVIF for images, adaptive bitrates for video).</li>
+<li>Serve 90%+ from CDN edges; the origin serves ~120 GB/s.</li>
+<li>Lazy-load media below the fold and choose size by device and network quality.</li>
+</ul>
+<h2 id="section-15">Auto-Scaling</h2>
+<h3 id="section-16">Triggers</h3>
+<ul>
+<li>Feed and ranking services: CPU (target 60%) and p99 latency.</li>
+<li>Fan-out workers: Kafka consumer lag.</li>
+<li>Cache tiers: memory and eviction rate (scaled manually ahead of known peaks, since cold caches hurt).</li>
+</ul>
+<h3 id="section-17">Policies</h3>
+<ul>
+<li>Scale up fast (add 20% capacity within minutes), scale down slowly (5% per 15 minutes).</li>
+<li>Pre-scale for predictable peaks: evenings per time zone, New Year&#39;s Eve, major sporting events.</li>
+<li><strong>Graceful degradation</strong> when capacity runs out: skip the main ranking model and use the first-pass model, drop suggested content, reduce page size from 20 to 10. A slightly worse feed is better than an error.</li>
+</ul>
+<h2 id="section-18">Monitoring</h2>
+<h3 id="section-19">Key metrics</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Feed load p99</td>
+<td>&lt; 300 ms</td>
+</tr>
+<tr>
+<td>Fan-out lag (post → in friends&#39; feeds)</td>
+<td>p99 &lt; 30 s</td>
+</tr>
+<tr>
+<td>Cache hit rate (post objects)</td>
+<td>&gt; 95%</td>
+</tr>
+<tr>
+<td>Ranking fallback rate</td>
+<td>&lt; 0.1%</td>
+</tr>
+<tr>
+<td>Error rate</td>
+<td>&lt; 0.01%</td>
+</tr>
+</tbody></table>
+<h3 id="section-20">Alerting</h3>
+<p>Alert on user-visible symptoms (feed latency, error rate, empty-feed rate) per region and per cell, with fan-out lag and cache hit rate as supporting signals for diagnosis.</p>
+<h2 id="section-21">Interview Talking Points</h2>
+<ul>
+<li>Reads dominate (~200:1), so optimize feed loads: precomputed ID lists, batched hydration, aggressive caching.</li>
+<li>Use hybrid fan-out with a ~10K follower threshold and prioritize active users&#39; feeds.</li>
+<li>Ranking is a multi-stage funnel (1,500 → 500 → 50 → 20) within ~100 ms.</li>
+<li>Cells limit the blast radius of failures within a region.</li>
+<li>Handle viral content with hot-key replication and sharded counters.</li>
+<li>Degrade gracefully by falling back to cheaper ranking rather than failing.</li>
+</ul>
 
-Model: Gradient Boosted Decision Trees
-Training: Offline <span class="hljs-keyword">on</span> historical data
-Serving: <span class="hljs-type">Real</span>-<span class="hljs-type">time</span> feature computation
-<span class="hljs-keyword">Update</span>: Daily retraining</code></pre></div><h3 id="section-6">Feature Engineering</h3>
-<ul>
-<li>User features: demographics, interests, behavior</li>
-<li>Post features: type, length, media, engagement</li>
-<li>Context features: time, device, location</li>
-<li>Interaction features: past engagement with author</li>
-</ul>
-<h2 id="section-7">Handling Celebrity Users</h2>
-<h3 id="section-8">Fan-out Strategy</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Regular (&lt;<span class="hljs-number">1</span>K friends): Fan-<span class="hljs-keyword">out</span> <span class="hljs-keyword">on</span> <span class="hljs-keyword">write</span>
-Power (<span class="hljs-number">1</span>K-<span class="hljs-number">100</span>K): <span class="hljs-keyword">Partial</span> fan-<span class="hljs-keyword">out</span>
-Celebrity (&gt;<span class="hljs-number">100</span>K): Fan-<span class="hljs-keyword">out</span> <span class="hljs-keyword">on</span> <span class="hljs-keyword">read</span>
 
-Celebrity Post Handling:
-<span class="hljs-number">1</span>. <span class="hljs-keyword">Skip</span> fan-<span class="hljs-keyword">out</span>
-<span class="hljs-number">2</span>. Store <span class="hljs-keyword">in</span> celebrity_posts table
-<span class="hljs-number">3</span>. Fetch <span class="hljs-keyword">on</span>-demand when user requests feed
-<span class="hljs-number">4</span>. Cache aggressively (<span class="hljs-number">1</span> hour TTL)</code></pre></div><h2 id="section-9">Performance Optimization</h2>
-<h3 id="section-10">Feed Generation</h3>
-<ul>
-<li>Pre-compute feeds for active users</li>
-<li>Pull model for celebrity content</li>
-<li>ML ranking in real-time</li>
-<li>Cache results (5 min TTL)</li>
-</ul>
-<h3 id="section-11">Media Delivery</h3>
-<ul>
-<li>CDN with 90% hit rate</li>
-<li>Multiple image sizes</li>
-<li>Video adaptive bitrate</li>
-<li>Lazy loading</li>
-</ul>
-<h2 id="section-12">Auto-Scaling</h2>
-<h3 id="section-13">Triggers</h3>
-<ul>
-<li>CPU &gt; 70%: Scale up</li>
-<li>Memory &gt; 80%: Scale up</li>
-<li>Request queue &gt; 1000: Scale up</li>
-<li>Response time &gt; 1s: Scale up</li>
-</ul>
-<h3 id="section-14">Policies</h3>
-<ul>
-<li>Target tracking: Maintain CPU at 60%</li>
-<li>Step scaling: Add servers based on load</li>
-<li>Scheduled: Scale for peak hours</li>
-<li>Predictive: ML-based prediction</li>
-</ul>
-<h2 id="section-15">Monitoring</h2>
-<h3 id="section-16">Key Metrics</h3>
-<ul>
-<li>Feed load time (p95 &lt;1s)</li>
-<li>Post creation latency (p95 &lt;500ms)</li>
-<li>Reaction latency (p95 &lt;100ms)</li>
-<li>Cache hit rate (&gt;95%)</li>
-<li>Error rate (&lt;0.1%)</li>
-</ul>
-<h3 id="section-17">Alerting</h3>
-<ul>
-<li>Critical: Error rate &gt;5%, page immediately</li>
-<li>Warning: Error rate &gt;1%, notify team</li>
-<li>Info: Performance degradation</li>
-</ul>
-<p>This scaling strategy ensures Facebook can handle billions of users with sophisticated ML-based ranking.</p>
 
       </article>
 
@@ -198,28 +351,46 @@ Celebrity Post Handling:
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
-<a href="#section-1" class="toc-link toc-link--sub">Application Layer</a>
-<a href="#section-2" class="toc-link toc-link--sub">Database Scaling</a>
-<a href="#section-3" class="toc-link toc-link--sub">Caching Strategy</a>
-<a href="#section-4" class="toc-link ">ML-Based Feed Ranking</a>
-<a href="#section-5" class="toc-link toc-link--sub">Ranking Model</a>
-<a href="#section-6" class="toc-link toc-link--sub">Feature Engineering</a>
-<a href="#section-7" class="toc-link ">Handling Celebrity Users</a>
-<a href="#section-8" class="toc-link toc-link--sub">Fan-out Strategy</a>
-<a href="#section-9" class="toc-link ">Performance Optimization</a>
-<a href="#section-10" class="toc-link toc-link--sub">Feed Generation</a>
-<a href="#section-11" class="toc-link toc-link--sub">Media Delivery</a>
-<a href="#section-12" class="toc-link ">Auto-Scaling</a>
-<a href="#section-13" class="toc-link toc-link--sub">Triggers</a>
-<a href="#section-14" class="toc-link toc-link--sub">Policies</a>
-<a href="#section-15" class="toc-link ">Monitoring</a>
-<a href="#section-16" class="toc-link toc-link--sub">Key Metrics</a>
-<a href="#section-17" class="toc-link toc-link--sub">Alerting</a>
+        <a href="#section-0" class="toc-link ">What Limits the System</a>
+<a href="#section-1" class="toc-link ">Horizontal Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Application Layer</a>
+<a href="#section-3" class="toc-link toc-link--sub">Database Scaling</a>
+<a href="#section-4" class="toc-link toc-link--sub">Caching Strategy</a>
+<a href="#section-5" class="toc-link ">Fan-out at Scale</a>
+<a href="#section-6" class="toc-link toc-link--sub">Hybrid strategy</a>
+<a href="#section-7" class="toc-link toc-link--sub">Read-time merge for celebrity content</a>
+<a href="#section-8" class="toc-link ">Ranking at Scale</a>
+<a href="#section-9" class="toc-link toc-link--sub">Multi-stage funnel</a>
+<a href="#section-10" class="toc-link toc-link--sub">Feature serving</a>
+<a href="#section-11" class="toc-link ">Handling Celebrity Users and Viral Posts</a>
+<a href="#section-12" class="toc-link ">Performance Optimization</a>
+<a href="#section-13" class="toc-link toc-link--sub">Feed generation</a>
+<a href="#section-14" class="toc-link toc-link--sub">Media delivery</a>
+<a href="#section-15" class="toc-link ">Auto-Scaling</a>
+<a href="#section-16" class="toc-link toc-link--sub">Triggers</a>
+<a href="#section-17" class="toc-link toc-link--sub">Policies</a>
+<a href="#section-18" class="toc-link ">Monitoring</a>
+<a href="#section-19" class="toc-link toc-link--sub">Key metrics</a>
+<a href="#section-20" class="toc-link toc-link--sub">Alerting</a>
+<a href="#section-21" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

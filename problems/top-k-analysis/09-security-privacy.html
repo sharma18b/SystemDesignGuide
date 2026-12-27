@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Top K Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,74 +100,229 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Top-K Analysis System - Security and Privacy</h1>
-<h2 id="section-0">Data Security</h2>
-<h3 id="section-1">Encryption</h3>
+        <h2 id="section-0">Why Security Matters for Top-K</h2>
+<p>A top-K list looks harmless because it is &quot;just counts&quot;, but it has two properties that make it security-sensitive:</p>
+<ol>
+<li><strong>It is highly visible and influential.</strong> Trending topics, best-seller lists and most-viewed charts shape what millions of people see next. That makes them a prime target for <strong>manipulation</strong>: bot networks, coordinated campaigns and paid engagement that try to push an item into the list.</li>
+<li><strong>Small counts can reveal individuals.</strong> A top-K query over a narrow segment (one city, one rare category, one hour) can expose what a specific person searched for or bought.</li>
+</ol>
+<p>Security here therefore has three parts: protecting the platform (classic security), protecting ranking integrity (anti-manipulation), and protecting the people whose events feed the counts (privacy).</p>
+<h2 id="section-1">Threat Model</h2>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Example</th>
+<th>Impact</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ranking manipulation</td>
+<td>Botnet posts a hashtag 1M times to make it trend</td>
+<td>Misinformation, spam, brand damage</td>
+</tr>
+<tr>
+<td>Event forgery</td>
+<td>Client sends fabricated view events through the public ingestion API</td>
+<td>Inflated counts for chosen items</td>
+</tr>
+<tr>
+<td>Replay</td>
+<td>Captured events resent many times</td>
+<td>Same as forgery, harder to spot</td>
+</tr>
+<tr>
+<td>Tenant data leakage</td>
+<td>One customer queries another customer&#39;s top-K</td>
+<td>Confidential business data exposed</td>
+</tr>
+<tr>
+<td>Re-identification</td>
+<td>&quot;Top searches in a 200-person town at 3 a.m.&quot;</td>
+<td>Individual behavior revealed</td>
+</tr>
+<tr>
+<td>Resource abuse</td>
+<td>Queries with K=10,000 across many dimensions in a tight loop</td>
+<td>Query tier exhaustion</td>
+</tr>
+<tr>
+<td>Sketch poisoning</td>
+<td>Crafted keys that collide in Count-Min Sketch rows</td>
+<td>Overestimated counts for target items</td>
+</tr>
+</tbody></table>
+<h2 id="section-2">Ranking Integrity and Anti-Manipulation</h2>
+<h3 id="section-3">Layered Defenses</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Ingestion  ─► authenticate source, verify signatures, rate-limit per user/device/IP
+   │
+Scoring    ─► per-event trust <span class="hljs-title function_ invoke__">score</span> (account age, history, device reputation)
+   │
+Counting   ─► weight each event by trust; cap contribution per user per item
+   │
+Ranking    ─► diversity <span class="hljs-variable">checks</span>: how many distinct users/regions drive the count?
+   │
+Review     ─► human/ML review queue <span class="hljs-keyword">for</span> items entering high-visibility lists</code></pre></div><h3 id="section-4">Per-User Contribution Caps</h3>
+<p>The simplest powerful defense is to count <strong>distinct contributors</strong>, not raw events. One account posting a hashtag 10,000 times should count once, or a small number of times:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Contribution capped at 1 per (user, item, window)</span>
+key = <span class="hljs-string">f&quot;<span class="hljs-subst">{window}</span>:<span class="hljs-subst">{item}</span>:<span class="hljs-subst">{user_id}</span>&quot;</span>
+<span class="hljs-keyword">if</span> bloom_filter.<span class="hljs-title function_ invoke__">add_if_absent</span>(key):     <span class="hljs-comment"># first time this user touched this item</span>
+    sketch.<span class="hljs-title function_ invoke__">increment</span>(item, weight=trust_score(user_id))</code></pre></div><p>For high-cardinality items, a per-item HyperLogLog of contributors provides a &quot;unique users&quot; signal at about 12 KB per tracked item.</p>
+<h3 id="section-5">Signals That Indicate Coordinated Activity</h3>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Low ratio of unique users to events</td>
+<td>A few accounts generating most of the volume</td>
+</tr>
+<tr>
+<td>Account age concentration</td>
+<td>Many brand-new accounts acting at once</td>
+</tr>
+<tr>
+<td>Burst synchronization</td>
+<td>Thousands of events within the same second from different accounts</td>
+</tr>
+<tr>
+<td>Text near-duplicates</td>
+<td>Copy-paste campaigns</td>
+</tr>
+<tr>
+<td>Network or device clustering</td>
+<td>Shared IP ranges, emulator fingerprints</td>
+</tr>
+<tr>
+<td>Geographic mismatch</td>
+<td>&quot;Local&quot; trend driven mainly by traffic from elsewhere</td>
+</tr>
+</tbody></table>
+<p>Items whose velocity spike is driven by low-trust contributors are held back from public trending lists until they pass review, while still being counted internally for analysis.</p>
+<h3 id="section-6">Weighted Counting</h3>
+<p>Instead of <code>count += 1</code>, trending scores use <code>count += trust_weight</code>, where new or suspicious accounts contribute between 0 and 0.2, established accounts contribute 1, and verified sources may contribute slightly more in some products. Weighting degrades gracefully: there is no hard rule for attackers to probe, and false positives cost a little rank rather than an outright block.</p>
+<h3 id="section-7">Sketch Poisoning</h3>
+<p>Count-Min Sketch overestimates counts when keys collide. An attacker who knows the hash functions could craft keys that collide with a target item to inflate it. Mitigations:</p>
 <ul>
-<li>TLS 1.3 for data in transit</li>
-<li>Encryption at rest (AES-256)</li>
-<li>Secure key management</li>
-<li>Certificate rotation</li>
+<li><strong>Secret, per-deployment hash seeds</strong>, rotated periodically, so collisions cannot be computed offline.</li>
+<li><strong>Verify the final top-K exactly</strong>: candidates from the sketch are re-counted with exact counters (the heap stage of the architecture keeps exact counts for candidates), so a sketch-only inflation does not reach the published list.</li>
+<li>Conservative update, which reduces overestimation generally.</li>
 </ul>
-<h3 id="section-2">Authentication</h3>
+<h2 id="section-8">Event Authenticity</h2>
 <ul>
-<li>API key authentication</li>
-<li>OAuth 2.0 for dashboards</li>
-<li>Service account tokens</li>
-<li>Rate limiting per key</li>
+<li><strong>First-party events</strong> (views, plays, purchases) are generated server-side wherever possible. A &quot;view&quot; is recorded when the server streams video segments, not when a client claims it watched.</li>
+<li><strong>Client-originated events</strong> are signed with a session-bound key, carry a nonce and timestamp, and are rejected if the timestamp is outside a short window (for example ±5 minutes) or the nonce has been seen. This blocks replay.</li>
+<li>Public ingestion APIs require authenticated sessions and per-session rate limits. Anonymous traffic is counted with a reduced weight.</li>
 </ul>
-<h3 id="section-3">Authorization</h3>
+<h2 id="section-9">Data Security</h2>
+<h3 id="section-10">Encryption</h3>
 <ul>
-<li>Role-based access control</li>
-<li>Dimension-level permissions</li>
-<li>Query filtering</li>
-<li>Audit logging</li>
+<li>TLS 1.3 for all external endpoints, mTLS between ingestion, Kafka, Flink, Redis and ClickHouse.</li>
+<li>Encryption at rest for Kafka logs, Flink checkpoints in object storage, Redis persistence files and ClickHouse volumes, with KMS-managed keys.</li>
 </ul>
-<h2 id="section-4">Privacy Compliance</h2>
-<h3 id="section-5">User Privacy</h3>
+<h3 id="section-11">Authentication and Authorization</h3>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>Mechanism</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Internal producers</td>
+<td>Workload identity (mTLS)</td>
+<td>Write to specific topics only</td>
+</tr>
+<tr>
+<td>Product services</td>
+<td>Service tokens</td>
+<td>Read specific leaderboards</td>
+</tr>
+<tr>
+<td>Analysts / dashboards</td>
+<td>SSO + OAuth 2.0</td>
+<td>Read by tenant and dimension</td>
+</tr>
+<tr>
+<td>External customers (multi-tenant product)</td>
+<td>API keys + OAuth</td>
+<td>Their own tenant only</td>
+</tr>
+</tbody></table>
 <ul>
-<li>No PII in tracked items</li>
-<li>Anonymization</li>
-<li>Aggregated data only</li>
-<li>User opt-out</li>
+<li><strong>Tenant isolation</strong>: Redis keys and ClickHouse rows are prefixed or partitioned by tenant (<code>topk:{tenant}:{dimension}:{window}</code>). The query service derives the tenant from the credential and never from a request parameter.</li>
+<li><strong>Dimension-level permissions</strong>: some dimensions (for example &quot;top search queries including unlaunched products&quot;) are internal-only.</li>
 </ul>
-<h3 id="section-6">GDPR/CCPA</h3>
+<h2 id="section-12">Privacy</h2>
+<h3 id="section-13">Minimum Thresholds (k-Anonymity Style)</h3>
+<p>Top-K results are published only if each item has at least <em>t</em> distinct contributors in the window (for example <em>t</em> = 50 for public lists and <em>t</em> = 10 for internal dashboards). Narrow segments with too little traffic fall back to a broader segment:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Requested</span>: top searches in Town X, last <span class="hljs-number">1</span> hour
+Unique users in <span class="hljs-variable">segment</span>: <span class="hljs-number">37</span>  (&lt; <span class="hljs-number">50</span>)
+<span class="hljs-variable">Response</span>:  fall back to Region Y, last <span class="hljs-number">1</span> hour, flagged <span class="hljs-string">&quot;segment_broadened&quot;</span>: <span class="hljs-literal">true</span></code></pre></div><h3 id="section-14">Sensitive Item Filtering</h3>
+<p>Search queries and hashtags can contain personal data (names, phone numbers, addresses) or sensitive topics (health conditions). Before publishing:</p>
 <ul>
-<li>Data minimization</li>
-<li>Right to deletion</li>
-<li>Retention policies</li>
-<li>Privacy by design</li>
+<li>Pattern filters remove items that look like emails, phone numbers or IDs.</li>
+<li>A denylist and classifier remove sensitive categories from public lists, while internal analytics can still see them under stricter access.</li>
+<li>Items that appear only because of a single user&#39;s repeated activity are already excluded by contributor caps.</li>
 </ul>
-<h3 id="section-7">Data Retention</h3>
+<h3 id="section-15">Differential Privacy for Published Counts</h3>
+<p>When exact counts are exposed publicly, adding calibrated noise (for example Laplace noise with per-user contribution bounded to 1) makes it mathematically difficult to infer whether any individual contributed. Rankings remain stable because top items differ by far more than the noise.</p>
+<h3 id="section-16">Data Minimization and Retention</h3>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Contains user IDs?</th>
+<th>Retention</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Raw events in Kafka</td>
+<td>Yes (pseudonymized)</td>
+<td>3–7 days for replay</td>
+</tr>
+<tr>
+<td>Contributor Bloom filters / HLLs</td>
+<td>Hashed only</td>
+<td>Lifetime of the window</td>
+</tr>
+<tr>
+<td>Real-time top-K in Redis</td>
+<td>No</td>
+<td>7 days</td>
+</tr>
+<tr>
+<td>Historical snapshots in ClickHouse</td>
+<td>No</td>
+<td>90 days (minute), 1 year (hour/day)</td>
+</tr>
+</tbody></table>
+<p>Because published and historical top-K data contains only item IDs and counts, erasure requests mainly affect the raw event stream, which ages out within days. Aggregates do not need to be rewritten.</p>
+<h2 id="section-17">Platform Protection</h2>
 <ul>
-<li>Real-time: 7 days</li>
-<li>Historical: 90 days</li>
-<li>Aggregates: 1 year</li>
-<li>Automatic deletion</li>
+<li><strong>Query guardrails</strong>: maximum K (for example 1,000 for interactive, 10,000 for export), maximum dimensions per query, and timeouts. Requests exceeding them get <code>400</code> with guidance.</li>
+<li><strong>Rate limits</strong> per API key and per tenant, with higher limits for cached, pre-computed lists (cheap) than for ad-hoc historical comparisons (expensive).</li>
+<li><strong>Cache-first serving</strong>: popular lists are served from Redis or a CDN with short TTLs, so traffic spikes, which often accompany big trending events, do not reach the compute layer.</li>
 </ul>
-<h2 id="section-8">Security Best Practices</h2>
-<h3 id="section-9">Infrastructure</h3>
+<h2 id="section-18">Monitoring and Audit</h2>
 <ul>
-<li>VPC isolation</li>
-<li>Security groups</li>
-<li>Network encryption</li>
-<li>Regular patching</li>
+<li>Dashboards and alerts for manipulation signals: sudden low-diversity trends, spikes in rejected signatures, and abnormal trust-score distributions.</li>
+<li>An audit log of manual interventions (an item removed from or pinned in a public list), with the reviewer and reason. Editorial changes to public rankings must be traceable.</li>
+<li>Audit logs for tenant data access and exports.</li>
 </ul>
-<h3 id="section-10">Application</h3>
+<h2 id="section-19">Interview Talking Points</h2>
 <ul>
-<li>Input validation</li>
-<li>Rate limiting</li>
-<li>Query timeouts</li>
-<li>Resource limits</li>
+<li>Treat ranking manipulation as the primary threat. Count distinct, trust-weighted contributors, not raw events.</li>
+<li>Explain sketch poisoning and why exact re-counting of candidates protects the final list.</li>
+<li>Use minimum-contributor thresholds and segment broadening to avoid revealing individuals.</li>
+<li>Published aggregates contain no user IDs, which makes retention and erasure much simpler.</li>
 </ul>
-<h3 id="section-11">Monitoring</h3>
-<ul>
-<li>Anomaly detection</li>
-<li>Access logging</li>
-<li>Alert on suspicious activity</li>
-<li>Incident response</li>
-</ul>
-<p>This security approach protects top-K data while ensuring compliance.</p>
+
+
 
       </article>
 
@@ -166,22 +336,44 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Data Security</a>
-<a href="#section-1" class="toc-link toc-link--sub">Encryption</a>
-<a href="#section-2" class="toc-link toc-link--sub">Authentication</a>
-<a href="#section-3" class="toc-link toc-link--sub">Authorization</a>
-<a href="#section-4" class="toc-link ">Privacy Compliance</a>
-<a href="#section-5" class="toc-link toc-link--sub">User Privacy</a>
-<a href="#section-6" class="toc-link toc-link--sub">GDPR/CCPA</a>
-<a href="#section-7" class="toc-link toc-link--sub">Data Retention</a>
-<a href="#section-8" class="toc-link ">Security Best Practices</a>
-<a href="#section-9" class="toc-link toc-link--sub">Infrastructure</a>
-<a href="#section-10" class="toc-link toc-link--sub">Application</a>
-<a href="#section-11" class="toc-link toc-link--sub">Monitoring</a>
+        <a href="#section-0" class="toc-link ">Why Security Matters for Top-K</a>
+<a href="#section-1" class="toc-link ">Threat Model</a>
+<a href="#section-2" class="toc-link ">Ranking Integrity and Anti-Manipulation</a>
+<a href="#section-3" class="toc-link toc-link--sub">Layered Defenses</a>
+<a href="#section-4" class="toc-link toc-link--sub">Per-User Contribution Caps</a>
+<a href="#section-5" class="toc-link toc-link--sub">Signals That Indicate Coordinated Activity</a>
+<a href="#section-6" class="toc-link toc-link--sub">Weighted Counting</a>
+<a href="#section-7" class="toc-link toc-link--sub">Sketch Poisoning</a>
+<a href="#section-8" class="toc-link ">Event Authenticity</a>
+<a href="#section-9" class="toc-link ">Data Security</a>
+<a href="#section-10" class="toc-link toc-link--sub">Encryption</a>
+<a href="#section-11" class="toc-link toc-link--sub">Authentication and Authorization</a>
+<a href="#section-12" class="toc-link ">Privacy</a>
+<a href="#section-13" class="toc-link toc-link--sub">Minimum Thresholds (k-Anonymity Style)</a>
+<a href="#section-14" class="toc-link toc-link--sub">Sensitive Item Filtering</a>
+<a href="#section-15" class="toc-link toc-link--sub">Differential Privacy for Published Counts</a>
+<a href="#section-16" class="toc-link toc-link--sub">Data Minimization and Retention</a>
+<a href="#section-17" class="toc-link ">Platform Protection</a>
+<a href="#section-18" class="toc-link ">Monitoring and Audit</a>
+<a href="#section-19" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

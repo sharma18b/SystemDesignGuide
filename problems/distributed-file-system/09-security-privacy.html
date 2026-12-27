@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed File System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,51 +100,219 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed File System - Security and Privacy</h1>
-<h2 id="section-0">Authentication</h2>
+        <h2 id="section-0">Threat Model</h2>
+<p>A shared file system holding petabytes for many teams has a large attack surface. Start the security discussion by naming who you are defending against:</p>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Example</th>
+<th>Primary control</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unauthenticated network access</td>
+<td>Attacker on the data center network calls the NameNode RPC port</td>
+<td>Kerberos / mutual TLS</td>
+</tr>
+<tr>
+<td>Over-privileged insider</td>
+<td>Analyst reads another team&#39;s PII tables</td>
+<td>Authorization (POSIX, ACLs, policy engine)</td>
+</tr>
+<tr>
+<td>Stolen disks or decommissioned hardware</td>
+<td>Drives sent for RMA contain readable blocks</td>
+<td>Encryption at rest</td>
+</tr>
+<tr>
+<td>Network sniffing</td>
+<td>Capture of block traffic between DataNodes</td>
+<td>TLS / SASL encryption in transit</td>
+</tr>
+<tr>
+<td>Compromised job</td>
+<td>Malicious code in a batch job abuses its credentials</td>
+<td>Short-lived, scoped delegation tokens</td>
+</tr>
+<tr>
+<td>Rogue DataNode</td>
+<td>Fake node joins the cluster and receives replicas</td>
+<td>Node authentication, registration allowlist</td>
+</tr>
+<tr>
+<td>Accidental destruction</td>
+<td><code>rm -r /data</code></td>
+<td>Trash, snapshots, protected directories</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Authentication</h2>
+<h3 id="section-2">Kerberos for Users and Services</h3>
 <ul>
-<li><strong>Kerberos</strong>: Strong authentication</li>
-<li><strong>Token-based</strong>: Delegation tokens for jobs</li>
-<li><strong>User/Group</strong>: POSIX-style permissions</li>
-<li><strong>Service Authentication</strong>: Inter-service auth</li>
+<li>Every user and service has a Kerberos principal (<code>alice@CORP</code>, <code>nn/host1@CORP</code>, <code>dn/host7@CORP</code>).</li>
+<li>Clients authenticate to the NameNode with SASL/GSSAPI on each RPC connection.</li>
+<li>DataNodes authenticate to the NameNode with a service keytab, so an unknown machine cannot register as a DataNode.</li>
 </ul>
-<h2 id="section-1">Authorization</h2>
+<h3 id="section-3">Delegation Tokens</h3>
+<p>A batch job with 10,000 tasks cannot have every task contact the Kerberos KDC; that would overload it. Instead:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">1. Job submitter (with Kerberos TGT) asks NameNode for a delegation token
+2. NameNode issues token: {owner, renewer, issue_date, max_date, seq_id} + HMAC
+3. Token is shipped with the job to all tasks
+4. Tasks present the token on RPC; NameNode verifies the HMAC
+5. Token is renewed every 24h by the scheduler, expires at max_date (e.g. 7 days)</code></pre></div><ul>
+<li>Tokens are bearer credentials, so they must only travel over encrypted channels.</li>
+<li>The NameNode keeps the token signing keys in the edit log, so tokens survive failover.</li>
+</ul>
+<h3 id="section-4">Block Access Tokens</h3>
+<p>DataNodes do not consult the NameNode on every read. Instead, when the NameNode returns block locations, it attaches a <strong>block access token</strong>: an HMAC over <code>(block_id, user, access_mode, expiry)</code> signed with a key shared with the DataNodes. A DataNode serves a block only if the token is valid and unexpired, typically within 10 hours. This keeps authorization decisions centralized without adding a round trip per read.</p>
+<h2 id="section-5">Authorization</h2>
+<h3 id="section-6">POSIX Permissions and ACLs</h3>
 <ul>
-<li><strong>POSIX Permissions</strong>: User, group, other (rwx)</li>
-<li><strong>ACLs</strong>: Fine-grained access control</li>
-<li><strong>Quotas</strong>: Per-user/group storage limits</li>
-<li><strong>Namespace Isolation</strong>: Separate namespaces</li>
+<li>Owner, group, other with <code>rwx</code> bits, plus the sticky bit on shared directories like <code>/tmp</code>.</li>
+<li><strong>Extended ACLs</strong> grant access to additional named users or groups, e.g. <code>group:fraud-analysts:r-x</code>.</li>
+<li><strong>Default ACLs</strong> on a directory are inherited by new children, which avoids permission drift.</li>
 </ul>
-<h2 id="section-2">Encryption</h2>
+<h3 id="section-7">Policy-Based Authorization</h3>
+<p>Large organizations layer a central policy engine (e.g. Apache Ranger) on top:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">policy:</span> <span class="hljs-string">finance-raw-read</span>
+<span class="hljs-attr">resources:</span>
+  <span class="hljs-attr">path:</span> <span class="hljs-string">/data/finance/raw/*</span>
+<span class="hljs-attr">allow:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">groups:</span> [<span class="hljs-string">finance-analysts</span>]
+    <span class="hljs-attr">access:</span> [<span class="hljs-string">read</span>, <span class="hljs-string">execute</span>]
+<span class="hljs-attr">deny:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">groups:</span> [<span class="hljs-string">contractors</span>]
+    <span class="hljs-attr">access:</span> [<span class="hljs-string">read</span>]
+<span class="hljs-attr">audit:</span> <span class="hljs-literal">true</span></code></pre></div><ul>
+<li>Policies are defined once and enforced by the NameNode plugin.</li>
+<li>Tag-based policies (e.g. <code>classification=PII</code>) follow the data when it is copied.</li>
+<li>Explicit deny rules override allow rules.</li>
+</ul>
+<h3 id="section-8">Quotas and Protection</h3>
 <ul>
-<li><strong>At Rest</strong>: Transparent encryption zones</li>
-<li><strong>In Transit</strong>: TLS for RPC and data transfer</li>
-<li><strong>Key Management</strong>: KMS integration</li>
-<li><strong>Per-File Encryption</strong>: Different keys per file</li>
+<li><strong>Space quotas</strong> cap bytes per directory, counting replicas, which limits blast radius from a runaway job.</li>
+<li><strong>Namespace quotas</strong> cap the number of files, protecting NameNode memory.</li>
+<li><strong>Protected directories</strong> cannot be deleted even by their owner unless empty, which guards top-level paths.</li>
 </ul>
-<h2 id="section-3">Data Privacy</h2>
+<h2 id="section-9">Encryption</h2>
+<h3 id="section-10">In Transit</h3>
+<table>
+<thead>
+<tr>
+<th>Channel</th>
+<th>Mechanism</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client ↔ NameNode RPC</td>
+<td>SASL with <code>privacy</code> QOP, or TLS</td>
+</tr>
+<tr>
+<td>Client ↔ DataNode block transfer</td>
+<td>Data transfer encryption (AES-CTR negotiated keys)</td>
+</tr>
+<tr>
+<td>DataNode ↔ DataNode (pipeline, replication)</td>
+<td>Same as above</td>
+</tr>
+<tr>
+<td>Web UIs and REST gateway</td>
+<td>HTTPS only</td>
+</tr>
+</tbody></table>
+<p>AES with hardware acceleration (AES-NI) keeps the CPU overhead to a few percent at 10 Gbps.</p>
+<h3 id="section-11">At Rest: Encryption Zones</h3>
+<p>An encryption zone is a directory whose files are transparently encrypted end-to-end by the client.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">               ┌──────────────┐
+               │     KMS      │  holds Encryption Zone Keys (EZK)
+               └──────┬───────┘
+         (1) generate │ EDEK = Encrypt(EZK, DEK)
+                      ▼
+ Client ──create──► NameNode stores EDEK in file&#x27;s metadata
+   │
+   │ (2) on read/write: send EDEK to KMS, get DEK back (if authorized)
+   ▼
+ Client encrypts/decrypts with DEK (AES-256-CTR)
+ DataNodes only ever see ciphertext</code></pre></div><ul>
+<li><strong>Envelope encryption</strong>: each file has its own Data Encryption Key (DEK). Only the encrypted DEK (EDEK) is stored with the file.</li>
+<li>The NameNode and DataNodes never see plaintext keys or data, so an administrator with disk access cannot read the data.</li>
+<li><strong>Key rotation</strong>: rotate the zone key and re-encrypt the EDEKs (cheap). Data is not rewritten.</li>
+<li><strong>Crypto-shredding</strong>: destroying a key makes all data under it unrecoverable, which is useful for compliant deletion.</li>
+</ul>
+<h2 id="section-12">Data Privacy and Compliance</h2>
+<h3 id="section-13">Data Classification</h3>
+<p>Tag directories by sensitivity (<code>public</code>, <code>internal</code>, <code>confidential</code>, <code>PII</code>) and drive policies from the tags. Automated scanners can sample new datasets and flag likely PII columns.</p>
+<h3 id="section-14">Right to Erasure (GDPR, CCPA)</h3>
+<p>Append-only files make deleting a single user&#39;s records hard. Practical approaches:</p>
+<ol>
+<li><strong>Rewrite partitions</strong>: Periodically rewrite affected partitions without the deleted user&#39;s rows (table formats like Iceberg/Delta make this transactional).</li>
+<li><strong>Per-user keys</strong>: Encrypt a user&#39;s fields with a per-user key and delete the key on request.</li>
+<li><strong>Retention limits</strong>: Set lifecycle rules so raw PII expires automatically (e.g. after 90 days).</li>
+</ol>
+<p>Deletion must also cover snapshots, trash, and replicas in backup clusters, or the data is not really gone.</p>
+<h3 id="section-15">Audit Logging</h3>
+<p>Every NameNode operation produces an audit record:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">2026-12-19 10:15:02 allowed=true ugi=alice (auth:KERBEROS) ip=/10.1.4.22
+  cmd=open src=/data/finance/raw/2026-12-18/part-0001 dst=null perm=null</code></pre></div><ul>
+<li>Ship audit logs to an immutable, separate store that cluster administrators cannot modify.</li>
+<li>Alert on anomalies: a user listing thousands of directories they never accessed before, or bulk reads of PII paths at 3 a.m.</li>
+<li>Retain audit logs according to compliance needs (often 1–7 years).</li>
+</ul>
+<h2 id="section-16">Network Security</h2>
 <ul>
-<li><strong>Data Isolation</strong>: Tenant separation</li>
-<li><strong>Audit Logging</strong>: Track all operations</li>
-<li><strong>Data Deletion</strong>: Secure deletion</li>
-<li><strong>Compliance</strong>: GDPR, HIPAA support</li>
+<li><strong>Segmentation</strong>: Keep NameNode, JournalNode, and DataNode ports on a private network. Only gateways and edge nodes accept user traffic.</li>
+<li><strong>Firewall allowlists</strong>: Restrict RPC ports to known client subnets.</li>
+<li><strong>No public exposure</strong>: Web UIs and the REST gateway sit behind authenticated proxies.</li>
+<li><strong>Rate limiting</strong>: Per-user RPC fair-call queues stop one abusive client from starving others.</li>
 </ul>
-<h2 id="section-4">Network Security</h2>
+<h2 id="section-17">Failure Modes to Discuss</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Impact</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>KMS outage</td>
+<td>Encrypted files unreadable</td>
+<td>HA KMS, client-side EDEK cache with short TTL</td>
+</tr>
+<tr>
+<td>Leaked delegation token</td>
+<td>Access until expiry</td>
+<td>Short max lifetime, revocation via cancel API</td>
+</tr>
+<tr>
+<td>KDC outage</td>
+<td>New logins fail</td>
+<td>Multiple KDCs; existing tokens keep working</td>
+</tr>
+<tr>
+<td>Misconfigured ACL</td>
+<td>Overexposure</td>
+<td>Policy as code, review, periodic access recertification</td>
+</tr>
+</tbody></table>
+<h2 id="section-18">Best Practices Checklist</h2>
 <ul>
-<li><strong>Firewall Rules</strong>: Restrict access</li>
-<li><strong>VPC Isolation</strong>: Private networks</li>
-<li><strong>DDoS Protection</strong>: Rate limiting</li>
-<li><strong>Intrusion Detection</strong>: Monitor anomalies</li>
+<li>Enable Kerberos (or mTLS) everywhere; never run an unauthenticated cluster.</li>
+<li>Turn on RPC privacy and data transfer encryption.</li>
+<li>Put sensitive datasets in encryption zones, with keys in a dedicated KMS.</li>
+<li>Use group-based, least-privilege policies; review them quarterly.</li>
+<li>Stream audit logs to a separate, tamper-resistant store.</li>
+<li>Use trash, snapshots, and protected directories against accidental deletion.</li>
 </ul>
-<h2 id="section-5">Best Practices</h2>
+<h2 id="section-19">Interview Talking Points</h2>
 <ul>
-<li>Enable Kerberos authentication</li>
-<li>Use encryption zones for sensitive data</li>
-<li>Regular security audits</li>
-<li>Principle of least privilege</li>
-<li>Monitor access patterns</li>
+<li>Delegation tokens solve the problem of authenticating 10,000 tasks without overloading the KDC.</li>
+<li>Block access tokens let DataNodes enforce NameNode authorization without a round trip.</li>
+<li>Envelope encryption means storage nodes only see ciphertext.</li>
+<li>GDPR deletion on append-only storage needs partition rewrites or crypto-shredding.</li>
 </ul>
-<p>This security guide ensures the distributed file system protects data and maintains compliance.</p>
+
+
 
       </article>
 
@@ -143,16 +326,44 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Authentication</a>
-<a href="#section-1" class="toc-link ">Authorization</a>
-<a href="#section-2" class="toc-link ">Encryption</a>
-<a href="#section-3" class="toc-link ">Data Privacy</a>
-<a href="#section-4" class="toc-link ">Network Security</a>
-<a href="#section-5" class="toc-link ">Best Practices</a>
+        <a href="#section-0" class="toc-link ">Threat Model</a>
+<a href="#section-1" class="toc-link ">Authentication</a>
+<a href="#section-2" class="toc-link toc-link--sub">Kerberos for Users and Services</a>
+<a href="#section-3" class="toc-link toc-link--sub">Delegation Tokens</a>
+<a href="#section-4" class="toc-link toc-link--sub">Block Access Tokens</a>
+<a href="#section-5" class="toc-link ">Authorization</a>
+<a href="#section-6" class="toc-link toc-link--sub">POSIX Permissions and ACLs</a>
+<a href="#section-7" class="toc-link toc-link--sub">Policy-Based Authorization</a>
+<a href="#section-8" class="toc-link toc-link--sub">Quotas and Protection</a>
+<a href="#section-9" class="toc-link ">Encryption</a>
+<a href="#section-10" class="toc-link toc-link--sub">In Transit</a>
+<a href="#section-11" class="toc-link toc-link--sub">At Rest: Encryption Zones</a>
+<a href="#section-12" class="toc-link ">Data Privacy and Compliance</a>
+<a href="#section-13" class="toc-link toc-link--sub">Data Classification</a>
+<a href="#section-14" class="toc-link toc-link--sub">Right to Erasure (GDPR, CCPA)</a>
+<a href="#section-15" class="toc-link toc-link--sub">Audit Logging</a>
+<a href="#section-16" class="toc-link ">Network Security</a>
+<a href="#section-17" class="toc-link ">Failure Modes to Discuss</a>
+<a href="#section-18" class="toc-link ">Best Practices Checklist</a>
+<a href="#section-19" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

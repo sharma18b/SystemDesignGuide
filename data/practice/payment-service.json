@@ -1,0 +1,166 @@
+{
+  "slug": "payment-service",
+  "title": "Design a Payment Service",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "section": "05-api-design",
+      "q": "Why are idempotency keys essential for a \"create payment\" API?",
+      "options": [
+        "They speed up authorization",
+        "A network timeout leaves the client unsure whether it was charged; retrying with the same key returns the original result instead of charging twice",
+        "They encrypt the request",
+        "They replace authentication"
+      ],
+      "answer": 1,
+      "explain": "The server stores (key → request hash, response) atomically and replays the stored response on retries."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "04-database-design",
+      "q": "Why do payment systems use a double-entry ledger?",
+      "options": [
+        "It is faster",
+        "Every movement records equal debits and credits, so balances can be derived and verified and errors become detectable",
+        "To save storage",
+        "Because NoSQL requires it"
+      ],
+      "answer": 1,
+      "explain": "Sum(debits) = sum(credits) is an invariant that catches bugs; ledgers are append-only and immutable, with corrections as new entries."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "What is the difference between authorization and capture?",
+      "options": [
+        "They are the same",
+        "Authorization reserves funds on the card; capture actually moves the money, often later (for example at shipment)",
+        "Capture happens before authorization",
+        "Authorization is only for refunds"
+      ],
+      "answer": 1,
+      "explain": "Separate steps allow order adjustments and reduce refunds; uncaptured authorizations expire."
+    },
+    {
+      "id": "q4",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "In the year-3 projection the service processes 100M transactions/day, and peaks reach 10× the average. What is the peak transactions per second?",
+      "answer": 11574,
+      "tolerance": 0.15,
+      "unit": "TPS",
+      "explain": "100M / 86,400 ≈ 1,157 TPS average; × 10 ≈ 11,574 TPS at peak. The page's Black Friday scenario (50K TPS) assumes the later, larger merchant base."
+    },
+    {
+      "id": "q5",
+      "type": "multi",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Why integrate with multiple payment gateways or processors? Select all that apply.",
+      "options": [
+        "Failover when one processor has an outage",
+        "Routing for lower fees or higher approval rates by region or card type",
+        "To avoid storing any records",
+        "Local payment methods in different countries"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Multi-gateway routing improves availability, cost and authorization rates, but adds reconciliation complexity."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "06-scaling-considerations",
+      "q": "What is reconciliation in payments?",
+      "options": [
+        "Retrying failed payments",
+        "Comparing internal ledger records against processor and bank settlement files to detect and fix mismatches",
+        "Encrypting data",
+        "Routing traffic"
+      ],
+      "answer": 1,
+      "explain": "Daily (or continuous) reconciliation catches missing callbacks, duplicates and fee discrepancies."
+    },
+    {
+      "id": "q7",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Why is \"exactly-once\" payment processing achieved with idempotency plus state machines rather than distributed transactions?",
+      "options": [
+        "Distributed transactions are illegal",
+        "External processors cannot join your transactions; making each step idempotent and tracking explicit states (created → authorized → captured) lets you retry safely",
+        "State machines are faster",
+        "Idempotency removes the need for databases"
+      ],
+      "answer": 1,
+      "explain": "You cannot two-phase-commit with a bank. Durable state plus idempotent, retryable steps and reconciliation give correctness."
+    },
+    {
+      "id": "q8",
+      "type": "multi",
+      "section": "09-security-privacy",
+      "q": "Which practices are required or strongly expected for card data (PCI DSS)? Select all that apply.",
+      "options": [
+        "Tokenize card numbers and keep raw PANs in an isolated, audited vault (or never store them)",
+        "Encrypt cardholder data at rest and in transit",
+        "Store CVV after authorization for future charges",
+        "Strict network segmentation and access logging"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Storing CVV/CVC after authorization is prohibited. Tokenization, encryption, segmentation and audit logging are core PCI controls."
+    },
+    {
+      "id": "q9",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "How should asynchronous processor callbacks (webhooks) be handled?",
+      "options": [
+        "Trust them blindly",
+        "Verify signatures, process idempotently by event ID, persist before acknowledging, and reconcile if callbacks never arrive",
+        "Ignore them",
+        "Forward them to the client"
+      ],
+      "answer": 1,
+      "explain": "Callbacks may be duplicated, delayed or missing; the system must tolerate all three."
+    },
+    {
+      "id": "q10",
+      "type": "numeric",
+      "section": "06-scaling-considerations",
+      "q": "Each payment writes 2 ledger entries of ~500 bytes. How much ledger storage do 100M payments/day add per year (in TB), before replication?",
+      "answer": 36.5,
+      "tolerance": 0.2,
+      "unit": "TB/year",
+      "explain": "100M × 2 × 500 B = 100 GB/day; × 365 ≈ 36.5 TB/year. Ledgers are append-only, so partition by time and archive old partitions."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "The processor times out after you sent an authorization request. What do you do?",
+      "hints": [
+        "You do not know if the card was charged."
+      ],
+      "answer": "Mark the payment as PENDING/UNKNOWN; never assume failure. Retry the same request with the same idempotency key (processors deduplicate on it), or query the processor's status API by reference.\n\nIf it is still unknown, resolve asynchronously: wait for the webhook, poll with backoff, and let reconciliation make the final decision. Meanwhile, do not let the client retry with a new key, and show \"processing\" to the user. If the charge eventually succeeded but the order was abandoned, refund it automatically."
+    },
+    {
+      "id": "q12",
+      "type": "open",
+      "section": "10-interview-tips",
+      "q": "What invariants would you state up front for a payment system design?",
+      "hints": [
+        "Money is never created or lost."
+      ],
+      "answer": "No double charges: idempotency on every external call. No lost money: every state change is durably recorded before acknowledgment, and the ledger always balances (debits = credits). Auditability: append-only records with who, what and when, and corrections as new entries. Eventual agreement with external parties: reconciliation detects drift. Security: raw card data never leaves the vault.\n\nThen design every component to uphold these, and explain how failures (timeouts, duplicate webhooks, crashes) preserve them."
+    }
+  ]
+}

@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Log Analysis</span>
     </div>
@@ -77,86 +92,259 @@
         </nav>
         <h1 class="gen-title">Database Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 4 of 10</span>
         </div>
       </header>
 
       
 
+      <div class="gen-animation-embed"><iframe src="/animations/lsm-tree.html" title="Interactive: LSM Tree Write Path" loading="lazy" sandbox="allow-scripts"></iframe></div>
       <article class="gen-article markdown-content">
-        <h1>Log Analysis System - Database Design</h1>
-<h2 id="section-0">Elasticsearch Index Design</h2>
-<h3 id="section-1">Log Index Template</h3>
+        <h2 id="section-0">Data Model Overview</h2>
+<p>A log event is a small, immutable, time-stamped document. Three properties dominate the storage design:</p>
+<ul>
+<li><strong>Append-only</strong>: logs are never updated, so the storage engine can be write-optimized and segments can be immutable.</li>
+<li><strong>Time-ordered access</strong>: almost every query includes a time range, so time-based partitioning prunes most of the data.</li>
+<li><strong>Semi-structured</strong>: a common envelope (timestamp, level, service, host) plus arbitrary application fields.</li>
+</ul>
+<h3 id="section-1">Canonical Log Event</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;@timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:00.123Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ingest_time&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:01.456Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;tenant&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;payments&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;checkout-api&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;env&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;prod&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;host&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ip-10-0-12-34&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;k8s&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;namespace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;checkout&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;pod&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;checkout-api-7d9f-abc12&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;container&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;app&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;level&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ERROR&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;logger&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;com.example.checkout.PaymentClient&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Timeout calling payment gateway after 3000 ms&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;trace_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;4bf92f3577b34da6a3ce929d0e0e4736&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;span_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;00f067aa0ba902b7&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;http&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;method&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;POST&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;path&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/v1/charge&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">504</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;duration_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3002</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;TimeoutException&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;stack&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;...&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;attrs&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;order_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ord_8812&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;retry&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Envelope fields have fixed names and types across every tenant. Application-specific fields go under <code>attrs</code>, so tenants cannot collide with core fields or with each other.</p>
+<h2 id="section-2">Index Design (OpenSearch / Elasticsearch)</h2>
+<h3 id="section-3">Index Template</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;index_patterns&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;logs-*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
-  <span class="hljs-attr">&quot;settings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-    <span class="hljs-attr">&quot;number_of_shards&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span>
-    <span class="hljs-attr">&quot;number_of_replicas&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
-    <span class="hljs-attr">&quot;refresh_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;5s&quot;</span><span class="hljs-punctuation">,</span>
-    <span class="hljs-attr">&quot;codec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;best_compression&quot;</span>
-  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-  <span class="hljs-attr">&quot;mappings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-    <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-      <span class="hljs-attr">&quot;@timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;date&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-      <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;text&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-      <span class="hljs-attr">&quot;level&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-      <span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-      <span class="hljs-attr">&quot;host&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-      <span class="hljs-attr">&quot;trace_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-      <span class="hljs-attr">&quot;user_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-      <span class="hljs-attr">&quot;fields&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;object&quot;</span><span class="hljs-punctuation">}</span>
+  <span class="hljs-attr">&quot;data_stream&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;template&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;settings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;number_of_shards&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">6</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;number_of_replicas&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;refresh_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;5s&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;codec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;best_compression&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;index.mapping.total_fields.limit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2000</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;index.sort.field&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;@timestamp&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;index.sort.order&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;desc&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;index.lifecycle.name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;logs-default&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;mappings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;dynamic&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;@timestamp&quot;</span><span class="hljs-punctuation">:</span>  <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;date_nanos&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;ingest_time&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;date&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;tenant&quot;</span><span class="hljs-punctuation">:</span>      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span>     <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;env&quot;</span><span class="hljs-punctuation">:</span>         <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span>      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;host&quot;</span><span class="hljs-punctuation">:</span>        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;level&quot;</span><span class="hljs-punctuation">:</span>       <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;logger&quot;</span><span class="hljs-punctuation">:</span>      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;doc_values&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span>     <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;text&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;norms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span>
+                        <span class="hljs-attr">&quot;fields&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;raw&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ignore_above&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">256</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;trace_id&quot;</span><span class="hljs-punctuation">:</span>    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;span_id&quot;</span><span class="hljs-punctuation">:</span>     <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;index&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;http&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;method&quot;</span><span class="hljs-punctuation">:</span>      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;path&quot;</span><span class="hljs-punctuation">:</span>        <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span>      <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;short&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;duration_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;integer&quot;</span><span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span>  <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;keyword&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;stack&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;text&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;index&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;attrs&quot;</span><span class="hljs-punctuation">:</span>       <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;flattened&quot;</span><span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
     <span class="hljs-punctuation">}</span>
   <span class="hljs-punctuation">}</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-2">Index Lifecycle Policy</h3>
+<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-4">Mapping Decisions</h3>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>dynamic: false</code></td>
+<td>Unknown fields are kept in <code>_source</code> but not indexed, which prevents mapping explosions from arbitrary JSON keys</td>
+</tr>
+<tr>
+<td><code>attrs</code> as <code>flattened</code></td>
+<td>One field in the mapping regardless of how many keys tenants send; supports exact-match queries on any key</td>
+</tr>
+<tr>
+<td><code>message</code> as <code>text</code> with <code>norms: false</code></td>
+<td>Full-text search without relevance scoring storage. Logs are sorted by time, not relevance</td>
+</tr>
+<tr>
+<td><code>message.raw</code> keyword (≤ 256 chars)</td>
+<td>Enables aggregations such as &quot;top error messages&quot;</td>
+</tr>
+<tr>
+<td><code>error.stack</code> not indexed</td>
+<td>Stack traces are large and rarely searched by token; still visible in results</td>
+</tr>
+<tr>
+<td>Index sorting by <code>@timestamp desc</code></td>
+<td>&quot;Newest first&quot; queries can terminate early instead of sorting every match</td>
+</tr>
+<tr>
+<td><code>date_nanos</code> timestamp</td>
+<td>Preserves ordering of high-rate logs from the same process</td>
+</tr>
+</tbody></table>
+<h3 id="section-5">Shard Sizing</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Ingest per tenant-index per <span class="hljs-variable">day</span>:  e.<span class="hljs-property">g</span>. <span class="hljs-number">600</span> GB primary
+Target shard <span class="hljs-variable">size</span>:                <span class="hljs-number">30</span>–<span class="hljs-number">50</span> GB
+Primary <span class="hljs-variable">shards</span>:                   <span class="hljs-number">6</span> per backing index, rollover at <span class="hljs-number">300</span> GB <span class="hljs-keyword">or</span> <span class="hljs-number">1</span> day
+Shards per <span class="hljs-title function_ invoke__">node</span> (heap guidance):  ≤ <span class="hljs-number">20</span> shards per GB of heap → ≤ <span class="hljs-number">600</span> shards on <span class="hljs-number">30</span> GB heap</code></pre></div><p>Too many small shards is the most common cause of unstable log clusters. Every shard has fixed memory and cluster-state overhead. Rolling over by size rather than strictly by day keeps shards uniform when volume varies across tenants.</p>
+<h2 id="section-6">Index Lifecycle Policy</h2>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;policy&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
     <span class="hljs-attr">&quot;phases&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
       <span class="hljs-attr">&quot;hot&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
         <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-          <span class="hljs-attr">&quot;rollover&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-            <span class="hljs-attr">&quot;max_size&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;50GB&quot;</span><span class="hljs-punctuation">,</span>
-            <span class="hljs-attr">&quot;max_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1d&quot;</span>
-          <span class="hljs-punctuation">}</span>
+          <span class="hljs-attr">&quot;rollover&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;max_primary_shard_size&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;50gb&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;max_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1d&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;set_priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span><span class="hljs-punctuation">}</span>
         <span class="hljs-punctuation">}</span>
       <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
       <span class="hljs-attr">&quot;warm&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;90d&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;7d&quot;</span><span class="hljs-punctuation">,</span>
         <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-          <span class="hljs-attr">&quot;shrink&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;number_of_shards&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
-          <span class="hljs-attr">&quot;forcemerge&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;max_num_segments&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">}</span>
+          <span class="hljs-attr">&quot;allocate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;require&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;warm&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;forcemerge&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;max_num_segments&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;readonly&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;set_priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">50</span><span class="hljs-punctuation">}</span>
         <span class="hljs-punctuation">}</span>
       <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
       <span class="hljs-attr">&quot;cold&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;365d&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;90d&quot;</span><span class="hljs-punctuation">,</span>
         <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-          <span class="hljs-attr">&quot;freeze&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span>
+          <span class="hljs-attr">&quot;searchable_snapshot&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;snapshot_repository&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;logs-s3&quot;</span><span class="hljs-punctuation">}</span>
         <span class="hljs-punctuation">}</span>
       <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
       <span class="hljs-attr">&quot;delete&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2555d&quot;</span><span class="hljs-punctuation">,</span>
-        <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
-          <span class="hljs-attr">&quot;delete&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span>
-        <span class="hljs-punctuation">}</span>
+        <span class="hljs-attr">&quot;min_age&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;365d&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;actions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;delete&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;delete_searchable_snapshot&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span>
       <span class="hljs-punctuation">}</span>
     <span class="hljs-punctuation">}</span>
   <span class="hljs-punctuation">}</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-3">Metadata Store</h2>
-<h3 id="section-4">Saved Searches</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> saved_searches (
-    search_id UUID <span class="hljs-keyword">PRIMARY KEY</span>,
-    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
-    query TEXT,
-    filters JSONB,
-    created_by UUID,
-    created_at <span class="hljs-type">TIMESTAMP</span>
-);</code></pre></div><h3 id="section-5">Dashboards</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> dashboards (
+<span class="hljs-punctuation">}</span></code></pre></div><ul>
+<li><strong>Hot (0–7 days)</strong>: NVMe nodes, accepting writes.</li>
+<li><strong>Warm (7–90 days)</strong>: HDD nodes. Indexes are read-only and force-merged into one segment, which reduces heap use and speeds up searches.</li>
+<li><strong>Cold (90–365 days)</strong>: searchable snapshots on object storage, with a local cache. Queries are slower but storage cost drops about 5–10x.</li>
+<li><strong>Archive (1–7 years)</strong>: outside the index entirely, as Parquet in object storage (see below).</li>
+</ul>
+<p>Different tenants can attach different policies, for example <code>logs-security</code> with 1-year warm retention and <code>logs-debug</code> deleted after 3 days.</p>
+<h2 id="section-7">Long-Term Archive Layout</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">s3</span>:<span class="hljs-comment">//logs-archive/</span>
+  tenant=payments/
+    date=<span class="hljs-number">2026</span>-<span class="hljs-number">01</span>-<span class="hljs-number">08</span>/
+      hour=<span class="hljs-number">10</span>/
+        part-<span class="hljs-number">00000.</span>zstd.<span class="hljs-title function_ invoke__">parquet</span>    (~<span class="hljs-number">256</span> MB each)
+        part-<span class="hljs-number">00001.</span>zstd.<span class="hljs-property">parquet</span></code></pre></div><ul>
+<li>Parquet columns follow the canonical event. <code>attrs</code> is stored as a <code>MAP&lt;STRING,STRING&gt;</code>.</li>
+<li>Partitioning by tenant, date and hour lets query engines (Trino, Athena, Spark) prune to the exact files they need.</li>
+<li>Object Lock (WORM) can be applied to compliance tenants, so archived logs cannot be altered or deleted before their retention date.</li>
+<li>Lifecycle rules move partitions to archival storage classes after 1 year and delete them after 7 years.</li>
+</ul>
+<h2 id="section-8">Alternative Engine: ClickHouse for Structured Logs</h2>
+<p>For high-volume, mostly structured logs, a columnar store is often 5–10x cheaper than an inverted index:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> logs
+(
+    ts        DateTime64(<span class="hljs-number">3</span>),
+    tenant    LowCardinality(String),
+    service   LowCardinality(String),
+    level     LowCardinality(String),
+    host      LowCardinality(String),
+    trace_id  String,
+    message   String,
+    attrs     Map(LowCardinality(String), String),
+    INDEX msg_tokens message TYPE tokenbf_v1(<span class="hljs-number">32768</span>, <span class="hljs-number">3</span>, <span class="hljs-number">0</span>) GRANULARITY <span class="hljs-number">4</span>
+)
+ENGINE <span class="hljs-operator">=</span> MergeTree
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> (tenant, toDate(ts))
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (tenant, service, level, ts)
+TTL ts <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">30</span> <span class="hljs-keyword">DAY</span>;</code></pre></div><p>The <code>tokenbf_v1</code> Bloom-filter skip index lets token searches skip most granules. It is not a full inverted index, so relevance and phrase queries are weaker, but filtered scans over structured fields are extremely fast. See the trade-offs page for when to choose each engine.</p>
+<h2 id="section-9">Metadata Store (PostgreSQL)</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> tenants (
+    tenant_id        TEXT <span class="hljs-keyword">PRIMARY KEY</span>,
+    owner_team       TEXT <span class="hljs-keyword">NOT NULL</span>,
+    retention_policy TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;logs-default&#x27;</span>,
+    daily_quota_gb   <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span>,
+    created_at       TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now()
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> saved_searches (
+    search_id   UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    tenant_id   TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> tenants,
+    name        TEXT <span class="hljs-keyword">NOT NULL</span>,
+    query       TEXT <span class="hljs-keyword">NOT NULL</span>,                <span class="hljs-comment">-- user query language</span>
+    time_range  TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;15m&#x27;</span>,
+    owner_id    UUID <span class="hljs-keyword">NOT NULL</span>,
+    visibility  TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (visibility <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;private&#x27;</span>,<span class="hljs-string">&#x27;team&#x27;</span>,<span class="hljs-string">&#x27;org&#x27;</span>)),
+    created_at  TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now(),
+    updated_at  TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now()
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> dashboards (
     dashboard_id UUID <span class="hljs-keyword">PRIMARY KEY</span>,
-    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
-    panels JSONB,
-    created_at <span class="hljs-type">TIMESTAMP</span>
-);</code></pre></div><p>This database design efficiently stores and queries log data at scale.</p>
+    tenant_id    TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> tenants,
+    name         TEXT <span class="hljs-keyword">NOT NULL</span>,
+    panels       JSONB <span class="hljs-keyword">NOT NULL</span>,              <span class="hljs-comment">-- [{type, query, viz, position}]</span>
+    version      <span class="hljs-type">INTEGER</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,  <span class="hljs-comment">-- optimistic concurrency</span>
+    owner_id     UUID <span class="hljs-keyword">NOT NULL</span>,
+    updated_at   TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now()
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> alert_rules (
+    rule_id      UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    tenant_id    TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">REFERENCES</span> tenants,
+    query        TEXT <span class="hljs-keyword">NOT NULL</span>,
+    <span class="hljs-keyword">condition</span>    JSONB <span class="hljs-keyword">NOT NULL</span>,              <span class="hljs-comment">-- {&quot;op&quot;: &quot;&gt;&quot;, &quot;value&quot;: 100, &quot;window&quot;: &quot;1m&quot;}</span>
+    eval_mode    TEXT <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">CHECK</span> (eval_mode <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;stream&#x27;</span>,<span class="hljs-string">&#x27;scheduled&#x27;</span>)),
+    channels     JSONB <span class="hljs-keyword">NOT NULL</span>,              <span class="hljs-comment">-- pager, chat, email targets</span>
+    enabled      <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
+    last_state   TEXT,                        <span class="hljs-comment">-- ok / firing / no_data</span>
+    last_eval_at TIMESTAMPTZ
+);
+<span class="hljs-keyword">CREATE</span> INDEX <span class="hljs-keyword">ON</span> alert_rules (tenant_id) <span class="hljs-keyword">WHERE</span> enabled;
+
+<span class="hljs-keyword">CREATE TABLE</span> access_audit (
+    id          BIGSERIAL <span class="hljs-keyword">PRIMARY KEY</span>,
+    actor_id    UUID <span class="hljs-keyword">NOT NULL</span>,
+    tenant_id   TEXT <span class="hljs-keyword">NOT NULL</span>,
+    action      TEXT <span class="hljs-keyword">NOT NULL</span>,                <span class="hljs-comment">-- search, export, delete_request</span>
+    query_hash  TEXT,
+    time_range  TSTZRANGE,
+    <span class="hljs-keyword">at</span>          TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> now()
+);</code></pre></div><p>Metadata is small (millions of rows at most) but must be strongly consistent and transactional, which is why it lives in a relational database rather than in the log store.</p>
+<h2 id="section-10">Interview Talking Points</h2>
+<ul>
+<li>Use a fixed envelope with a <code>flattened</code> bag for custom fields, and turn off dynamic mapping to prevent mapping explosions.</li>
+<li>Size shards by bytes, not days, and explain the overhead of too many small shards.</li>
+<li>Map the hot, warm, cold and archive tiers to the query time-range distribution.</li>
+<li>Know when a columnar store with Bloom-filter skip indexes beats an inverted index.</li>
+</ul>
+
+
 
       </article>
 
@@ -170,16 +358,35 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Elasticsearch Index Design</a>
-<a href="#section-1" class="toc-link toc-link--sub">Log Index Template</a>
-<a href="#section-2" class="toc-link toc-link--sub">Index Lifecycle Policy</a>
-<a href="#section-3" class="toc-link ">Metadata Store</a>
-<a href="#section-4" class="toc-link toc-link--sub">Saved Searches</a>
-<a href="#section-5" class="toc-link toc-link--sub">Dashboards</a>
+        <a href="#section-0" class="toc-link ">Data Model Overview</a>
+<a href="#section-1" class="toc-link toc-link--sub">Canonical Log Event</a>
+<a href="#section-2" class="toc-link ">Index Design (OpenSearch / Elasticsearch)</a>
+<a href="#section-3" class="toc-link toc-link--sub">Index Template</a>
+<a href="#section-4" class="toc-link toc-link--sub">Mapping Decisions</a>
+<a href="#section-5" class="toc-link toc-link--sub">Shard Sizing</a>
+<a href="#section-6" class="toc-link ">Index Lifecycle Policy</a>
+<a href="#section-7" class="toc-link ">Long-Term Archive Layout</a>
+<a href="#section-8" class="toc-link ">Alternative Engine: ClickHouse for Structured Logs</a>
+<a href="#section-9" class="toc-link ">Metadata Store (PostgreSQL)</a>
+<a href="#section-10" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

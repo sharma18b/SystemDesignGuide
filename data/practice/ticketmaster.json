@@ -1,0 +1,149 @@
+{
+ "slug": "ticketmaster",
+ "title": "Design Ticketmaster",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "10 million users join the queue for a concert with 50,000 tickets. What percentage of users can get a ticket?",
+   "answer": 0.5,
+   "tolerance": 0.25,
+   "unit": "%",
+   "explain": "50,000 / 10,000,000 = 0.005 = 0.5%. With 99.5% of users going home empty-handed, fairness and clear communication matter as much as throughput."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The platform lists 100,000 events with an average of 5,000 seats each. How many seats does the inventory system track?",
+   "answer": 500,
+   "tolerance": 0.25,
+   "unit": "million seats",
+   "explain": "100,000 × 5,000 = 500,000,000 seats. At about 100 bytes of status per seat that is about 50 GB, which fits in a sharded database with a cache."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "At 500 million seats and about 100 bytes of status per seat, how much seat status data is there?",
+   "answer": 50,
+   "tolerance": 0.25,
+   "unit": "GB",
+   "explain": "500,000,000 × 100 bytes = 50,000,000,000 bytes ≈ 50 GB. The data is small; the challenge is the write contention on a few hot events during on-sales."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What is the main purpose of the virtual waiting room?",
+   "options": [
+    "To show ads while users wait",
+    "To admit users into the purchase flow at a rate the inventory and payment systems can handle, turning an uncontrolled spike into a steady stream",
+    "To store tickets",
+    "To detect duplicate payments"
+   ],
+   "answer": 1,
+   "explain": "Traffic can jump 100x at on-sale time. The queue absorbs the spike at the edge, with a cheap static page, and issues short-lived access tokens to a controlled number of users at a time."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Two users click the same seat at the same moment. How does the inventory service guarantee only one gets it?",
+   "options": [
+    "First come first served by HTTP arrival time",
+    "A conditional update such as UPDATE seats SET status='RESERVED' ... WHERE seat_id=? AND status='AVAILABLE', where only one update affects a row",
+    "Both get it and one is refunded",
+    "A nightly job fixes conflicts"
+   ],
+   "answer": 1,
+   "explain": "An atomic compare-and-set on the seat row (or a Redis SETNX with a TTL) lets exactly one reservation succeed. The loser immediately sees \"seat taken\" and picks another."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What happens to a reserved seat if the user does not complete checkout?",
+   "options": [
+    "It stays reserved forever",
+    "The reservation holds the seat for about 10 minutes; when it expires, the seat returns to the available pool",
+    "It is sold to the next user automatically",
+    "It is removed from sale"
+   ],
+   "answer": 1,
+   "explain": "A time-limited hold gives the user enough time to pay without letting abandoned carts lock inventory. Expiry is enforced by TTLs or a sweeper job that releases holds older than 10 minutes."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which measures help stop bots from buying up tickets? Select all that apply.",
+   "options": [
+    "Per-account and per-device rate limits",
+    "Device fingerprinting and behavior analysis at queue entry",
+    "CAPTCHA challenges for suspicious sessions",
+    "Verified-fan presale registration before the event",
+    "Letting clients choose their own queue position"
+   ],
+   "answers": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "explain": "Layered defenses raise the cost of automation at each step. Queue position must be assigned by the server, never by the client."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why might the queue randomize the order of users who arrived before the sale opened, instead of using strict first-in first-out?",
+   "options": [
+    "Randomization is faster",
+    "Bots and users refreshing early get no advantage from arriving earlier, which makes the outcome fairer",
+    "FIFO is impossible to implement",
+    "To confuse users"
+   ],
+   "answer": 1,
+   "explain": "With strict FIFO, whoever automates the fastest arrival wins. Randomizing within the pre-sale window removes that race, and FIFO still applies to users who arrive later."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "Event pages receive 30 GB/s of traffic during an on-sale. How is that served?",
+   "options": [
+    "From the primary database",
+    "From the CDN as cached static content, with seat availability fetched separately with a short TTL or pushed updates",
+    "From the payment service",
+    "By rendering every page from scratch"
+   ],
+   "answer": 1,
+   "explain": "Event details rarely change, so they can be cached at the edge. Only the small, fast-changing availability data needs to reach the backend."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "05-api-design",
+   "q": "A user's payment fails after they reserved two seats. What should happen to the seats and the user?",
+   "hints": [
+    "The hold timer is still running",
+    "Is the failure retryable?",
+    "What prevents a double charge on retry?"
+   ],
+   "answer": "The seats stay on hold until the reservation timer expires, so the user can retry immediately with the same or another payment method. The payment request uses an idempotency key tied to the reservation, so a retry after a timeout cannot charge twice; if the first attempt actually succeeded, the retry returns that result. Show a clear error with the remaining hold time. If the hold expires while the user is still trying, release the seats back to inventory and tell the user, since other people in the queue are waiting. If a payment succeeds just as the hold expires, the order service must check the reservation atomically before confirming and refund automatically if the seat was already released. Record every step so customer support can explain what happened."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "How would the design change for a general admission festival (no assigned seats) with 100,000 tickets?",
+   "hints": [
+    "Is per-seat locking still needed?",
+    "How do you count down inventory safely at high concurrency?"
+   ],
+   "answer": "General admission removes seat maps and per-seat locks, but inventory still must not oversell. Model each ticket type (for example GA, VIP) as a counter of remaining tickets. Reserving decrements the counter atomically only if it stays at or above zero, for example with a Redis Lua script or a conditional database update, and creates a timed hold. Because a single counter becomes a hot key, split it into several sub-counters (buckets) that hold a share of the inventory, and route requests across them; when one empties, rebalance from the others. Expired holds increment the counter again. The waiting room is still needed, because the demand spike is the same. Explain that simpler inventory means higher throughput, but the hot counter replaces per-seat contention as the main bottleneck."
+  }
+ ]
+}

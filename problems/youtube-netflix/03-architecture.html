@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Youtube Netflix</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -87,7 +102,12 @@
       <div class="gen-animation-embed"><iframe src="/animations/cdn-delivery.html" title="Interactive: CDN Content Delivery" loading="lazy" sandbox="allow-scripts"></iframe></div>
 
       <article class="gen-article markdown-content">
-        <h1>Design YouTube/Netflix - System Architecture</h1>
+        <p>The architecture splits cleanly into two halves with very different properties:</p>
+<ul>
+<li><strong>The data plane</strong> moves video bytes: ~7 TB/s on average and ~25 TB/s at peak, 95%+ served from CDN and ISP-embedded caches.</li>
+<li><strong>The control plane</strong> handles everything else: uploads, metadata, playback authorization, search, recommendations and analytics, at tens of thousands of requests per second.</li>
+</ul>
+<p>Keeping the two separate is the most important design decision. Video segments never pass through application servers.</p>
 <h2 id="section-0">High-Level Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 580" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
   <defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
@@ -193,41 +213,42 @@
 </svg><div class="arch-diagram-caption">YouTube/Netflix Architecture — Upload pipeline with transcoding, adaptive bitrate streaming, and ML recommendations</div></div><h2 id="section-1">Core Services</h2>
 <h3 id="section-2">1. Upload Service</h3>
 <ul>
-<li>Pre-signed S3 URLs for direct upload</li>
-<li>Chunked upload for large files</li>
-<li>Upload progress tracking</li>
-<li>Metadata extraction</li>
+<li>Issues a resumable upload session; the client sends 16 MB parts in parallel directly to object storage using pre-signed URLs.</li>
+<li>Upload endpoints are regional so creators upload to the nearest region.</li>
+<li>On completion, it verifies the checksum, records the video as <code>processing</code> and publishes a <code>video.uploaded</code> event.</li>
 </ul>
-<h3 id="section-3">2. Transcoding Service</h3>
+<h3 id="section-3">2. Transcoding Pipeline</h3>
 <ul>
-<li>FFmpeg-based transcoding</li>
-<li>Multiple resolutions (360p-4K)</li>
-<li>Multiple formats (H.264, H.265, VP9)</li>
-<li>Thumbnail generation</li>
-<li>GPU acceleration</li>
+<li>Splits each upload into ~10-second chunks (on keyframes), encodes chunks in parallel into a ladder of renditions, then stitches them into segments.</li>
+<li>Produces H.264 for every video and VP9/AV1 for popular ones, plus audio tracks, thumbnails and preview sprites.</li>
+<li>Publishes renditions progressively: 360p first (minutes), higher resolutions as they finish.</li>
 </ul>
-<h3 id="section-4">3. Streaming Service</h3>
+<h3 id="section-4">3. Playback Service</h3>
 <ul>
-<li>HLS/DASH manifest generation</li>
-<li>Adaptive bitrate streaming</li>
-<li>CDN integration</li>
-<li>Playback analytics</li>
+<li>Handles &quot;play&quot; requests: checks entitlement (region, age, subscription, DRM license), picks a CDN host for the user, and returns a manifest URL with a short-lived signed token.</li>
+<li>Does not stream bytes; the player then fetches manifests and segments from the CDN.</li>
 </ul>
-<h3 id="section-5">4. Recommendation Service</h3>
+<h3 id="section-5">4. Metadata Service</h3>
 <ul>
-<li>Collaborative filtering</li>
-<li>Content-based filtering</li>
-<li>ML models (neural networks)</li>
-<li>Real-time personalization</li>
+<li>Owns video records (title, description, channel, status, rendition list), served from MySQL/Vitess with a Redis cache.</li>
+<li>Publishes changes to Kafka so search and recommendation indexes update asynchronously.</li>
 </ul>
 <h3 id="section-6">5. Search Service</h3>
 <ul>
-<li>Elasticsearch for full-text search</li>
-<li>Video metadata indexing</li>
-<li>Autocomplete suggestions</li>
-<li>Trending videos</li>
+<li>Elasticsearch indexes titles, descriptions, tags, captions and channel names, with ranking signals such as views and freshness.</li>
+<li>Autocomplete from a separate prefix index built from popular queries.</li>
 </ul>
-<h2 id="section-7">Video Processing Pipeline</h2>
+<h3 id="section-7">6. Recommendation Service</h3>
+<ul>
+<li>Two stages: candidate generation (embedding nearest-neighbor search, subscriptions, co-watch graphs) and ranking (a model predicting watch time and satisfaction).</li>
+<li>Features come from a feature store fed by the watch-event stream.</li>
+</ul>
+<h3 id="section-8">7. Engagement Services</h3>
+<ul>
+<li>Comments, likes and subscriptions stored in sharded databases; counts maintained asynchronously.</li>
+<li>Watch history and resume positions from heartbeat events.</li>
+</ul>
+<h2 id="section-9">Video Processing Pipeline</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 120" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="yt-arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
   <rect x="10" y="20" width="80" height="36" rx="6" fill="#ef444415" stroke="#ef4444" stroke-width="1.5"/>
   <text x="50" y="42" text-anchor="middle" fill="#fca5a5" font-size="9" font-weight="600">⬆️ Upload</text>
@@ -253,62 +274,175 @@
   <line x1="445" y1="56" x2="445" y2="80" stroke="#475569" stroke-width="1" marker-end="url(#yt-arrow)"/>
   <rect x="380" y="82" width="130" height="28" rx="4" fill="#1e293b" stroke="#334155" stroke-width="1"/>
   <text x="445" y="100" text-anchor="middle" fill="#64748b" font-size="8">Update Database</text>
-</svg><div class="arch-diagram-caption">Video Processing Pipeline — Upload to CDN delivery</div></div><h3 id="section-8">Transcoding Workflow</h3>
-<ol>
-<li>Upload original video to S3</li>
-<li>S3 triggers SNS notification</li>
-<li>SQS queues transcoding job</li>
-<li>Worker picks up job</li>
-<li>Transcode to multiple resolutions</li>
-<li>Upload transcoded videos to S3</li>
-<li>Generate HLS/DASH manifests</li>
-<li>Update database with video URLs</li>
-<li>Warm CDN cache</li>
-</ol>
-<h2 id="section-9">Adaptive Bitrate Streaming</h2>
-<h3 id="section-10">HLS (HTTP Live Streaming)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">master<span class="hljs-selector-class">.m3u8</span>:
-<span class="hljs-selector-id">#EXTM3U</span>
-<span class="hljs-selector-id">#EXT-X-STREAM-INF</span>:BANDWIDTH=<span class="hljs-number">800000</span>,RESOLUTION=<span class="hljs-number">640</span>x360
-<span class="hljs-number">360</span>p<span class="hljs-selector-class">.m3u8</span>
-<span class="hljs-selector-id">#EXT-X-STREAM-INF</span>:BANDWIDTH=<span class="hljs-number">1400000</span>,RESOLUTION=<span class="hljs-number">842</span>x480
-<span class="hljs-number">480</span>p<span class="hljs-selector-class">.m3u8</span>
-<span class="hljs-selector-id">#EXT-X-STREAM-INF</span>:BANDWIDTH=<span class="hljs-number">2800000</span>,RESOLUTION=<span class="hljs-number">1280</span>x720
-<span class="hljs-number">720</span>p.m3u8</code></pre></div><h3 id="section-11">DASH (Dynamic Adaptive Streaming)</h3>
-<ul>
-<li>Similar to HLS but uses MPD manifest</li>
-<li>Better for live streaming</li>
-<li>Industry standard</li>
+</svg><div class="arch-diagram-caption">Video Processing Pipeline — Upload to CDN delivery</div></div><h3 id="section-10">Pipeline details</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What happens</th>
+<th>Scale notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Inspect</td>
+<td>Read codec, resolution, duration; reject corrupt files</td>
+<td>Seconds per video</td>
+</tr>
+<tr>
+<td>Split</td>
+<td>Cut on keyframes into ~10 s chunks</td>
+<td>A 10-min video → ~60 chunks</td>
+</tr>
+<tr>
+<td>Encode</td>
+<td>Each chunk × each rendition is an independent task</td>
+<td>~240K rendition-hours per hour of uploads; hardware encoders where available</td>
+</tr>
+<tr>
+<td>Package</td>
+<td>Segment into 2-6 s CMAF segments, encrypt for DRM, write HLS and DASH manifests</td>
+<td>Same segments serve both protocols</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>Check output quality (VMAF score) and duration</td>
+<td>Re-encode failures automatically</td>
+</tr>
+<tr>
+<td>Publish</td>
+<td>Update rendition list, mark ready, notify subscribers</td>
+<td>Low resolutions first</td>
+</tr>
+</tbody></table>
+<p><strong>Orchestration:</strong> a workflow engine tracks each video as a DAG of tasks. Workers pull tasks from a queue, are stateless, and can be preempted; a failed task is retried on another worker. This lets the pipeline use spare or spot capacity.</p>
+<p><strong>Per-title encoding:</strong> simple content (slides, animation) gets lower bitrates for the same quality; complex content (sports) gets more. This saves ~20-30% of bytes, which matters more than almost any other optimization because delivery is the biggest cost.</p>
+<h2 id="section-11">Adaptive Bitrate Streaming</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">manifest.m3u8 (HLS multivariant playlist)
+#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=426x240,CODECS=&quot;avc1.4d401e,mp4a.40.2&quot;
+240p/index.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=854x480,CODECS=&quot;avc1.4d401f,mp4a.40.2&quot;
+480p/index.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS=&quot;avc1.640020,mp4a.40.2&quot;
+720p/index.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS=&quot;avc1.640028,mp4a.40.2&quot;
+1080p/index.m3u8</code></pre></div><ul>
+<li>The player measures throughput and buffer level and switches rendition at segment boundaries.</li>
+<li><strong>Start fast:</strong> begin at a low or medium rendition so the first frame appears in under 2 seconds, then step up.</li>
+<li><strong>Buffer-based logic:</strong> with a full buffer (for example, &gt;30 s) the player can try higher bitrates; when the buffer drains, it steps down before stalling.</li>
+<li>DASH uses an MPD manifest instead of m3u8; CMAF segments let one set of files serve both.</li>
 </ul>
-<h2 id="section-12">Technology Stack</h2>
+<h2 id="section-12">CDN and Open Caching</h2>
 <ul>
-<li><strong>Backend</strong>: Go, Python</li>
-<li><strong>Transcoding</strong>: FFmpeg, GPU acceleration</li>
-<li><strong>Storage</strong>: S3, Glacier</li>
-<li><strong>Database</strong>: Cassandra, PostgreSQL</li>
-<li><strong>Cache</strong>: Redis, Memcached</li>
-<li><strong>CDN</strong>: CloudFront, Akamai</li>
-<li><strong>Search</strong>: Elasticsearch</li>
-<li><strong>ML</strong>: TensorFlow, PyTorch</li>
-<li><strong>Queue</strong>: SQS, Kafka</li>
+<li><strong>Three tiers:</strong> ISP-embedded cache appliances (inside the user&#39;s ISP network), regional CDN PoPs, then origin.</li>
+<li><strong>Proactive fill:</strong> popular and newly released titles are pushed to ISP caches during off-peak hours (Netflix-style), so evening peaks are served locally.</li>
+<li><strong>Steering:</strong> the playback service picks the best cache for each user based on health, load and the user&#39;s network, and returns several fallback hosts in the manifest response.</li>
+<li><strong>Signed URLs</strong> with short expiry stop hotlinking and enforce entitlement.</li>
 </ul>
 <h2 id="section-13">Data Flow</h2>
-<h3 id="section-14">Video Upload</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> User requests upload URL
-<span class="hljs-bullet">2.</span> Upload Service generates pre-signed S3 URL
-<span class="hljs-bullet">3.</span> Client uploads directly to S3
-<span class="hljs-bullet">4.</span> S3 triggers SNS notification
-<span class="hljs-bullet">5.</span> Transcoding pipeline processes video
-<span class="hljs-bullet">6.</span> Update database with video metadata
-<span class="hljs-bullet">7.</span> Warm CDN cache</code></pre></div><h3 id="section-15">Video Playback</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> User requests video
-<span class="hljs-bullet">2.</span> Streaming Service checks CDN
-<span class="hljs-bullet">3.</span> If CDN hit: Serve from edge
-<span class="hljs-bullet">4.</span> If CDN miss: Fetch from S3, cache in CDN
-<span class="hljs-bullet">5.</span> Return HLS/DASH manifest
-<span class="hljs-bullet">6.</span> Client requests video segments
-<span class="hljs-bullet">7.</span> CDN serves segments
-<span class="hljs-bullet">8.</span> Track playback analytics</code></pre></div><p>This architecture provides scalability for billions of video views with low latency.</p>
+<h3 id="section-14">Video upload</h3>
+<ol>
+<li>Client requests an upload session; the upload service returns pre-signed part URLs.</li>
+<li>Client uploads parts in parallel, resuming after failures.</li>
+<li>On completion, <code>video.uploaded</code> is published to Kafka.</li>
+<li>The pipeline encodes, packages and publishes renditions; metadata status changes to <code>ready</code>.</li>
+<li>Search and recommendation indexes update from change events; subscribers are notified.</li>
+</ol>
+<h3 id="section-15">Video playback</h3>
+<ol>
+<li>Client calls <code>POST /play</code> with the video ID.</li>
+<li>Playback service checks entitlement and region, gets a DRM license URL if needed, chooses CDN hosts and returns a signed manifest URL.</li>
+<li>Player fetches the manifest and segments from the CDN; misses go to the regional PoP, then origin.</li>
+<li>Player sends heartbeats every 30 s (position, bitrate, rebuffer events) to the event pipeline.</li>
+<li>Heartbeats update watch history, resume position, view counts and quality dashboards.</li>
+</ol>
+<h2 id="section-16">Technology Stack</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Technology</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Services</td>
+<td>Go, Java, Python</td>
+</tr>
+<tr>
+<td>Encoding</td>
+<td>FFmpeg-based workers, hardware encoders, VMAF for quality checks</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>S3-compatible, erasure coded, hot/warm/cold tiers</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td>MySQL with Vitess sharding, Redis caches</td>
+</tr>
+<tr>
+<td>High-write data</td>
+<td>Cassandra (watch history, heartbeats aggregates)</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Elasticsearch</td>
+</tr>
+<tr>
+<td>Streaming data</td>
+<td>Kafka, Flink/Spark</td>
+</tr>
+<tr>
+<td>ML</td>
+<td>TensorFlow/PyTorch, feature store, approximate nearest-neighbor index</td>
+</tr>
+</tbody></table>
+<h2 id="section-17">Failure Modes</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Impact</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDN PoP outage</td>
+<td>Viewers in a metro</td>
+<td>Manifest includes fallback hosts; player retries the next host</td>
+</tr>
+<tr>
+<td>Origin storage slow</td>
+<td>Cache misses stall</td>
+<td>Shield tier, request coalescing, serve lower renditions that are cached</td>
+</tr>
+<tr>
+<td>Transcoding backlog</td>
+<td>New videos delayed</td>
+<td>Publish low resolutions first, autoscale on queue depth, priority for popular creators</td>
+</tr>
+<tr>
+<td>Metadata DB failure</td>
+<td>Play requests fail</td>
+<td>Cached video records in Redis, read replicas, failover</td>
+</tr>
+<tr>
+<td>Recommendation outage</td>
+<td>Home page empty</td>
+<td>Fall back to popular and subscription feeds</td>
+</tr>
+</tbody></table>
+<h2 id="section-18">Interview Talking Points</h2>
+<ul>
+<li>Separate the data plane (CDN bytes) from the control plane (APIs); bytes never touch app servers.</li>
+<li>Transcode by splitting videos into chunks and encoding in parallel, publishing low resolutions first.</li>
+<li>Adaptive bitrate: ladder of renditions, player switches at segment boundaries based on throughput and buffer.</li>
+<li>Push popular content to ISP-embedded caches off-peak; steer users to healthy caches with fallbacks.</li>
+<li>Heartbeats feed history, counts and quality monitoring through Kafka.</li>
+<li>Per-title encoding and better codecs cut delivery cost, the largest expense.</li>
+</ul>
+
+
 
       </article>
 
@@ -325,23 +459,40 @@
         <a href="#section-0" class="toc-link ">High-Level Architecture</a>
 <a href="#section-1" class="toc-link ">Core Services</a>
 <a href="#section-2" class="toc-link toc-link--sub">1. Upload Service</a>
-<a href="#section-3" class="toc-link toc-link--sub">2. Transcoding Service</a>
-<a href="#section-4" class="toc-link toc-link--sub">3. Streaming Service</a>
-<a href="#section-5" class="toc-link toc-link--sub">4. Recommendation Service</a>
+<a href="#section-3" class="toc-link toc-link--sub">2. Transcoding Pipeline</a>
+<a href="#section-4" class="toc-link toc-link--sub">3. Playback Service</a>
+<a href="#section-5" class="toc-link toc-link--sub">4. Metadata Service</a>
 <a href="#section-6" class="toc-link toc-link--sub">5. Search Service</a>
-<a href="#section-7" class="toc-link ">Video Processing Pipeline</a>
-<a href="#section-8" class="toc-link toc-link--sub">Transcoding Workflow</a>
-<a href="#section-9" class="toc-link ">Adaptive Bitrate Streaming</a>
-<a href="#section-10" class="toc-link toc-link--sub">HLS (HTTP Live Streaming)</a>
-<a href="#section-11" class="toc-link toc-link--sub">DASH (Dynamic Adaptive Streaming)</a>
-<a href="#section-12" class="toc-link ">Technology Stack</a>
+<a href="#section-7" class="toc-link toc-link--sub">6. Recommendation Service</a>
+<a href="#section-8" class="toc-link toc-link--sub">7. Engagement Services</a>
+<a href="#section-9" class="toc-link ">Video Processing Pipeline</a>
+<a href="#section-10" class="toc-link toc-link--sub">Pipeline details</a>
+<a href="#section-11" class="toc-link ">Adaptive Bitrate Streaming</a>
+<a href="#section-12" class="toc-link ">CDN and Open Caching</a>
 <a href="#section-13" class="toc-link ">Data Flow</a>
-<a href="#section-14" class="toc-link toc-link--sub">Video Upload</a>
-<a href="#section-15" class="toc-link toc-link--sub">Video Playback</a>
+<a href="#section-14" class="toc-link toc-link--sub">Video upload</a>
+<a href="#section-15" class="toc-link toc-link--sub">Video playback</a>
+<a href="#section-16" class="toc-link ">Technology Stack</a>
+<a href="#section-17" class="toc-link ">Failure Modes</a>
+<a href="#section-18" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

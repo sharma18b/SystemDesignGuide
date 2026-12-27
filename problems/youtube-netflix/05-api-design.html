@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Youtube Netflix</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,39 +100,292 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design YouTube/Netflix - API Design</h1>
-<h2 id="section-0">Core APIs</h2>
-<h3 id="section-1">1. Video APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET /api/v1/videos/:video_id
-POST /api/v1/videos/upload
-DELETE /api/v1/videos/:video_id
+        <h2 id="section-0">API Design Principles</h2>
+<p>A video platform exposes two very different kinds of traffic, and the API should treat them differently:</p>
+<table>
+<thead>
+<tr>
+<th>Traffic Class</th>
+<th>Examples</th>
+<th>Volume</th>
+<th>Served By</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Control plane</td>
+<td>Metadata, search, recommendations, comments</td>
+<td>~35K req/s peak per API family</td>
+<td>API Gateway → microservices</td>
+</tr>
+<tr>
+<td>Data plane</td>
+<td>Manifests, video segments, thumbnails</td>
+<td>~7 TB/s average, ~25 TB/s peak egress</td>
+<td>CDN edge (95%+ hit rate)</td>
+</tr>
+<tr>
+<td>Ingest plane</td>
+<td>Resumable uploads</td>
+<td>500 hours of video/minute</td>
+<td>Pre-signed object storage URLs</td>
+</tr>
+<tr>
+<td>Telemetry</td>
+<td>Heartbeats, quality events</td>
+<td>Millions of events/s</td>
+<td>Batched collector endpoint</td>
+</tr>
+</tbody></table>
+<p>The core rule: <strong>video bytes never flow through the application servers.</strong> APIs hand out signed URLs and manifests; clients then talk directly to object storage (upload) or the CDN (playback).</p>
+<p>Conventions used across all endpoints:</p>
+<ul>
+<li>REST over HTTPS, JSON bodies, versioned path (<code>/api/v1/...</code>)</li>
+<li>OAuth 2.0 bearer tokens; anonymous access allowed for public video reads</li>
+<li>Cursor-based pagination (<code>page_token</code>) instead of offsets, because offsets degrade on large, changing result sets</li>
+<li>Idempotency keys on every mutating call that a mobile client might retry</li>
+</ul>
+<h2 id="section-1">Video Upload APIs</h2>
+<p>Uploads of up to 12 hours (tens of GB) cannot be a single POST. The flow is a three-step resumable upload.</p>
+<h3 id="section-2">1. Initiate Upload</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/uploads
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+<span class="hljs-attribute">Idempotency-Key</span><span class="hljs-punctuation">: </span>7f9c2a1e-...
 
-GET /api/v1/videos/:video_id/stream
-Response: HLS/DASH manifest URL</code></pre></div><h3 id="section-2">2. Channel APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET /api/v1/channels/:channel_id
-GET /api/v1/channels/:channel_id/videos
-POST /api/v1/channels/:channel_id/subscribe</code></pre></div><h3 id="section-3">3. Search APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET /api/v1/search?q=query&amp;<span class="hljs-built_in">type</span>=video&amp;<span class="hljs-built_in">limit</span>=20
-Response: {
-  <span class="hljs-string">&quot;videos&quot;</span>: [...],
-  <span class="hljs-string">&quot;total&quot;</span>: 1000,
-  <span class="hljs-string">&quot;next_page&quot;</span>: <span class="hljs-string">&quot;token_abc&quot;</span>
-}</code></pre></div><h3 id="section-4">4. Recommendation APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-built_in">GET</span> /api/v1/recommendations?<span class="hljs-attribute">video_id</span>=123
-<span class="hljs-built_in">GET</span> /api/v1/recommendations/home
-Response: {
-  <span class="hljs-string">&quot;videos&quot;</span>: [<span class="hljs-built_in">..</span>.],
-  <span class="hljs-string">&quot;algorithm&quot;</span>: <span class="hljs-string">&quot;collaborative_filtering&quot;</span>
-}</code></pre></div><h3 id="section-5">5. Analytics APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-keyword">/api/</span>v1<span class="hljs-keyword">/analytics/</span><span class="hljs-title class_">view</span>
+{
+  &quot;file_name&quot;: &quot;keynote.mp4&quot;,
+  &quot;file_size&quot;: 4294967296,
+  &quot;content_type&quot;: &quot;video/mp4&quot;,
+  &quot;sha256&quot;: &quot;9b74c9897bac770f...&quot;
+}
+
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>201 Created
+{
+  &quot;upload_id&quot;: &quot;upl_8Hq2&quot;,
+  &quot;chunk_size&quot;: 16777216,
+  &quot;total_chunks&quot;: 256,
+  &quot;chunk_urls_endpoint&quot;: &quot;/api/v1/uploads/upl_8Hq2/parts&quot;,
+  &quot;expires_at&quot;: &quot;2026-01-09T10:00:00Z&quot;
+}</code></pre></div><h3 id="section-3">2. Upload Chunks (direct to storage)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/uploads/upl_8Hq2/parts?from=1&amp;count=50
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>{ &quot;parts&quot;: [ { &quot;part&quot;: 1, &quot;url&quot;: &quot;https://upload.storage.example/...&amp;sig=...&quot; }, ... ] }
+
+PUT &lt;pre-signed part URL&gt;     # client → object storage, bypasses API servers</code></pre></div><p>The client uploads 16 MB parts in parallel (typically 4–6 concurrent). If the connection drops, it calls <code>GET /uploads/{id}</code> to learn which parts were committed and resumes from there.</p>
+<h3 id="section-4">3. Complete Upload and Create Video</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/uploads/upl_8Hq2/complete
+{
+  &quot;title&quot;: &quot;Annual Keynote&quot;,
+  &quot;description&quot;: &quot;Full recording&quot;,
+  &quot;visibility&quot;: &quot;unlisted&quot;,
+  &quot;category&quot;: &quot;science_tech&quot;,
+  &quot;tags&quot;: [&quot;keynote&quot;, &quot;2026&quot;],
+  &quot;made_for_kids&quot;: false
+}
+
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>202 Accepted
+{
+  &quot;video_id&quot;: &quot;v_3kd92Ls&quot;,
+  &quot;status&quot;: &quot;processing&quot;,
+  &quot;status_url&quot;: &quot;/api/v1/videos/v_3kd92Ls/processing&quot;
+}</code></pre></div><p><code>202 Accepted</code> signals asynchronous work: the transcoding pipeline now runs. The creator polls the status URL or subscribes to a webhook/push notification.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json">GET /api/v1/videos/v_3kd92Ls/processing
 <span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;video_id&quot;</span>: <span class="hljs-string">&quot;123&quot;</span>,
-  <span class="hljs-string">&quot;watch_duration&quot;</span>: <span class="hljs-number">300</span>,
-  <span class="hljs-string">&quot;quality&quot;</span>: <span class="hljs-string">&quot;720p&quot;</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-6">Rate Limiting</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Upload: <span class="hljs-number">100</span> videos <span class="hljs-keyword">per</span> <span class="hljs-keyword">day</span>
-Views: Unlimited
-<span class="hljs-keyword">Search</span>: <span class="hljs-number">1000</span> requests <span class="hljs-keyword">per</span> <span class="hljs-keyword">hour</span></code></pre></div><p>This API design provides comprehensive access to video streaming functionality.</p>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;processing&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;progress&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;360p&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ready&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;720p&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ready&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;1080p&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;in_progress&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;2160p&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;queued&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;playable&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+<span class="hljs-punctuation">}</span></code></pre></div><p><code>playable: true</code> as soon as low resolutions finish lets creators share a video before 4K completes.</p>
+<h2 id="section-5">Video Metadata APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET    /api/v1/videos/{video_id}
+PATCH  /api/v1/videos/{video_id}        # title, description, visibility, thumbnail
+DELETE /api/v1/videos/{video_id}        # soft delete, purge after retention window</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json">GET /api/v1/videos/v_3kd92Ls?fields=title<span class="hljs-punctuation">,</span>duration<span class="hljs-punctuation">,</span>stats<span class="hljs-punctuation">,</span>channel
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;video_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;v_3kd92Ls&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;title&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Annual Keynote&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;duration_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5412</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;published_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T09:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;channel&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;channel_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;c_91&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Example Tech&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;verified&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;stats&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;views&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1203345</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;likes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">50211</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;comments&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3120</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;thumbnails&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;default&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://img.cdn.example/v_3kd92Ls/hq.webp&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;maxres&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://img.cdn.example/v_3kd92Ls/maxres.webp&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>The <code>fields</code> parameter (sparse fieldsets) matters at this scale: a home feed rendering 30 cards needs only title, thumbnail and channel name, not full descriptions.</p>
+<p>View counts in responses are <strong>eventually consistent</strong> (aggregated every few seconds to minutes) — this is stated in the API contract so clients do not expect read-your-own-view semantics.</p>
+<h2 id="section-6">Playback APIs</h2>
+<h3 id="section-7">Get Playback Session</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/videos/{video_id}/playback
+{
+  &quot;device&quot;: { &quot;type&quot;: &quot;tv&quot;, &quot;drm&quot;: [&quot;widevine&quot;], &quot;codecs&quot;: [&quot;av1&quot;, &quot;hevc&quot;, &quot;h264&quot;], &quot;max_resolution&quot;: &quot;2160p&quot; },
+  &quot;network&quot;: { &quot;type&quot;: &quot;wifi&quot; }
+}
+
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>200 OK
+{
+  &quot;session_id&quot;: &quot;ps_77ab&quot;,
+  &quot;manifest_url&quot;: &quot;https://edge-17.cdn.example/v_3kd92Ls/manifest.mpd?token=eyJ...&amp;exp=1736330400&quot;,
+  &quot;format&quot;: &quot;dash&quot;,
+  &quot;drm&quot;: { &quot;system&quot;: &quot;widevine&quot;, &quot;license_url&quot;: &quot;https://license.example/widevine?session=ps_77ab&quot; },
+  &quot;resume_position_seconds&quot;: 1830,
+  &quot;cdn_fallbacks&quot;: [&quot;https://edge-04.cdn.example&quot;, &quot;https://backup-cdn.example&quot;]
+}</code></pre></div><p>Why a POST and not a simple GET of the manifest:</p>
+<ul>
+<li>The server picks <strong>codec and DRM</strong> based on device capability (AV1 for capable TVs saves ~30% bandwidth vs H.264).</li>
+<li>It <strong>steers to a CDN node</strong> (or a partner/ISP-embedded cache) based on client location and current load.</li>
+<li>It issues a <strong>short-lived signed token</strong> so manifest URLs cannot be hot-linked or shared indefinitely.</li>
+<li>It returns the <strong>resume position</strong> from watch history in the same round trip, saving a call and helping hit the &lt;2s start-time target.</li>
+</ul>
+<h3 id="section-8">Segment Requests</h3>
+<p>Segments are plain CDN GETs, not API calls:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET https://edge-17.cdn.example/v_3kd92Ls/1080p/seg_00412.m4s?token=eyJ...
+<span class="hljs-attribute">Range</span><span class="hljs-punctuation">: </span>bytes=0-</code></pre></div><h2 id="section-9">Discovery APIs</h2>
+<h3 id="section-10">Search</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/search?q=distributed+systems&amp;type=video&amp;duration=long&amp;sort=relevance&amp;page_token=abc&amp;limit=20
+
+<span class="hljs-attribute">Response</span>:
+{
+  &quot;results&quot;: [ { &quot;video_id&quot;: &quot;...&quot;, &quot;title&quot;: &quot;...&quot;, &quot;snippet&quot;: &quot;...&quot; } ],
+  &quot;estimated_total&quot;: 1000,
+  &quot;next_page_token&quot;: &quot;token_def&quot;,
+  &quot;spelling_suggestion&quot;: null
+}</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/search/suggest?q=distr        # autocomplete, target &lt;50ms</code></pre></div><p><code>estimated_total</code> is deliberately approximate: computing exact counts across hundreds of index shards is costly and users never page past a few screens.</p>
+<h3 id="section-11">Recommendations</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/feed/home?page_token=...&amp;limit=30
+GET /api/v1/videos/{video_id}/related?limit=20
+GET /api/v1/feed/subscriptions?page_token=...</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;items&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;video_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;v_1&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;reason&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;because_you_watched&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;source_video_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;v_9&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rec_token&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;r_a1&quot;</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;next_page_token&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;...&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Each item carries an opaque <code>rec_token</code>. Clients echo it back in impression and click events so the ranking team can attribute engagement to the model version and experiment arm that produced it.</p>
+<h2 id="section-12">Engagement APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST   /api/v1/channels/{channel_id}/subscription     # idempotent: PUT semantics
+DELETE /api/v1/channels/{channel_id}/subscription
+PUT    /api/v1/videos/{video_id}/rating               { &quot;rating&quot;: &quot;like&quot; | &quot;dislike&quot; | &quot;none&quot; }
+GET    /api/v1/videos/{video_id}/comments?order=top&amp;page_token=...
+POST   /api/v1/videos/{video_id}/comments             { &quot;text&quot;: &quot;...&quot;, &quot;parent_id&quot;: null }</code></pre></div><p>Ratings use <code>PUT</code> with an explicit state rather than toggle endpoints: a retried &quot;toggle like&quot; request would undo itself, whereas &quot;set rating = like&quot; is naturally idempotent.</p>
+<h2 id="section-13">Playback Telemetry API</h2>
+<p>Clients send heartbeats rather than one event per action, batched to reduce request count:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/telemetry/batch
+<span class="hljs-attribute">Content-Encoding</span><span class="hljs-punctuation">: </span>gzip
+{
+  &quot;session_id&quot;: &quot;ps_77ab&quot;,
+  &quot;events&quot;: [
+    { &quot;t&quot;: 1736326800, &quot;type&quot;: &quot;start&quot;, &quot;startup_ms&quot;: 1240, &quot;rendition&quot;: &quot;720p&quot; },
+    { &quot;t&quot;: 1736326830, &quot;type&quot;: &quot;heartbeat&quot;, &quot;position&quot;: 1860, &quot;buffer_ms&quot;: 24000, &quot;bitrate_kbps&quot;: 5200 },
+    { &quot;t&quot;: 1736326852, &quot;type&quot;: &quot;rebuffer&quot;, &quot;duration_ms&quot;: 800 },
+    { &quot;t&quot;: 1736326900, &quot;type&quot;: &quot;rendition_switch&quot;, &quot;from&quot;: &quot;720p&quot;, &quot;to&quot;: &quot;1080p&quot; }
+  ]
+}
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>204 No Content</code></pre></div><ul>
+<li>Heartbeats every 30s also update <strong>resume position</strong> and drive <strong>view counting</strong> (a view counts after ~30s of watch time, with fraud filtering downstream).</li>
+<li>The endpoint writes straight to Kafka and returns immediately; it never blocks on databases.</li>
+<li>Clients drop telemetry under poor network conditions — telemetry must never compete with segment downloads.</li>
+</ul>
+<h2 id="section-14">Error Model</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;VIDEO_GEO_RESTRICTED&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;This video is not available in your country.&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;retryable&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;request_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;req_5be1&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><table>
+<thead>
+<tr>
+<th>HTTP</th>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>INVALID_ARGUMENT</td>
+<td>Malformed request</td>
+</tr>
+<tr>
+<td>401</td>
+<td>UNAUTHENTICATED</td>
+<td>Missing/expired token</td>
+</tr>
+<tr>
+<td>403</td>
+<td>VIDEO_GEO_RESTRICTED / AGE_RESTRICTED</td>
+<td>Policy block</td>
+</tr>
+<tr>
+<td>404</td>
+<td>VIDEO_NOT_FOUND</td>
+<td>Deleted or private</td>
+</tr>
+<tr>
+<td>409</td>
+<td>UPLOAD_ALREADY_COMPLETED</td>
+<td>Duplicate completion</td>
+</tr>
+<tr>
+<td>429</td>
+<td>RATE_LIMITED</td>
+<td>Includes <code>Retry-After</code></td>
+</tr>
+<tr>
+<td>503</td>
+<td>UNAVAILABLE</td>
+<td>Retry with exponential backoff and jitter</td>
+</tr>
+</tbody></table>
+<h2 id="section-15">Rate Limiting</h2>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Limit</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Upload initiate</td>
+<td>100 videos/day (higher for verified channels)</td>
+<td>Per channel</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>1,000 requests/hour</td>
+<td>Per user / per API key</td>
+</tr>
+<tr>
+<td>Comments</td>
+<td>30/minute, burst 5</td>
+<td>Per user</td>
+</tr>
+<tr>
+<td>Ratings / subscriptions</td>
+<td>300/minute</td>
+<td>Per user</td>
+</tr>
+<tr>
+<td>Playback session</td>
+<td>60/minute</td>
+<td>Per device</td>
+</tr>
+<tr>
+<td>Segment GETs</td>
+<td>Not rate limited; protected by signed tokens</td>
+<td>CDN</td>
+</tr>
+</tbody></table>
+<p>Limits are enforced at the API gateway with token buckets backed by Redis, and returned in <code>X-RateLimit-Remaining</code> / <code>Retry-After</code> headers.</p>
+<h2 id="section-16">Interview Talking Points</h2>
+<ul>
+<li>Separate the <strong>control plane</strong> (APIs) from the <strong>data plane</strong> (CDN): no video bytes on API servers.</li>
+<li><strong>Resumable, chunked uploads</strong> via pre-signed URLs, with <code>202 Accepted</code> for async transcoding.</li>
+<li><strong>Playback session</strong> endpoint chooses codec, DRM and CDN, and returns a signed manifest URL.</li>
+<li><strong>Idempotency</strong> everywhere a mobile client retries: idempotency keys, <code>PUT</code> for ratings.</li>
+<li><strong>Batched telemetry</strong> into Kafka feeds view counts, resume position and QoE dashboards.</li>
+</ul>
+
+
+
 
       </article>
 
@@ -131,17 +399,41 @@ Views: Unlimited
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Core APIs</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Video APIs</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Channel APIs</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Search APIs</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Recommendation APIs</a>
-<a href="#section-5" class="toc-link toc-link--sub">5. Analytics APIs</a>
-<a href="#section-6" class="toc-link ">Rate Limiting</a>
+        <a href="#section-0" class="toc-link ">API Design Principles</a>
+<a href="#section-1" class="toc-link ">Video Upload APIs</a>
+<a href="#section-2" class="toc-link toc-link--sub">1. Initiate Upload</a>
+<a href="#section-3" class="toc-link toc-link--sub">2. Upload Chunks (direct to storage)</a>
+<a href="#section-4" class="toc-link toc-link--sub">3. Complete Upload and Create Video</a>
+<a href="#section-5" class="toc-link ">Video Metadata APIs</a>
+<a href="#section-6" class="toc-link ">Playback APIs</a>
+<a href="#section-7" class="toc-link toc-link--sub">Get Playback Session</a>
+<a href="#section-8" class="toc-link toc-link--sub">Segment Requests</a>
+<a href="#section-9" class="toc-link ">Discovery APIs</a>
+<a href="#section-10" class="toc-link toc-link--sub">Search</a>
+<a href="#section-11" class="toc-link toc-link--sub">Recommendations</a>
+<a href="#section-12" class="toc-link ">Engagement APIs</a>
+<a href="#section-13" class="toc-link ">Playback Telemetry API</a>
+<a href="#section-14" class="toc-link ">Error Model</a>
+<a href="#section-15" class="toc-link ">Rate Limiting</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

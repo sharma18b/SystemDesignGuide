@@ -1,0 +1,147 @@
+{
+ "slug": "distributed-tracing",
+ "title": "Design a Distributed Tracing System",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The platform serves 1 million requests per second and each request produces about 10 spans. How many spans per second are generated?",
+   "answer": 10000000,
+   "tolerance": 0.1,
+   "unit": "spans/sec",
+   "explain": "1,000,000 × 10 = 10 million spans/second, or 864 billion spans/day, before sampling."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Storing every span at 500 bytes would need how much storage per day?",
+   "answer": 432,
+   "tolerance": 0.25,
+   "unit": "TB/day",
+   "explain": "10,000,000 spans/s × 500 bytes = 5 GB/s. 5 GB/s × 86,400 s = 432 TB/day. Sampling down to 100K spans/second brings this to about 1.7 TB/day, a 99.6% reduction."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "03-architecture",
+   "q": "Tail-based sampling buffers traces for 60 seconds. At 10,000 traces/second and about 5 KB per trace, how much buffer memory is needed?",
+   "answer": 3,
+   "tolerance": 0.25,
+   "unit": "GB",
+   "explain": "60 s × 10,000 traces/s = 600,000 in-flight traces. 600,000 × 5 KB = 3,000,000 KB ≈ 3 GB, spread across the collector tier."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "What can tail-based sampling do that head-based sampling cannot?",
+   "options": [
+    "Reduce storage",
+    "Keep traces because they turned out to contain an error or high latency, since the decision is made after the trace completes",
+    "Avoid any memory use",
+    "Work without trace IDs"
+   ],
+   "answer": 1,
+   "explain": "Head-based sampling decides at the first span, before anyone knows whether the request will fail. Tail-based sampling sees the whole trace, so it can keep 100% of errors and slow requests, at the cost of buffering every span until the decision."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does trace context travel from one service to the next over HTTP?",
+   "options": [
+    "In a cookie",
+    "In a W3C traceparent header carrying the trace ID, parent span ID and sampling flag",
+    "Through a shared database",
+    "It does not travel; each service starts a new trace"
+   ],
+   "answer": 1,
+   "explain": "Standard propagation lets services in different languages and frameworks join the same trace. Missing propagation in one hop breaks the trace into disconnected pieces."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Tail-based sampling needs all spans of a trace in one place to make a decision. How do collectors achieve this?",
+   "options": [
+    "Every collector receives every span",
+    "Agents route spans by consistent hashing of the trace ID, so all spans of a trace go to the same collector",
+    "Spans are sorted in the database later",
+    "Only the root span is sampled"
+   ],
+   "answer": 1,
+   "explain": "Routing by trace ID gathers a trace's spans on one collector. Consistent hashing limits reshuffling when collectors are added or removed."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "In a trace view, a child span appears to start 3 ms before its parent. What is the most likely cause?",
+   "options": [
+    "The child really ran first",
+    "Clock skew between the two hosts; the UI can adjust using the causal rule that a child starts after its parent sends the request",
+    "Corrupted trace IDs",
+    "Sampling error"
+   ],
+   "answer": 1,
+   "explain": "Each span is timestamped by its own host's clock. Because the parent-child relationship is known, the system can shift the child's times to fit inside the parent and flag the skew."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "04-database-design",
+   "q": "Which access patterns must the trace store support? Select all that apply.",
+   "options": [
+    "Fetch every span of a trace by trace ID",
+    "Search traces by service, operation and time range",
+    "Find traces slower than a duration threshold",
+    "Update spans in place after they are written"
+   ],
+   "answers": [
+    0,
+    1,
+    2
+   ],
+   "explain": "Lookup by trace ID is the main pattern, and indexes on service plus time, operation and duration support search. Spans are immutable once written, so the store can be append-only."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "Developers sometimes put email addresses and tokens into span attributes. Where should this be handled?",
+   "options": [
+    "In the trace UI",
+    "Scrub or hash sensitive attributes at the collector before storage, using allowlists for attribute keys, plus guidance in the SDK",
+    "It is fine because traces are internal",
+    "Delete the whole trace"
+   ],
+   "answer": 1,
+   "explain": "Traces are widely visible to engineers and often kept for weeks, so personal data must be removed before storage. An allowlist of attribute keys is safer than trying to detect every sensitive value."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "A traffic surge doubles the span rate and collectors start running out of memory. How should the system degrade?",
+   "hints": [
+    "Which spans matter most?",
+    "Where can you shed load safely?",
+    "Tracing must never hurt the application"
+   ],
+   "answer": "Tracing must never slow down or crash production services, so the SDK sends spans asynchronously through bounded buffers and drops spans locally when the buffer is full, rather than blocking requests. At the collector, apply adaptive sampling: lower head-based sampling rates automatically for the highest-volume services first, while keeping error and slow traces at 100%. Shorten the tail-sampling buffer window if memory is tight, accepting that some long traces will be incomplete. Kafka between collectors and storage absorbs spikes for the write path. Emit metrics for dropped spans per service, so engineers know when traces are missing, and autoscale the collector tier on memory and queue depth. Explain that losing some traces during a surge is acceptable, but losing error traces is not."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "How would you connect traces with metrics and logs so engineers can move between them during an incident?",
+   "hints": [
+    "What identifier can all three share?",
+    "Look up exemplars"
+   ],
+   "answer": "The shared identifier is the trace ID. Logging libraries should automatically include the current trace ID and span ID in every log line, so the log search can show \"all logs for this trace\" and the trace UI can link to them. For metrics, attach exemplars: when a latency histogram records a value, it also stores a sample trace ID for that bucket, so an engineer looking at a p99 spike on a dashboard can click straight into a slow trace. Make sure sampled-out requests still log their trace IDs, and show clearly when a linked trace was not kept. Use consistent service and environment labels across all three systems. In the interview, describe this as the observability workflow: a metric alert shows that something is wrong, the trace shows where, and the logs show why."
+  }
+ ]
+}

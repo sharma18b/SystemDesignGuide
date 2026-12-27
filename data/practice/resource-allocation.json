@@ -1,0 +1,146 @@
+{
+  "slug": "resource-allocation",
+  "title": "Design a Resource Allocation Service",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "A 50,000-node fleet has each node send a heartbeat every 10 seconds. How many heartbeats per second does the control plane receive?",
+      "answer": 5000,
+      "tolerance": 0.25,
+      "unit": "heartbeats/sec",
+      "explain": "50,000 / 10 s = 5,000 heartbeats/second. Heartbeats should go to a separate, lightweight path, not through the same store that handles scheduling writes."
+    },
+    {
+      "id": "q2",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "At 50,000 heartbeats/second (for example including status), each about 2 KB, what bandwidth is that?",
+      "answer": 100,
+      "tolerance": 0.25,
+      "unit": "MB/s",
+      "explain": "50,000 × 2 KB = 100,000 KB/s ≈ 100 MB/s (800 Mbps). Sending deltas instead of full status cuts this sharply."
+    },
+    {
+      "id": "q3",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "The fleet costs $100M per month at 40% average utilization. If better bin packing raises utilization to 65% for the same workload, roughly how much does that save per month?",
+      "answer": 38,
+      "tolerance": 0.1,
+      "unit": "$M/month",
+      "explain": "Capacity needed scales with 1/utilization. At 65% the same work needs 40/65 ≈ 0.62 of the fleet, so spend drops from $100M to ≈ $62M: a saving of ≈ $38M/month. Note the gain per point is not constant: one point near 40% saves ≈ 2.4% of spend, one point near 65% ≈ 1.5%."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "You must schedule millions of very short (sub-second) tasks with millisecond scheduling latency. Which model fits best?",
+      "options": [
+        "A single centralized scheduler that scores every node",
+        "Distributed sampling, as in Sparrow: probe a few random nodes and place the task on the least loaded (power of two choices)",
+        "Manual placement",
+        "One scheduler per task"
+      ],
+      "answer": 1,
+      "explain": "Scoring 50,000 nodes per task is too slow for sub-second tasks. Sampling a few nodes gives near-optimal load balance with tiny overhead. Centralized schedulers (Borg, Kubernetes) suit long-running services that need global constraints."
+    },
+    {
+      "id": "q5",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "In shared-state scheduling (Omega style), two schedulers try to place pods on the same node's last free CPU. How is the conflict resolved?",
+      "options": [
+        "Both placements succeed and the node is overcommitted",
+        "Each scheduler commits with a compare-and-swap on the node's version; one succeeds and the other retries with fresh state",
+        "A global lock is taken for every placement",
+        "The newest scheduler always wins"
+      ],
+      "answer": 1,
+      "explain": "Optimistic concurrency allows parallel schedulers without a lock. It works well when conflicts are rare; under heavy contention, retries waste work, which is why the design uses a hybrid approach."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "A pod requests 500m CPU with a limit of 2000m CPU. Which value does the scheduler use to decide whether the pod fits on a node?",
+      "options": [
+        "The limit (2000m)",
+        "The request (500m)",
+        "The average of the two",
+        "The node's total CPU"
+      ],
+      "answer": 1,
+      "explain": "Requests are the guaranteed minimum and are what the scheduler packs against. Limits cap usage at runtime. The gap between them is what allows controlled overcommit."
+    },
+    {
+      "id": "q7",
+      "type": "multi",
+      "section": "03-architecture",
+      "q": "Which mechanisms belong in the admission and scheduling path? Select all that apply.",
+      "options": [
+        "Per-tenant quotas checked before a request enters the queue",
+        "Priority classes with preemption of lower-priority work",
+        "Gang scheduling, so all workers of a distributed ML job start together or not at all",
+        "Accepting every request and resolving overload later"
+      ],
+      "answers": [
+        0,
+        1,
+        2
+      ],
+      "explain": "Quotas protect tenants from each other, preemption lets critical work run when the cluster is full, and gang scheduling avoids deadlock where half of a job holds GPUs while waiting for the other half."
+    },
+    {
+      "id": "q8",
+      "type": "mcq",
+      "section": "06-scaling-considerations",
+      "q": "What is the trade-off between bin packing and spreading workloads across nodes?",
+      "options": [
+        "There is no trade-off",
+        "Bin packing raises utilization and lets idle nodes be removed, but a single node failure affects more workloads; spreading improves resilience but wastes capacity",
+        "Spreading always saves money",
+        "Bin packing is only for batch jobs"
+      ],
+      "answer": 1,
+      "explain": "The design usually packs batch work tightly and spreads replicas of a service across nodes and zones with anti-affinity, getting both utilization and availability."
+    },
+    {
+      "id": "q9",
+      "type": "mcq",
+      "section": "09-security-privacy",
+      "q": "Several tenants share the cluster. Which control most directly stops one tenant's runaway job from starving everyone else?",
+      "options": [
+        "A bigger cluster",
+        "Enforced quotas plus resource limits (cgroups) per workload, with fair-share scheduling between tenants",
+        "Asking tenants to be careful",
+        "Turning off preemption"
+      ],
+      "answer": 1,
+      "explain": "Quotas cap how much a tenant can request, limits cap what each workload actually consumes, and fair share decides who gets freed capacity. Together they provide isolation in a shared cluster."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Tenants request a mix of CPU-heavy and memory-heavy jobs. How do you share the cluster fairly?",
+      "hints": [
+        "What does \"fair\" mean with more than one resource?",
+        "Look up Dominant Resource Fairness"
+      ],
+      "answer": "Fairness on a single resource does not work when jobs need different mixes: one tenant might use 10% of CPU but 60% of memory. Dominant Resource Fairness (DRF) looks at each tenant's dominant share, the largest fraction of any resource it is using, and gives the next allocation to the tenant with the smallest dominant share. That equalizes dominant shares, is strategy-proof (tenants gain nothing by lying about demand), and works with weights so teams can have different entitlements. In practice, combine DRF with guaranteed quotas per tenant, allow borrowing of idle capacity beyond the quota, and reclaim it by preemption when the owner needs it back. Explain how you would measure fairness and how long a borrowed allocation can be held before preemption."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "08-variations-followups",
+      "q": "GPU jobs are failing to schedule even though the cluster reports 30% of GPUs free. What is likely happening and how do you fix it?",
+      "hints": [
+        "Free does not mean usable",
+        "Think about fragmentation and topology"
+      ],
+      "answer": "This is probably fragmentation: the free GPUs are scattered, one or two per node, while jobs need 8 GPUs on one node or GPUs connected by NVLink. Total free capacity looks healthy, but no node can satisfy a request. Fixes include bin packing small GPU jobs tightly so whole nodes stay free for large jobs, topology-aware scheduling that understands NVLink and node boundaries, and gang scheduling so multi-node jobs wait until a full set is available instead of holding partial allocations. A defragmentation controller can also migrate or preempt low-priority small jobs to free complete nodes. Expose a metric of \"largest schedulable GPU block\" per pool, since total free GPUs hides the problem, and consider separate node pools for large training jobs and small inference jobs."
+    }
+  ]
+}

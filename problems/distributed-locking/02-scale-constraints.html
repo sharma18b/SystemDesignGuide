@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Locking</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scale & Constraints</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 2 of 10</span>
         </div>
       </header>
@@ -85,69 +100,272 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Locking System - Scale and Constraints</h1>
-<h2 id="section-0">Scale Estimation</h2>
-<h3 id="section-1">Traffic Analysis</h3>
+        <p>A lock service is small in data but strict in correctness. The whole lock table fits in memory; the hard limits come from <strong>consensus round trips and disk syncs</strong>, because every lock grant must be agreed on by a majority of nodes before the client is told it holds the lock.</p>
+<h2 id="section-0">Workload</h2>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Value</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client applications</td>
+<td>1,000</td>
+<td>Schedulers, leader election, job coordination, inventory reservations</td>
+</tr>
+<tr>
+<td>Concurrent client sessions</td>
+<td>10,000</td>
+<td>One session per process, many locks per session</td>
+</tr>
+<tr>
+<td>Lock operations</td>
+<td>10,000/s average, 50,000/s peak</td>
+<td>Acquire + release + renew</td>
+</tr>
+<tr>
+<td>Active locks</td>
+<td>100,000 at any time</td>
+<td></td>
+</tr>
+<tr>
+<td>Active watches</td>
+<td>50,000</td>
+<td>Clients waiting on a lock or watching a key</td>
+</tr>
+<tr>
+<td>Lock duration</td>
+<td>60% &lt; 1 s, 30% 1-10 s, 10% &gt; 10 s; ~5 s average</td>
+<td></td>
+</tr>
+<tr>
+<td>Read:write ratio</td>
+<td>~1:3</td>
+<td>Lock services are write-heavy: acquire and release both change state</td>
+</tr>
+</tbody></table>
+<h3 id="section-1">Operation breakdown (per day)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Acquisitions:          10K/s × 86,400        ≈ 864M
+Releases:              ≈ 864M (most locks are released explicitly)
+Session keepalives:    10K sessions × 1 per 3 s ≈ 288M
+Watch notifications:   ~5K/s × 86,400        ≈ 432M
+Total:                 ≈ 2.5B operations/day</code></pre></div><p><strong>Why sessions matter for scale:</strong> if every one of 100K locks had its own heartbeat at 1/s, that would add 100K writes per second, more than the entire lock workload. Instead, each client session sends one keepalive (every ~3 s with a 10 s TTL), and all locks held by the session share it. Keepalives are handled by the leader in memory and do not need a full consensus write each time, which keeps them cheap.</p>
+<h2 id="section-2">Storage</h2>
+<h3 id="section-3">In-memory state</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Per lock:          path (~100 B) + owner session (16 B) + fencing token (8 B)
+                   + timestamps (24 B) + metadata (~52 B) ≈ 200 B
+Locks:             100K × 200 B           ≈ 20 MB
+Waiter queues:     ~50K entries × 64 B    ≈ 3 MB
+Sessions:          10K × ~500 B           ≈ 5 MB
+Total state:       &lt; 50 MB (fits on every node with huge headroom)</code></pre></div><h3 id="section-4">Replicated log and snapshots</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Log entry:          ~100 B average (operation + metadata)
+Write ops/s:        ~7.5K average (acquire + release), ~40K peak
+Log growth:         7.5K × 100 B ≈ 750 KB/s ≈ 65 GB/day before compaction
+Snapshots:          ~50-100 MB each, taken every ~100K entries or 10 minutes
+Retained log:       entries since the last 2 snapshots (a few GB)</code></pre></div><p>Because snapshots capture the whole state in under 100 MB, the log can be truncated aggressively. Disk capacity is a non-issue; <strong>disk latency</strong> is the constraint.</p>
+<h2 id="section-5">Consensus Throughput</h2>
+<h3 id="section-6">Cost of one write</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Client → leader                           ~0.2 ms (same region)
+Leader appends to its log + fsync          ~0.1-1 ms on NVMe (5-10 ms on HDD/cloud disks)
+Leader → followers (parallel)             ~0.2-0.5 ms within a region
+Followers append + fsync                   ~0.1-1 ms
+Majority ack → commit → apply → respond    ~0.1 ms
+Total:                                     ~1-3 ms p50 within one region</code></pre></div><h3 id="section-7">Throughput limits</h3>
 <ul>
-<li><strong>Total Applications</strong>: 1,000 distributed applications</li>
-<li><strong>Active Clients</strong>: 10,000 concurrent clients</li>
-<li><strong>Lock Operations</strong>: 10,000 ops/sec average</li>
-<li><strong>Peak Traffic</strong>: 50,000 ops/sec (5x normal)</li>
-<li><strong>Active Locks</strong>: 100,000 locks at any time</li>
-<li><strong>Watch Operations</strong>: 50,000 active watches</li>
+<li><strong>Without batching:</strong> one fsync per write caps a leader at ~1-10K writes/s depending on disk.</li>
+<li><strong>With group commit (batching):</strong> the leader collects all writes that arrive during one fsync and commits them together. With batches of ~50-100 entries, a 5-node cluster sustains <strong>50-100K writes/s</strong>, enough for the 50K/s peak.</li>
+<li><strong>Pipelining:</strong> the leader sends the next batch before the previous one is acknowledged, keeping followers busy.</li>
 </ul>
-<h3 id="section-2">Operation Breakdown</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Daily <span class="hljs-params">Operations:</span>
-<span class="hljs-operator">-</span> Lock <span class="hljs-params">acquisitions:</span> <span class="hljs-number">10</span>K ops<span class="hljs-symbol">/sec</span> × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> sec <span class="hljs-operator">=</span> <span class="hljs-number">864</span>M<span class="hljs-symbol">/day</span>
-<span class="hljs-operator">-</span> Lock <span class="hljs-params">releases:</span> <span class="hljs-number">10</span>K ops<span class="hljs-symbol">/sec</span> × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> sec <span class="hljs-operator">=</span> <span class="hljs-number">864</span>M<span class="hljs-symbol">/day</span>
-<span class="hljs-operator">-</span> <span class="hljs-params">Heartbeats:</span> <span class="hljs-number">10</span>K clients × <span class="hljs-number">1</span><span class="hljs-symbol">/sec</span> × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> <span class="hljs-operator">=</span> <span class="hljs-number">864</span>M<span class="hljs-symbol">/day</span>
-<span class="hljs-operator">-</span> Watch <span class="hljs-params">notifications:</span> <span class="hljs-number">5</span>K<span class="hljs-symbol">/sec</span> × <span class="hljs-number">86</span>,<span class="hljs-number">400</span> <span class="hljs-operator">=</span> <span class="hljs-number">432</span>M<span class="hljs-symbol">/day</span>
-<span class="hljs-operator">-</span> Total <span class="hljs-params">operations:</span> ~<span class="hljs-number">3</span> billion<span class="hljs-symbol">/day</span>
+<h3 id="section-8">Why the cluster stays small</h3>
+<table>
+<thead>
+<tr>
+<th>Nodes</th>
+<th>Tolerates</th>
+<th>Majority</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>3</td>
+<td>1 failure</td>
+<td>2</td>
+<td>Lowest latency, little margin during maintenance</td>
+</tr>
+<tr>
+<td><strong>5 (production)</strong></td>
+<td>2 failures</td>
+<td>3</td>
+<td>Survives one planned + one unplanned outage</td>
+</tr>
+<tr>
+<td>7</td>
+<td>3 failures</td>
+<td>4</td>
+<td>Each write waits for more nodes; throughput drops</td>
+</tr>
+</tbody></table>
+<p>Adding nodes improves fault tolerance but <strong>reduces</strong> write throughput, since every write needs a larger majority. To scale writes beyond one cluster, partition the lock namespace across several independent clusters (see scaling considerations).</p>
+<h2 id="section-9">Latency Targets</h2>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>p50</th>
+<th>p99</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Acquire (uncontended)</td>
+<td>&lt; 5 ms</td>
+<td>&lt; 20 ms</td>
+<td>One consensus write</td>
+</tr>
+<tr>
+<td>Release</td>
+<td>&lt; 5 ms</td>
+<td>&lt; 20 ms</td>
+<td>One consensus write</td>
+</tr>
+<tr>
+<td>Session keepalive</td>
+<td>&lt; 2 ms</td>
+<td>&lt; 10 ms</td>
+<td>Leader-local</td>
+</tr>
+<tr>
+<td>Watch notification</td>
+<td>&lt; 50 ms</td>
+<td>&lt; 100 ms</td>
+<td>After the change commits</td>
+</tr>
+<tr>
+<td>Leader failover</td>
+<td>—</td>
+<td>&lt; 10 s</td>
+<td>Election timeout 150-300 ms plus client reconnection</td>
+</tr>
+</tbody></table>
+<p>Contended locks have no fixed latency: a waiter gets the lock when the holder releases it or its session expires.</p>
+<h2 id="section-10">Network</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Client traffic:        50K ops/s × ~300 B (request + response) ≈ 15 MB/s at peak
+Replication traffic:   leader sends each entry to 4 followers
+                       40K writes/s × 100 B × 4 ≈ 16 MB/s
+Keepalives:            10K sessions / 3 s × 100 B ≈ 330 KB/s
+Watch notifications:   ~5K/s × 200 B ≈ 1 MB/s</code></pre></div><p>Bandwidth is small. What matters is <strong>latency between nodes</strong>: placing all 5 nodes in one region (across 3 availability zones) keeps round trips under 1 ms. Spreading a single cluster across continents would push every write to 50-150 ms.</p>
+<h2 id="section-11">Hardware Per Node</h2>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Size</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CPU</td>
+<td>8-16 cores</td>
+<td>Request handling, serialization, TLS</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>16-32 GB</td>
+<td>State is small; room for connections and buffers</td>
+</tr>
+<tr>
+<td>Disk</td>
+<td>NVMe SSD, low fsync latency, ~100 GB</td>
+<td>Log and snapshots</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>10 Gbps, low latency between zones</td>
+<td>Replication round trips</td>
+</tr>
+<tr>
+<td>Connections</td>
+<td>~10K client connections spread across nodes</td>
+<td>Followers proxy or redirect writes to the leader</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Failure and Timing Constraints</h2>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Typical value</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Session TTL</td>
+<td>10 s</td>
+<td>Shorter frees locks faster after a crash but risks expiry during GC pauses or network blips</td>
+</tr>
+<tr>
+<td>Keepalive interval</td>
+<td>TTL / 3 (≈3 s)</td>
+<td>Allows two missed keepalives before expiry</td>
+</tr>
+<tr>
+<td>Raft election timeout</td>
+<td>150-300 ms (randomized)</td>
+<td>Shorter detects leader loss faster but risks needless elections</td>
+</tr>
+<tr>
+<td>Clock assumptions</td>
+<td>Bounded drift only</td>
+<td>Leases are measured as durations on each node, never as wall-clock timestamps compared across machines</td>
+</tr>
+</tbody></table>
+<p>A crashed client&#39;s locks become available after <strong>at most one session TTL</strong> (≈10 s). Clients that need faster takeover must use shorter TTLs and accept a higher risk of false expiry, which is why fencing tokens are required regardless.</p>
+<h2 id="section-13">Capacity Plan</h2>
+<table>
+<thead>
+<tr>
+<th>Deployment</th>
+<th>Nodes</th>
+<th>Sustained writes</th>
+<th>Sessions</th>
+<th>Active locks</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Development</td>
+<td>3</td>
+<td>~10K/s</td>
+<td>1K</td>
+<td>10K</td>
+</tr>
+<tr>
+<td>Production (this design)</td>
+<td>5</td>
+<td>~50K/s with batching</td>
+<td>10K</td>
+<td>100K</td>
+</tr>
+<tr>
+<td>Larger scale</td>
+<td>Several 5-node clusters, partitioned by lock namespace</td>
+<td>50K/s per cluster</td>
+<td>10K per cluster</td>
+<td>100K+ per cluster</td>
+</tr>
+</tbody></table>
+<h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>State is tiny (~20 MB for 100K locks); consensus latency and fsync cost are the real limits.</li>
+<li>One write ≈ one majority round trip + fsync ≈ 1-3 ms in one region; group commit gets a 5-node cluster to ~50-100K writes/s.</li>
+<li>Sessions with shared keepalives replace per-lock heartbeats, removing what would otherwise be the largest write load.</li>
+<li>Odd cluster sizes; 5 nodes tolerate 2 failures. Bigger clusters lose throughput, so scale by partitioning.</li>
+<li>Keep a cluster in one region across zones; cross-region quorums add 50-150 ms per write.</li>
+<li>Lock takeover after a crash is bounded by the session TTL, so fencing tokens are still needed.</li>
+</ul>
 
-Lock Duration <span class="hljs-params">Distribution:</span>
-<span class="hljs-operator">-</span> Short locks (<span class="hljs-operator">&lt;</span><span class="hljs-number">1</span> sec): <span class="hljs-number">60</span>%
-<span class="hljs-operator">-</span> Medium locks (<span class="hljs-number">1</span><span class="hljs-operator">-</span><span class="hljs-number">10</span> sec): <span class="hljs-number">30</span>%
-<span class="hljs-operator">-</span> Long locks (<span class="hljs-operator">&gt;</span><span class="hljs-number">10</span> sec): <span class="hljs-number">10</span>%
-<span class="hljs-operator">-</span> Average <span class="hljs-params">duration:</span> <span class="hljs-number">5</span> seconds</code></pre></div><h3 id="section-3">Storage Requirements</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Lock State</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Lock path: 100 bytes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Owner session ID: 16 bytes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Fencing token: 8 bytes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Timestamps: 24 bytes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Metadata: 52 bytes</span>
-<span class="hljs-attribute">Total</span><span class="hljs-punctuation">:</span> <span class="hljs-string">~200 bytes per lock</span>
 
-<span class="hljs-attribute">Cluster Storage</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">100K active locks × 200 bytes = 20MB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Log entries (1 day): 3B ops × 100 bytes = 300GB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Snapshots: 100MB per snapshot</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~500GB with retention</span></code></pre></div><h2 id="section-4">Capacity Planning</h2>
-<h3 id="section-5">Cluster Configuration</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Recommended Cluster Sizes</span><span class="hljs-punctuation">:
-</span>
-<span class="hljs-attribute">Small (Development)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">3 nodes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10K ops/sec</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">1K concurrent clients</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10K active locks</span>
-
-<span class="hljs-attribute">Medium (Production)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">5 nodes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">50K ops/sec</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">5K concurrent clients</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">50K active locks</span>
-
-<span class="hljs-attribute">Large (Enterprise)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">7 nodes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">100K ops/sec</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10K concurrent clients</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">100K active locks</span>
-
-<span class="hljs-attribute">Why Odd Numbers?
-- Quorum</span><span class="hljs-punctuation">:</span> <span class="hljs-string">(N/2 + 1) for consensus</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">3 nodes: Tolerates 1 failure</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">5 nodes: Tolerates 2 failures</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">7 nodes: Tolerates 3 failures</span></code></pre></div>
       </article>
 
       <nav class="gen-pagination">
@@ -160,16 +378,39 @@ Lock Duration <span class="hljs-params">Distribution:</span>
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Scale Estimation</a>
-<a href="#section-1" class="toc-link toc-link--sub">Traffic Analysis</a>
-<a href="#section-2" class="toc-link toc-link--sub">Operation Breakdown</a>
-<a href="#section-3" class="toc-link toc-link--sub">Storage Requirements</a>
-<a href="#section-4" class="toc-link ">Capacity Planning</a>
-<a href="#section-5" class="toc-link toc-link--sub">Cluster Configuration</a>
+        <a href="#section-0" class="toc-link ">Workload</a>
+<a href="#section-1" class="toc-link toc-link--sub">Operation breakdown (per day)</a>
+<a href="#section-2" class="toc-link ">Storage</a>
+<a href="#section-3" class="toc-link toc-link--sub">In-memory state</a>
+<a href="#section-4" class="toc-link toc-link--sub">Replicated log and snapshots</a>
+<a href="#section-5" class="toc-link ">Consensus Throughput</a>
+<a href="#section-6" class="toc-link toc-link--sub">Cost of one write</a>
+<a href="#section-7" class="toc-link toc-link--sub">Throughput limits</a>
+<a href="#section-8" class="toc-link toc-link--sub">Why the cluster stays small</a>
+<a href="#section-9" class="toc-link ">Latency Targets</a>
+<a href="#section-10" class="toc-link ">Network</a>
+<a href="#section-11" class="toc-link ">Hardware Per Node</a>
+<a href="#section-12" class="toc-link ">Failure and Timing Constraints</a>
+<a href="#section-13" class="toc-link ">Capacity Plan</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

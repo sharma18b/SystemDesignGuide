@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Food Delivery</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,70 +100,216 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Scaling Considerations for Food Delivery Service</h1>
-<h2 id="section-0">Horizontal Scaling</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">AutoScaling</span>:
-    services = {
-        <span class="hljs-string">&#x27;order_service&#x27;</span>: {<span class="hljs-string">&#x27;min&#x27;</span>: <span class="hljs-number">20</span>, <span class="hljs-string">&#x27;max&#x27;</span>: <span class="hljs-number">100</span>, <span class="hljs-string">&#x27;target_cpu&#x27;</span>: <span class="hljs-number">70</span>},
-        <span class="hljs-string">&#x27;location_service&#x27;</span>: {<span class="hljs-string">&#x27;min&#x27;</span>: <span class="hljs-number">30</span>, <span class="hljs-string">&#x27;max&#x27;</span>: <span class="hljs-number">150</span>, <span class="hljs-string">&#x27;target_cpu&#x27;</span>: <span class="hljs-number">70</span>},
-        <span class="hljs-string">&#x27;matching_service&#x27;</span>: {<span class="hljs-string">&#x27;min&#x27;</span>: <span class="hljs-number">15</span>, <span class="hljs-string">&#x27;max&#x27;</span>: <span class="hljs-number">80</span>, <span class="hljs-string">&#x27;target_cpu&#x27;</span>: <span class="hljs-number">75</span>}
-    }</code></pre></div><h2 id="section-1">Database Scaling</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Sharding by order_id</span>
-<span class="hljs-keyword">CREATE TABLE</span> orders_shard_0 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> orders
-<span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">WITH</span> (MODULUS <span class="hljs-number">16</span>, REMAINDER <span class="hljs-number">0</span>);
+        <p>Food delivery load is <strong>local and spiky</strong>. 5M orders per day average only ~58 orders/s, but lunch and dinner rushes reach ~2,000 orders/s, and each city peaks at its own local time. Meanwhile 200K active drivers send ~40K location updates/s, and tracking screens generate ~50K reads/s. Almost every query is &quot;near this point&quot;, which makes geography the natural unit of scaling.</p>
+<h2 id="section-0">Load Profile</h2>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Peak rate</th>
+<th>Characteristics</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Restaurant search</td>
+<td>~10K/s</td>
+<td>Read-heavy, cacheable per area for seconds</td>
+</tr>
+<tr>
+<td>Menu fetch</td>
+<td>~5K/s</td>
+<td>Very cacheable (changes rarely)</td>
+</tr>
+<tr>
+<td>Order placement</td>
+<td>~2K/s</td>
+<td>Strongly consistent, involves payment authorization</td>
+</tr>
+<tr>
+<td>Driver location updates</td>
+<td>~40K/s</td>
+<td>Small, frequent, latest value matters most</td>
+</tr>
+<tr>
+<td>Order tracking</td>
+<td>~50K/s</td>
+<td>Reads of latest driver position and status</td>
+</tr>
+<tr>
+<td>Matching decisions</td>
+<td>Thousands/s at peak</td>
+<td>CPU-heavy optimization per zone</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Geographic Partitioning</h2>
+<h3 id="section-2">Cities and zones as the unit of scale</h3>
+<ul>
+<li>Each city is divided into <strong>zones</strong> (for example, H3 hexagon cells at ~1-2 km² for dispatch, finer cells for search caching).</li>
+<li>Matching, surge pricing, supply/demand forecasting and ETA models run <strong>per zone</strong>, so a dinner rush in one city never competes with another city&#39;s systems.</li>
+<li>Services that hold geographic state (location store, matching workers) are sharded by city or region; stateless services (API, menu, search) scale horizontally behind them.</li>
+</ul>
+<h3 id="section-3">Regional deployment</h3>
+<ul>
+<li>6 regions serve 500+ cities in 10 countries; each city is homed in the nearest region, where its orders, drivers and restaurants are processed.</li>
+<li>Customer accounts and payment profiles are global, replicated to every region; orders are written in the city&#39;s home region.</li>
+</ul>
+<h2 id="section-4">Scaling the Location Pipeline</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Driver app ──(batched every 4-5 s on trip, 15-30 s idle)──► Location gateway
+                                                               │
+                        ┌──────────────────────────────────────┴───────────────┐
+                        ▼                                                      ▼
+          Redis Geo (sharded by city)                                Kafka &quot;driver-locations&quot;
+          latest position per driver                                 (partitioned by driver_id)
+          GEOSEARCH for nearby drivers                                     │
+                        ▲                                                  ├─► tracking fan-out to customers
+                        │                                                  ├─► ETA model features
+               Matching / tracking                                         └─► data lake (route history)</code></pre></div><ul>
+<li><strong>Only the latest position</strong> is kept in the hot store; history goes to the stream and data lake.</li>
+<li><strong>Adaptive update rates</strong> cut load: idle drivers report every 15-30 s, drivers on a trip every 4-5 s, plus immediate updates on events (arrived, picked up).</li>
+<li><strong>Sizing:</strong> 200K drivers × <del>100 bytes ≈ 20 MB of hot location state, trivially small; the challenge is write rate (</del>40K/s), which a sharded Redis cluster handles with ample headroom.</li>
+<li><strong>Tracking fan-out:</strong> each order in delivery has one subscriber (the customer, sometimes the restaurant), so fan-out is 1:1; WebSocket gateways subscribe to the driver&#39;s updates and push them, throttled to every 4-5 s.</li>
+</ul>
+<h2 id="section-5">Scaling Order Placement</h2>
+<ul>
+<li>~2K orders/s at peak across all cities; each order is a single-row transaction in its city&#39;s PostgreSQL shard plus a payment authorization.</li>
+<li><strong>Sharding:</strong> orders sharded by city/region, then by <code>order_id</code>; a city&#39;s orders stay together for operational queries.</li>
+<li><strong>Payment authorization</strong> (~800 ms) is the slowest step; it runs with timeouts, retries using idempotency keys, and a circuit breaker per payment provider.</li>
+<li><strong>Asynchronous after commit:</strong> notifications, restaurant push, analytics and dispatch triggers are driven by the <code>order.placed</code> event, keeping the checkout path short (target p95 &lt; 2 s).</li>
+</ul>
+<h2 id="section-6">Scaling Matching</h2>
+<ul>
+<li>Matching runs as <strong>batched optimization per zone</strong> every 5-10 seconds: collect waiting orders and nearby available drivers, compute a cost matrix (ETA to restaurant, food-ready time, driver direction), and solve an assignment problem.</li>
+<li>Zone batches are small (tens of orders and drivers), so each solve takes milliseconds to tens of milliseconds; thousands of zones run in parallel on a pool of workers.</li>
+<li><strong>Boundary effects:</strong> drivers near zone edges are included in neighboring zones&#39; candidate sets, with a lock (compare-and-set on the driver&#39;s availability) so a driver is offered one order at a time.</li>
+<li><strong>Degradation:</strong> if a zone&#39;s solve exceeds its time budget, fall back to greedy nearest-available assignment.</li>
+</ul>
+<h2 id="section-7">Search and Menus</h2>
+<ul>
+<li><strong>Search</strong> queries Elasticsearch with a geo filter plus text and cuisine filters, then ranks by ETA, rating, promotions and personalization.</li>
+<li>Results are cached per (H3 cell, filters, sort) for 30-60 s; ~10K searches/s collapse to far fewer index queries because users in the same neighborhood see similar results.</li>
+<li><strong>Menus</strong> are cached at the CDN and in Redis with versioning; availability changes (sold-out items) are a small overlay invalidated immediately.</li>
+<li><strong>Restaurant open/closed and busy status</strong> is checked at quote time from a fast cache, so search results that are seconds stale cannot produce an order for a closed restaurant.</li>
+</ul>
+<h2 id="section-8">Handling Peaks</h2>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pre-scaling before 11:00 and 17:00 local time per region</td>
+<td>Capacity ready before the rush</td>
+</tr>
+<tr>
+<td>Autoscaling on CPU, latency and queue depth</td>
+<td>Handles unexpected spikes (weather, sports events)</td>
+</tr>
+<tr>
+<td>Surge pricing per zone</td>
+<td>Shifts demand and attracts drivers</td>
+</tr>
+<tr>
+<td>Restaurant busy mode</td>
+<td>Adds prep time instead of accepting more orders than the kitchen can handle</td>
+</tr>
+<tr>
+<td>Order throttling per zone</td>
+<td>When drivers are scarce, show longer ETAs or pause new orders rather than accept orders that will be late</td>
+</tr>
+</tbody></table>
+<h2 id="section-9">Database Scaling</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Store</th>
+<th>Scaling approach</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Orders, payments, users</td>
+<td>PostgreSQL</td>
+<td>Shard by region/city; read replicas for history and reporting</td>
+</tr>
+<tr>
+<td>Restaurants and menus</td>
+<td>PostgreSQL + PostGIS</td>
+<td>Read replicas, heavy caching</td>
+</tr>
+<tr>
+<td>Live driver locations</td>
+<td>Redis Geo</td>
+<td>Sharded by city, in-memory</td>
+</tr>
+<tr>
+<td>Events and history</td>
+<td>Kafka → data lake</td>
+<td>Partitioned streams, columnar storage</td>
+</tr>
+<tr>
+<td>Search index</td>
+<td>Elasticsearch</td>
+<td>Shard by region</td>
+</tr>
+<tr>
+<td>Time series (ETA metrics, supply)</td>
+<td>Time-series DB</td>
+<td>Downsampling</td>
+</tr>
+</tbody></table>
+<h2 id="section-10">Reliability Under Scale</h2>
+<ul>
+<li><strong>Location store loss:</strong> drivers resend positions within seconds; matching pauses briefly per affected city.</li>
+<li><strong>Payment provider slowness:</strong> circuit breaker and fallback provider; orders can be held in a &quot;payment pending&quot; state for a short time.</li>
+<li><strong>Region failure:</strong> cities fail over to a secondary region; in-flight orders continue from replicated order data, and driver apps reconnect to the new region&#39;s gateways.</li>
+<li><strong>Kafka lag:</strong> non-critical consumers (analytics) can lag; critical ones (dispatch triggers, notifications) have dedicated consumer groups and alerts on lag.</li>
+</ul>
+<h2 id="section-11">Monitoring</h2>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Checkout p95</td>
+<td>&lt; 2 s</td>
+</tr>
+<tr>
+<td>Search p95</td>
+<td>&lt; 500 ms</td>
+</tr>
+<tr>
+<td>Time to assign a driver</td>
+<td>p90 &lt; 2 min</td>
+</tr>
+<tr>
+<td>ETA accuracy</td>
+<td>80% of deliveries within ±5 min of the promised ETA</td>
+</tr>
+<tr>
+<td>Location update ingest lag</td>
+<td>&lt; 2 s</td>
+</tr>
+<tr>
+<td>Late deliveries</td>
+<td>&lt; 10%</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Interview Talking Points</h2>
+<ul>
+<li>Peaks matter, not averages: ~58 orders/s average vs ~2K/s at rush hour, staggered by time zone.</li>
+<li>Partition by geography: cities and H3 zones for matching, pricing and location state.</li>
+<li>Locations (~40K/s) are latest-value data in Redis Geo plus a Kafka stream for everything else.</li>
+<li>Batched matching per zone every 5-10 s with a greedy fallback.</li>
+<li>Cache search per area and menus with versions; re-check availability at quote time.</li>
+<li>Use surge pricing, busy mode and zone throttling as load-management tools, not just autoscaling.</li>
+</ul>
 
-<span class="hljs-comment">-- Time-based partitioning</span>
-<span class="hljs-keyword">CREATE TABLE</span> orders_2024_01 <span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">OF</span> orders
-<span class="hljs-keyword">FOR</span> <span class="hljs-keyword">VALUES</span> <span class="hljs-keyword">FROM</span> (<span class="hljs-string">&#x27;2024-01-01&#x27;</span>) <span class="hljs-keyword">TO</span> (<span class="hljs-string">&#x27;2024-02-01&#x27;</span>);
 
-<span class="hljs-comment">-- Read replicas</span>
-<span class="hljs-keyword">CREATE</span> REPLICA orders_replica_1 <span class="hljs-keyword">FROM</span> orders_primary;</code></pre></div><h2 id="section-2">Caching Strategy</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">CacheHierarchy</span>:
-    <span class="hljs-comment"># L1: Local cache (100ms)</span>
-    <span class="hljs-comment"># L2: Redis cluster (5ms)</span>
-    <span class="hljs-comment"># L3: Database (50ms)</span>
-    
-    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">get_restaurant_menu</span>(<span class="hljs-params">self, restaurant_id</span>):
-        <span class="hljs-comment"># Check L1</span>
-        <span class="hljs-keyword">if</span> menu := <span class="hljs-variable language_">self</span>.local_cache.get(<span class="hljs-string">f&#x27;menu:<span class="hljs-subst">{restaurant_id}</span>&#x27;</span>):
-            <span class="hljs-keyword">return</span> menu
-        
-        <span class="hljs-comment"># Check L2</span>
-        <span class="hljs-keyword">if</span> menu := <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.redis.get(<span class="hljs-string">f&#x27;menu:<span class="hljs-subst">{restaurant_id}</span>&#x27;</span>):
-            <span class="hljs-variable language_">self</span>.local_cache.<span class="hljs-built_in">set</span>(<span class="hljs-string">f&#x27;menu:<span class="hljs-subst">{restaurant_id}</span>&#x27;</span>, menu, ttl=<span class="hljs-number">300</span>)
-            <span class="hljs-keyword">return</span> menu
-        
-        <span class="hljs-comment"># Query L3</span>
-        menu = <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.db.get_menu(restaurant_id)
-        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.redis.setex(<span class="hljs-string">f&#x27;menu:<span class="hljs-subst">{restaurant_id}</span>&#x27;</span>, <span class="hljs-number">3600</span>, menu)
-        <span class="hljs-keyword">return</span> menu</code></pre></div><h2 id="section-3">Real-time Location Scaling</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">LocationScaling</span>:
-    <span class="hljs-comment"># Use Redis Geo for spatial queries</span>
-    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">update_location</span>(<span class="hljs-params">self, driver_id, lat, lon</span>):
-        <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.redis.geoadd(<span class="hljs-string">&#x27;drivers&#x27;</span>, lon, lat, driver_id)
-    
-    <span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">find_nearby</span>(<span class="hljs-params">self, lat, lon, radius_km</span>):
-        <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> <span class="hljs-variable language_">self</span>.redis.georadius(<span class="hljs-string">&#x27;drivers&#x27;</span>, lon, lat, radius_km, unit=<span class="hljs-string">&#x27;km&#x27;</span>)</code></pre></div><h2 id="section-4">Message Queue Scaling</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">kafka:</span>
-  <span class="hljs-attr">topics:</span>
-    <span class="hljs-attr">order_events:</span>
-      <span class="hljs-attr">partitions:</span> <span class="hljs-number">24</span>
-      <span class="hljs-attr">replication:</span> <span class="hljs-number">3</span>
-    <span class="hljs-attr">location_updates:</span>
-      <span class="hljs-attr">partitions:</span> <span class="hljs-number">48</span>
-      <span class="hljs-attr">replication:</span> <span class="hljs-number">3</span></code></pre></div><h2 id="section-5">Load Balancing</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">load_balancer:</span>
-  <span class="hljs-attr">algorithm:</span> <span class="hljs-string">least_connections</span>
-  <span class="hljs-attr">health_check:</span>
-    <span class="hljs-attr">path:</span> <span class="hljs-string">/health</span>
-    <span class="hljs-attr">interval:</span> <span class="hljs-string">10s</span>
-  <span class="hljs-attr">sticky_sessions:</span> <span class="hljs-literal">true</span></code></pre></div><h2 id="section-6">Global Distribution</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">class</span> <span class="hljs-title class_">MultiRegion</span>:
-    regions = {
-        <span class="hljs-string">&#x27;us_east&#x27;</span>: {<span class="hljs-string">&#x27;primary&#x27;</span>: <span class="hljs-literal">True</span>, <span class="hljs-string">&#x27;latency_target&#x27;</span>: <span class="hljs-string">&#x27;50ms&#x27;</span>},
-        <span class="hljs-string">&#x27;us_west&#x27;</span>: {<span class="hljs-string">&#x27;primary&#x27;</span>: <span class="hljs-literal">False</span>, <span class="hljs-string">&#x27;latency_target&#x27;</span>: <span class="hljs-string">&#x27;50ms&#x27;</span>},
-        <span class="hljs-string">&#x27;eu_west&#x27;</span>: {<span class="hljs-string">&#x27;primary&#x27;</span>: <span class="hljs-literal">False</span>, <span class="hljs-string">&#x27;latency_target&#x27;</span>: <span class="hljs-string">&#x27;100ms&#x27;</span>}
-    }</code></pre></div><p>This scaling document covers key strategies for handling growth. The next document will cover tradeoffs.</p>
 
       </article>
 
@@ -162,17 +323,37 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
-<a href="#section-1" class="toc-link ">Database Scaling</a>
-<a href="#section-2" class="toc-link ">Caching Strategy</a>
-<a href="#section-3" class="toc-link ">Real-time Location Scaling</a>
-<a href="#section-4" class="toc-link ">Message Queue Scaling</a>
-<a href="#section-5" class="toc-link ">Load Balancing</a>
-<a href="#section-6" class="toc-link ">Global Distribution</a>
+        <a href="#section-0" class="toc-link ">Load Profile</a>
+<a href="#section-1" class="toc-link ">Geographic Partitioning</a>
+<a href="#section-2" class="toc-link toc-link--sub">Cities and zones as the unit of scale</a>
+<a href="#section-3" class="toc-link toc-link--sub">Regional deployment</a>
+<a href="#section-4" class="toc-link ">Scaling the Location Pipeline</a>
+<a href="#section-5" class="toc-link ">Scaling Order Placement</a>
+<a href="#section-6" class="toc-link ">Scaling Matching</a>
+<a href="#section-7" class="toc-link ">Search and Menus</a>
+<a href="#section-8" class="toc-link ">Handling Peaks</a>
+<a href="#section-9" class="toc-link ">Database Scaling</a>
+<a href="#section-10" class="toc-link ">Reliability Under Scale</a>
+<a href="#section-11" class="toc-link ">Monitoring</a>
+<a href="#section-12" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

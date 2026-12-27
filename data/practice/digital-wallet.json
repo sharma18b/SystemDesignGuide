@@ -1,0 +1,152 @@
+{
+ "slug": "digital-wallet",
+ "title": "Design a Digital Wallet",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "50M transactions per day. What is the average TPS?",
+   "answer": 579,
+   "tolerance": 0.15,
+   "unit": "TPS",
+   "explain": "50,000,000 / 86,400 ≈ 579 TPS. Holiday peaks reach ~10K TPS, so design for about 17× the average."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What does network tokenization (as used in mobile wallets) do?",
+   "options": [
+    "Encrypts the whole phone",
+    "Replaces the real card number with a device-specific token, and each payment uses a one-time cryptogram, so merchants never see the real PAN",
+    "Converts money to crypto",
+    "Stores the card on the merchant's server"
+   ],
+   "answer": 1,
+   "explain": "Token service providers (Visa, Mastercard) issue device tokens; even if a token leaks, it is useless without the device-bound keys and cryptogram."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "How should a P2P transfer between two wallet balances be recorded?",
+   "options": [
+    "Update both balances in separate transactions",
+    "As a single atomic ledger transaction with a debit and a credit entry (double-entry), with the balance check in the same transaction",
+    "Only record the sender side",
+    "Append to a log file"
+   ],
+   "answer": 1,
+   "explain": "Atomic double-entry with a sufficient-funds check prevents money appearing or vanishing and avoids negative balances."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "Two transfers from the same wallet arrive at the same time. How do you prevent overspending?",
+   "options": [
+    "Hope they do not overlap",
+    "Serialize per wallet: row-level lock or optimistic concurrency (version column) on the balance, or route all of a wallet's operations to one partition",
+    "Allow negative balances",
+    "Process one transfer per day"
+   ],
+   "answer": 1,
+   "explain": "Per-account serialization ensures the balance check and debit are atomic."
+  },
+  {
+   "id": "q5",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which protections suit a wallet app? Select all that apply.",
+   "options": [
+    "Device binding plus biometric or PIN confirmation for payments",
+    "Risk-based step-up authentication for unusual transfers",
+    "Storing card PANs in the app's local storage in plain text",
+    "Velocity limits per user and device"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Device binding, step-up auth and limits reduce account takeover and fraud. Raw PANs must never sit unencrypted on the device."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Where does fraud scoring fit in the authorization flow?",
+   "options": [
+    "Only in monthly reports",
+    "Inline, with a strict latency budget (for example under 50–100 ms): rules plus an ML score decide approve, decline or step-up before authorization completes",
+    "After settlement only",
+    "It is not needed"
+   ],
+   "answer": 1,
+   "explain": "Real-time scoring must be fast; heavier analysis runs asynchronously to refine models and catch fraud rings."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why is a relational database usually chosen for wallet balances and the ledger?",
+   "options": [
+    "It is the cheapest option",
+    "ACID transactions, constraints and strong consistency are essential for money movement",
+    "NoSQL cannot store numbers",
+    "For full-text search"
+   ],
+   "answer": 1,
+   "explain": "Correctness beats raw scale here; scale via sharding by wallet ID."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "05-api-design",
+   "q": "Which practices make the transfer API safe? Select all that apply.",
+   "options": [
+    "Idempotency keys",
+    "Amounts as integers in minor units (cents) with a currency code",
+    "Floating-point amounts",
+    "A clear status model (pending, completed, failed, reversed)"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Floating point causes rounding errors; use integer minor units. Idempotency and explicit statuses enable safe retries and UI clarity."
+  },
+  {
+   "id": "q9",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Each transaction record with details averages 2 KB. How much storage do 50M transactions/day use per year (in TB), before replication?",
+   "answer": 36.5,
+   "tolerance": 0.2,
+   "unit": "TB/year",
+   "explain": "50M × 2 KB = 100 GB/day; × 365 ≈ 36.5 TB/year. Partition by month and tier old data to cheaper storage."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "How would you implement a P2P transfer to a user on a different shard?",
+   "hints": [
+    "Two databases cannot share one ACID transaction cheaply."
+   ],
+   "answer": "Use a saga with a ledger-based hold. On the sender's shard, debit the sender and credit an internal \"in-transit\" clearing account in one local transaction, and record a transfer row (PENDING) with an outbox event. A consumer then credits the recipient on their shard idempotently, keyed by transfer ID, and marks the transfer COMPLETED. If the credit fails permanently, a compensating transaction reverses the hold.\n\nThe clearing account keeps the books balanced at every moment, and reconciliation checks that the clearing balance returns to zero."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "Which non-functional requirements would you emphasize for a digital wallet?",
+   "hints": [
+    "Money, security, regulation."
+   ],
+   "answer": "Correctness and consistency of balances (no double spend, no lost funds), high availability for payments (99.99%+), and low latency at the point of sale (tap-to-pay under ~300 ms end to end). Security and compliance: PCI DSS, tokenization, KYC/AML and strong customer authentication. Auditability, data residency and fraud resistance.\n\nThese justify relational ledgers, idempotent APIs, inline fraud scoring and strict device security."
+  }
+ ]
+}

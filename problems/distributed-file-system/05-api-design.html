@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed File System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,83 +100,243 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed File System - API Design</h1>
-<h2 id="section-0">File Operations API</h2>
-<h3 id="section-1">Create File</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">POST</span> /api/v1/files
-{
-  <span class="hljs-string">&quot;path&quot;</span>: <span class="hljs-string">&quot;/user/data/file.txt&quot;</span>,
-  <span class="hljs-string">&quot;replication&quot;</span>: <span class="hljs-number">3</span>,
-  <span class="hljs-string">&quot;block_size&quot;</span>: <span class="hljs-number">134217728</span>,
-  <span class="hljs-string">&quot;permissions&quot;</span>: <span class="hljs-string">&quot;0644&quot;</span>
+        <p>An HDFS/GFS-style file system exposes a simple file API to applications, but underneath it is two protocols: <strong>metadata RPCs</strong> to the NameNode (small, frequent, strongly consistent) and <strong>data streaming</strong> directly to DataNodes (large, sequential, high throughput). Keeping bulk data off the NameNode is the most important API decision: at 10 GB/s+ of aggregate throughput, routing bytes through one metadata server would be impossible.</p>
+<h2 id="section-0">Layers</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Used by</th>
+<th>Transport</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Client library (<code>FileSystem</code> API)</td>
+<td>Spark, MapReduce, Hive, applications</td>
+<td>Wraps the two protocols below</td>
+</tr>
+<tr>
+<td>ClientProtocol (metadata)</td>
+<td>Client ↔ NameNode</td>
+<td>RPC (Protocol Buffers over TCP), Kerberos/token auth</td>
+</tr>
+<tr>
+<td>DataTransferProtocol (data)</td>
+<td>Client ↔ DataNodes, DataNode ↔ DataNode</td>
+<td>Streaming over TCP, 64 KB packets with checksums</td>
+</tr>
+<tr>
+<td>DatanodeProtocol</td>
+<td>DataNodes ↔ NameNode</td>
+<td>Heartbeats (every 3 s), block reports (hourly), commands</td>
+</tr>
+<tr>
+<td>REST gateway (WebHDFS-style)</td>
+<td>Tools, other languages</td>
+<td>HTTP; redirects data calls to DataNodes</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Client Library API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-java"><span class="hljs-type">FileSystem</span> <span class="hljs-variable">fs</span> <span class="hljs-operator">=</span> FileSystem.get(conf);
+
+<span class="hljs-comment">// Write (single writer, append-only)</span>
+<span class="hljs-keyword">try</span> (<span class="hljs-type">FSDataOutputStream</span> <span class="hljs-variable">out</span> <span class="hljs-operator">=</span> fs.create(<span class="hljs-keyword">new</span> <span class="hljs-title class_">Path</span>(<span class="hljs-string">&quot;/logs/2026/01/08/app.log&quot;</span>),
+                                         <span class="hljs-comment">/*overwrite*/</span> <span class="hljs-literal">false</span>, bufferSize,
+                                         <span class="hljs-comment">/*replication*/</span> (<span class="hljs-type">short</span>) <span class="hljs-number">3</span>, <span class="hljs-comment">/*blockSize*/</span> <span class="hljs-number">128L</span> &lt;&lt; <span class="hljs-number">20</span>)) {
+    out.write(bytes);
+    out.hflush();        <span class="hljs-comment">// make written data visible to readers</span>
+    out.hsync();         <span class="hljs-comment">// also force it to disk on DataNodes</span>
 }
 
-<span class="hljs-symbol">Response</span>: <span class="hljs-number">201</span> <span class="hljs-symbol">Created</span>
-{
-  <span class="hljs-string">&quot;file_id&quot;</span>: <span class="hljs-string">&quot;12345&quot;</span>,
-  <span class="hljs-string">&quot;blocks&quot;</span>: [
-    {<span class="hljs-string">&quot;block_id&quot;</span>: <span class="hljs-string">&quot;blk_001&quot;</span>, <span class="hljs-string">&quot;locations&quot;</span>: [<span class="hljs-string">&quot;dn1&quot;</span>, <span class="hljs-string">&quot;dn2&quot;</span>, <span class="hljs-string">&quot;dn3&quot;</span>]},
-    {<span class="hljs-string">&quot;block_id&quot;</span>: <span class="hljs-string">&quot;blk_002&quot;</span>, <span class="hljs-string">&quot;locations&quot;</span>: [<span class="hljs-string">&quot;dn2&quot;</span>, <span class="hljs-string">&quot;dn3&quot;</span>, <span class="hljs-string">&quot;dn4&quot;</span>]}
-  ]
-}</code></pre></div><h3 id="section-2">Read File</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-regexp">/api/</span>v1<span class="hljs-regexp">/files?path=/u</span>ser<span class="hljs-regexp">/data/</span><span class="hljs-keyword">file</span>.txt
+<span class="hljs-comment">// Read</span>
+<span class="hljs-keyword">try</span> (<span class="hljs-type">FSDataInputStream</span> <span class="hljs-variable">in</span> <span class="hljs-operator">=</span> fs.open(<span class="hljs-keyword">new</span> <span class="hljs-title class_">Path</span>(<span class="hljs-string">&quot;/logs/2026/01/08/app.log&quot;</span>))) {
+    in.seek(<span class="hljs-number">256L</span> &lt;&lt; <span class="hljs-number">20</span>); <span class="hljs-comment">// random access for reads is allowed</span>
+    in.readFully(buffer);
+}
 
-Response: <span class="hljs-number">200</span> OK
-{
-  <span class="hljs-string">&quot;file_id&quot;</span>: <span class="hljs-string">&quot;12345&quot;</span>,
-  <span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">268435456</span>,
-  <span class="hljs-string">&quot;blocks&quot;</span>: [
-    {<span class="hljs-string">&quot;block_id&quot;</span>: <span class="hljs-string">&quot;blk_001&quot;</span>, <span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">134217728</span>, <span class="hljs-string">&quot;locations&quot;</span>: [<span class="hljs-string">&quot;dn1&quot;</span>, <span class="hljs-string">&quot;dn2&quot;</span>, <span class="hljs-string">&quot;dn3&quot;</span>]},
-    {<span class="hljs-string">&quot;block_id&quot;</span>: <span class="hljs-string">&quot;blk_002&quot;</span>, <span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">134217728</span>, <span class="hljs-string">&quot;locations&quot;</span>: [<span class="hljs-string">&quot;dn2&quot;</span>, <span class="hljs-string">&quot;dn3&quot;</span>, <span class="hljs-string">&quot;dn4&quot;</span>]}
-  ]
-}</code></pre></div><h3 id="section-3">Delete File</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">DELETE</span> <span class="hljs-regexp">/api/</span>v1<span class="hljs-regexp">/files?path=/u</span>ser<span class="hljs-regexp">/data/</span><span class="hljs-keyword">file</span>.txt
+<span class="hljs-comment">// Namespace</span>
+fs.mkdirs(<span class="hljs-keyword">new</span> <span class="hljs-title class_">Path</span>(<span class="hljs-string">&quot;/warehouse/sales&quot;</span>));
+fs.rename(<span class="hljs-keyword">new</span> <span class="hljs-title class_">Path</span>(<span class="hljs-string">&quot;/tmp/job_42/out&quot;</span>), <span class="hljs-keyword">new</span> <span class="hljs-title class_">Path</span>(<span class="hljs-string">&quot;/warehouse/sales/2026-01-08&quot;</span>)); <span class="hljs-comment">// atomic</span>
+fs.delete(<span class="hljs-keyword">new</span> <span class="hljs-title class_">Path</span>(<span class="hljs-string">&quot;/tmp/job_42&quot;</span>), <span class="hljs-comment">/*recursive*/</span> <span class="hljs-literal">true</span>);
+<span class="hljs-type">FileStatus</span>[] <span class="hljs-variable">children</span> <span class="hljs-operator">=</span> fs.listStatus(<span class="hljs-keyword">new</span> <span class="hljs-title class_">Path</span>(<span class="hljs-string">&quot;/warehouse/sales&quot;</span>));
+<span class="hljs-type">BlockLocation</span>[] <span class="hljs-variable">locs</span> <span class="hljs-operator">=</span> fs.getFileBlockLocations(status, <span class="hljs-number">0</span>, status.getLen());     <span class="hljs-comment">// for locality</span></code></pre></div><p><strong>Semantics:</strong></p>
+<ul>
+<li>Files are <strong>write-once, append-only</strong>, with one writer at a time (enforced by a lease).</li>
+<li><code>rename</code> is atomic, which is how jobs commit output: write to a temporary directory, then rename into place.</li>
+<li>Readers see data up to the last <code>hflush</code>; data after that may not yet be visible.</li>
+</ul>
+<h2 id="section-2">Metadata RPCs (Client ↔ NameNode)</h2>
+<table>
+<thead>
+<tr>
+<th>RPC</th>
+<th>Purpose</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>create(path, perms, replication, blockSize)</code></td>
+<td>Create a file and acquire the write lease</td>
+<td>Fails if the file exists (unless overwrite)</td>
+</tr>
+<tr>
+<td><code>addBlock(path, previousBlock)</code></td>
+<td>Allocate the next block and choose 3 DataNodes</td>
+<td>Rack-aware placement</td>
+</tr>
+<tr>
+<td><code>complete(path, lastBlock)</code></td>
+<td>Close the file once enough replicas are confirmed</td>
+<td>Releases the lease</td>
+</tr>
+<tr>
+<td><code>renewLease(clientName)</code></td>
+<td>Keep the write lease alive</td>
+<td>Every ~30 s; expires after 60 s soft / 1 h hard</td>
+</tr>
+<tr>
+<td><code>getBlockLocations(path, offset, length)</code></td>
+<td>Return blocks and replica locations, sorted by distance to the client</td>
+<td>Main read RPC</td>
+</tr>
+<tr>
+<td><code>mkdirs</code>, <code>rename</code>, <code>delete</code>, <code>listStatus</code>, <code>getFileInfo</code></td>
+<td>Namespace operations</td>
+<td>Logged to the edit log before replying</td>
+</tr>
+<tr>
+<td><code>setReplication</code>, <code>setPermission</code>, <code>setOwner</code></td>
+<td>Change file properties</td>
+<td></td>
+</tr>
+<tr>
+<td><code>getContentSummary</code>, <code>setQuota</code></td>
+<td>Space and file-count quotas</td>
+<td></td>
+</tr>
+</tbody></table>
+<p>Example responses (shown as JSON for readability; the real protocol is binary):</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-comment">// getBlockLocations(&quot;/warehouse/sales/2026-01-08/part-0000&quot;, 0, 268435456)</span>
+<span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;fileLength&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">268435456</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;blocks&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;blockId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1073741825</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;genStamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1001</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;offset&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;size&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">134217728</span><span class="hljs-punctuation">,</span>
+     <span class="hljs-attr">&quot;locations&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;dn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;dn-r1-07:9866&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rack&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/r1&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;dn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;dn-r4-12:9866&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rack&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/r4&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;dn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;dn-r4-19:9866&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rack&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/r4&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;blockId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1073741826</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;genStamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1001</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;offset&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">134217728</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;size&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">134217728</span><span class="hljs-punctuation">,</span>
+     <span class="hljs-attr">&quot;locations&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;dn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;dn-r2-03:9866&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rack&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/r2&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;dn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;dn-r7-08:9866&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rack&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/r7&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;dn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;dn-r7-11:9866&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;rack&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/r7&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;underConstruction&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Locations are sorted by network distance from the client (same node, same rack, other rack), so readers and schedulers can exploit locality.</p>
+<h2 id="section-3">Data Streaming (Client ↔ DataNodes)</h2>
+<h3 id="section-4">Write pipeline</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Client ── packet ──► DN1 ── packet ──► DN2 ── packet ──► DN3
+   ▲                   │                 │                 │
+   └──── ack ◄─────────┴──── ack ◄───────┴──── ack ◄──────┘</code></pre></div><ul>
+<li>The client splits data into 64 KB packets, each with CRC32C checksums per 512 bytes.</li>
+<li>DN1 writes to disk and forwards to DN2, which forwards to DN3. Acks flow back up the pipeline.</li>
+<li>A packet is acknowledged only after all DataNodes in the pipeline have it.</li>
+<li><strong>Failure mid-write:</strong> the client removes the bad DataNode from the pipeline, bumps the block&#39;s generation stamp (so stale replicas are recognized later), and continues with the remaining nodes; the NameNode re-replicates later.</li>
+</ul>
+<h3 id="section-5">Read</h3>
+<ul>
+<li>The client connects to the nearest replica and streams the requested byte range.</li>
+<li>Checksums are verified on read; on mismatch the client reports the corrupt replica to the NameNode and reads from another replica.</li>
+<li><strong>Short-circuit reads:</strong> if the client is on the same machine as a replica, it reads the block file directly from local disk, skipping the network stack.</li>
+</ul>
+<h2 id="section-6">DataNode Protocol (DataNodes ↔ NameNode)</h2>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Frequency</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Heartbeat</td>
+<td>Every 3 s</td>
+<td>Capacity, used space, active transfers; reply carries commands</td>
+</tr>
+<tr>
+<td>Block report</td>
+<td>Every ~6 h full, incremental on change</td>
+<td>List of blocks stored, so the NameNode can rebuild its block map</td>
+</tr>
+<tr>
+<td>Commands (in heartbeat replies)</td>
+<td>As needed</td>
+<td>Replicate block X to node Y, delete block Z, re-register</td>
+</tr>
+</tbody></table>
+<p>A DataNode missing heartbeats for ~10 minutes is declared dead and its blocks are scheduled for re-replication.</p>
+<h2 id="section-7">REST Gateway</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /webhdfs/v1/warehouse/sales/2026-01-08/part-0000?op=OPEN&amp;offset=0&amp;length=1048576
+→ 307 Temporary Redirect
+<span class="hljs-attribute">Location</span><span class="hljs-punctuation">: </span>http://dn-r1-07:9864/webhdfs/v1/...?op=OPEN&amp;...&amp;delegation=&lt;token&gt;
 
-Response: <span class="hljs-number">204</span> No Content</code></pre></div><h3 id="section-4">List Directory</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-keyword">/api/</span>v1/files?<span class="hljs-attr">path</span><span class="hljs-operator">=</span><span class="hljs-keyword">/user/</span>data<span class="hljs-variable">&amp;list</span>=true
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;entries&quot;</span>: [
-    <span class="hljs-punctuation">{</span><span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;file1.txt&quot;</span>, <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;FILE&quot;</span>, <span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">1024</span><span class="hljs-punctuation">}</span>,
-    <span class="hljs-punctuation">{</span><span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;subdir&quot;</span>, <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;DIRECTORY&quot;</span><span class="hljs-punctuation">}</span>
-  ]
-<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-5">Block Operations API</h2>
-<h3 id="section-6">Get Block Locations</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-keyword">/api/</span>v1<span class="hljs-keyword">/blocks/</span><span class="hljs-punctuation">{</span>block_id<span class="hljs-punctuation">}</span>/locations
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;block_id&quot;</span>: <span class="hljs-string">&quot;blk_001&quot;</span>,
-  <span class="hljs-string">&quot;locations&quot;</span>: [
-    <span class="hljs-punctuation">{</span><span class="hljs-string">&quot;node_id&quot;</span>: <span class="hljs-string">&quot;dn1&quot;</span>, <span class="hljs-string">&quot;hostname&quot;</span>: <span class="hljs-string">&quot;datanode1.example.com&quot;</span><span class="hljs-punctuation">}</span>,
-    <span class="hljs-punctuation">{</span><span class="hljs-string">&quot;node_id&quot;</span>: <span class="hljs-string">&quot;dn2&quot;</span>, <span class="hljs-string">&quot;hostname&quot;</span>: <span class="hljs-string">&quot;datanode2.example.com&quot;</span><span class="hljs-punctuation">}</span>,
-    <span class="hljs-punctuation">{</span><span class="hljs-string">&quot;node_id&quot;</span>: <span class="hljs-string">&quot;dn3&quot;</span>, <span class="hljs-string">&quot;hostname&quot;</span>: <span class="hljs-string">&quot;datanode3.example.com&quot;</span><span class="hljs-punctuation">}</span>
-  ]
-<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-7">Report Block</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-keyword">/api/</span>v1<span class="hljs-keyword">/datanodes/</span><span class="hljs-punctuation">{</span>node_id<span class="hljs-punctuation">}</span>/<span class="hljs-title class_">blocks</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;blocks&quot;</span>: [<span class="hljs-string">&quot;blk_001&quot;</span>, <span class="hljs-string">&quot;blk_002&quot;</span>, <span class="hljs-string">&quot;blk_003&quot;</span>],
-  <span class="hljs-string">&quot;storage&quot;</span>: <span class="hljs-punctuation">{</span>
-    <span class="hljs-string">&quot;capacity&quot;</span>: <span class="hljs-number">10995116277760</span>,
-    <span class="hljs-string">&quot;used&quot;</span>: <span class="hljs-number">5497558138880</span>,
-    <span class="hljs-string">&quot;remaining&quot;</span>: <span class="hljs-number">5497558138880</span>
-  <span class="hljs-punctuation">}</span>
-<span class="hljs-punctuation">}</span>
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> OK</code></pre></div><h2 id="section-8">Admin API</h2>
-<h3 id="section-9">Cluster Status</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-keyword">/api/</span>v1<span class="hljs-keyword">/admin/</span>status
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;total_capacity&quot;</span>: <span class="hljs-number">10995116277760</span>,
-  <span class="hljs-string">&quot;used&quot;</span>: <span class="hljs-number">5497558138880</span>,
-  <span class="hljs-string">&quot;remaining&quot;</span>: <span class="hljs-number">5497558138880</span>,
-  <span class="hljs-string">&quot;live_nodes&quot;</span>: <span class="hljs-number">1000</span>,
-  <span class="hljs-string">&quot;dead_nodes&quot;</span>: <span class="hljs-number">0</span>,
-  <span class="hljs-string">&quot;under_replicated_blocks&quot;</span>: <span class="hljs-number">0</span>
-<span class="hljs-punctuation">}</span></code></pre></div><p>This API design provides comprehensive file system operations for clients and administrators.</p>
+PUT /webhdfs/v1/logs/new.log?op=CREATE&amp;replication=3
+→ 307 to a DataNode, then the client PUTs the body there
+
+GET /webhdfs/v1/warehouse/sales?op=LISTSTATUS
+→ 200 {&quot;FileStatuses&quot;: {&quot;FileStatus&quot;: [...]}}</code></pre></div><p>The redirect pattern keeps bulk data off the gateway and the NameNode, just like the native client.</p>
+<h2 id="section-8">Error Model</h2>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Meaning</th>
+<th>Client behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FileAlreadyExists</code></td>
+<td>Path exists</td>
+<td>Fail or choose another name</td>
+</tr>
+<tr>
+<td><code>LeaseExpired</code> / <code>AlreadyBeingCreated</code></td>
+<td>Another writer holds the lease</td>
+<td>Wait or recover the lease</td>
+</tr>
+<tr>
+<td><code>SafeMode</code></td>
+<td>NameNode starting up, not accepting writes</td>
+<td>Retry with backoff</td>
+</tr>
+<tr>
+<td><code>StandbyException</code></td>
+<td>Talking to the standby NameNode</td>
+<td>Fail over to the active NameNode</td>
+</tr>
+<tr>
+<td><code>QuotaExceeded</code></td>
+<td>Directory space or file-count quota reached</td>
+<td>Fail the write</td>
+</tr>
+<tr>
+<td><code>ChecksumException</code></td>
+<td>Corrupt replica</td>
+<td>Read from another replica; report corruption</td>
+</tr>
+</tbody></table>
+<h2 id="section-9">Security in the API</h2>
+<ul>
+<li>Authentication with Kerberos for services and delegation tokens for jobs (so thousands of tasks do not each authenticate with the KDC).</li>
+<li>POSIX-style permissions plus ACLs on files and directories, checked by the NameNode.</li>
+<li>Block access tokens issued with block locations, so a DataNode serves a block only to clients the NameNode authorized.</li>
+<li>Optional encryption zones: files encrypted with per-file keys from a key management service.</li>
+</ul>
+<h2 id="section-10">Interview Talking Points</h2>
+<ul>
+<li>Split the API into metadata RPCs (NameNode) and data streaming (DataNodes); bytes never pass through the NameNode.</li>
+<li>Single writer per file with leases, append-only, atomic rename for job commits.</li>
+<li>Writes use a pipeline across 3 DataNodes with packet checksums and acknowledgements; failures shrink the pipeline and bump the generation stamp.</li>
+<li>Reads pick the nearest replica, verify checksums and use short-circuit local reads.</li>
+<li>DataNodes heartbeat every 3 s and send block reports; commands ride on heartbeat replies.</li>
+<li>Block access tokens and Kerberos/delegation tokens secure the data path.</li>
+</ul>
+
+
 
       </article>
 
@@ -175,20 +350,35 @@ Response:</span> <span class="hljs-number">200</span> <span class="hljs-title cl
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">File Operations API</a>
-<a href="#section-1" class="toc-link toc-link--sub">Create File</a>
-<a href="#section-2" class="toc-link toc-link--sub">Read File</a>
-<a href="#section-3" class="toc-link toc-link--sub">Delete File</a>
-<a href="#section-4" class="toc-link toc-link--sub">List Directory</a>
-<a href="#section-5" class="toc-link ">Block Operations API</a>
-<a href="#section-6" class="toc-link toc-link--sub">Get Block Locations</a>
-<a href="#section-7" class="toc-link toc-link--sub">Report Block</a>
-<a href="#section-8" class="toc-link ">Admin API</a>
-<a href="#section-9" class="toc-link toc-link--sub">Cluster Status</a>
+        <a href="#section-0" class="toc-link ">Layers</a>
+<a href="#section-1" class="toc-link ">Client Library API</a>
+<a href="#section-2" class="toc-link ">Metadata RPCs (Client ↔ NameNode)</a>
+<a href="#section-3" class="toc-link ">Data Streaming (Client ↔ DataNodes)</a>
+<a href="#section-4" class="toc-link toc-link--sub">Write pipeline</a>
+<a href="#section-5" class="toc-link toc-link--sub">Read</a>
+<a href="#section-6" class="toc-link ">DataNode Protocol (DataNodes ↔ NameNode)</a>
+<a href="#section-7" class="toc-link ">REST Gateway</a>
+<a href="#section-8" class="toc-link ">Error Model</a>
+<a href="#section-9" class="toc-link ">Security in the API</a>
+<a href="#section-10" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

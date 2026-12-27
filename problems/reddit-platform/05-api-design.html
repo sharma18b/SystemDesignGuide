@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Reddit Platform</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,73 +100,243 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Reddit - API Design</h1>
-<h2 id="section-0">Core APIs</h2>
-<h3 id="section-1">1. Post APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET /api/v1/r/:subreddit/posts?<span class="hljs-built_in">sort</span>=hot&amp;<span class="hljs-built_in">limit</span>=25
-POST /api/v1/posts
+        <h2 id="section-0">API Design Principles</h2>
+<p>Reddit&#39;s traffic is overwhelmingly reads (100:1 read:write), dominated by listing pages (subreddit feeds, home feed) and comment trees. Writes are small in volume (≈23 posts/s, ≈231 comments/s) except for votes (≈5,800/s average, much higher at peak). The API reflects that:</p>
+<ul>
+<li><strong>Listings are the central abstraction.</strong> Every list (posts in a subreddit, comments by a user, saved items) uses the same paginated &quot;listing&quot; shape and cursor format, so clients implement pagination once.</li>
+<li><strong>Cache-friendly reads.</strong> Logged-out listing requests are identical for every user and can be served from the CDN for 30–60 seconds. Logged-in responses add per-user state (your vote, saved, hidden) as a thin overlay.</li>
+<li><strong>Idempotent writes.</strong> Votes set a state rather than toggling, so retries are safe.</li>
+<li><strong>Typed IDs (&quot;fullnames&quot;).</strong> IDs carry a type prefix — <code>t1_</code> comment, <code>t3_</code> post, <code>t5_</code> subreddit — so polymorphic endpoints such as voting and reporting accept any target without a separate type field.</li>
+</ul>
+<p>Conventions: REST over HTTPS, JSON, versioned paths (<code>/api/v1</code>), OAuth 2.0 bearer tokens, cursor pagination with <code>after</code>/<code>before</code>.</p>
+<h2 id="section-1">Listing APIs</h2>
+<h3 id="section-2">Subreddit Feed</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/r/programming/posts?sort=hot&amp;limit=25&amp;after=t3_abc123
+GET /api/v1/r/programming/posts?sort=top&amp;t=week&amp;limit=25</code></pre></div><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Values</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>sort</code></td>
+<td>hot, new, top, rising, controversial</td>
+<td>Default <code>hot</code></td>
+</tr>
+<tr>
+<td><code>t</code></td>
+<td>hour, day, week, month, year, all</td>
+<td>Only for <code>top</code> and <code>controversial</code></td>
+</tr>
+<tr>
+<td><code>limit</code></td>
+<td>1–100</td>
+<td>Default 25</td>
+</tr>
+<tr>
+<td><code>after</code> / <code>before</code></td>
+<td>Fullname cursor</td>
+<td>Opaque to clients</td>
+</tr>
+</tbody></table>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;kind&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;listing&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;items&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;t3_9xk2&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;subreddit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;programming&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;title&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Show: a tiny Raft implementation&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;author&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;alice&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;post_type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;link&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;url&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://example.com/raft&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;score&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1250</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;comment_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">214</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;created_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T09:12:00Z&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;flair&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Project&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;thumbnail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://media.cdn.example/t3_9xk2/thumb.webp&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;user_state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;vote&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;saved&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;hidden&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;after&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;t3_xyz789&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;before&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Why cursors instead of <code>page=3</code>: the <code>hot</code> ranking changes every few minutes. With offsets, a post moving up between requests appears on two pages or is skipped. A cursor anchored to the last-seen item, combined with a snapshot of the ranked list cached for a few minutes, keeps pages stable.</p>
+<p><code>score</code> is <strong>fuzzed slightly</strong> for display (small random noise) to make it harder for spammers to detect whether their votes are counted; the exact score is used internally for ranking.</p>
+<h3 id="section-3">Home and Popular Feeds</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/feed/home?sort=best&amp;after=...     # merged from the user&#x27;s subscriptions
+GET /api/v1/feed/popular?geo=US&amp;after=...      # site-wide, cacheable per region</code></pre></div><p>The home feed is built by merging the cached top N of each subscribed subreddit (pull model); there is no per-user fan-out on write, because users subscribe to many communities and most posts are never seen by most subscribers.</p>
+<h2 id="section-4">Post APIs</h2>
+<h3 id="section-5">Create Post</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/posts
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+<span class="hljs-attribute">Idempotency-Key</span><span class="hljs-punctuation">: </span>2b1f...
+
 {
-  <span class="hljs-string">&quot;subreddit&quot;</span>: <span class="hljs-string">&quot;programming&quot;</span>,
-  <span class="hljs-string">&quot;title&quot;</span>: <span class="hljs-string">&quot;Check out my project&quot;</span>,
-  <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-string">&quot;...&quot;</span>,
-  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;text&quot;</span>
+  &quot;subreddit&quot;: &quot;programming&quot;,
+  &quot;title&quot;: &quot;Check out my project&quot;,
+  &quot;type&quot;: &quot;text&quot;,                 // text | link | image | video | poll | crosspost
+  &quot;body_markdown&quot;: &quot;I built ...&quot;,
+  &quot;flair_id&quot;: &quot;flair_project&quot;,
+  &quot;nsfw&quot;: false,
+  &quot;spoiler&quot;: false
 }
 
-GET /api/v1/posts/:post_id
-DELETE /api/v1/posts/:post_id</code></pre></div><h3 id="section-2">2. Comment APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET /api/v1/posts/:post_id/comments?<span class="hljs-built_in">sort</span>=best
-POST /api/v1/comments
-{
-  <span class="hljs-string">&quot;post_id&quot;</span>: <span class="hljs-string">&quot;123&quot;</span>,
-  <span class="hljs-string">&quot;parent_id&quot;</span>: null,
-  <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-string">&quot;Great post!&quot;</span>
-}
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>201 Created
+{ &quot;id&quot;: &quot;t3_9xk3&quot;, &quot;permalink&quot;: &quot;/r/programming/comments/9xk3/check_out_my_project/&quot;, &quot;status&quot;: &quot;published&quot; }</code></pre></div><p><code>status</code> can also be <code>pending_review</code> when the subreddit&#39;s automated rules hold the post (new account, low karma, filtered domain). The client shows &quot;awaiting moderator approval&quot; instead of a broken link.</p>
+<h3 id="section-6">Media Posts</h3>
+<p>Images and videos follow a two-step flow so bytes never pass through the API servers:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/media/uploads   { &quot;mime_type&quot;: &quot;image/png&quot;, &quot;size&quot;: 2400000 }
+→ { &quot;upload_url&quot;: &quot;https://upload.storage.example/...signed...&quot;, &quot;media_id&quot;: &quot;m_77&quot; }
 
-GET /api/v1/comments/:comment_id
-DELETE /api/v1/comments/:comment_id</code></pre></div><h3 id="section-3">3. Vote APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-keyword">/api/</span>v1/<span class="hljs-title class_">vote</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;target_id&quot;</span>: <span class="hljs-string">&quot;123&quot;</span>,
-  <span class="hljs-string">&quot;target_type&quot;</span>: <span class="hljs-string">&quot;post&quot;</span>,
-  <span class="hljs-string">&quot;direction&quot;</span>: <span class="hljs-number">1</span>
-<span class="hljs-punctuation">}</span>
-<span class="hljs-symbol">
-Response:</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;score&quot;</span>: <span class="hljs-number">1250</span>,
-  <span class="hljs-string">&quot;user_vote&quot;</span>: <span class="hljs-number">1</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-4">4. Subreddit APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET /api/v1/subreddits?query=programming
-POST /api/v1/subreddits
-{
-  <span class="hljs-string">&quot;name&quot;</span>: <span class="hljs-string">&quot;mysubreddit&quot;</span>,
-  <span class="hljs-string">&quot;title&quot;</span>: <span class="hljs-string">&quot;My Community&quot;</span>,
-  <span class="hljs-string">&quot;description&quot;</span>: <span class="hljs-string">&quot;...&quot;</span>
-}
+PUT &lt;upload_url&gt;             # client uploads directly to object storage
+POST /api/v1/posts           { &quot;type&quot;: &quot;image&quot;, &quot;media_ids&quot;: [&quot;m_77&quot;], ... }</code></pre></div><h3 id="section-7">Read, Edit, Delete</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET    /api/v1/posts/t3_9xk3
+PATCH  /api/v1/posts/t3_9xk3   { &quot;body_markdown&quot;: &quot;...edited&quot; }   # title is immutable
+DELETE /api/v1/posts/t3_9xk3   # soft delete: content removed, thread structure stays</code></pre></div><p>Deleting a post keeps the comment thread intact and shows &quot;[deleted]&quot; in place of the author and body, because removing the parent would orphan the discussion.</p>
+<h2 id="section-8">Comment APIs</h2>
+<h3 id="section-9">Fetch a Comment Tree</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/posts/t3_9xk3/comments?sort=best&amp;limit=200&amp;depth=8</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;post&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;t3_9xk3&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;title&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;...&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;comments&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;t1_a1&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;author&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;bob&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;body_html&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;&lt;p&gt;Nice work&lt;/p&gt;&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;score&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">88</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;depth&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;replies&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;t1_a2&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;author&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;alice&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;score&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;depth&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;replies&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;kind&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;more&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;parent_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;t3_9xk3&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;children&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;t1_b7&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;t1_b8&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;t1_c1&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">412</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Threads with tens of thousands of comments cannot be returned in full within the &lt;500ms target. The response is truncated by <strong>count</strong> (<code>limit</code>) and <strong>depth</strong>, and the omitted branches are returned as <code>more</code> placeholders.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/comments/more
+{ &quot;post_id&quot;: &quot;t3_9xk3&quot;, &quot;children&quot;: [&quot;t1_b7&quot;, &quot;t1_b8&quot;, &quot;t1_c1&quot;], &quot;sort&quot;: &quot;best&quot; }</code></pre></div><h3 id="section-10">Create a Comment</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/comments
+{ &quot;parent_id&quot;: &quot;t3_9xk3&quot;, &quot;body_markdown&quot;: &quot;Great post!&quot; }      # parent can be t3_ (post) or t1_ (comment)
 
-GET /api/v1/r/:subreddit
-PUT /api/v1/r/:subreddit</code></pre></div><h3 id="section-5">5. User APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET /api/v1/users/:username
-GET /api/v1/users/:username/posts
-GET /api/v1/users/:username/comments
-GET /api/v1/users/:username/karma</code></pre></div><h2 id="section-6">Rate Limiting</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Authenticated:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Posts:</span> <span class="hljs-number">10</span> <span class="hljs-string">per</span> <span class="hljs-string">hour</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Comments:</span> <span class="hljs-number">100</span> <span class="hljs-string">per</span> <span class="hljs-string">hour</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Votes:</span> <span class="hljs-number">1000 </span><span class="hljs-string">per</span> <span class="hljs-string">hour</span>
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>201 Created
+{ &quot;id&quot;: &quot;t1_d4&quot;, &quot;depth&quot;: 0, &quot;body_html&quot;: &quot;&lt;p&gt;Great post!&lt;/p&gt;&quot; }</code></pre></div><p>The server renders markdown to sanitized HTML once at write time and stores both, so reads never render markdown.</p>
+<h2 id="section-11">Vote API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/vote
+{ &quot;id&quot;: &quot;t3_9xk3&quot;, &quot;dir&quot;: 1 }        # 1 = up, -1 = down, 0 = clear
 
-<span class="hljs-attr">Headers:</span>
-<span class="hljs-attr">X-RateLimit-Remaining:</span> <span class="hljs-number">9</span>
-<span class="hljs-attr">X-RateLimit-Reset:</span> <span class="hljs-number">1704675600</span></code></pre></div><h2 id="section-7">Pagination</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Cursor-based:
-GET <span class="hljs-keyword">/api/</span>v1<span class="hljs-keyword">/r/</span>programming/posts?<span class="hljs-attr">after</span><span class="hljs-operator">=</span>t3_abc123<span class="hljs-variable">&amp;limit</span>=<span class="hljs-number">25</span>
-<span class="hljs-symbol">
-Response:</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;posts&quot;</span>: [...],
-  <span class="hljs-string">&quot;after&quot;</span>: <span class="hljs-string">&quot;t3_xyz789&quot;</span>,
-  <span class="hljs-string">&quot;before&quot;</span>: <span class="hljs-string">&quot;t3_def456&quot;</span>
-<span class="hljs-punctuation">}</span></code></pre></div><p>This API design provides comprehensive access to Reddit functionality.</p>
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>200 OK
+{ &quot;id&quot;: &quot;t3_9xk3&quot;, &quot;user_vote&quot;: 1 }</code></pre></div><p>Design notes:</p>
+<ul>
+<li><strong>Idempotent state, not a toggle.</strong> Sending <code>dir: 1</code> twice results in one upvote.</li>
+<li><strong>Fast acknowledgement (&lt;100ms).</strong> The vote is written to the user&#39;s vote record and published to a queue; score recomputation and ranking updates are asynchronous. The client updates its own UI optimistically.</li>
+<li>The response deliberately <strong>does not return the authoritative score</strong>, which is fuzzed and lags by seconds.</li>
+<li>Votes on archived posts (older than 6 months) are rejected with <code>409 ARCHIVED</code>.</li>
+</ul>
+<h2 id="section-12">Subreddit APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET  /api/v1/subreddits/search?q=programming&amp;limit=10
+GET  /api/v1/r/programming/about            # description, rules, subscriber count, settings
+POST /api/v1/subreddits                     { &quot;name&quot;: &quot;rustgamedev&quot;, &quot;title&quot;: &quot;...&quot;, &quot;type&quot;: &quot;public&quot; }
+PUT  /api/v1/r/programming/subscription     { &quot;subscribed&quot;: true }
+GET  /api/v1/r/programming/rules</code></pre></div><p>Subreddit names are case-insensitive, 3–21 characters, and globally unique; uniqueness is enforced by a unique index on the lowercased name.</p>
+<h2 id="section-13">Moderation APIs</h2>
+<p>All moderation endpoints check that the caller is a moderator of the subreddit with the required permission (posts, users, config, wiki, flair).</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET  /api/v1/r/programming/mod/queue?type=reported&amp;after=...
+POST /api/v1/mod/remove       { &quot;id&quot;: &quot;t3_9xk3&quot;, &quot;reason_id&quot;: &quot;rule_2&quot;, &quot;spam&quot;: false }
+POST /api/v1/mod/approve      { &quot;id&quot;: &quot;t1_d4&quot; }
+POST /api/v1/r/programming/bans  { &quot;username&quot;: &quot;spammer42&quot;, &quot;duration_days&quot;: 7, &quot;reason&quot;: &quot;Rule 4&quot; }
+GET  /api/v1/r/programming/mod/log?after=...
+PUT  /api/v1/r/programming/automod   { &quot;rules_yaml&quot;: &quot;...&quot; }</code></pre></div><p>Every moderation action writes an entry to the <strong>mod log</strong> (who, what, when, reason), which is the audit trail for disputes.</p>
+<h2 id="section-14">User APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/users/alice/about           # karma, account age, trophies
+GET /api/v1/users/alice/posts?sort=new
+GET /api/v1/users/alice/comments?sort=top&amp;t=all
+GET /api/v1/me/saved?after=...          # private; only the account owner
+POST /api/v1/reports   { &quot;id&quot;: &quot;t1_d4&quot;, &quot;reason&quot;: &quot;spam&quot; }</code></pre></div><h2 id="section-15">Error Model</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SUBREDDIT_RESTRICTED&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Only approved users can post here.&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;retryable&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span></code></pre></div><table>
+<thead>
+<tr>
+<th>HTTP</th>
+<th>Code</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>INVALID_ARGUMENT</td>
+<td>Title too long, bad flair</td>
+</tr>
+<tr>
+<td>401</td>
+<td>UNAUTHENTICATED</td>
+<td>Missing or expired token</td>
+</tr>
+<tr>
+<td>403</td>
+<td>BANNED / SUBREDDIT_RESTRICTED / PRIVATE_SUBREDDIT</td>
+<td>Permission denied</td>
+</tr>
+<tr>
+<td>404</td>
+<td>NOT_FOUND</td>
+<td>Deleted or never existed</td>
+</tr>
+<tr>
+<td>409</td>
+<td>ARCHIVED / DUPLICATE_SUBMISSION</td>
+<td>State conflict</td>
+</tr>
+<tr>
+<td>429</td>
+<td>RATE_LIMITED</td>
+<td>With <code>Retry-After</code></td>
+</tr>
+</tbody></table>
+<h2 id="section-16">Rate Limiting</h2>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Default Limit</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Posts</td>
+<td>10/hour per user</td>
+<td>Stricter for new or low-karma accounts, and per subreddit</td>
+</tr>
+<tr>
+<td>Comments</td>
+<td>100/hour per user</td>
+<td>&quot;You&#39;re doing that too much&quot; throttle for new accounts</td>
+</tr>
+<tr>
+<td>Votes</td>
+<td>1,000/hour per user</td>
+<td>Bursty voting patterns feed anti-manipulation signals</td>
+</tr>
+<tr>
+<td>Reads (OAuth apps)</td>
+<td>100 requests/minute per client</td>
+<td>Third-party apps and bots</td>
+</tr>
+<tr>
+<td>Reads (logged out)</td>
+<td>Per-IP limits at the edge</td>
+<td>Mostly served from CDN cache</td>
+</tr>
+</tbody></table>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-attribute">X-RateLimit-Used</span><span class="hljs-punctuation">: </span>41
+<span class="hljs-attribute">X-RateLimit-Remaining</span><span class="hljs-punctuation">: </span>59
+<span class="hljs-attribute">X-RateLimit-Reset</span><span class="hljs-punctuation">: </span>312</code></pre></div><h2 id="section-17">Interview Talking Points</h2>
+<ul>
+<li>One <strong>listing</strong> shape with cursors for every list; cursors stay stable while rankings shift.</li>
+<li><strong>Typed fullnames</strong> make vote/report/save polymorphic.</li>
+<li><strong>Votes</strong> are idempotent, acknowledged fast and applied asynchronously; scores are fuzzed.</li>
+<li><strong>Comment trees</strong> are truncated by count and depth with &quot;load more&quot; placeholders.</li>
+<li>Logged-out listings are CDN-cacheable; per-user state is an overlay.</li>
+</ul>
+
+
 
       </article>
 
@@ -165,18 +350,42 @@ Response:</span>
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Core APIs</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Post APIs</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Comment APIs</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Vote APIs</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Subreddit APIs</a>
-<a href="#section-5" class="toc-link toc-link--sub">5. User APIs</a>
-<a href="#section-6" class="toc-link ">Rate Limiting</a>
-<a href="#section-7" class="toc-link ">Pagination</a>
+        <a href="#section-0" class="toc-link ">API Design Principles</a>
+<a href="#section-1" class="toc-link ">Listing APIs</a>
+<a href="#section-2" class="toc-link toc-link--sub">Subreddit Feed</a>
+<a href="#section-3" class="toc-link toc-link--sub">Home and Popular Feeds</a>
+<a href="#section-4" class="toc-link ">Post APIs</a>
+<a href="#section-5" class="toc-link toc-link--sub">Create Post</a>
+<a href="#section-6" class="toc-link toc-link--sub">Media Posts</a>
+<a href="#section-7" class="toc-link toc-link--sub">Read, Edit, Delete</a>
+<a href="#section-8" class="toc-link ">Comment APIs</a>
+<a href="#section-9" class="toc-link toc-link--sub">Fetch a Comment Tree</a>
+<a href="#section-10" class="toc-link toc-link--sub">Create a Comment</a>
+<a href="#section-11" class="toc-link ">Vote API</a>
+<a href="#section-12" class="toc-link ">Subreddit APIs</a>
+<a href="#section-13" class="toc-link ">Moderation APIs</a>
+<a href="#section-14" class="toc-link ">User APIs</a>
+<a href="#section-15" class="toc-link ">Error Model</a>
+<a href="#section-16" class="toc-link ">Rate Limiting</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

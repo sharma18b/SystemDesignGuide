@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed File System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,50 +100,259 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed File System - Scaling Considerations</h1>
-<h2 id="section-0">Horizontal Scaling</h2>
-<ul>
-<li><strong>Add DataNodes</strong>: Increase storage and throughput</li>
-<li><strong>Automatic Rebalancing</strong>: Distribute data to new nodes</li>
-<li><strong>No Downtime</strong>: Add nodes while system running</li>
-<li><strong>Linear Scaling</strong>: Throughput scales with nodes</li>
+        <h2 id="section-0">Where the System Breaks First</h2>
+<p>A distributed file system scales along two independent axes, and they fail for different reasons:</p>
+<table>
+<thead>
+<tr>
+<th>Axis</th>
+<th>What grows</th>
+<th>First bottleneck</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Data volume</td>
+<td>Bytes stored, bytes/sec</td>
+<td>DataNode disks and NICs</td>
+<td>Add DataNodes (scales linearly)</td>
+</tr>
+<tr>
+<td>Metadata volume</td>
+<td>Files, blocks, ops/sec</td>
+<td>NameNode heap and RPC queue</td>
+<td>Federation, small-file compaction, read-only standbys</td>
+</tr>
+</tbody></table>
+<p>Adding DataNodes is easy and nearly linear. Scaling metadata is the hard part, and it is where most interview time should go.</p>
+<h2 id="section-1">Horizontal Scaling of DataNodes</h2>
+<h3 id="section-2">Adding Nodes</h3>
+<ol>
+<li>Provision the node and register it with the NameNode. It sends its first heartbeat and an empty block report.</li>
+<li>New blocks start landing on it immediately, because the placement policy favors nodes with more free space.</li>
+<li>Existing data stays where it is until the <strong>Balancer</strong> moves it.</li>
+</ol>
+<h3 id="section-3">The Balancer</h3>
+<p>The Balancer moves block replicas from over-utilized to under-utilized nodes until every node is within a threshold (e.g. ±10%) of the cluster average.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Cluster avg utilization: 70%
+Threshold: 10%
+Over-utilized:  &gt; 80%   -&gt; source
+Under-utilized: &lt; 60%   -&gt; target</code></pre></div><ul>
+<li><strong>Bandwidth throttle</strong>: <code>dfs.datanode.balance.bandwidthPerSec</code> (e.g. 100 MB/s per node) keeps balancing from starving client traffic.</li>
+<li><strong>Placement preserved</strong>: A move must not violate rack diversity. A replica cannot move to a rack that already holds another replica of the same block.</li>
+<li><strong>Disk Balancer</strong>: Separately rebalances across disks within one node after a disk replacement.</li>
 </ul>
-<h2 id="section-1">NameNode Scaling</h2>
-<ul>
-<li><strong>Federation</strong>: Multiple NameNodes for namespace partitioning</li>
-<li><strong>HA (High Availability)</strong>: Active-Standby NameNodes</li>
-<li><strong>Checkpoint Nodes</strong>: Offload checkpoint creation</li>
-<li><strong>Backup Nodes</strong>: Maintain FSImage replicas</li>
+<p>Adding 100 new 10 TB nodes to a 70%-full cluster means moving roughly 640 TB to even out. At 100 MB/s across 100 targets, that is about 18 hours, which is acceptable for a background task.</p>
+<h3 id="section-4">Decommissioning</h3>
+<p>Removing a node is the reverse: mark it <em>decommissioning</em>, re-replicate all its blocks elsewhere, then mark it <em>decommissioned</em>. The node keeps serving reads during the process, so there is no availability dip. <strong>Maintenance mode</strong> is a lighter variant for short reboots: the NameNode tolerates the missing replicas for a fixed window instead of re-replicating them.</p>
+<h2 id="section-5">NameNode Scaling</h2>
+<h3 id="section-6">Vertical Limits</h3>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Practical ceiling</th>
+<th>Symptom when exceeded</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Heap</td>
+<td>~200 GB</td>
+<td>Multi-second GC pauses, missed heartbeats</td>
+</tr>
+<tr>
+<td>Objects (files + blocks)</td>
+<td>~500M–1B</td>
+<td>Slow startup, slow block reports</td>
+</tr>
+<tr>
+<td>RPC throughput</td>
+<td>~50–100K ops/sec</td>
+<td>Queue time dominates latency</td>
+</tr>
+<tr>
+<td>Namespace write lock</td>
+<td>One global lock (classic HDFS)</td>
+<td>Writes serialize</td>
+</tr>
+</tbody></table>
+<h3 id="section-7">High Availability (Active/Standby)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">            ┌──────────────┐          ┌──────────────┐
+ Clients ──►│ Active NN    │          │ Standby NN   │
+            └──────┬───────┘          └──────▲───────┘
+                   │ writes edits            │ tails edits
+                   ▼                         │
+            ┌───────────────────────────────────────┐
+            │  JournalNodes (QJM, 3 or 5, quorum)   │
+            └───────────────────────────────────────┘
+            ┌───────────────────────────────────────┐
+            │  ZooKeeper + ZKFC (failover control)  │
+            └───────────────────────────────────────┘
+ DataNodes send heartbeats and block reports to BOTH NameNodes</code></pre></div><ul>
+<li><strong>Hot standby</strong>: The Standby applies edits continuously and receives block reports, so failover takes seconds, not a full restart.</li>
+<li><strong>Fencing</strong>: Before the Standby becomes Active, the old Active is fenced. The JournalNodes reject writes from an older epoch, so a &quot;zombie&quot; Active cannot corrupt the log.</li>
+<li><strong>Failover time</strong>: typically 10–30 seconds, dominated by ZooKeeper session timeout.</li>
 </ul>
-<h2 id="section-2">Performance Optimization</h2>
-<ul>
-<li><strong>Data Locality</strong>: Schedule computation near data</li>
-<li><strong>Short-Circuit Reads</strong>: Bypass DataNode for local reads</li>
-<li><strong>Caching</strong>: Cache frequently accessed blocks</li>
-<li><strong>Pipelining</strong>: Pipeline block writes for efficiency</li>
+<p>HA solves availability, not scale. Both NameNodes hold the full namespace.</p>
+<h3 id="section-8">Observer (Read-Only) NameNodes</h3>
+<p>Most metadata traffic is reads (<code>getFileInfo</code>, <code>listStatus</code>, <code>getBlockLocations</code>). Observer NameNodes tail the edit log like a Standby and serve reads. Clients use a <strong>state ID</strong> so they never read metadata older than their own last write:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">client writes -&gt; Active returns txid 5000
+client reads  -&gt; sends lastSeenStateId=5000 to Observer
+Observer      -&gt; waits until it has applied txid ≥ 5000, then answers</code></pre></div><p>This gives read-your-writes consistency and can move 70–90% of RPC load off the Active.</p>
+<h3 id="section-9">Federation</h3>
+<p>Federation partitions the namespace across independent NameNodes. Each owns a subtree and a <strong>block pool</strong>. All DataNodes store blocks for all pools.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">/user   -&gt; NameNode A (block pool BP-A)
+/data   -&gt; NameNode B (block pool BP-B)
+/tmp    -&gt; NameNode C (block pool BP-C)</code></pre></div><ul>
+<li><strong>Router-based federation</strong> puts a stateless router tier in front, which uses a mount table so clients see a single namespace.</li>
+<li><strong>Limitation</strong>: <code>rename</code> across namespaces is a copy plus delete, not an atomic move.</li>
+<li><strong>Hotspot risk</strong>: If one subtree is far busier than the rest, its NameNode becomes the bottleneck. Choose mount points by load, not by org chart.</li>
 </ul>
-<h2 id="section-3">Storage Tiering</h2>
+<h3 id="section-10">Beyond Federation: Distributed Metadata</h3>
+<p>Newer designs store metadata in a sharded, replicated key-value store instead of a single heap:</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Metadata store</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Google Colossus</td>
+<td>Bigtable</td>
+<td>Metadata sharded by path, effectively unbounded</td>
+</tr>
+<tr>
+<td>Apache Ozone</td>
+<td>RocksDB + Raft per Ozone Manager</td>
+<td>Billions of objects</td>
+</tr>
+<tr>
+<td>HopsFS</td>
+<td>NewSQL (NDB)</td>
+<td>Metadata scales with DB nodes</td>
+</tr>
+</tbody></table>
+<p>The trade-off is latency: an in-heap lookup takes microseconds, while a distributed KV lookup takes about a millisecond.</p>
+<h2 id="section-11">The Small-Files Problem</h2>
+<p>Ten million 1 MB files cost the NameNode about as much as ten million 1 GB files. Mitigations, in order of preference:</p>
+<ol>
+<li><strong>Fix the writer</strong>: Have batch jobs write fewer, larger output files, e.g. by coalescing partitions in Spark.</li>
+<li><strong>Compaction jobs</strong>: Periodically merge small files into large columnar files such as Parquet or ORC.</li>
+<li><strong>Container formats</strong>: SequenceFiles or Hadoop Archives (HAR) pack many files into one namespace entry.</li>
+<li><strong>Quotas</strong>: Namespace quotas (<code>quota_ns</code>) per directory stop one team from filling the NameNode with tiny files.</li>
+</ol>
+<h2 id="section-12">Performance Optimization</h2>
+<h3 id="section-13">Data Locality</h3>
+<p>Schedulers like YARN and Spark ask the NameNode for block locations and place tasks on those nodes. The preference order is node-local, then rack-local, then off-rack. A well-tuned cluster reaches 80–95% node-local reads, which keeps most traffic off the oversubscribed spine.</p>
+<h3 id="section-14">Short-Circuit Local Reads</h3>
+<p>When the client and the replica are on the same host, the DataNode passes an open file descriptor over a Unix domain socket. The client then reads the block file directly, skipping the TCP stack and DataNode process. This typically improves local read throughput by 20–30% and cuts CPU use.</p>
+<h3 id="section-15">Centralized Cache Management</h3>
+<p>Administrators can pin hot datasets (e.g. dimension tables joined by every query) into DataNode off-heap memory. The NameNode tracks cached replicas and steers readers toward them.</p>
+<h3 id="section-16">Write Pipelining</h3>
+<p>Blocks are streamed as 64 KB packets through the replica chain. Replica 1 forwards each packet to replica 2 as soon as it arrives, so the three-replica write costs about the same latency as one.</p>
+<h2 id="section-17">Storage Tiering</h2>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Replica placement</th>
+<th>Use case</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ALL_SSD</code></td>
+<td>3 × SSD</td>
+<td>Low-latency serving data</td>
+</tr>
+<tr>
+<td><code>ONE_SSD</code></td>
+<td>1 × SSD, 2 × HDD</td>
+<td>Hot reads, cheaper</td>
+</tr>
+<tr>
+<td><code>HOT</code> (default)</td>
+<td>3 × HDD</td>
+<td>Active analytics</td>
+</tr>
+<tr>
+<td><code>WARM</code></td>
+<td>1 × HDD, 2 × ARCHIVE</td>
+<td>Weeks-old data</td>
+</tr>
+<tr>
+<td><code>COLD</code></td>
+<td>3 × ARCHIVE</td>
+<td>Compliance retention</td>
+</tr>
+<tr>
+<td>EC <code>RS-6-3</code></td>
+<td>9 cells across 9 nodes</td>
+<td>Cold data at 1.5x overhead</td>
+</tr>
+</tbody></table>
+<p>A <strong>Mover</strong> tool (or an automated lifecycle service) migrates replicas when a directory&#39;s policy changes. Typical rule: data older than 90 days moves to erasure-coded COLD storage.</p>
+<h2 id="section-18">Network Optimization</h2>
 <ul>
-<li><strong>Hot Storage</strong>: SSD for frequently accessed data</li>
-<li><strong>Warm Storage</strong>: HDD for regular access</li>
-<li><strong>Cold Storage</strong>: Archive for infrequent access</li>
-<li><strong>Automatic Tiering</strong>: Move data based on access patterns</li>
+<li><strong>Rack awareness</strong>: A topology script maps each IP to <code>/datacenter/rack</code>. The NameNode uses this for placement and for picking the closest replica.</li>
+<li><strong>Replication throttling</strong>: <code>dfs.namenode.replication.max-streams</code> limits concurrent re-replication per node, so recovering from a failure does not cause a second outage.</li>
+<li><strong>Compression</strong>: Columnar formats with Snappy or Zstd typically shrink data 3–5x, saving disk and network at the same time.</li>
 </ul>
-<h2 id="section-4">Network Optimization</h2>
+<h2 id="section-19">Monitoring at Scale</h2>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Healthy</th>
+<th>Alert when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>UnderReplicatedBlocks</code></td>
+<td>~0</td>
+<td>Rising for &gt; 15 min</td>
+</tr>
+<tr>
+<td><code>MissingBlocks</code></td>
+<td>0</td>
+<td>&gt; 0 (data loss risk)</td>
+</tr>
+<tr>
+<td><code>CorruptBlocks</code></td>
+<td>0</td>
+<td>&gt; 0</td>
+</tr>
+<tr>
+<td>NameNode RPC queue time p99</td>
+<td>&lt; 10 ms</td>
+<td>&gt; 100 ms</td>
+</tr>
+<tr>
+<td>NameNode GC pause</td>
+<td>&lt; 1 s</td>
+<td>&gt; 5 s</td>
+</tr>
+<tr>
+<td>Live DataNodes</td>
+<td>≈ total</td>
+<td>Drop &gt; 2%</td>
+</tr>
+<tr>
+<td>Cluster utilization</td>
+<td>&lt; 80%</td>
+<td>&gt; 85%</td>
+</tr>
+</tbody></table>
+<h2 id="section-20">Interview Talking Points</h2>
 <ul>
-<li><strong>Rack Awareness</strong>: Minimize cross-rack traffic</li>
-<li><strong>Topology-Aware Placement</strong>: Optimize replica placement</li>
-<li><strong>Bandwidth Throttling</strong>: Limit replication bandwidth</li>
-<li><strong>Compression</strong>: Reduce network transfer</li>
+<li>Data scales by adding nodes. Metadata scales through HA, then Observers, then Federation, then a distributed metadata store.</li>
+<li>Observer NameNodes with state IDs give read-your-writes consistency while offloading reads.</li>
+<li>The small-files problem is a metadata problem, not a disk problem.</li>
+<li>Re-replication and balancing must be throttled, or recovering from one failure can trigger another.</li>
 </ul>
-<h2 id="section-5">Monitoring</h2>
-<ul>
-<li><strong>Metrics</strong>: Throughput, latency, disk usage, node health</li>
-<li><strong>Alerts</strong>: Under-replicated blocks, node failures, disk failures</li>
-<li><strong>Dashboards</strong>: Real-time cluster visualization</li>
-<li><strong>Logs</strong>: Audit logs for operations</li>
-</ul>
-<p>This scaling guide ensures the distributed file system can grow to petabyte scale while maintaining performance.</p>
+
+
 
       </article>
 
@@ -142,16 +366,45 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
-<a href="#section-1" class="toc-link ">NameNode Scaling</a>
-<a href="#section-2" class="toc-link ">Performance Optimization</a>
-<a href="#section-3" class="toc-link ">Storage Tiering</a>
-<a href="#section-4" class="toc-link ">Network Optimization</a>
-<a href="#section-5" class="toc-link ">Monitoring</a>
+        <a href="#section-0" class="toc-link ">Where the System Breaks First</a>
+<a href="#section-1" class="toc-link ">Horizontal Scaling of DataNodes</a>
+<a href="#section-2" class="toc-link toc-link--sub">Adding Nodes</a>
+<a href="#section-3" class="toc-link toc-link--sub">The Balancer</a>
+<a href="#section-4" class="toc-link toc-link--sub">Decommissioning</a>
+<a href="#section-5" class="toc-link ">NameNode Scaling</a>
+<a href="#section-6" class="toc-link toc-link--sub">Vertical Limits</a>
+<a href="#section-7" class="toc-link toc-link--sub">High Availability (Active/Standby)</a>
+<a href="#section-8" class="toc-link toc-link--sub">Observer (Read-Only) NameNodes</a>
+<a href="#section-9" class="toc-link toc-link--sub">Federation</a>
+<a href="#section-10" class="toc-link toc-link--sub">Beyond Federation: Distributed Metadata</a>
+<a href="#section-11" class="toc-link ">The Small-Files Problem</a>
+<a href="#section-12" class="toc-link ">Performance Optimization</a>
+<a href="#section-13" class="toc-link toc-link--sub">Data Locality</a>
+<a href="#section-14" class="toc-link toc-link--sub">Short-Circuit Local Reads</a>
+<a href="#section-15" class="toc-link toc-link--sub">Centralized Cache Management</a>
+<a href="#section-16" class="toc-link toc-link--sub">Write Pipelining</a>
+<a href="#section-17" class="toc-link ">Storage Tiering</a>
+<a href="#section-18" class="toc-link ">Network Optimization</a>
+<a href="#section-19" class="toc-link ">Monitoring at Scale</a>
+<a href="#section-20" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

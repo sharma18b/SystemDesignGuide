@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Reddit Platform</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Database Design</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 4 of 10</span>
         </div>
       </header>
@@ -85,74 +100,252 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Reddit - Database Design</h1>
-<h2 id="section-0">PostgreSQL Schema</h2>
-<h3 id="section-1">Posts Table</h3>
+        <p>Reddit&#39;s data falls into three groups with different needs: <strong>source-of-truth records</strong> (users, subreddits, posts, comments) that need strong consistency; <strong>votes</strong>, which are ~96% of writes (500M/day, ~17K/s peak) but tiny; and <strong>derived views</strong> (listings, comment trees, scores) that can be rebuilt. Each group gets its own storage.</p>
+<h2 id="section-0">Storage Map</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Store</th>
+<th>Shard key</th>
+<th>Size estimate</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Users, subreddits, memberships, mod roles</td>
+<td>PostgreSQL</td>
+<td>user_id / subreddit_id</td>
+<td>500M users × ~1 KB ≈ 500 GB</td>
+</tr>
+<tr>
+<td>Posts</td>
+<td>PostgreSQL</td>
+<td>post_id</td>
+<td>2M/day × 1 KB ≈ 2 GB/day ≈ 730 GB/year</td>
+</tr>
+<tr>
+<td>Comments</td>
+<td>PostgreSQL (Cassandra at larger scale)</td>
+<td>post_id (whole thread on one shard)</td>
+<td>20M/day × 500 B ≈ 10 GB/day ≈ 3.6 TB/year</td>
+</tr>
+<tr>
+<td>Votes</td>
+<td>Sharded key-value store</td>
+<td>user_id</td>
+<td>500M/day × ~30 B ≈ 15 GB/day</td>
+</tr>
+<tr>
+<td>Scores and counters</td>
+<td>Key-value + cache</td>
+<td>thing_id</td>
+<td>Small</td>
+</tr>
+<tr>
+<td>Listings (hot/new/top)</td>
+<td>Redis sorted sets</td>
+<td>subreddit</td>
+<td>Top 1,000 per sort per subreddit</td>
+</tr>
+<tr>
+<td>Comment trees</td>
+<td>Redis/Memcached</td>
+<td>(post_id, sort)</td>
+<td>Hot threads only</td>
+</tr>
+<tr>
+<td>Media</td>
+<td>Object storage + CDN</td>
+<td>object key</td>
+<td>Largest by bytes</td>
+</tr>
+<tr>
+<td>Search index</td>
+<td>Elasticsearch</td>
+<td>doc ID</td>
+<td>Rebuilt from events</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Core Schemas</h2>
+<h3 id="section-2">Users and subreddits</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> users (
+    user_id       <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    username      CITEXT <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    email_hash    BYTEA,
+    created_at    TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>,
+    post_karma    <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,     <span class="hljs-comment">-- updated asynchronously from the vote stream</span>
+    comment_karma <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    status        TEXT <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span> <span class="hljs-comment">-- active | suspended | deleted</span>
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> subreddits (
+    subreddit_id  <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    name          CITEXT <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
+    title         TEXT,
+    type          TEXT <span class="hljs-keyword">CHECK</span> (type <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;public&#x27;</span>,<span class="hljs-string">&#x27;restricted&#x27;</span>,<span class="hljs-string">&#x27;private&#x27;</span>)),
+    nsfw          <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    settings      JSONB,                 <span class="hljs-comment">-- allowed post types, min account age, rules</span>
+    subscribers   <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,      <span class="hljs-comment">-- approximate, updated asynchronously</span>
+    created_at    TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> subscriptions (
+    user_id       <span class="hljs-type">BIGINT</span>,
+    subreddit_id  <span class="hljs-type">BIGINT</span>,
+    created_at    TIMESTAMPTZ,
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, subreddit_id)  <span class="hljs-comment">-- sharded by user_id: &quot;my subscriptions&quot; is one shard</span>
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> moderators (
+    subreddit_id  <span class="hljs-type">BIGINT</span>,
+    user_id       <span class="hljs-type">BIGINT</span>,
+    permissions   TEXT[],                <span class="hljs-comment">-- posts, wiki, config, access, mail</span>
+    <span class="hljs-keyword">PRIMARY KEY</span> (subreddit_id, user_id)
+);</code></pre></div><h3 id="section-3">Posts</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> posts (
-    post_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    subreddit_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    title <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">300</span>) <span class="hljs-keyword">NOT NULL</span>,
-    content TEXT,
-    post_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
-    url <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">2000</span>),
-    score <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    upvotes <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    downvotes <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    comment_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
-    INDEX idx_subreddit_created (subreddit_id, created_at),
-    INDEX idx_subreddit_score (subreddit_id, score)
-);</code></pre></div><h3 id="section-2">Comments Table</h3>
+    post_id       <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,    <span class="hljs-comment">-- time-ordered ID</span>
+    subreddit_id  <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    author_id     <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    title         TEXT <span class="hljs-keyword">NOT NULL</span>,
+    kind          TEXT,                  <span class="hljs-comment">-- self | link | image | video | poll</span>
+    body_md       TEXT,
+    body_html     TEXT,                  <span class="hljs-comment">-- rendered and sanitized at write time</span>
+    url           TEXT,
+    flair_id      <span class="hljs-type">BIGINT</span>,
+    created_at    TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>,
+    edited_at     TIMESTAMPTZ,
+    removed_by    TEXT,                  <span class="hljs-comment">-- NULL | author | moderator | admin | spam</span>
+    locked        <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
+    nsfw          <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>
+);
+<span class="hljs-keyword">CREATE</span> INDEX <span class="hljs-keyword">ON</span> posts (subreddit_id, created_at <span class="hljs-keyword">DESC</span>);  <span class="hljs-comment">-- rebuilds the &quot;new&quot; listing</span>
+<span class="hljs-keyword">CREATE</span> INDEX <span class="hljs-keyword">ON</span> posts (author_id, created_at <span class="hljs-keyword">DESC</span>);     <span class="hljs-comment">-- user profile page</span></code></pre></div><p>Posts are sharded by <code>post_id</code>. The subreddit index lives on each shard and is used only to rebuild listings or serve deep &quot;new&quot; pagination, not on the hot path.</p>
+<h3 id="section-4">Comments</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> comments (
-    comment_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    post_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    parent_comment_id <span class="hljs-type">BIGINT</span>,
-    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    content TEXT <span class="hljs-keyword">NOT NULL</span>,
-    score <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    upvotes <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    downvotes <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    depth <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
-    INDEX idx_post_parent (post_id, parent_comment_id),
-    INDEX idx_post_score (post_id, score <span class="hljs-keyword">DESC</span>)
-);</code></pre></div><h3 id="section-3">Votes Table</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> votes (
-    vote_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    target_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
-    target_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
-    vote_value <span class="hljs-type">INT</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
-    <span class="hljs-keyword">UNIQUE</span> KEY unique_vote (user_id, target_id, target_type)
-);</code></pre></div><h3 id="section-4">Subreddits Table</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> subreddits (
-    subreddit_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">21</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
-    title <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
-    description TEXT,
-    subscriber_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
-    INDEX idx_name (name),
-    INDEX idx_subscribers (subscriber_count <span class="hljs-keyword">DESC</span>)
-);</code></pre></div><h2 id="section-5">Sharding Strategy</h2>
-<ul>
-<li><strong>Posts</strong>: Shard by subreddit_id (500 shards)</li>
-<li><strong>Comments</strong>: Shard by post_id (500 shards)</li>
-<li><strong>Votes</strong>: Shard by user_id (100 shards)</li>
+    comment_id    <span class="hljs-type">BIGINT</span>,
+    post_id       <span class="hljs-type">BIGINT</span>,                <span class="hljs-comment">-- shard key: a whole thread lives on one shard</span>
+    parent_id     <span class="hljs-type">BIGINT</span>,                <span class="hljs-comment">-- NULL for top-level comments</span>
+    path          TEXT,                  <span class="hljs-comment">-- materialized path, e.g. &#x27;0a1.0b7.0c2&#x27;</span>
+    depth         <span class="hljs-type">SMALLINT</span>,
+    author_id     <span class="hljs-type">BIGINT</span>,
+    body_md       TEXT,
+    body_html     TEXT,
+    created_at    TIMESTAMPTZ,
+    removed_by    TEXT,
+    <span class="hljs-keyword">PRIMARY KEY</span> (post_id, comment_id)
+);
+<span class="hljs-keyword">CREATE</span> INDEX <span class="hljs-keyword">ON</span> comments (post_id, path);</code></pre></div><ul>
+<li><strong>Materialized path</strong> lets the service fetch a subtree with a prefix scan (<code>path LIKE &#39;0a1.%&#39;</code>) and order siblings without recursive queries.</li>
+<li><strong>Sharding by <code>post_id</code></strong> keeps every comment of a thread on one shard, so building a tree is a single-shard query. The cost: one viral thread concentrates load on one shard, which is why trees are cached.</li>
+<li>Deleted comments keep their row (body replaced by <code>[deleted]</code>) so replies stay attached.</li>
 </ul>
-<h2 id="section-6">Caching Strategy</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Hot</span> Posts: Redis (<span class="hljs-number">1</span> hour <span class="hljs-meta">TTL</span>)
-<span class="hljs-symbol">Comment</span> Trees: Redis (<span class="hljs-number">30</span> min <span class="hljs-meta">TTL</span>)
-<span class="hljs-symbol">Vote</span> Counts: Redis (<span class="hljs-number">5</span> min <span class="hljs-meta">TTL</span>)
-<span class="hljs-symbol">Subreddit</span> <span class="hljs-meta">Info</span>: Redis (<span class="hljs-number">1</span> day <span class="hljs-meta">TTL</span>)</code></pre></div><h2 id="section-7">Indexing</h2>
+<h3 id="section-5">Votes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Key:    (user_id, thing_id)          thing_id = post or comment, prefixed by type
+Value:  direction (-1, 0, +1), timestamp
+Store:  sharded key-value store (for example, Cassandra or a sharded PostgreSQL table),
+        partitioned by user_id</code></pre></div><p>Why partition by <code>user_id</code>?</p>
 <ul>
-<li>Composite indexes on (subreddit_id, created_at)</li>
-<li>Composite indexes on (subreddit_id, score)</li>
-<li>Full-text indexes on title and content</li>
+<li>The hot read is &quot;which of these 25 posts has <em>this user</em> voted on?&quot;, which becomes one partition read.</li>
+<li>Writes are idempotent upserts: voting up twice leaves <code>+1</code>; changing a vote emits a delta of 2.</li>
 </ul>
-<p>This database design supports Reddit&#39;s threaded discussions and voting system.</p>
+<p>The <strong>score</strong> of a thing is not computed from this table on every read. The vote stream (Kafka, partitioned by <code>thing_id</code>) feeds consumers that batch deltas and update:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">score:{thing_id}  → {ups, downs, score}     (key-value + cache)</code></pre></div><h2 id="section-6">Derived Views</h2>
+<h3 id="section-7">Listings in Redis</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">listing:{subreddit}:hot        ZSET post_id → hot score     (top 1,000)
+listing:{subreddit}:new        ZSET post_id → created_at    (top 1,000)
+listing:{subreddit}:top:day    ZSET post_id → score
+listing:{subreddit}:top:week   ...
+listing:popular:{region}:hot   ZSET built from the top of large subreddits</code></pre></div><ul>
+<li>Ranking workers update entries as scores change (<code>ZADD</code>) and trim to 1,000 (<code>ZREMRANGEBYRANK</code>).</li>
+<li>Readers page with <code>ZREVRANGE</code> and hydrate posts from the object cache.</li>
+<li>All listings are <strong>rebuildable</strong> from PostgreSQL plus current scores, so Redis can lose data without loss of truth.</li>
+</ul>
+<h3 id="section-8">Comment trees</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">tree:{post_id}:{sort}  → serialized top of the tree (first ~200 comments, depth-limited)</code></pre></div><p>New comments are inserted incrementally into the cached tree; full rebuilds use request coalescing so a viral thread is rebuilt once, not by thousands of concurrent readers.</p>
+<h2 id="section-9">Sharding and Replication</h2>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Sharding</th>
+<th>Replication</th>
+<th>Consistency</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PostgreSQL (users, subreddits)</td>
+<td>By ID, logical shards mapped to hosts</td>
+<td>Primary + 2 replicas per shard</td>
+<td>Writes on primary; read-your-writes by reading the primary briefly after a write</td>
+</tr>
+<tr>
+<td>PostgreSQL (posts, comments)</td>
+<td>By post_id</td>
+<td>Primary + replicas</td>
+<td>Same</td>
+</tr>
+<tr>
+<td>Votes</td>
+<td>By user_id</td>
+<td>3 replicas</td>
+<td>Quorum writes</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>By key (cluster mode)</td>
+<td>Replica per shard</td>
+<td>Best effort; rebuildable</td>
+</tr>
+</tbody></table>
+<h2 id="section-10">Caching Layers</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>What</th>
+<th>TTL</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CDN</td>
+<td>Logged-out listing and thread pages</td>
+<td>30-60 s</td>
+</tr>
+<tr>
+<td>Memcached</td>
+<td>Post and comment objects, user summaries, subreddit settings</td>
+<td>Minutes, invalidated on edit</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Listings, comment trees, scores</td>
+<td>Updated continuously</td>
+</tr>
+<tr>
+<td>Client</td>
+<td>User&#39;s own votes on visible items</td>
+<td>Session</td>
+</tr>
+</tbody></table>
+<p>Logged-out readers (most of the 430M MAU) are served largely from the CDN, which is why the database tier is far smaller than raw page views suggest.</p>
+<h2 id="section-11">Retention and Deletion</h2>
+<ul>
+<li><strong>User deletes a post or comment:</strong> body is cleared immediately and the item marked deleted; the row stays for thread structure.</li>
+<li><strong>Account deletion:</strong> username shown as <code>[deleted]</code>; personal data removed; content optionally removed on request.</li>
+<li><strong>Votes:</strong> kept while the target exists; individual votes are never public.</li>
+<li><strong>Removed spam:</strong> kept for a period for appeals and classifier training, hidden from all listings.</li>
+</ul>
+<h2 id="section-12">Interview Talking Points</h2>
+<ul>
+<li>Separate source-of-truth data (PostgreSQL), votes (sharded key-value, by user) and derived views (Redis listings, cached trees).</li>
+<li>Shard comments by post so a thread is one shard; cache trees to protect hot shards.</li>
+<li>Materialized paths make subtree fetches and sibling ordering cheap.</li>
+<li>Votes are idempotent upserts; scores come from a batched stream partitioned by <code>thing_id</code>.</li>
+<li>Every derived view is rebuildable, so caches can fail without data loss.</li>
+<li>Logged-out traffic is served by the CDN, shrinking database load.</li>
+</ul>
+
+
 
       </article>
 
@@ -166,18 +359,37 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">PostgreSQL Schema</a>
-<a href="#section-1" class="toc-link toc-link--sub">Posts Table</a>
-<a href="#section-2" class="toc-link toc-link--sub">Comments Table</a>
-<a href="#section-3" class="toc-link toc-link--sub">Votes Table</a>
-<a href="#section-4" class="toc-link toc-link--sub">Subreddits Table</a>
-<a href="#section-5" class="toc-link ">Sharding Strategy</a>
-<a href="#section-6" class="toc-link ">Caching Strategy</a>
-<a href="#section-7" class="toc-link ">Indexing</a>
+        <a href="#section-0" class="toc-link ">Storage Map</a>
+<a href="#section-1" class="toc-link ">Core Schemas</a>
+<a href="#section-2" class="toc-link toc-link--sub">Users and subreddits</a>
+<a href="#section-3" class="toc-link toc-link--sub">Posts</a>
+<a href="#section-4" class="toc-link toc-link--sub">Comments</a>
+<a href="#section-5" class="toc-link toc-link--sub">Votes</a>
+<a href="#section-6" class="toc-link ">Derived Views</a>
+<a href="#section-7" class="toc-link toc-link--sub">Listings in Redis</a>
+<a href="#section-8" class="toc-link toc-link--sub">Comment trees</a>
+<a href="#section-9" class="toc-link ">Sharding and Replication</a>
+<a href="#section-10" class="toc-link ">Caching Layers</a>
+<a href="#section-11" class="toc-link ">Retention and Deletion</a>
+<a href="#section-12" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

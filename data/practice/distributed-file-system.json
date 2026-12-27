@@ -1,0 +1,152 @@
+{
+ "slug": "distributed-file-system",
+ "title": "Design a Distributed File System (HDFS/GFS)",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why do GFS and HDFS use a single metadata leader (NameNode) with many data nodes?",
+   "options": [
+    "It is the only possible design",
+    "Central metadata keeps namespace operations simple and consistent, while data flows directly between clients and DataNodes so the leader is not a bandwidth bottleneck",
+    "DataNodes cannot store metadata",
+    "To avoid replication"
+   ],
+   "answer": 1,
+   "explain": "The NameNode holds the namespace and block map in memory; clients ask it where blocks are, then stream from DataNodes. HA adds a standby with shared edit logs."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "Each file inode uses about 150 bytes of NameNode memory and each block about 150 bytes. How much memory do 100M files with 250M blocks need (in GB)?",
+   "answer": 52.5,
+   "tolerance": 0.2,
+   "unit": "GB",
+   "explain": "100M × 150 B = 15 GB plus 250M × 150 B = 37.5 GB, totaling about 52.5 GB of heap. This is why small files hurt HDFS: memory scales with object count, not bytes."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why are block sizes large (for example 128 MB)?",
+   "options": [
+    "To waste space",
+    "Fewer blocks means less metadata, fewer seeks and efficient sequential streaming for big analytic files",
+    "Disks require it",
+    "It improves small-file performance"
+   ],
+   "answer": 1,
+   "explain": "Large blocks amortize seek and metadata cost; the trade-off is poor efficiency for many small files."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What is pipeline replication on write?",
+   "options": [
+    "The client writes to all three replicas in parallel",
+    "The client sends data to the first DataNode, which forwards to the second, which forwards to the third; acknowledgments flow back up the chain",
+    "Replication happens nightly",
+    "Only one copy is written"
+   ],
+   "answer": 1,
+   "explain": "Chaining uses each node's full upload bandwidth and keeps client bandwidth to one stream."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does rack-aware replica placement (default in HDFS) place three replicas?",
+   "options": [
+    "All on the same rack",
+    "One on the writer's node (or rack), and two on different nodes of one other rack",
+    "Three different datacenters always",
+    "Randomly"
+   ],
+   "answer": 1,
+   "explain": "This survives a full rack failure while limiting cross-rack write traffic."
+  },
+  {
+   "id": "q6",
+   "type": "multi",
+   "section": "07-tradeoffs-alternatives",
+   "q": "What are the trade-offs of erasure coding (for example RS-6-3) versus 3× replication? Select all that apply.",
+   "options": [
+    "About 1.5× storage overhead instead of 3×",
+    "Higher CPU and network cost to reconstruct lost data",
+    "Same read performance in every case",
+    "Best suited to cold or warm data"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Erasure coding saves half the storage but makes recovery and degraded reads expensive, so it is used for less frequently accessed data."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "How does the system detect silent data corruption?",
+   "options": [
+    "It cannot",
+    "Checksums per chunk are verified on read and by background block scanners; corrupt replicas are re-replicated from healthy copies",
+    "Users report it",
+    "RAID only"
+   ],
+   "answer": 1,
+   "explain": "End-to-end checksums plus scrubbing catch bit rot before all replicas degrade."
+  },
+  {
+   "id": "q8",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "A cluster has 1,000 nodes × 10 TB raw. With 3× replication and an 80% fill target, how much logical data can it hold (in PB)?",
+   "answer": 2.7,
+   "tolerance": 0.15,
+   "unit": "PB",
+   "explain": "1,000 × 10 TB = 10 PB raw; / 3 = 3.33 PB usable; × 0.8 ≈ 2.7 PB of logical data."
+  },
+  {
+   "id": "q9",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which mechanisms secure an HDFS-like cluster? Select all that apply.",
+   "options": [
+    "Kerberos authentication for users and services",
+    "POSIX-style permissions and ACLs on the namespace",
+    "Open, unauthenticated DataNode ports on the internet",
+    "Encryption zones with keys from a KMS"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Strong authentication, authorization and transparent encryption protect data; DataNodes must never be exposed publicly."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "How do you make the NameNode highly available?",
+   "hints": [
+    "Shared edit log and a standby."
+   ],
+   "answer": "Run an active and a standby NameNode. The active writes every namespace change to a quorum of JournalNodes (shared edit log); the standby tails the log and applies changes, keeping an up-to-date in-memory namespace. DataNodes send block reports and heartbeats to both.\n\nZooKeeper-based failover controllers detect active failure and promote the standby, with fencing to prevent split brain. Periodic checkpoints merge the edit log into an FSImage so restarts are fast. Federation can split the namespace across several NameNodes for scale."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "Describe the read path for a 1 GB file in your DFS.",
+   "hints": [
+    "Who talks to whom, and for what?"
+   ],
+   "answer": "The client asks the NameNode for the file's block list and replica locations (8 blocks of 128 MB), sorted by network distance. It then reads each block directly from the closest DataNode, verifying checksums as it streams; on a checksum or connection failure it switches to another replica and reports the bad one.\n\nBlocks can be read in parallel for throughput. The NameNode handles only small metadata requests, so it is not on the data path."
+  }
+ ]
+}

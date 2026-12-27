@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Reddit Platform</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -85,91 +100,245 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Reddit - Tradeoffs and Alternatives</h1>
-<h2 id="section-0">Core Decisions</h2>
-<h3 id="section-1">1. Voting System: Real-time vs Eventual Consistency</h3>
-<h4>Real-time (Immediate Updates)</h4>
-<p><strong>Pros</strong>: Accurate counts, better UX
-<strong>Cons</strong>: High database load, scaling challenges</p>
-<h4>Eventual Consistency (Chosen)</h4>
-<p><strong>Pros</strong>: Better scalability, reduced load
-<strong>Cons</strong>: Slight delay in counts (5-10s)</p>
-<p><strong>Decision</strong>: Eventual consistency with 5-second batch updates</p>
+        <p>Decisions here are judged against Reddit&#39;s shape: 50M DAU, ~23K page views/s at peak with most of them logged out, ~17K votes/s, 3M communities with a long tail, and a few very hot threads at any time.</p>
+<h2 id="section-0">Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Main alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Home feed</td>
+<td>Pull: merge subscribed subreddits&#39; listings at read time</td>
+<td>Fan-out on write to every subscriber</td>
+<td>Big subreddits have tens of millions of subscribers</td>
+</tr>
+<tr>
+<td>Listings</td>
+<td>Precomputed Redis sorted sets (top 1,000)</td>
+<td>Query the database per request</td>
+<td>Reads ≫ writes; sorting on every request is wasteful</td>
+</tr>
+<tr>
+<td>Vote counting</td>
+<td>Async, batched via Kafka</td>
+<td>Synchronous counter update</td>
+<td>Hot posts would lock rows</td>
+</tr>
+<tr>
+<td>Comments storage</td>
+<td>PostgreSQL, sharded by post, materialized paths</td>
+<td>Graph DB or document per thread</td>
+<td>Simple, single-shard trees</td>
+</tr>
+<tr>
+<td>Hot ranking</td>
+<td>Log-score + time decay formula</td>
+<td>ML-ranked feed</td>
+<td>Transparent, cheap, community-driven</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Strong for content, eventual for scores and listings</td>
+<td>Strong everywhere</td>
+<td>Votes and rankings tolerate seconds of lag</td>
+</tr>
+<tr>
+<td>Logged-out traffic</td>
+<td>CDN cache 30-60 s</td>
+<td>Render every request</td>
+<td>Most traffic is anonymous</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">1. Home Feed: Pull vs Push</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Push (fan-out on write)</th>
+<th>Pull (chosen)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Write cost</td>
+<td>One insert per subscriber; r/funny-scale subreddits mean tens of millions per post</td>
+<td>None at post time</td>
+</tr>
+<tr>
+<td>Read cost</td>
+<td>Read one precomputed list</td>
+<td>Merge ~50 subscribed listings</td>
+</tr>
+<tr>
+<td>Freshness</td>
+<td>Immediate</td>
+<td>As fresh as the subreddit listings (seconds)</td>
+</tr>
+<tr>
+<td>Ranking changes</td>
+<td>Every vote would require rewriting many feeds</td>
+<td>Rankings live in one place per subreddit</td>
+</tr>
+</tbody></table>
+<p>Reddit&#39;s follow graph is &quot;users → communities&quot;, and communities are few and huge, which is the worst case for push. Pull works because users subscribe to a bounded number of subreddits and each subreddit&#39;s listing is precomputed once and shared by all its readers. Per-user merged feeds are cached for a few minutes.</p>
+<h2 id="section-2">2. Precomputed Listings vs On-Demand Queries</h2>
 <ul>
-<li>Acceptable delay for vote counts</li>
-<li>Significantly better scalability</li>
-<li>Cache invalidation on vote</li>
+<li><strong>On-demand:</strong> <code>SELECT ... ORDER BY hot_score LIMIT 25</code> per request. Simple and always fresh, but at thousands of listing reads per second, sorting in the database is wasteful and the hot score depends on constantly changing votes.</li>
+<li><strong>Precomputed (chosen):</strong> ranking workers maintain Redis sorted sets as scores change; reads are <code>ZREVRANGE</code> + cache hydration.</li>
+<li><strong>Cost:</strong> extra moving parts and memory; listings can lag votes by seconds; they must be rebuildable if Redis loses data.</li>
+<li><strong>Bound:</strong> only the top 1,000 per sort are kept. Deeper pagination falls back to the database, which is rare.</li>
 </ul>
-<h3 id="section-2">2. Comment Storage: Nested vs Flat</h3>
-<h4>Nested (Chosen)</h4>
-<p><strong>Pros</strong>: Natural hierarchy, easier queries
-<strong>Cons</strong>: Complex updates, depth limits</p>
-<h4>Flat with Path</h4>
-<p><strong>Pros</strong>: Simpler updates, no depth limit
-<strong>Cons</strong>: Complex queries, path maintenance</p>
-<p><strong>Decision</strong>: Nested with parent_comment_id</p>
+<h2 id="section-3">3. Vote Counting: Synchronous vs Asynchronous</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Synchronous <code>UPDATE posts SET score = score + 1</code></th>
+<th>Async batched (chosen)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Correct immediately</td>
+<td>Yes</td>
+<td>Within seconds</td>
+</tr>
+<tr>
+<td>Hot post behavior</td>
+<td>Row lock contention, thousands of updates/s on one row</td>
+<td>One batched update per second per post</td>
+</tr>
+<tr>
+<td>Abuse handling</td>
+<td>Hard to filter before counting</td>
+<td>Consumers filter suspicious votes before applying</td>
+</tr>
+<tr>
+<td>Failure</td>
+<td>Vote fails if DB is slow</td>
+<td>Vote is durable in Kafka; score catches up</td>
+</tr>
+</tbody></table>
+<p>The user&#39;s own vote is stored synchronously (so &quot;did I vote&quot; is accurate), and the client shows it immediately; only the public score is eventually consistent. Reddit also fuzzes displayed vote counts slightly, which hides small inconsistencies and makes vote manipulation harder to measure.</p>
+<h2 id="section-4">4. Comment Tree Storage</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Fetch a thread</th>
+<th>Insert</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Adjacency list (<code>parent_id</code> only)</td>
+<td>Recursive query</td>
+<td>Cheap</td>
+<td>Slow for deep trees</td>
+</tr>
+<tr>
+<td><strong>Materialized path (chosen)</strong></td>
+<td>Prefix scan, sorted</td>
+<td>Cheap (compute path from parent)</td>
+<td>Easy subtree fetch and pagination</td>
+</tr>
+<tr>
+<td>Nested sets</td>
+<td>Range scan</td>
+<td>Expensive (renumbering)</td>
+<td>Bad for write-heavy threads</td>
+</tr>
+<tr>
+<td>Graph database</td>
+<td>Traversal</td>
+<td>Cheap</td>
+<td>Extra system for a simple tree</td>
+</tr>
+<tr>
+<td>Document per thread</td>
+<td>One read</td>
+<td>Rewrite the document on every comment</td>
+<td>Hot threads become write bottlenecks</td>
+</tr>
+</tbody></table>
+<p>Sharding by <code>post_id</code> keeps a thread on one shard, and trees are cached per (post, sort), so the hot-shard risk of viral threads is absorbed by the cache.</p>
+<h2 id="section-5">5. Ranking: Formula vs Machine Learning</h2>
 <ul>
-<li>Natural representation</li>
-<li>Efficient queries with indexes</li>
-<li>10-level depth limit acceptable</li>
+<li><strong>Formula (chosen for subreddit listings):</strong> hot = log10(score) + age term. Transparent to moderators and users, cheap to compute, and respects the community&#39;s votes.</li>
+<li><strong>ML-ranked home feed:</strong> better personalization and discovery, but less transparent and more expensive. A reasonable middle ground is formula-ranked subreddit listings with a lightly personalized home feed (reordering and adding recommended communities).</li>
+<li><strong>Comment sorting:</strong> &quot;Best&quot; uses the Wilson score lower bound, which handles small sample sizes better than raw ratios.</li>
 </ul>
-<h3 id="section-3">3. Ranking: Pre-computed vs On-demand</h3>
-<h4>Pre-computed (Chosen)</h4>
-<p><strong>Pros</strong>: Fast reads, consistent results
-<strong>Cons</strong>: Storage overhead, update lag</p>
-<h4>On-demand</h4>
-<p><strong>Pros</strong>: Always fresh, no storage
-<strong>Cons</strong>: Slow reads, high CPU</p>
-<p><strong>Decision</strong>: Pre-computed with 5-minute cache</p>
+<h2 id="section-6">6. Consistency</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Level</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Posts, comments, mod actions, bans</td>
+<td>Strong (primary writes, read-your-writes)</td>
+<td>Users expect their post or removal to apply immediately</td>
+</tr>
+<tr>
+<td>User&#39;s own votes</td>
+<td>Strong</td>
+<td>Prevents double-voting and UI confusion</td>
+</tr>
+<tr>
+<td>Scores, karma, listings</td>
+<td>Eventual (seconds)</td>
+<td>Tolerable and far cheaper</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Eventual (seconds to minutes)</td>
+<td>Not on the critical path</td>
+</tr>
+<tr>
+<td>Subscriber counts</td>
+<td>Approximate</td>
+<td>Display only</td>
+</tr>
+</tbody></table>
+<h2 id="section-7">7. Caching Logged-Out Traffic</h2>
 <ul>
-<li>Fast feed generation</li>
-<li>Acceptable staleness</li>
-<li>Batch recomputation</li>
+<li><strong>CDN with 30-60 s TTL (chosen):</strong> absorbs most anonymous traffic; pages are slightly stale.</li>
+<li><strong>No CDN for HTML:</strong> always fresh but requires a much larger origin.</li>
+<li><strong>Trade-off:</strong> logged-out users might see a removed post for up to a minute; moderators&#39; removals trigger targeted CDN purges for the thread URL to shorten this.</li>
 </ul>
-<h3 id="section-4">4. Database: SQL vs NoSQL</h3>
-<h4>PostgreSQL (Chosen)</h4>
-<p><strong>Pros</strong>: ACID, complex queries, mature
-<strong>Cons</strong>: Vertical scaling limits</p>
-<h4>NoSQL (Cassandra)</h4>
-<p><strong>Pros</strong>: Horizontal scaling, high writes
-<strong>Cons</strong>: Limited queries, eventual consistency</p>
-<p><strong>Decision</strong>: PostgreSQL with sharding</p>
+<h2 id="section-8">8. Monolith vs Services</h2>
+<p>Reddit historically ran a large Python monolith on a shared object model and migrated to services. The trade-off:</p>
 <ul>
-<li>Complex queries needed (threaded comments)</li>
-<li>ACID for vote integrity</li>
-<li>Sharding provides horizontal scaling</li>
+<li><strong>Monolith:</strong> fast development early, shared caching layer, but deployments and scaling are coupled.</li>
+<li><strong>Services (chosen now):</strong> votes, comments, listings and media scale independently; teams deploy separately. Cost: network hops and the need for an event bus (Kafka) to keep derived views consistent.</li>
 </ul>
-<h3 id="section-5">5. Moderation: Automated vs Manual</h3>
-<h4>Hybrid (Chosen)</h4>
-<p><strong>Pros</strong>: Scalable + accurate
-<strong>Cons</strong>: Complex implementation</p>
-<p><strong>Decision</strong>: AutoModerator + human moderators</p>
+<h2 id="section-9">9. Storage Engine for Comments at Larger Scale</h2>
 <ul>
-<li>Automated rules for common cases</li>
-<li>Human review for edge cases</li>
-<li>Community-driven moderation</li>
+<li><strong>PostgreSQL sharded (chosen):</strong> rich queries, transactions, mature tooling.</li>
+<li><strong>Cassandra:</strong> better write scalability and multi-region replication for very high comment rates, but weaker querying and no transactions. Worth switching when comment write rates or multi-region requirements outgrow PostgreSQL shards.</li>
 </ul>
-<h2 id="section-6">Alternative Architectures</h2>
-<h3 id="section-7">Monolith vs Microservices</h3>
-<h4>Microservices (Chosen)</h4>
-<p><strong>Pros</strong>: Independent scaling, fault isolation
-<strong>Cons</strong>: Operational complexity</p>
-<p><strong>Decision</strong>: Microservices for scalability</p>
+<h2 id="section-10">Alternatives Worth Mentioning</h2>
 <ul>
-<li>Post, Comment, Vote, Subreddit services</li>
-<li>Independent scaling per service</li>
+<li><strong>Event sourcing for votes:</strong> store every vote event and derive scores; excellent auditability and abuse analysis, at the cost of more storage. The design already approximates this with Kafka plus a per-user vote table.</li>
+<li><strong>Real-time push of new comments via WebSockets:</strong> nicer for live threads, but costly for millions of idle readers; polling for &quot;new comments&quot; on active threads is cheaper.</li>
 </ul>
-<h3 id="section-8">Caching: Aggressive vs Conservative</h3>
-<h4>Aggressive (Chosen)</h4>
-<p><strong>Pros</strong>: Better performance, lower database load
-<strong>Cons</strong>: Higher cache cost, stale data</p>
-<p><strong>Decision</strong>: Aggressive caching (90%+ hit rate)</p>
+<h2 id="section-11">Interview Talking Points</h2>
 <ul>
-<li>5TB Redis cluster</li>
-<li>Multi-level caching</li>
-<li>Read-heavy workload (100:1)</li>
+<li>Pull-based home feeds fit a graph of users following a few huge communities.</li>
+<li>Precompute listings in Redis sorted sets, bounded to the top 1,000 and rebuildable.</li>
+<li>Batch votes asynchronously by <code>thing_id</code>; store the user&#39;s own vote synchronously.</li>
+<li>Materialized paths + post-sharded comments + cached trees handle threads.</li>
+<li>Use transparent formula ranking for communities and Wilson score for comments.</li>
+<li>Cache logged-out pages at the CDN and purge on moderator removals.</li>
 </ul>
-<p>This analysis provides the foundation for Reddit&#39;s architecture decisions.</p>
+
+
 
       </article>
 
@@ -183,19 +352,36 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Core Decisions</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Voting System: Real-time vs Eventual Consistency</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Comment Storage: Nested vs Flat</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Ranking: Pre-computed vs On-demand</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Database: SQL vs NoSQL</a>
-<a href="#section-5" class="toc-link toc-link--sub">5. Moderation: Automated vs Manual</a>
-<a href="#section-6" class="toc-link ">Alternative Architectures</a>
-<a href="#section-7" class="toc-link toc-link--sub">Monolith vs Microservices</a>
-<a href="#section-8" class="toc-link toc-link--sub">Caching: Aggressive vs Conservative</a>
+        <a href="#section-0" class="toc-link ">Summary</a>
+<a href="#section-1" class="toc-link ">1. Home Feed: Pull vs Push</a>
+<a href="#section-2" class="toc-link ">2. Precomputed Listings vs On-Demand Queries</a>
+<a href="#section-3" class="toc-link ">3. Vote Counting: Synchronous vs Asynchronous</a>
+<a href="#section-4" class="toc-link ">4. Comment Tree Storage</a>
+<a href="#section-5" class="toc-link ">5. Ranking: Formula vs Machine Learning</a>
+<a href="#section-6" class="toc-link ">6. Consistency</a>
+<a href="#section-7" class="toc-link ">7. Caching Logged-Out Traffic</a>
+<a href="#section-8" class="toc-link ">8. Monolith vs Services</a>
+<a href="#section-9" class="toc-link ">9. Storage Engine for Comments at Larger Scale</a>
+<a href="#section-10" class="toc-link ">Alternatives Worth Mentioning</a>
+<a href="#section-11" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

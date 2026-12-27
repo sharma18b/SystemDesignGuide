@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Cache</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,168 +100,181 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Cache - API Design</h1>
-<h2 id="section-0">HTTP Caching API</h2>
-<h3 id="section-1">Cache Request Headers</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">GET</span> <span class="hljs-string">/api/resource</span> <span class="hljs-meta">HTTP/1.1</span>
-<span class="hljs-attribute">Host</span><span class="hljs-punctuation">: </span>example.com
-<span class="hljs-attribute">Cache-Control</span><span class="hljs-punctuation">: </span>no-cache              # Bypass cache
-<span class="hljs-attribute">If-Modified-Since</span><span class="hljs-punctuation">: </span>Wed, 21 Oct 2024 07:28:00 GMT
-<span class="hljs-attribute">If-None-Match</span><span class="hljs-punctuation">: </span>&quot;686897696a7c876b7e&quot;  # ETag validation
-<span class="hljs-attribute">Accept-Encoding</span><span class="hljs-punctuation">: </span>gzip, br             # Compression support</code></pre></div><h3 id="section-2">Cache Response Headers</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">200</span> OK
-<span class="hljs-attribute">Cache-Control</span><span class="hljs-punctuation">: </span>public, max-age=3600, stale-while-revalidate=86400
-<span class="hljs-attribute">ETag</span><span class="hljs-punctuation">: </span>&quot;686897696a7c876b7e&quot;
-<span class="hljs-attribute">Last-Modified</span><span class="hljs-punctuation">: </span>Wed, 21 Oct 2024 07:28:00 GMT
-<span class="hljs-attribute">Age</span><span class="hljs-punctuation">: </span>120                              # Time in cache
-<span class="hljs-attribute">X-Cache</span><span class="hljs-punctuation">: </span>HIT                          # Cache status
-<span class="hljs-attribute">X-Cache-Node</span><span class="hljs-punctuation">: </span>cache-node-1
-<span class="hljs-attribute">Vary</span><span class="hljs-punctuation">: </span>Accept-Encoding, Accept-Language
-<span class="hljs-attribute">Content-Encoding</span><span class="hljs-punctuation">: </span>gzip</code></pre></div><h2 id="section-3">Cache Management API</h2>
-<h3 id="section-4">Purge Cache Entry</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">DELETE <span class="hljs-symbol">/cache/purge</span>
-<span class="hljs-params">Content-Type:</span> application<span class="hljs-symbol">/json</span>
+        <p>A web cache has two API surfaces. The <strong>data plane</strong> is plain HTTP: clients and origins communicate through standard caching headers, and the cache must interpret them correctly at ~1.16M requests/s (3.5M/s peak). The <strong>control plane</strong> is a management API for operators and origin owners: purging, configuring cache rules, warming, and reading statistics.</p>
+<h2 id="section-0">Data Plane: HTTP Caching Semantics</h2>
+<h3 id="section-1">Request headers the cache honors</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-keyword">GET</span> <span class="hljs-string">/products/42</span> <span class="hljs-meta">HTTP/1.1</span>
+<span class="hljs-attribute">Host</span><span class="hljs-punctuation">: </span>shop.example.com
+<span class="hljs-attribute">Accept-Encoding</span><span class="hljs-punctuation">: </span>br, gzip
+<span class="hljs-attribute">Accept-Language</span><span class="hljs-punctuation">: </span>en-US
+<span class="hljs-attribute">If-None-Match</span><span class="hljs-punctuation">: </span>&quot;a7c876b7e&quot;            # revalidation with an ETag
+<span class="hljs-attribute">If-Modified-Since</span><span class="hljs-punctuation">: </span>Tue, 06 Jan 2026 07:28:00 GMT
+<span class="hljs-attribute">Cache-Control</span><span class="hljs-punctuation">: </span>no-cache               # client asks the cache to revalidate first</code></pre></div><h3 id="section-2">Response headers the origin sends</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">200</span> OK
+<span class="hljs-attribute">Cache-Control</span><span class="hljs-punctuation">: </span>public, max-age=300, s-maxage=3600, stale-while-revalidate=60, stale-if-error=86400
+<span class="hljs-attribute">ETag</span><span class="hljs-punctuation">: </span>&quot;a7c876b7e&quot;
+<span class="hljs-attribute">Last-Modified</span><span class="hljs-punctuation">: </span>Tue, 06 Jan 2026 07:28:00 GMT
+<span class="hljs-attribute">Vary</span><span class="hljs-punctuation">: </span>Accept-Encoding
+<span class="hljs-attribute">Surrogate-Key</span><span class="hljs-punctuation">: </span>product-42 category-shoes     # tags for purge
+<span class="hljs-attribute">Content-Encoding</span><span class="hljs-punctuation">: </span>br</code></pre></div><h3 id="section-3">What each directive means for the cache</h3>
+<table>
+<thead>
+<tr>
+<th>Directive</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>max-age=N</code></td>
+<td>Fresh for N seconds (browsers and shared caches)</td>
+</tr>
+<tr>
+<td><code>s-maxage=N</code></td>
+<td>Overrides <code>max-age</code> for shared caches like this one</td>
+</tr>
+<tr>
+<td><code>no-cache</code></td>
+<td>May store, but must revalidate with the origin before every use</td>
+</tr>
+<tr>
+<td><code>no-store</code></td>
+<td>Must not store at all (sensitive data)</td>
+</tr>
+<tr>
+<td><code>private</code></td>
+<td>Only the browser may cache it; a shared cache must not</td>
+</tr>
+<tr>
+<td><code>stale-while-revalidate=N</code></td>
+<td>Serve stale for up to N s while refreshing in the background</td>
+</tr>
+<tr>
+<td><code>stale-if-error=N</code></td>
+<td>Serve stale for up to N s if the origin errors or times out</td>
+</tr>
+<tr>
+<td><code>Vary: X</code></td>
+<td>The cache key must include request header X</td>
+</tr>
+</tbody></table>
+<h3 id="section-4">Response headers the cache adds</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-attribute">Age</span><span class="hljs-punctuation">: </span>120                       # seconds since the response was fetched or revalidated
+<span class="hljs-attribute">X-Cache</span><span class="hljs-punctuation">: </span>HIT                   # HIT | MISS | STALE | REVALIDATED | BYPASS
+<span class="hljs-attribute">X-Cache-Node</span><span class="hljs-punctuation">: </span>cache-use1-17
+<span class="hljs-attribute">Server-Timing</span><span class="hljs-punctuation">: </span>cache;desc=&quot;hit-ram&quot;, origin;dur=0</code></pre></div><p>These are invaluable for debugging and for clients measuring cache behavior.</p>
+<h3 id="section-5">Conditional revalidation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"># Cache → origin, when a stored response is stale
+GET /products/42
+<span class="hljs-attribute">If-None-Match</span><span class="hljs-punctuation">: </span>&quot;a7c876b7e&quot;
 
-{
-  <span class="hljs-string">&quot;urls&quot;</span>: [
-    <span class="hljs-string">&quot;https://example.com/page.html&quot;</span>,
-    <span class="hljs-string">&quot;https://example.com/api/data&quot;</span>
-  ]
-}
+# Origin → cache (no body sent)
+<span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">304</span> Not Modified
+<span class="hljs-attribute">Cache-Control</span><span class="hljs-punctuation">: </span>public, s-maxage=3600
+<span class="hljs-attribute">ETag</span><span class="hljs-punctuation">: </span>&quot;a7c876b7e&quot;</code></pre></div><p>A 304 refreshes the stored entry&#39;s freshness without re-downloading the body. For large objects this saves most of the origin bandwidth that would otherwise be spent on expired-but-unchanged content.</p>
+<h3 id="section-6">Range requests</h3>
+<p><code>Range: bytes=0-1048575</code> for large files and video; the cache stores the full object (or fixed-size chunks, for example 1 MB) and serves ranges from it, so many partial requests do not each go to the origin.</p>
+<h2 id="section-7">Control Plane: Management API</h2>
+<p>All management endpoints require authentication (API keys scoped per customer or per origin) and are rate-limited.</p>
+<h3 id="section-8">Purge by URL</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/purge
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
 
-<span class="hljs-params">Response:</span> <span class="hljs-number">200</span> OK
-{
-  <span class="hljs-string">&quot;purged&quot;</span>: <span class="hljs-number">2</span>,
-  <span class="hljs-string">&quot;failed&quot;</span>: <span class="hljs-number">0</span>,
-  <span class="hljs-string">&quot;nodes_updated&quot;</span>: <span class="hljs-number">100</span>
-}</code></pre></div><h3 id="section-5">Purge by Pattern</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">DELETE /cache/purge/<span class="hljs-selector-tag">pattern</span>
-{
-  &quot;<span class="hljs-selector-tag">pattern</span>&quot;: <span class="hljs-string">&quot;/api/users/*&quot;</span>,
-  <span class="hljs-string">&quot;method&quot;</span>: <span class="hljs-string">&quot;GET&quot;</span>
-}
+{&quot;urls&quot;: [&quot;https://shop.example.com/products/42&quot;, &quot;https://shop.example.com/products/43&quot;]}
 
-Response: <span class="hljs-number">200</span> OK
+202 Accepted
+{&quot;purge_id&quot;: &quot;pg_8812&quot;, &quot;status&quot;: &quot;in_progress&quot;, &quot;estimated_seconds&quot;: 3}</code></pre></div><h3 id="section-9">Purge by tag or prefix</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/purge
+{&quot;tags&quot;: [&quot;product-42&quot;]}                 # every object with Surrogate-Key product-42
+
+POST /v1/purge
+{&quot;prefix&quot;: &quot;https://shop.example.com/static/v2/&quot;}</code></pre></div><ul>
+<li><strong>Tag purges</strong> are the most useful: one product update invalidates the product page, category pages and API responses that include it.</li>
+<li><strong>Soft purge</strong> (<code>&quot;mode&quot;: &quot;soft&quot;</code>) marks objects stale instead of deleting them, so they can still be served under <code>stale-if-error</code> and revalidated with a cheap 304.</li>
+</ul>
+<h3 id="section-10">Purge status</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/purge/pg_8812
+200 OK
+{&quot;purge_id&quot;: &quot;pg_8812&quot;, &quot;status&quot;: &quot;complete&quot;, &quot;nodes_acked&quot;: 100, &quot;nodes_total&quot;: 100, &quot;duration_ms&quot;: 1840}</code></pre></div><p>Purges are asynchronous because they must reach every node; the status endpoint lets deploy pipelines wait for completion before announcing a release.</p>
+<h3 id="section-11">Cache rules</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PUT /v1/origins/shop.example.com/rules
 {
-  &quot;purged&quot;: <span class="hljs-number">1523</span>,
-  <span class="hljs-string">&quot;pattern&quot;</span>: <span class="hljs-string">&quot;/api/users/*&quot;</span>
-}</code></pre></div><h3 id="section-6">Purge by Tag</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">DELETE <span class="hljs-keyword">/cache/</span>purge/<span class="hljs-title class_">tag</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;tags&quot;</span>: [<span class="hljs-string">&quot;product:123&quot;</span>, <span class="hljs-string">&quot;category:electronics&quot;</span>]
-<span class="hljs-punctuation">}</span>
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;purged&quot;</span>: <span class="hljs-number">45</span>,
-  <span class="hljs-string">&quot;tags&quot;</span>: [<span class="hljs-string">&quot;product:123&quot;</span>, <span class="hljs-string">&quot;category:electronics&quot;</span>]
-<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-7">Purge All</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">DELETE <span class="hljs-keyword">/cache/</span>purge/all
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;purged&quot;</span>: <span class="hljs-number">1000000</span>,
-  <span class="hljs-string">&quot;message&quot;</span>: <span class="hljs-string">&quot;All cache entries purged&quot;</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-8">Cache Statistics API</h2>
-<h3 id="section-9">Get Cache Stats</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-keyword">/cache/</span>stats
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;total_requests&quot;</span>: <span class="hljs-number">1000000000</span>,
-  <span class="hljs-string">&quot;cache_hits&quot;</span>: <span class="hljs-number">900000000</span>,
-  <span class="hljs-string">&quot;cache_misses&quot;</span>: <span class="hljs-number">100000000</span>,
-  <span class="hljs-string">&quot;hit_rate&quot;</span>: <span class="hljs-number">0.90</span>,
-  <span class="hljs-string">&quot;total_size_bytes&quot;</span>: <span class="hljs-number">1099511627776</span>,
-  <span class="hljs-string">&quot;entry_count&quot;</span>: <span class="hljs-number">5000000</span>,
-  <span class="hljs-string">&quot;eviction_count&quot;</span>: <span class="hljs-number">500000</span>,
-  <span class="hljs-string">&quot;avg_latency_ms&quot;</span>: <span class="hljs-number">1.5</span>,
-  <span class="hljs-string">&quot;p99_latency_ms&quot;</span>: <span class="hljs-number">5.0</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-10">Get Node Stats</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-keyword">/cache/</span>nodes/<span class="hljs-punctuation">{</span>node_id<span class="hljs-punctuation">}</span>/stats
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;node_id&quot;</span>: <span class="hljs-string">&quot;cache-node-1&quot;</span>,
-  <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;healthy&quot;</span>,
-  <span class="hljs-string">&quot;cpu_usage&quot;</span>: <span class="hljs-number">0.45</span>,
-  <span class="hljs-string">&quot;memory_usage&quot;</span>: <span class="hljs-number">0.80</span>,
-  <span class="hljs-string">&quot;disk_usage&quot;</span>: <span class="hljs-number">0.65</span>,
-  <span class="hljs-string">&quot;requests_per_sec&quot;</span>: <span class="hljs-number">10000</span>,
-  <span class="hljs-string">&quot;hit_rate&quot;</span>: <span class="hljs-number">0.92</span>,
-  <span class="hljs-string">&quot;connections&quot;</span>: <span class="hljs-number">50000</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-11">Cache Warming API</h2>
-<h3 id="section-12">Warm Cache</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST <span class="hljs-keyword">/cache/</span><span class="hljs-title class_">warm</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;urls&quot;</span>: [
-    <span class="hljs-string">&quot;https://example.com/popular-page.html&quot;</span>,
-    <span class="hljs-string">&quot;https://example.com/api/trending&quot;</span>
+  &quot;rules&quot;: [
+    {&quot;match&quot;: {&quot;path_prefix&quot;: &quot;/static/&quot;}, &quot;ttl&quot;: 31536000, &quot;ignore_query&quot;: true},
+    {&quot;match&quot;: {&quot;path_prefix&quot;: &quot;/api/&quot;}, &quot;ttl&quot;: 30, &quot;cache_key&quot;: {&quot;query&quot;: [&quot;page&quot;, &quot;sort&quot;], &quot;headers&quot;: [&quot;Accept-Language&quot;]}},
+    {&quot;match&quot;: {&quot;cookie_present&quot;: &quot;session&quot;}, &quot;action&quot;: &quot;bypass&quot;}
   ],
-  <span class="hljs-string">&quot;priority&quot;</span>: <span class="hljs-string">&quot;high&quot;</span>
-<span class="hljs-punctuation">}</span>
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">202</span> <span class="hljs-title class_">Accepted</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;job_id&quot;</span>: <span class="hljs-string">&quot;warm-job-123&quot;</span>,
-  <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;in_progress&quot;</span>,
-  <span class="hljs-string">&quot;urls_queued&quot;</span>: <span class="hljs-number">2</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-13">Check Warming Status</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-keyword">/cache/</span>warm/<span class="hljs-punctuation">{</span>job_id<span class="hljs-punctuation">}</span>
-<span class="hljs-symbol">
-Response:</span> <span class="hljs-number">200</span> <span class="hljs-title class_">OK</span>
-<span class="hljs-punctuation">{</span>
-  <span class="hljs-string">&quot;job_id&quot;</span>: <span class="hljs-string">&quot;warm-job-123&quot;</span>,
-  <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;completed&quot;</span>,
-  <span class="hljs-string">&quot;urls_processed&quot;</span>: <span class="hljs-number">2</span>,
-  <span class="hljs-string">&quot;urls_failed&quot;</span>: <span class="hljs-number">0</span>,
-  <span class="hljs-string">&quot;duration_ms&quot;</span>: <span class="hljs-number">1500</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-14">Cache Configuration API</h2>
-<h3 id="section-15">Update Cache Config</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">PUT <span class="hljs-symbol">/cache/config</span>
-{
-  <span class="hljs-string">&quot;max_size_bytes&quot;</span>: <span class="hljs-number">137438953472</span>,
-  <span class="hljs-string">&quot;default_ttl&quot;</span>: <span class="hljs-number">3600</span>,
-  <span class="hljs-string">&quot;eviction_policy&quot;</span>: <span class="hljs-string">&quot;LRU&quot;</span>,
-  <span class="hljs-string">&quot;compression_enabled&quot;</span>: <span class="hljs-literal">true</span>,
-  <span class="hljs-string">&quot;compression_algorithm&quot;</span>: <span class="hljs-string">&quot;brotli&quot;</span>
-}
+  &quot;default_ttl&quot;: 300,
+  &quot;respect_origin_headers&quot;: true
+}</code></pre></div><ul>
+<li>Rules are validated (no rule may cache responses that set cookies by default), versioned, and rolled out gradually to nodes with automatic rollback.</li>
+<li><strong>Cache key normalization</strong> (ignoring marketing query parameters like <code>utm_source</code>, sorting query parameters) is one of the biggest hit-rate levers.</li>
+</ul>
+<h3 id="section-12">Cache warming</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/warm
+{&quot;urls&quot;: [&quot;https://shop.example.com/&quot;, &quot;https://shop.example.com/sale&quot;], &quot;regions&quot;: [&quot;us-east&quot;, &quot;eu-west&quot;]}</code></pre></div><p>Used before launches or after purging a popular page, so the first users do not all miss at once.</p>
+<h3 id="section-13">Inspecting an object</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/objects?url=https://shop.example.com/products/42
+200 OK
+{&quot;cached&quot;: true, &quot;node&quot;: &quot;cache-use1-17&quot;, &quot;tier&quot;: &quot;ram&quot;, &quot;size&quot;: 18432,
+ &quot;age_s&quot;: 120, &quot;ttl_remaining_s&quot;: 3480, &quot;etag&quot;: &quot;a7c876b7e&quot;, &quot;tags&quot;: [&quot;product-42&quot;, &quot;category-shoes&quot;]}</code></pre></div><h3 id="section-14">Statistics</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/stats?origin=shop.example.com&amp;window=1h
+200 OK
+{&quot;requests&quot;: 41000000, &quot;hit_ratio&quot;: 0.91, &quot;byte_hit_ratio&quot;: 0.96,
+ &quot;origin_requests&quot;: 3690000, &quot;p50_ms&quot;: 2, &quot;p99_ms&quot;: 18,
+ &quot;top_miss_urls&quot;: [&quot;/api/cart&quot;, &quot;/search?q=...&quot;]}</code></pre></div><p>Request hit ratio and <strong>byte</strong> hit ratio are reported separately: large objects dominate bandwidth, small ones dominate request counts.</p>
+<h2 id="section-15">Error Handling</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Cache behavior</th>
+<th>Status to client</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Origin timeout, stale copy available</td>
+<td>Serve stale (<code>stale-if-error</code>)</td>
+<td>200 with <code>X-Cache: STALE</code></td>
+</tr>
+<tr>
+<td>Origin timeout, nothing cached</td>
+<td>Fail after timeout (with coalescing)</td>
+<td>504 Gateway Timeout</td>
+</tr>
+<tr>
+<td>Origin 5xx</td>
+<td>Do not cache (or cache briefly, 1-5 s, to protect the origin)</td>
+<td>502/503</td>
+</tr>
+<tr>
+<td>Origin 404</td>
+<td>Cache briefly (negative caching, e.g. 60 s)</td>
+<td>404</td>
+</tr>
+<tr>
+<td>Request too large / invalid</td>
+<td>Reject at the edge</td>
+<td>400/413</td>
+</tr>
+</tbody></table>
+<h2 id="section-16">Security Considerations in the API</h2>
+<ul>
+<li>Never cache responses with <code>Set-Cookie</code> or <code>Authorization</code>-dependent content unless explicitly configured.</li>
+<li>Include <code>Host</code> in the cache key; normalize it to prevent cache poisoning through unexpected host headers.</li>
+<li>Strip or ignore unkeyed headers that can alter responses (for example, <code>X-Forwarded-Host</code>) unless they are part of the key.</li>
+<li>Management API calls are audited (who purged what, when).</li>
+</ul>
+<h2 id="section-17">Interview Talking Points</h2>
+<ul>
+<li>The data plane is standard HTTP; correct handling of <code>Cache-Control</code>, <code>ETag</code>, <code>Vary</code> and conditional requests is the core of the API.</li>
+<li><code>stale-while-revalidate</code> and <code>stale-if-error</code> keep latency low and protect against origin outages.</li>
+<li>Purge by URL, prefix and especially tags; offer soft purge and a status endpoint for deploy pipelines.</li>
+<li>Cache key normalization and per-path rules raise hit rates the most.</li>
+<li>Report request and byte hit ratios separately; negative-cache 404s briefly; never cache personalized responses by accident.</li>
+</ul>
 
-<span class="hljs-params">Response:</span> <span class="hljs-number">200</span> OK
-{
-  <span class="hljs-string">&quot;message&quot;</span>: <span class="hljs-string">&quot;Configuration updated&quot;</span>,
-  <span class="hljs-string">&quot;restart_required&quot;</span>: <span class="hljs-literal">false</span>
-}</code></pre></div><h3 id="section-16">Get Cache Config</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-built_in">GET</span> /cache<span class="hljs-built_in">/config
-</span>
-Response: 200 OK
-{
-  <span class="hljs-string">&quot;max_size_bytes&quot;</span>: 137438953472,
-  <span class="hljs-string">&quot;default_ttl&quot;</span>: 3600,
-  <span class="hljs-string">&quot;eviction_policy&quot;</span>: <span class="hljs-string">&quot;LRU&quot;</span>,
-  <span class="hljs-string">&quot;compression_enabled&quot;</span>: <span class="hljs-literal">true</span>,
-  <span class="hljs-string">&quot;compression_algorithm&quot;</span>: <span class="hljs-string">&quot;brotli&quot;</span>,
-  <span class="hljs-string">&quot;max_entry_size&quot;</span>: 10485760
-}</code></pre></div><h2 id="section-17">Health Check API</h2>
-<h3 id="section-18">Health Check</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-built_in">GET</span> <span class="hljs-built_in">/health
-</span>
-Response: 200 OK
-{
-  <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;healthy&quot;</span>,
-  <span class="hljs-string">&quot;cache_available&quot;</span>: <span class="hljs-literal">true</span>,
-  <span class="hljs-string">&quot;origin_reachable&quot;</span>: <span class="hljs-literal">true</span>,
-  <span class="hljs-string">&quot;disk_space_available&quot;</span>: <span class="hljs-literal">true</span>,
-  <span class="hljs-string">&quot;memory_available&quot;</span>: <span class="hljs-literal">true</span>
-}</code></pre></div><h3 id="section-19">Readiness Check</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">GET <span class="hljs-symbol">/ready</span>
 
-<span class="hljs-params">Response:</span> <span class="hljs-number">200</span> OK
-{
-  <span class="hljs-string">&quot;ready&quot;</span>: <span class="hljs-literal">true</span>,
-  <span class="hljs-string">&quot;cache_loaded&quot;</span>: <span class="hljs-literal">true</span>,
-  <span class="hljs-string">&quot;connections_available&quot;</span>: <span class="hljs-literal">true</span>
-}</code></pre></div><p>This API design provides comprehensive control and monitoring capabilities for the distributed web caching system.</p>
 
       </article>
 
@@ -260,30 +288,42 @@ Response: 200 OK
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">HTTP Caching API</a>
-<a href="#section-1" class="toc-link toc-link--sub">Cache Request Headers</a>
-<a href="#section-2" class="toc-link toc-link--sub">Cache Response Headers</a>
-<a href="#section-3" class="toc-link ">Cache Management API</a>
-<a href="#section-4" class="toc-link toc-link--sub">Purge Cache Entry</a>
-<a href="#section-5" class="toc-link toc-link--sub">Purge by Pattern</a>
-<a href="#section-6" class="toc-link toc-link--sub">Purge by Tag</a>
-<a href="#section-7" class="toc-link toc-link--sub">Purge All</a>
-<a href="#section-8" class="toc-link ">Cache Statistics API</a>
-<a href="#section-9" class="toc-link toc-link--sub">Get Cache Stats</a>
-<a href="#section-10" class="toc-link toc-link--sub">Get Node Stats</a>
-<a href="#section-11" class="toc-link ">Cache Warming API</a>
-<a href="#section-12" class="toc-link toc-link--sub">Warm Cache</a>
-<a href="#section-13" class="toc-link toc-link--sub">Check Warming Status</a>
-<a href="#section-14" class="toc-link ">Cache Configuration API</a>
-<a href="#section-15" class="toc-link toc-link--sub">Update Cache Config</a>
-<a href="#section-16" class="toc-link toc-link--sub">Get Cache Config</a>
-<a href="#section-17" class="toc-link ">Health Check API</a>
-<a href="#section-18" class="toc-link toc-link--sub">Health Check</a>
-<a href="#section-19" class="toc-link toc-link--sub">Readiness Check</a>
+        <a href="#section-0" class="toc-link ">Data Plane: HTTP Caching Semantics</a>
+<a href="#section-1" class="toc-link toc-link--sub">Request headers the cache honors</a>
+<a href="#section-2" class="toc-link toc-link--sub">Response headers the origin sends</a>
+<a href="#section-3" class="toc-link toc-link--sub">What each directive means for the cache</a>
+<a href="#section-4" class="toc-link toc-link--sub">Response headers the cache adds</a>
+<a href="#section-5" class="toc-link toc-link--sub">Conditional revalidation</a>
+<a href="#section-6" class="toc-link toc-link--sub">Range requests</a>
+<a href="#section-7" class="toc-link ">Control Plane: Management API</a>
+<a href="#section-8" class="toc-link toc-link--sub">Purge by URL</a>
+<a href="#section-9" class="toc-link toc-link--sub">Purge by tag or prefix</a>
+<a href="#section-10" class="toc-link toc-link--sub">Purge status</a>
+<a href="#section-11" class="toc-link toc-link--sub">Cache rules</a>
+<a href="#section-12" class="toc-link toc-link--sub">Cache warming</a>
+<a href="#section-13" class="toc-link toc-link--sub">Inspecting an object</a>
+<a href="#section-14" class="toc-link toc-link--sub">Statistics</a>
+<a href="#section-15" class="toc-link ">Error Handling</a>
+<a href="#section-16" class="toc-link ">Security Considerations in the API</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

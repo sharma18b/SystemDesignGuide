@@ -1,0 +1,152 @@
+{
+  "slug": "youtube-netflix",
+  "title": "Design YouTube / Netflix",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "500 hours of video are uploaded every minute. How many hours is that per day?",
+      "answer": 720000,
+      "tolerance": 0.05,
+      "unit": "hours/day",
+      "explain": "500 × 60 × 24 = 720,000 hours/day of new video."
+    },
+    {
+      "id": "q2",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "Viewers watch about 670M hours of video per day at an average of 2 Mbps. Roughly how much data is delivered per day (in PB)?",
+      "answer": 600,
+      "tolerance": 0.2,
+      "unit": "PB/day",
+      "explain": "670M h × 3,600 s × 2 Mb/s ≈ 4.8 × 10^18 bits ≈ 600 PB/day. That averages ~56 Tbps (~7 TB/s), rising to ~25 TB/s at the evening peak of ~100M concurrent streams. This is why CDN offload is essential."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "What is adaptive bitrate (ABR) streaming?",
+      "options": [
+        "Sending the highest quality always",
+        "The video is encoded at multiple bitrates and split into short segments, and the player switches renditions per segment based on measured bandwidth",
+        "Compressing video on the client",
+        "Streaming over UDP only"
+      ],
+      "answer": 1,
+      "explain": "HLS and DASH publish a manifest listing renditions; the player picks a rendition per 2–10 s segment, trading quality for smooth playback when bandwidth drops."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Why is transcoding done as a parallel job graph rather than one long process per video?",
+      "options": [
+        "Videos must be cut into pieces for copyright",
+        "Splitting into chunks and renditions lets many workers encode in parallel, cutting time-to-publish and allowing retries per chunk",
+        "Encoders only support short files",
+        "It reduces storage"
+      ],
+      "answer": 1,
+      "explain": "A DAG of tasks (split → encode per chunk per rendition → package → thumbnails) parallelizes well and isolates failures."
+    },
+    {
+      "id": "q5",
+      "type": "multi",
+      "section": "06-scaling-considerations",
+      "q": "Which strategies reduce origin load and egress cost? Select all that apply.",
+      "options": [
+        "Multi-tier CDN with high cache hit ratio",
+        "Pre-positioning popular titles in ISP-embedded caches during off-peak hours",
+        "Serving all segments directly from the origin object store",
+        "Efficient codecs (VP9/AV1/HEVC) for popular content"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Edge caching, overnight pre-positioning (as Netflix Open Connect does) and better codecs cut bytes from origin. Serving from origin does not scale."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "04-database-design",
+      "q": "Which store is a good fit for per-user watch history?",
+      "options": [
+        "A single relational table with global secondary indexes",
+        "A wide-column store partitioned by user_id with time-ordered clustering",
+        "The CDN",
+        "A spreadsheet export"
+      ],
+      "answer": 1,
+      "explain": "Watch history is append-heavy and read per user in time order, which is exactly the Cassandra/Bigtable access pattern."
+    },
+    {
+      "id": "q7",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Why are view counts usually approximate and updated asynchronously?",
+      "options": [
+        "Users do not care about views",
+        "Synchronous exact counting would create hot rows on viral videos; streaming aggregation with fraud filtering is cheaper and good enough",
+        "Counts are illegal to show",
+        "Databases cannot store large integers"
+      ],
+      "answer": 1,
+      "explain": "Views flow through a stream processor that de-duplicates and filters bots, then periodically updates counters."
+    },
+    {
+      "id": "q8",
+      "type": "mcq",
+      "section": "05-api-design",
+      "q": "What does the playback API return to start streaming?",
+      "options": [
+        "The full video file",
+        "A manifest URL (HLS/DASH) on a CDN, often signed, plus metadata and DRM license information",
+        "A WebSocket connection to the transcoder",
+        "Nothing; the client guesses the URL"
+      ],
+      "answer": 1,
+      "explain": "The client fetches a manifest from the CDN and then requests segments. Signed URLs and DRM protect premium content."
+    },
+    {
+      "id": "q9",
+      "type": "multi",
+      "section": "09-security-privacy",
+      "q": "Which mechanisms protect premium content? Select all that apply.",
+      "options": [
+        "DRM (Widevine, FairPlay, PlayReady) with license servers",
+        "Signed, expiring CDN URLs",
+        "Publicly listing original source (mezzanine) video files",
+        "Concurrent stream limits per account"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "DRM encrypts segments and controls keys, signed URLs block hotlinking, and stream limits curb account sharing. Original source uploads must never be public."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "A new episode of a hit show launches at midnight worldwide. How do you avoid melting the origin?",
+      "hints": [
+        "Think about predictable vs unpredictable spikes."
+      ],
+      "answer": "Because the launch is predictable, pre-transcode all renditions days ahead and pre-position segments in edge and ISP caches before release. Warm manifests and the first segments of each rendition, which are requested most.\n\nUse origin shielding so that misses from many edges collapse into one origin fetch, with request coalescing. Scale metadata and license services ahead of time. Optionally stagger client-side prefetch and use graceful degradation, such as capping the starting bitrate, so the CDN serves most bytes and the origin sees only a trickle."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "10-interview-tips",
+      "q": "What would you prioritize discussing for a YouTube design in a 45-minute interview?",
+      "hints": [
+        "Upload pipeline vs playback path."
+      ],
+      "answer": "Clarify scope (upload, transcode, playback; recommendations only at a high level). Spend most time on two flows: the upload and transcoding pipeline (resumable upload, object storage, a DAG of parallel encodes, packaging into HLS/DASH, metadata publish) and the playback path (manifest, ABR, multi-tier CDN, cache hit ratio, egress cost).\n\nBack the design with numbers: 720K hours uploaded per day and PBs of egress. Close with trade-offs (encode-on-upload vs on-demand, own CDN vs third-party) and approximate view counting."
+    }
+  ]
+}

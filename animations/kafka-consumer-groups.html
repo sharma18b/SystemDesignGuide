@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta name="robots" content="noindex, follow">
+<meta charset="UTF-8">
+<script src="/animations/anim-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Kafka Partitions and Consumer Groups — Interactive</title>
+<meta name="description" content="Add and remove consumers in a Kafka consumer group and watch partitions rebalance, per-key ordering hold within a partition, and consumer lag grow or shrink.">
+<link rel="canonical" href="https://learnsystemdesign.in/animations/kafka-consumer-groups.html">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a; color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex; justify-content: center; align-items: center;
+  min-height: 100vh; padding: 16px;
+}
+.container {
+  max-width: 700px; width: 100%; min-height: 430px;
+  background: #1e293b; border-radius: 12px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.header { text-align: center; }
+.header h2 { font-size: 12px; color: #94a3b8; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; }
+.header h1 { font-size: 18px; color: #f1f5f9; margin-top: 2px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; align-items: center; font-size: 12px; color: #94a3b8; }
+.toolbar button {
+  padding: 5px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0;
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.toolbar button:hover:not(:disabled) { background: #334155; }
+.toolbar button:disabled { opacity: .4; cursor: not-allowed; }
+.toolbar button:focus-visible, .toolbar input:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.toolbar input[type=range] { width: 80px; accent-color: #6366f1; }
+.toolbar b { color: #f1f5f9; font-variant-numeric: tabular-nums; }
+.board { display: grid; grid-template-columns: 1fr 150px; gap: 10px; flex: 1; min-height: 0; }
+.parts { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.part { display: grid; grid-template-columns: 8px 26px minmax(0,1fr) 50px; gap: 6px; align-items: center; font-size: 11px; }
+.part .pid { color: #94a3b8; font-weight: 600; }
+.log { display: flex; gap: 2px; height: 22px; align-items: center; overflow: hidden; background: #0f172a; border-radius: 5px; padding: 0 3px; border: 1px solid #334155; position: relative; }
+.msg { flex: 0 0 auto; height: 16px; min-width: 22px; padding: 0 3px; border-radius: 3px; font: 600 9px/16px ui-monospace, SFMono-Regular, Menlo, monospace; color: #0f172a; text-align: center; }
+.msg.done { opacity: .28; }
+.lag { text-align: right; font-variant-numeric: tabular-nums; color: #94a3b8; }
+.lag.high { color: #fbbf24; } .lag.crit { color: #ef4444; }
+.owner { width: 8px; height: 22px; border-radius: 3px; }
+.consumers { display: flex; flex-direction: column; gap: 5px; }
+.consumer { background: #0f172a; border: 1px solid #334155; border-left-width: 4px; border-radius: 6px; padding: 5px 7px; font-size: 11px; }
+.consumer .cn { font-weight: 700; color: #f1f5f9; }
+.consumer .cp { color: #94a3b8; font-size: 10px; }
+.consumer.idle { opacity: .55; border-style: dashed; }
+.banner { text-align: center; font-size: 12px; padding: 4px; border-radius: 6px; background: rgba(245,158,11,.12); color: #fcd34d; border: 1px solid rgba(245,158,11,.35); visibility: hidden; }
+.banner.on { visibility: visible; }
+.order { font-size: 11px; color: #94a3b8; text-align: center; }
+.order code { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: #e2e8f0; }
+@media (max-width: 560px) { .board { grid-template-columns: 1fr; } .consumers { flex-direction: row; flex-wrap: wrap; } .consumer { flex: 1 1 120px; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Event streaming</h2>
+    <h1>Kafka Partitions &amp; Consumer Groups</h1>
+  </div>
+  <div class="toolbar">
+    <button type="button" id="bAdd">+ Add consumer</button>
+    <button type="button" id="bRemove">− Remove consumer</button>
+    <label>Produce <input type="range" id="rate" min="1" max="8" value="4" aria-label="Messages produced per step"> <b id="rateV">4</b>/step</label>
+    <span>Each consumer handles <b>2</b>/step</span>
+  </div>
+  <div class="banner" id="banner" role="status">Rebalancing: consumption pauses while partitions are reassigned.</div>
+  <div class="board">
+    <div class="parts" id="parts"></div>
+    <div class="consumers" id="consumers"></div>
+  </div>
+  <div class="order" id="order"></div>
+</div>
+
+<script>
+const P = 6, CAP_PER_CONSUMER = 2;
+const KEYS = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8'];
+const KEY_COLORS = ['#a5b4fc', '#86efac', '#fcd34d', '#f9a8d4', '#67e8f9', '#fdba74', '#c4b5fd', '#bef264'];
+const C_COLORS = ['#6366f1', '#22c55e', '#f59e0b', '#ec4899', '#06b6d4', '#a855f7', '#ef4444', '#14b8a6'];
+let s, history = [];
+
+function hashKey(k) { let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % P; }
+function fresh() {
+  return { tick: 1, seq: 0, rate: 4, parts: Array.from({ length: P }, () => ({ log: [], committed: 0 })),
+           consumers: [0, 1], nextC: 2, assign: {}, rebalancing: 0, watchKey: 'u3',
+           text: 'Press play: the producer appends keyed messages; each partition is read by exactly one consumer in the group.' };
+}
+function assignRange() {
+  const a = {}; const n = s.consumers.length;
+  s.consumers.forEach(c => { a[c] = []; });
+  for (let p = 0; p < P; p++) a[s.consumers[p % n]].push(p); // round-robin assignment
+  s.assign = a;
+}
+function owner(p) { for (const c of s.consumers) if (s.assign[c] && s.assign[c].includes(p)) return c; return null; }
+function snap() { history.push(JSON.stringify(s)); if (history.length > 300) history.shift(); }
+function rnd(n) { s.tick = (Math.imul(s.tick, 1103515245) + 12345) >>> 0; return (s.tick >>> 16) % n; }
+
+function step() {
+  snap();
+  // produce
+  const produced = [];
+  for (let i = 0; i < s.rate; i++) {
+    const k = KEYS[rnd(KEYS.length)], p = hashKey(k);
+    s.parts[p].log.push({ k, n: ++s.seq });
+    produced.push(k);
+  }
+  if (s.rebalancing > 0) {
+    s.rebalancing--;
+    if (s.rebalancing === 0) {
+      assignRange();
+      const idle = s.consumers.filter(c => !s.assign[c].length).length;
+      s.text = `Rebalance done: ${P} partitions over ${s.consumers.length} consumer(s).` + (idle ? ` ${idle} consumer(s) sit idle: a group can use at most one consumer per partition.` : '');
+    } else {
+      s.text = `Rebalancing: the group coordinator is reassigning partitions, so nobody consumes. Messages keep arriving and lag grows.`;
+    }
+  } else {
+    // consume
+    s.consumers.forEach(c => {
+      let budget = CAP_PER_CONSUMER;
+      const mine = s.assign[c] || [];
+      let guard = 0;
+      while (budget > 0 && guard++ < 20) {
+        let best = null; // take from the most-lagged owned partition first
+        mine.forEach(p => { const lag = s.parts[p].log.length - s.parts[p].committed; if (lag > 0 && (best == null || lag > s.parts[best].log.length - s.parts[best].committed)) best = p; });
+        if (best == null) break;
+        s.parts[best].committed++; budget--;
+      }
+    });
+    const lag = totalLag();
+    const cap = s.consumers.filter(c => (s.assign[c] || []).length).length * CAP_PER_CONSUMER;
+    s.text = s.rate > cap
+      ? `Producing ${s.rate}/step but the group can only process ${cap}/step: total lag ${lag} keeps growing. Add consumers (up to ${P}, one per partition).`
+      : `Producing ${s.rate}/step, consuming up to ${cap}/step. Total lag: ${lag}. hash(key) % ${P} keeps each key in one partition, so its order is preserved.`;
+  }
+  // trim visual log
+  s.parts.forEach(pt => { const drop = Math.max(0, pt.log.length - 14); if (drop && pt.committed >= drop) { pt.log.splice(0, drop); pt.committed -= drop; pt.base = (pt.base || 0) + drop; } });
+  render();
+}
+function totalLag() { return s.parts.reduce((n, pt) => n + pt.log.length - pt.committed, 0); }
+function changeConsumers(delta) {
+  snap();
+  if (delta > 0 && s.consumers.length < 8) { s.consumers.push(s.nextC++); }
+  if (delta < 0 && s.consumers.length > 1) { s.consumers.pop(); }
+  s.rebalancing = 2;
+  s.text = delta > 0
+    ? `A consumer joined the group: this triggers a rebalance before anyone consumes again.`
+    : `A consumer left the group: its partitions are handed to the remaining consumers after a rebalance.`;
+  render();
+}
+
+function render() {
+  const parts = document.getElementById('parts');
+  parts.innerHTML = '';
+  for (let p = 0; p < P; p++) {
+    const pt = s.parts[p], o = s.rebalancing ? null : owner(p);
+    const lag = pt.log.length - pt.committed;
+    const row = document.createElement('div');
+    row.className = 'part';
+    const col = o == null ? '#334155' : C_COLORS[o % C_COLORS.length];
+    row.innerHTML = `<span class="owner" style="background:${col}" title="${o == null ? 'unassigned' : 'Consumer C' + (o + 1)}"></span>` +
+      `<span class="pid">P${p}</span>` +
+      `<div class="log" aria-label="Partition ${p}: ${pt.log.length} messages, lag ${lag}">` +
+      pt.log.slice(-14).map((m, i, arr) => `<span class="msg${i + pt.log.length - arr.length < pt.committed ? ' done' : ''}" style="background:${KEY_COLORS[KEYS.indexOf(m.k)]}">${m.k}</span>`).join('') +
+      `</div><span class="lag${lag > 8 ? ' crit' : lag > 3 ? ' high' : ''}">lag ${lag}</span>`;
+    parts.appendChild(row);
+  }
+  const cs = document.getElementById('consumers');
+  cs.innerHTML = '';
+  s.consumers.forEach(c => {
+    const mine = s.rebalancing ? [] : (s.assign[c] || []);
+    const d = document.createElement('div');
+    d.className = 'consumer' + (!s.rebalancing && !mine.length ? ' idle' : '');
+    d.style.borderLeftColor = C_COLORS[c % C_COLORS.length];
+    d.innerHTML = `<div class="cn">C${c + 1}</div><div class="cp">${s.rebalancing ? 'waiting for assignment' : mine.length ? 'P' + mine.join(', P') : 'idle (no partition)'}</div>`;
+    cs.appendChild(d);
+  });
+  document.getElementById('banner').classList.toggle('on', s.rebalancing > 0);
+  document.getElementById('bAdd').disabled = s.consumers.length >= 8;
+  document.getElementById('bRemove').disabled = s.consumers.length <= 1;
+  document.getElementById('rate').value = s.rate;
+  document.getElementById('rateV').textContent = s.rate;
+  const wk = s.watchKey, wp = hashKey(wk);
+  const seqs = s.parts[wp].log.filter(m => m.k === wk).map(m => '#' + m.n).slice(-5);
+  document.getElementById('order').innerHTML = `Key <code>${wk}</code> always lands in P${wp}, in order: <code>${seqs.join(' → ') || '–'}</code>`;
+}
+
+document.getElementById('bAdd').addEventListener('click', () => changeConsumers(1));
+document.getElementById('bRemove').addEventListener('click', () => changeConsumers(-1));
+document.getElementById('rate').addEventListener('input', e => { s.rate = +e.target.value; document.getElementById('rateV').textContent = s.rate; });
+
+s = fresh();
+assignRange();
+render();
+setInterval(step, 1300);
+
+window.animCaption = () => s.text;
+AnimKit.register({
+  stepped: true,
+  stepForward: step,
+  stepBack: () => { if (history.length) { s = JSON.parse(history.pop()); render(); } },
+  canStepBack: () => history.length > 0,
+  reset: () => { s = fresh(); assignRange(); history = []; render(); }
+});
+</script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<script id="lsd-hide-when-framed">if(window.self!==window.top){var f=document.querySelector(".lsd-legal-footer");if(f)f.style.display="none";}</script>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

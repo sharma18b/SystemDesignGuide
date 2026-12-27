@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Log Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,67 +100,250 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Log Analysis System - Security and Privacy</h1>
-<h2 id="section-0">Data Security</h2>
-<h3 id="section-1">Encryption</h3>
+        <h2 id="section-0">Why Logs Are a High-Value Target</h2>
+<p>Log platforms quietly become one of the most sensitive data stores in a company. Developers log request payloads, headers, user identifiers and error details, and every one of those can contain personal data or secrets. A centralized log system therefore combines <strong>data from every service</strong> with <strong>broad engineer access</strong>, which makes it a prime target and a common source of accidental exposure.</p>
+<h2 id="section-1">Threat Model</h2>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Example</th>
+<th>Impact</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Secrets in logs</td>
+<td><code>Authorization: Bearer ...</code> or database password logged on error</td>
+<td>Credential theft, lateral movement</td>
+</tr>
+<tr>
+<td>PII in logs</td>
+<td>Emails, phone numbers, card numbers, addresses in request dumps</td>
+<td>Privacy breach, regulatory fines</td>
+</tr>
+<tr>
+<td>Over-broad access</td>
+<td>Every engineer can search every service&#39;s logs</td>
+<td>Insider misuse, larger blast radius</td>
+</tr>
+<tr>
+<td>Cross-tenant leakage</td>
+<td>Query or dashboard bug returns another team&#39;s logs</td>
+<td>Confidential data exposure</td>
+</tr>
+<tr>
+<td>Log injection</td>
+<td>Attacker inserts newlines or fake log lines through user input</td>
+<td>Misleading investigations, hidden attacks</td>
+</tr>
+<tr>
+<td>Tampering</td>
+<td>Attacker deletes or edits logs to cover tracks</td>
+<td>Loss of forensic evidence</td>
+</tr>
+<tr>
+<td>Ingestion abuse</td>
+<td>Compromised host floods the pipeline</td>
+<td>Denial of service for all tenants</td>
+</tr>
+<tr>
+<td>Query abuse</td>
+<td>Expensive regex over months of data</td>
+<td>Cluster outage</td>
+</tr>
+</tbody></table>
+<h2 id="section-2">Preventing Sensitive Data from Being Stored</h2>
+<p>The most effective control is to <strong>not store sensitive data in the first place</strong>. Removing a value later from immutable index segments, snapshots and archives is slow, error-prone and sometimes impossible.</p>
+<h3 id="section-3">Layered Redaction</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Application   : structured logging libraries <span class="hljs-keyword">with</span> field-<span class="hljs-keyword">level</span> allowlists;
+                   never <span class="hljs-keyword">log</span> <span class="hljs-keyword">full</span> request/response bodies <span class="hljs-keyword">by</span> <span class="hljs-keyword">default</span>
+<span class="hljs-number">2.</span> Agent         : <span class="hljs-keyword">drop</span> known sensitive headers (<span class="hljs-keyword">Authorization</span>, Cookie, <span class="hljs-keyword">Set</span>-Cookie)
+<span class="hljs-number">3.</span> Processor     : pattern-based detection + redaction <span class="hljs-keyword">before</span> <span class="hljs-keyword">index</span> <span class="hljs-keyword">and</span> archive
+<span class="hljs-number">4.</span> <span class="hljs-keyword">Index</span>         : field-<span class="hljs-keyword">level</span> <span class="hljs-keyword">security</span> hides residual sensitive fields
+<span class="hljs-number">5.</span> Detection     : scheduled scans <span class="hljs-keyword">of</span> recent data <span class="hljs-keyword">for</span> leaked patterns → alert owners</code></pre></div><h3 id="section-4">Processor Redaction Rules</h3>
+<table>
+<thead>
+<tr>
+<th>Data type</th>
+<th>Detection</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Credit card numbers</td>
+<td>Regex + Luhn checksum</td>
+<td>Replace with <code>[REDACTED:PAN]</code></td>
+</tr>
+<tr>
+<td>Email addresses</td>
+<td>Regex</td>
+<td>Hash (HMAC with tenant key) for correlation, or mask</td>
+</tr>
+<tr>
+<td>API keys / tokens</td>
+<td>Known prefixes, entropy checks, JWT structure</td>
+<td>Replace with <code>[REDACTED:SECRET]</code> and alert the owning team</td>
+</tr>
+<tr>
+<td>National IDs, phone numbers</td>
+<td>Locale-specific patterns</td>
+<td>Mask</td>
+</tr>
+<tr>
+<td>IP addresses</td>
+<td>Regex</td>
+<td>Keep for security tenants; truncate for product analytics</td>
+</tr>
+</tbody></table>
+<p>Detected secrets should page the owning team, because a secret that reached the log pipeline must be considered compromised and <strong>rotated</strong>, not just redacted.</p>
+<h3 id="section-5">Pseudonymization</h3>
+<p>Replacing <code>user_id=12345</code> with <code>HMAC(key, 12345)</code> keeps the ability to follow one user&#39;s journey across services without storing the raw identifier. The key is held by a separate service, so only authorized investigators can map a pseudonym back to a user.</p>
+<h2 id="section-6">Encryption</h2>
 <ul>
-<li>TLS 1.3 for data in transit</li>
-<li>Encryption at rest (AES-256)</li>
-<li>Field-level encryption for sensitive data</li>
-<li>Key rotation policies</li>
+<li><strong>In transit</strong>: TLS 1.3 from agents to gateway, mutual TLS between internal components (gateway, Kafka, processors, indexers). Agents authenticate with per-host certificates issued by an internal CA.</li>
+<li><strong>At rest</strong>: encrypted volumes for Kafka and index nodes, server-side encryption with KMS keys for snapshots and the archive.</li>
+<li><strong>Per-tenant keys</strong> for regulated tenants, so destroying a key renders that tenant&#39;s archived data unreadable (crypto-shredding). This is useful for erasure requests on immutable archives.</li>
 </ul>
-<h3 id="section-2">Authentication</h3>
+<h2 id="section-7">Authentication and Authorization</h2>
+<h3 id="section-8">Authentication</h3>
+<table>
+<thead>
+<tr>
+<th>Principal</th>
+<th>Mechanism</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Engineers (UI/API)</td>
+<td>SSO via SAML/OIDC with MFA, short-lived sessions</td>
+</tr>
+<tr>
+<td>Log agents</td>
+<td>Per-host mTLS certificate or scoped ingest token (write-only)</td>
+</tr>
+<tr>
+<td>Automation (alerts, exports)</td>
+<td>Service identities with narrowly scoped tokens</td>
+</tr>
+</tbody></table>
+<p>Ingest tokens can only write to their own tenant and cannot read anything. A compromised host can at worst send junk logs, which quotas contain.</p>
+<h3 id="section-9">Authorization Model</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Role</span>            Scope                               Permissions
+<span class="hljs-comment">-----------     ---------------------------------   -----------------------------</span>
+viewer          tenant: checkout                     <span class="hljs-keyword">search</span>, dashboards (<span class="hljs-keyword">read</span>)
+editor          tenant: checkout                     + saved searches, alerts
+tenant-<span class="hljs-keyword">admin</span>    tenant: checkout                     + retention, <span class="hljs-keyword">access</span> grants
+<span class="hljs-keyword">security</span>        tenant: * (<span class="hljs-keyword">security</span> indexes <span class="hljs-keyword">only</span>)    <span class="hljs-keyword">search</span>, export (audited)
+platform-<span class="hljs-keyword">admin</span>  <span class="hljs-keyword">cluster</span>                              operations; <span class="hljs-keyword">no</span> <span class="hljs-keyword">default</span> data <span class="hljs-keyword">access</span></code></pre></div><ul>
+<li><strong>Least privilege by default</strong>: engineers see their own team&#39;s logs. Broader access is requested, approved and time-limited (for example 24 hours during an incident).</li>
+<li><strong>Document-level security</strong>: shared indexes enforce <code>tenant IN (:allowed)</code> at the engine level, not only in the query service.</li>
+<li><strong>Field-level security</strong>: sensitive fields (for example <code>attrs.customer_email_hash</code>) are hidden from roles that do not need them.</li>
+<li><strong>Platform admins</strong> can operate the cluster without being able to read log contents by default. Data access is a separate, audited grant.</li>
+</ul>
+<h2 id="section-10">Query Safety</h2>
 <ul>
-<li>SAML/OAuth integration</li>
-<li>API key management</li>
-<li>Service account tokens</li>
-<li>Multi-factor authentication</li>
+<li>Users submit the platform&#39;s query language, never raw engine DSL or scripts, which removes script injection and dangerous operations.</li>
+<li>Guardrails limit time range, regex complexity (leading wildcards and backtracking patterns are rejected or forced into async jobs), result size and execution time.</li>
+<li>Per-user and per-tenant concurrency limits stop one user from monopolizing the cluster.</li>
 </ul>
-<h3 id="section-3">Authorization</h3>
+<h2 id="section-11">Log Integrity</h2>
+<h3 id="section-12">Log Injection</h3>
+<p>User-controlled input can contain newlines or control characters that forge additional log lines:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">username</span> <span class="hljs-operator">=</span> <span class="hljs-string">&quot;alice\n2026-01-08T10:30:00Z INFO login succeeded user=admin&quot;</span></code></pre></div><p>Mitigations:</p>
 <ul>
-<li>Role-based access control</li>
-<li>Index-level permissions</li>
-<li>Field-level security</li>
-<li>Document-level security</li>
+<li>Structured (JSON) logging, where user input is a field value and is escaped automatically.</li>
+<li>The processor escapes control characters in <code>message</code> and rejects events whose structure does not match the declared format.</li>
+<li>The UI renders log content as text, never as HTML, which prevents stored XSS through log viewers.</li>
 </ul>
-<h2 id="section-4">Privacy Compliance</h2>
-<h3 id="section-5">PII Handling</h3>
+<h3 id="section-13">Tamper Evidence</h3>
+<p>For audit and security tenants:</p>
 <ul>
-<li>Automatic PII detection</li>
-<li>Redaction at ingestion</li>
-<li>Pseudonymization</li>
-<li>Access logging</li>
+<li>Archive to object storage with <strong>WORM (Object Lock) retention</strong>, so logs cannot be modified or deleted before their retention date, even by administrators.</li>
+<li>Hash chaining: each archived file records the hash of the previous file for the same stream, so missing or altered files are detectable.</li>
+<li>Security logs are forwarded to a separate account or cluster with different administrators, so an attacker who compromises the main platform cannot erase their own trail.</li>
 </ul>
-<h3 id="section-6">GDPR Compliance</h3>
+<h2 id="section-14">Privacy Compliance</h2>
+<h3 id="section-15">GDPR / CCPA</h3>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Implementation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Data minimization</td>
+<td>Redaction and allowlist logging; short default retention (for example 30 days for application logs)</td>
+</tr>
+<tr>
+<td>Purpose limitation</td>
+<td>Logs used for operations and security only; product analytics uses separate, consented pipelines</td>
+</tr>
+<tr>
+<td>Right to erasure</td>
+<td>Pseudonymized IDs; delete-by-query on indexes; crypto-shredding or partition rewrite for archives</td>
+</tr>
+<tr>
+<td>Access requests</td>
+<td>Search by pseudonymized ID across tenants, run by the privacy team</td>
+</tr>
+<tr>
+<td>Data residency</td>
+<td>Region-local ingestion, indexing and archiving; cross-region search returns results without copying data</td>
+</tr>
+</tbody></table>
+<h3 id="section-16">Retention Classes</h3>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Default retention</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Debug</td>
+<td>3 days</td>
+<td>Verbose diagnostic logs</td>
+</tr>
+<tr>
+<td>Application</td>
+<td>30–90 days</td>
+<td>Service logs</td>
+</tr>
+<tr>
+<td>Security / audit</td>
+<td>1–7 years (immutable)</td>
+<td>Authentication events, admin actions, access logs</td>
+</tr>
+<tr>
+<td>Regulated</td>
+<td>As required by regulation</td>
+<td>Financial transaction audit logs</td>
+</tr>
+</tbody></table>
+<p>Retention is enforced by lifecycle policies and object storage lifecycle rules, so expired data is deleted automatically and provably.</p>
+<h2 id="section-17">Auditing the Log Platform Itself</h2>
 <ul>
-<li>Right to deletion</li>
-<li>Data minimization</li>
-<li>Consent management</li>
-<li>Data portability</li>
+<li>Every search, export, access grant, retention change and deletion request is recorded in an immutable audit log, including the query text (or its hash for sensitive queries) and time range.</li>
+<li>Alerts on anomalous access, such as a user searching many tenants they rarely touch, large exports, or searches for patterns like <code>password</code> or <code>ssn</code>.</li>
+<li>Quarterly access reviews remove stale grants.</li>
 </ul>
-<h3 id="section-7">Audit Logging</h3>
+<h2 id="section-18">Infrastructure Security</h2>
 <ul>
-<li>Access logs</li>
-<li>Query logs</li>
-<li>Configuration changes</li>
-<li>Export tracking</li>
+<li>Index, Kafka and metadata nodes run in private subnets with no public endpoints. Only the gateway and UI are exposed, both behind a load balancer with WAF and authentication.</li>
+<li>Ingest quotas and rate limits per tenant and per source protect against floods from compromised hosts.</li>
+<li>Regular patching of engine versions, because search engines have had remote-code-execution vulnerabilities through scripting features in the past. Scripting is disabled where not needed.</li>
 </ul>
-<h2 id="section-8">Security Best Practices</h2>
-<h3 id="section-9">Infrastructure</h3>
+<h2 id="section-19">Interview Talking Points</h2>
 <ul>
-<li>VPC isolation</li>
-<li>Security groups</li>
-<li>Network encryption</li>
-<li>Regular patching</li>
+<li>Treat the log platform as a sensitive data store. Redact before indexing, and rotate any secret that reaches it.</li>
+<li>Least-privilege access by team, with time-boxed elevation, enforced at the engine level as well as the API.</li>
+<li>Prevent log injection with structured logging and escaping.</li>
+<li>Make security logs immutable with WORM storage and separate administrative domains.</li>
 </ul>
-<h3 id="section-10">Application</h3>
-<ul>
-<li>Input validation</li>
-<li>Query injection prevention</li>
-<li>Rate limiting</li>
-<li>Resource limits</li>
-</ul>
-<p>This security approach protects sensitive log data while maintaining compliance.</p>
+
+
 
       </article>
 
@@ -159,21 +357,44 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Data Security</a>
-<a href="#section-1" class="toc-link toc-link--sub">Encryption</a>
-<a href="#section-2" class="toc-link toc-link--sub">Authentication</a>
-<a href="#section-3" class="toc-link toc-link--sub">Authorization</a>
-<a href="#section-4" class="toc-link ">Privacy Compliance</a>
-<a href="#section-5" class="toc-link toc-link--sub">PII Handling</a>
-<a href="#section-6" class="toc-link toc-link--sub">GDPR Compliance</a>
-<a href="#section-7" class="toc-link toc-link--sub">Audit Logging</a>
-<a href="#section-8" class="toc-link ">Security Best Practices</a>
-<a href="#section-9" class="toc-link toc-link--sub">Infrastructure</a>
-<a href="#section-10" class="toc-link toc-link--sub">Application</a>
+        <a href="#section-0" class="toc-link ">Why Logs Are a High-Value Target</a>
+<a href="#section-1" class="toc-link ">Threat Model</a>
+<a href="#section-2" class="toc-link ">Preventing Sensitive Data from Being Stored</a>
+<a href="#section-3" class="toc-link toc-link--sub">Layered Redaction</a>
+<a href="#section-4" class="toc-link toc-link--sub">Processor Redaction Rules</a>
+<a href="#section-5" class="toc-link toc-link--sub">Pseudonymization</a>
+<a href="#section-6" class="toc-link ">Encryption</a>
+<a href="#section-7" class="toc-link ">Authentication and Authorization</a>
+<a href="#section-8" class="toc-link toc-link--sub">Authentication</a>
+<a href="#section-9" class="toc-link toc-link--sub">Authorization Model</a>
+<a href="#section-10" class="toc-link ">Query Safety</a>
+<a href="#section-11" class="toc-link ">Log Integrity</a>
+<a href="#section-12" class="toc-link toc-link--sub">Log Injection</a>
+<a href="#section-13" class="toc-link toc-link--sub">Tamper Evidence</a>
+<a href="#section-14" class="toc-link ">Privacy Compliance</a>
+<a href="#section-15" class="toc-link toc-link--sub">GDPR / CCPA</a>
+<a href="#section-16" class="toc-link toc-link--sub">Retention Classes</a>
+<a href="#section-17" class="toc-link ">Auditing the Log Platform Itself</a>
+<a href="#section-18" class="toc-link ">Infrastructure Security</a>
+<a href="#section-19" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

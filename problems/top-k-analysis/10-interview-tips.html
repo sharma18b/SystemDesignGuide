@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Top K Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -85,112 +100,237 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Top-K Analysis System - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
+        <p>&quot;Design trending hashtags&quot;, &quot;top 100 most-viewed videos in the last hour&quot; and &quot;a real-time leaderboard&quot; are all the same problem: find the most frequent items in a huge stream, over moving time windows, with low query latency. Interviewers want to see whether you know when exact counting stops being practical, which approximate algorithms to use, and how to distribute the work.</p>
+<p>Base numbers: 1M events/sec sustained, 5M/sec peak, 50K top-K queries/sec, results visible within 1 second, query p95 &lt;50 ms.</p>
+<h2 id="section-0">A 45-Minute Plan</h2>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Time</th>
+<th>What to produce</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Requirements</td>
+<td>5 min</td>
+<td>K, windows, exact vs. approximate, freshness</td>
+</tr>
+<tr>
+<td>Estimation</td>
+<td>5 min</td>
+<td>Events/sec, distinct items, memory per approach</td>
+</tr>
+<tr>
+<td>High-level design</td>
+<td>10 min</td>
+<td>Ingest → partitioned counting → merge → serve</td>
+</tr>
+<tr>
+<td>Deep dives</td>
+<td>15–20 min</td>
+<td>Algorithms, windows, hot keys, accuracy</td>
+</tr>
+<tr>
+<td>Trade-offs and wrap-up</td>
+<td>5 min</td>
+<td>Exact vs. approximate, failure modes</td>
+</tr>
+</tbody></table>
 <h3 id="section-1">1. Clarify Requirements (5 minutes)</h3>
-<p><strong>Key Questions</strong>:</p>
 <ul>
-<li>Event volume: Events per second?</li>
-<li>K value: Top 10, 100, 1000?</li>
-<li>Accuracy: Exact or approximate acceptable?</li>
-<li>Latency: Real-time or batch?</li>
-<li>Dimensions: What to track?</li>
+<li><strong>K</strong>: &quot;Top 10, 100 or 10,000?&quot; Small K makes heavy-hitter algorithms cheap.</li>
+<li><strong>Windows</strong>: &quot;Last 5 minutes, hour, day, all-time? Sliding or tumbling?&quot;</li>
+<li><strong>Accuracy</strong>: &quot;Is an approximate ranking acceptable for trending? Is it used for payouts?&quot; Leaderboards with prizes need exact scores; trending topics don&#39;t.</li>
+<li><strong>Freshness</strong>: &quot;How quickly must a newly popular item appear?&quot; (Base: within 1 second.)</li>
+<li><strong>Dimensions</strong>: &quot;Global only, or per country, per category?&quot; Each dimension multiplies state.</li>
+<li><strong>Item universe</strong>: &quot;How many distinct items per window?&quot; (Hashtags: tens of millions per day.)</li>
 </ul>
-<h3 id="section-2">2. High-Level Design (10 minutes)</h3>
-<p><strong>Components</strong>:</p>
+<h3 id="section-2">2. Estimate Scale (5 minutes)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Events:            1M/sec sustained, 5M/sec peak → 86B/day
+Distinct items:    ~50M per day (long tail)
+
+Exact counting (hash map):
+  50M items × (key ~32 B + count 8 B + overhead ~40 B) ≈ 4 GB per window per dimension
+  × 4 windows × 200 countries ≈ 3.2 TB of counters   ← too much to update in real time
+
+Count-Min Sketch (ε = 0.001, δ = 0.001):
+  width = e/ε ≈ 2,719, depth = ln(1/δ) ≈ 7 → ~19K counters × 4 B ≈ 76 KB per sketch
+  + a top-K heap of K = 100 entries</code></pre></div><p>The punchline: &quot;Exact counting of every item in every window and dimension costs terabytes of hot state; sketches cost kilobytes per window at an error bound we can state.&quot;</p>
+<h3 id="section-3">3. High-Level Design (10 minutes)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Producers ──► Kafka &quot;events&quot; (partitioned by item_id)
+                    │
+                    ▼
+        Flink counting tasks (per partition)
+        • local counts per 1-min bucket (exact for the partition&#x27;s items)
+        • local top-K&#x27; heap (K&#x27; = 2–5 × K)
+                    │  every 1s
+                    ▼
+        Merge task: combine partial top-K&#x27; lists → global top-K per window
+                    │
+                    ▼
+        Redis sorted sets (ZSET) per (dimension, window)
+                    │
+                    ▼
+        Query API (50K QPS, cache with 1s TTL) ──► clients
+                    │
+        Snapshots every minute → OLAP store for historical top-K</code></pre></div><p>Key point: <strong>partitioning by <code>item_id</code></strong> means each item is counted entirely in one partition, so local counts are exact and the global top-K is a merge of partial top-K&#39; lists. Over-fetching (K&#39; &gt; K) protects against items that rank just below K in each partition.</p>
+<h3 id="section-4">4. Deep Dives (15–20 minutes)</h3>
+<p><strong>Algorithms</strong>: know these four and when to use them:</p>
+<table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Answers</th>
+<th>Memory</th>
+<th>Error</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hash map + min-heap</td>
+<td>Exact top-K</td>
+<td>O(distinct items)</td>
+<td>None</td>
+<td>Distinct items fit in memory per partition</td>
+</tr>
+<tr>
+<td>Count-Min Sketch + heap</td>
+<td>Approximate counts, top-K candidates</td>
+<td>O((1/ε) log(1/δ))</td>
+<td>Overestimates by ≤ εN with prob. 1−δ</td>
+<td>Huge item universe</td>
+</tr>
+<tr>
+<td>Misra-Gries</td>
+<td>Heavy hitters (&gt; N/k)</td>
+<td>O(k)</td>
+<td>Undercounts by ≤ N/k</td>
+<td>Small K, single pass</td>
+</tr>
+<tr>
+<td>Space-Saving</td>
+<td>Top-K with error bounds</td>
+<td>O(k) counters</td>
+<td>Overestimates, bounded per item</td>
+<td>Best accuracy per byte for top-K</td>
+</tr>
+</tbody></table>
+<p><strong>Windows</strong></p>
 <ul>
-<li>Event ingestion (Kafka)</li>
-<li>Stream processing (Flink)</li>
-<li>Counting algorithm (Count-Min Sketch)</li>
-<li>Storage (Redis)</li>
-<li>Query API</li>
+<li>Keep counts in <strong>1-minute buckets</strong> and sum the last 60 for a sliding hour. Expiring a minute is a subtraction, not a rescan.</li>
+<li>Count-Min Sketches are additive, so per-minute sketches can be summed into any window.</li>
+<li>For long windows (day, all-time), roll minute buckets into hour buckets.</li>
 </ul>
-<h3 id="section-3">3. Deep Dive (20 minutes)</h3>
-<p><strong>Focus Areas</strong>:</p>
+<p><strong>Hot keys</strong></p>
 <ul>
-<li>Counting algorithms (CMS, Heavy Hitters)</li>
-<li>Space complexity optimization</li>
-<li>Accuracy guarantees</li>
-<li>Window management</li>
-<li>Scaling strategy</li>
+<li>A viral item can take 10% of all events and overload its partition.</li>
+<li>Pre-aggregate in producers or in a first Flink stage keyed by <code>(item_id, salt)</code>, then merge by <code>item_id</code>.</li>
 </ul>
-<h3 id="section-4">4. Tradeoffs (10 minutes)</h3>
-<p><strong>Discuss</strong>:</p>
+<p><strong>Serving</strong></p>
 <ul>
-<li>Exact vs approximate</li>
-<li>Memory vs accuracy</li>
-<li>Real-time vs batch</li>
-<li>Complexity vs performance</li>
+<li>Redis <code>ZADD</code>/<code>ZREVRANGE</code> gives O(log N) updates and O(log N + K) reads.</li>
+<li>The result for &quot;top 100 last hour&quot; is the same for every user, so cache it at the API with a 1-second TTL. 50K QPS becomes a handful of Redis reads per second.</li>
 </ul>
-<h2 id="section-5">Common Pitfalls</h2>
-<h3 id="section-6">Don&#39;t</h3>
+<p><strong>Accuracy</strong></p>
 <ul>
-<li>Use exact counting for billions of items</li>
-<li>Ignore space complexity</li>
-<li>Forget about accuracy requirements</li>
-<li>Overlook window management</li>
-<li>Ignore late-arriving data</li>
+<li>State error bounds: with ε = 0.001 and 1M events in a window, counts are overestimated by at most 1,000, with probability 99.9%.</li>
+<li>Validate with periodic exact batch counts (Spark over the raw log) and track rank agreement (e.g. overlap of the top 100).</li>
 </ul>
-<h3 id="section-7">Do</h3>
+<h3 id="section-5">5. Trade-offs (5 minutes)</h3>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Option A</th>
+<th>Option B</th>
+<th>Guidance</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Exactness</td>
+<td>Exact hash map</td>
+<td>Sketch + heap</td>
+<td>Exact if per-partition distinct items fit in memory; sketch otherwise</td>
+</tr>
+<tr>
+<td>Window type</td>
+<td>Tumbling</td>
+<td>Sliding (bucketed)</td>
+<td>Sliding for &quot;trending&quot;, tumbling for reports</td>
+</tr>
+<tr>
+<td>Freshness</td>
+<td>Update every event</td>
+<td>Emit every 1s</td>
+<td>1s batching cuts merge load ~1,000x</td>
+</tr>
+<tr>
+<td>Trending definition</td>
+<td>Raw counts</td>
+<td>Growth rate vs. baseline</td>
+<td>Growth rate, or &quot;trending&quot; is always the same popular items</td>
+</tr>
+<tr>
+<td>Architecture</td>
+<td>Stream only</td>
+<td>Stream + batch correction</td>
+<td>Add batch when results drive money</td>
+</tr>
+</tbody></table>
+<h2 id="section-6">Common Pitfalls</h2>
+<h3 id="section-7">Don&#39;t</h3>
 <ul>
-<li>Discuss probabilistic structures</li>
-<li>Explain space-time tradeoffs</li>
-<li>Consider multiple algorithms</li>
-<li>Think about failure modes</li>
-<li>Mention accuracy bounds</li>
+<li>Propose <code>SELECT item, COUNT(*) ... ORDER BY count DESC LIMIT K</code> over raw events per query.</li>
+<li>Keep one global heap behind a single lock; it can&#39;t take 1M updates/sec.</li>
+<li>Merge partial top-K lists with K&#39; = K and claim the result is exact.</li>
+<li>Forget that sliding windows need expiry, not just increments.</li>
+<li>Use Count-Min Sketch without explaining that it <strong>overestimates</strong> and needs a separate candidate structure (heap) to know which items to report.</li>
+<li>Define &quot;trending&quot; as raw counts.</li>
 </ul>
-<h2 id="section-8">Key Topics</h2>
-<h3 id="section-9">Algorithms</h3>
+<h3 id="section-8">Do</h3>
 <ul>
-<li>Count-Min Sketch</li>
-<li>Heavy Hitters (Misra-Gries)</li>
-<li>Space Saving</li>
-<li>Bloom filters</li>
+<li>Ask about K and accuracy first; they decide the algorithm.</li>
+<li>Show the memory arithmetic for exact versus approximate counting.</li>
+<li>Partition by item so local counts are exact.</li>
+<li>Use time buckets for windows and explain expiry.</li>
+<li>Cache the query results; top-K is the same for every reader.</li>
 </ul>
-<h3 id="section-10">Data Structures</h3>
+<h2 id="section-9">Strong Signals</h2>
+<h3 id="section-10">Technical Depth</h3>
 <ul>
-<li>Sorted sets</li>
-<li>Hash maps</li>
-<li>Min-heaps</li>
-<li>Probabilistic structures</li>
+<li>Can explain how Count-Min Sketch works (d hash rows, take the minimum) and why it overestimates.</li>
+<li>Knows Space-Saving&#39;s guarantee and why it beats Misra-Gries for top-K.</li>
+<li>Understands why over-fetching K&#39; &gt; K reduces merge error.</li>
+<li>Knows Redis sorted-set complexity and memory characteristics.</li>
 </ul>
-<h3 id="section-11">Stream Processing</h3>
+<h3 id="section-11">System Thinking</h3>
 <ul>
-<li>Windowing</li>
-<li>State management</li>
-<li>Watermarks</li>
-<li>Late data handling</li>
+<li>Separates ingest throughput, merge frequency and query QPS, and scales each independently.</li>
+<li>Handles hot items, late events and failover (rebuild state from Kafka offsets and checkpoints).</li>
+<li>Thinks about the product: trending should surface new items, not permanent favorites; blocklists for spam and abuse.</li>
 </ul>
-<h3 id="section-12">Scaling</h3>
+<h2 id="section-12">Sample Answers</h2>
+<p><strong>Q: How do you find the top 100 among a billion distinct items?</strong>
+A: Partition events by item ID so each item is counted in one place. If a partition&#39;s distinct items fit in memory, count exactly with a hash map and a min-heap of size K&#39;. Otherwise use a Count-Min Sketch for counts plus a Space-Saving or heap structure to track candidates. Every second, merge each partition&#39;s top K&#39; (e.g. 500) into a global top 100.</p>
+<p><strong>Q: How accurate is it?</strong>
+A: With per-partition exact counts and K&#39; = 5K, the global top-K is almost always exact; mistakes only happen near the K-th boundary. With sketches, each count is overestimated by at most εN with probability 1−δ. We monitor accuracy by comparing against hourly exact batch counts.</p>
+<p><strong>Q: How do you handle 5M events/sec and 50K queries/sec?</strong>
+A: Kafka with enough partitions for 5M/sec, Flink counting tasks per partition with 1-second local aggregation, and a merge stage writing to Redis sorted sets. Queries hit an API cache with a 1-second TTL, so Redis serves only a few reads per second per window.</p>
+<p><strong>Q: How do you make &quot;trending&quot; different from &quot;most popular&quot;?</strong>
+A: Score by growth: current-window count divided by a smoothed baseline (e.g. the same hour over the last 7 days), with a minimum count threshold to avoid noise from tiny items.</p>
+<h2 id="section-13">Interview Talking Points</h2>
 <ul>
-<li>Partitioning</li>
-<li>Sharding</li>
-<li>Caching</li>
-<li>Approximation</li>
+<li>K and accuracy decide the algorithm; ask about them first.</li>
+<li>Show the memory math: terabytes for exact counting everywhere versus kilobytes per sketch.</li>
+<li>Partition by item, count locally, merge partial top-K&#39; lists with over-fetching.</li>
+<li>Windows are time buckets; expiry is subtraction.</li>
+<li>Hot items need salted two-stage aggregation.</li>
+<li>Cache top-K results; every reader gets the same answer.</li>
+<li>Validate approximate results with periodic exact batch counts.</li>
 </ul>
-<h2 id="section-13">Strong Signals</h2>
-<h3 id="section-14">Technical Depth</h3>
-<ul>
-<li>Understand probabilistic algorithms</li>
-<li>Know space-time tradeoffs</li>
-<li>Familiar with stream processing</li>
-<li>Understand distributed systems</li>
-</ul>
-<h3 id="section-15">System Thinking</h3>
-<ul>
-<li>Consider accuracy requirements</li>
-<li>Think about memory constraints</li>
-<li>Discuss failure modes</li>
-<li>Consider operational aspects</li>
-</ul>
-<h2 id="section-16">Sample Answers</h2>
-<p><strong>Q: How do you find top-K from 1 billion items?</strong>
-A: Count-Min Sketch for approximate counting (O(K) space), Heavy Hitters for top-K identification, Space Saving for better accuracy.</p>
-<p><strong>Q: How do you ensure accuracy?</strong>
-A: Multiple algorithms, error bounds (ε, δ), periodic exact counting, reconciliation, monitoring.</p>
-<p><strong>Q: How do you handle 1M events/sec?</strong>
-A: Kafka partitioning, Flink parallelism, approximate counting, Redis cluster, horizontal scaling.</p>
-<p>This structured approach demonstrates comprehensive understanding of top-K analysis systems.</p>
+
+
 
       </article>
 
@@ -204,27 +344,38 @@ A: Kafka partitioning, Flink parallelism, approximate counting, Redis cluster, h
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Interview Approach</a>
+        <a href="#section-0" class="toc-link ">A 45-Minute Plan</a>
 <a href="#section-1" class="toc-link toc-link--sub">1. Clarify Requirements (5 minutes)</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. High-Level Design (10 minutes)</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Deep Dive (20 minutes)</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Tradeoffs (10 minutes)</a>
-<a href="#section-5" class="toc-link ">Common Pitfalls</a>
-<a href="#section-6" class="toc-link toc-link--sub">Don&#39;t</a>
-<a href="#section-7" class="toc-link toc-link--sub">Do</a>
-<a href="#section-8" class="toc-link ">Key Topics</a>
-<a href="#section-9" class="toc-link toc-link--sub">Algorithms</a>
-<a href="#section-10" class="toc-link toc-link--sub">Data Structures</a>
-<a href="#section-11" class="toc-link toc-link--sub">Stream Processing</a>
-<a href="#section-12" class="toc-link toc-link--sub">Scaling</a>
-<a href="#section-13" class="toc-link ">Strong Signals</a>
-<a href="#section-14" class="toc-link toc-link--sub">Technical Depth</a>
-<a href="#section-15" class="toc-link toc-link--sub">System Thinking</a>
-<a href="#section-16" class="toc-link ">Sample Answers</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Estimate Scale (5 minutes)</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. High-Level Design (10 minutes)</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Deep Dives (15–20 minutes)</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Trade-offs (5 minutes)</a>
+<a href="#section-6" class="toc-link ">Common Pitfalls</a>
+<a href="#section-7" class="toc-link toc-link--sub">Don&#39;t</a>
+<a href="#section-8" class="toc-link toc-link--sub">Do</a>
+<a href="#section-9" class="toc-link ">Strong Signals</a>
+<a href="#section-10" class="toc-link toc-link--sub">Technical Depth</a>
+<a href="#section-11" class="toc-link toc-link--sub">System Thinking</a>
+<a href="#section-12" class="toc-link ">Sample Answers</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -1,0 +1,158 @@
+{
+ "slug": "llm-inference-platform",
+ "title": "Design an LLM Inference Platform",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "For the reference 70B-class model (80 layers, 8 KV heads, head dimension 128, FP16), how many KB of KV cache does each token need?",
+   "answer": 320,
+   "tolerance": 0.1,
+   "unit": "KB per token",
+   "explain": "KV bytes per token = 2 (K and V) × 80 layers × 8 KV heads × 128 dims × 2 bytes = 327,680 B ≈ 320 KB. A 4K-token sequence therefore holds ≈ 1.3 GB."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "An 8-GPU node has 640 GB of HBM. After 140 GB of FP16 weights and ≈ 100 GB of overhead, about 400 GB remain for KV cache. Roughly how many concurrent 4K-token sequences fit?",
+   "answer": 300,
+   "tolerance": 0.2,
+   "unit": "sequences",
+   "explain": "Each 4K sequence needs 4,096 × 320 KB ≈ 1.3 GB. 400 GB ÷ 1.3 GB ≈ 300 sequences (≈ 1.25M cached tokens)."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "02-scale-constraints",
+   "q": "Why is the decode phase of LLM inference usually memory-bandwidth bound?",
+   "options": [
+    "Each decode step must read all model weights from HBM to produce only one token per sequence",
+    "Decode runs on the CPU while prefill runs on the GPU",
+    "The KV cache is stored on NVMe and must be streamed in",
+    "Decode uses higher numeric precision than prefill"
+   ],
+   "answer": 0,
+   "explain": "Every step reads ≈ 140 GB of weights (≈ 5.2 ms at ≈ 26.8 TB/s per node) but does little math per byte, so bandwidth, not FLOPs, sets the speed. Batching sequences amortises that weight read."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Using the planning number of 10K output tokens/s per node, an assumed $2.50 per GPU-hour and 8 GPUs per node, what is the cost per 1M output tokens at 100% utilisation (in US dollars)?",
+   "answer": 0.56,
+   "tolerance": 0.15,
+   "unit": "$ per 1M output tokens",
+   "explain": "Node cost = 8 × $2.50 = $20/hour. Tokens per hour = 10,000 × 3,600 = 36M. $20 ÷ 36M × 1M ≈ $0.56. At realistic 30–50% utilisation, real cost is 2–4× higher (≈ $1.39 for this fleet)."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "What is the main benefit of continuous (in-flight) batching over static batching?",
+   "options": [
+    "Finished sequences leave and waiting ones join at every step, so GPU slots are not left idle waiting for the longest request",
+    "It lets each request use a different model in the same batch",
+    "It removes the need for a KV cache",
+    "It guarantees identical latency for every request"
+   ],
+   "answer": 0,
+   "explain": "Static batching waits for the longest sequence (the example used ≈ 43% of slots). Continuous batching rebuilds the batch every decode step, keeping utilisation high and letting new requests start within one step."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "A 32K-token prompt arrives on a replica serving hundreds of decoding users. Which technique best prevents a ≈ 1.4 s stall for those users?",
+   "options": [
+    "Chunked prefill, mixing a bounded prefill chunk with running decodes in each step",
+    "Increasing max_output_tokens for the long request",
+    "Static batching",
+    "Disabling the prefix cache"
+   ],
+   "answer": 0,
+   "explain": "32,000 ÷ 22,400 prompt tokens/s ≈ 1.4 s if prefilled in one step. Chunked prefill splits it (e.g. 2K-token chunks) so each step still serves every decoding user."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "Which signals should the autoscaler use for GPU model replicas? Select all that apply.",
+   "options": [
+    "Waiting queue depth per replica",
+    "KV-cache utilisation",
+    "TTFT p95",
+    "Host CPU utilisation"
+   ],
+   "answers": [
+    0,
+    1,
+    2
+   ],
+   "explain": "Queue depth, KV-cache pressure and TTFT reflect real saturation of an LLM replica. CPU utilisation on GPU hosts says little about whether requests are queueing or memory is full."
+  },
+  {
+   "id": "q8",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "Speculative decoding with k = 4 drafted tokens and per-token acceptance rate α = 0.7. Using E = (1 − α^(k+1)) ÷ (1 − α), how many tokens does each target-model pass produce on average?",
+   "answer": 2.77,
+   "tolerance": 0.1,
+   "unit": "tokens per pass",
+   "explain": "0.7^5 ≈ 0.168. E = (1 − 0.168) ÷ 0.3 ≈ 2.77. Dividing by the cost per pass (1 + 0.05 × 4 = 1.2) gives an estimated ≈ 2.3× speedup at small batch sizes."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why is tensor parallelism (TP=8) preferred over pipeline parallelism inside one node for the 70B model?",
+   "options": [
+    "All GPUs work on every token, giving lower per-token latency over fast intra-node links",
+    "It needs no communication between GPUs",
+    "It lets the model run on CPUs",
+    "It removes the need to store weights in FP16"
+   ],
+   "answer": 0,
+   "explain": "TP splits each layer across GPUs with an all-reduce per layer, which suits fast intra-node links and keeps per-token latency low. Pipeline parallelism passes activations stage by stage and is used when a model does not fit in one node."
+  },
+  {
+   "id": "q10",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "What is the safest default for the shared prefix cache on a multi-tenant inference platform?",
+   "options": [
+    "Namespace prefix hashes by tenant so cached blocks are only reused within the same tenant",
+    "Share all prefixes across tenants to maximise hit rate",
+    "Disable the KV cache entirely",
+    "Store cached prefixes in a shared database for auditing"
+   ],
+   "answer": 0,
+   "explain": "Cross-tenant reuse can leak information through timing (cache hits are faster). Keying hashes by (tenant, token blocks) keeps most of the benefit while isolating tenants; platform-published prefixes can still be shared."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "03-architecture",
+   "q": "Explain how a prefix-aware router should choose a replica for a chat request, and why pure least-loaded routing is not enough.",
+   "hints": [
+    "What does a replica already hold that could skip work for this request?",
+    "What happens if one very popular system prompt always goes to one replica?",
+    "Which load signals does the router receive?"
+   ],
+   "answer": "The router first filters to replicas of the requested model and version. It then hashes the request's prefix token blocks (system prompt, earlier conversation turns) and prefers the replica that already holds those blocks in its KV cache, because a hit skips most of the prefill and lowers TTFT and fleet cost; at a 70% hit rate on a 1K-token system prompt this saves roughly 180 node-equivalents of prefill. Pure least-loaded routing ignores cache state, so every request pays full prefill. Pure affinity creates hot spots, so the router uses bounded-load consistent hashing: go to the prefix's home replica unless its load (KV utilisation, queue depth reported every ~100 ms) is above about 1.25× the average, then spill to the next replica, which starts caching the prefix too."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "A team wants to cut inference cost by 30% without buying new hardware. Outline the levers you would pull and how you would protect quality.",
+   "hints": [
+    "Think about memory per sequence and concurrency.",
+    "Think about utilisation across the day.",
+    "How do you make sure a cheaper configuration is not worse?"
+   ],
+   "answer": "Raise useful tokens per GPU-hour. First, quantize weights and the KV cache to FP8, which frees about 70 GB of weights memory and halves KV per token, roughly 1.5–2× more concurrent sequences per node, but only after the platform eval suite shows no significant regression. Second, improve prefix-cache hit rates with affinity routing and stable system prompts, which removes large amounts of prefill. Third, raise utilisation by filling nightly troughs with preemptible batch work and right-sizing warm pools; each utilisation point is worth about $36K a month on this fleet. Fourth, route low-value traffic to a smaller model through the gateway. Every change is canaried with eval-gated rollouts that compare judge win rate, TTFT and TPOT against the current version."
+  }
+ ]
+}

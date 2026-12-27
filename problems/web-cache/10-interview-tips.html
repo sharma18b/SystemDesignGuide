@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Cache</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -85,117 +100,156 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Cache - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
-<h3 id="section-1">Initial Questions (5 minutes)</h3>
+        <p>&quot;Design a web cache&quot; (or &quot;design a caching layer in front of a website&quot;) checks whether you can reason about hit rates, invalidation and failure behavior, not just put Redis in a box. The best answers start from numbers, explain how keys and TTLs decide the hit rate, and spend real time on what happens when caches miss all at once.</p>
+<h2 id="section-0">A 45-Minute Plan</h2>
+<table>
+<thead>
+<tr>
+<th>Minutes</th>
+<th>Goal</th>
+<th>What to cover</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0-5</td>
+<td>Clarify</td>
+<td>What content (static, HTML, API, video)? Traffic? Freshness needs? Personalized pages? Global or regional? Who controls the origin?</td>
+</tr>
+<tr>
+<td>5-10</td>
+<td>Estimate</td>
+<td>100B requests/day → 1.16M/s average, 3.5M/s peak; 90% hit rate → origin sees ~350K/s at peak; ~100 nodes with RAM + SSD</td>
+</tr>
+<tr>
+<td>10-20</td>
+<td>High-level design</td>
+<td>LB with consistent-hash routing → cache nodes (RAM L1, SSD L2) → optional parent tier → origin; control plane for rules, purges and metrics</td>
+</tr>
+<tr>
+<td>20-35</td>
+<td>Deep dives (2-3)</td>
+<td>Cache keys and HTTP semantics, invalidation and purge propagation, stampede prevention, eviction, hot keys</td>
+</tr>
+<tr>
+<td>35-42</td>
+<td>Failures and trade-offs</td>
+<td>Node loss, origin outage, purge failures; TTL vs purge, replicate vs partition, self-hosted vs CDN</td>
+</tr>
+<tr>
+<td>42-45</td>
+<td>Wrap up</td>
+<td>Metrics, security (poisoning), what you would build next</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Clarifying Questions That Change the Design</h2>
 <ol>
-<li><strong>Scale</strong>: How many requests per second?</li>
-<li><strong>Content Types</strong>: Static assets, HTML, API responses?</li>
-<li><strong>Geographic Distribution</strong>: Single region or global?</li>
-<li><strong>Consistency</strong>: How fresh must content be?</li>
-<li><strong>Cache Hit Rate</strong>: What&#39;s the target hit rate?</li>
+<li><strong>&quot;How fresh must content be after an update?&quot;</strong> Seconds → purge system; minutes → TTLs may be enough.</li>
+<li><strong>&quot;Is any content personalized?&quot;</strong> Decides what bypasses the cache and how keys are built.</li>
+<li><strong>&quot;What is the object size distribution?&quot;</strong> Many small objects favor RAM; large files need chunking and SSD pools.</li>
+<li><strong>&quot;Can the origin handle a cold cache?&quot;</strong> If not, warming, shielding and stale serving become mandatory.</li>
+<li><strong>&quot;Do we control origin headers?&quot;</strong> If yes, <code>Cache-Control</code> and <code>Surrogate-Key</code> can do most of the work.</li>
 </ol>
-<h3 id="section-2">Design Progression</h3>
-<p><strong>Step 1: High-Level Architecture (5 min)</strong></p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Clients → Load <span class="hljs-keyword">Balancer </span>→ <span class="hljs-keyword">Cache </span>Nodes → <span class="hljs-keyword">Origin </span>Servers</code></pre></div><p><strong>Step 2: Cache Storage (5 min)</strong></p>
+<h2 id="section-2">Must-Cover Topics</h2>
+<h3 id="section-3">Hit rate math</h3>
+<p>State it explicitly: at 3.5M req/s, moving from 90% to 95% hit rate halves origin load from ~350K/s to ~175K/s. Hit rate is the main objective of the design.</p>
+<h3 id="section-4">Cache keys</h3>
 <ul>
-<li>Multi-tier: Memory (L1) + SSD (L2)</li>
-<li>Eviction policy: LRU</li>
-<li>TTL-based expiration</li>
+<li>Default key: method + scheme + host + path + normalized query.</li>
+<li>Normalize: drop tracking parameters, sort query parameters, lowercase hosts, collapse <code>Accept-Encoding</code> to a few values.</li>
+<li><code>Vary</code> adds headers to the key; overuse destroys hit rates.</li>
 </ul>
-<p><strong>Step 3: Cache Key Generation (5 min)</strong></p>
+<h3 id="section-5">Invalidation</h3>
 <ul>
-<li>URL + query parameters</li>
-<li>Vary headers (Accept-Encoding, Accept-Language)</li>
-<li>Custom cache keys</li>
+<li>Versioned URLs for static assets (no purge needed).</li>
+<li>Tag-based purges (<code>Surrogate-Key</code>) for pages and API responses.</li>
+<li>TTLs as a backstop; soft purge to allow stale serving.</li>
 </ul>
-<p><strong>Step 4: Cache Invalidation (5 min)</strong></p>
+<h3 id="section-6">Stampede prevention</h3>
+<p>Request coalescing, <code>stale-while-revalidate</code>, TTL jitter, probabilistic early refresh, and origin concurrency limits.</p>
+<h3 id="section-7">Distribution and hot keys</h3>
+<p>Consistent hashing with virtual nodes stores each object once; adding a node moves ~1/N of keys. Hot keys are replicated to several nodes or local L1 caches.</p>
+<h2 id="section-8">Deep-Dive Topics to Prepare</h2>
 <ul>
-<li>TTL expiration</li>
-<li>Explicit purge (URL, pattern, tag)</li>
-<li>Conditional requests (ETag, If-Modified-Since)</li>
+<li><strong>Eviction:</strong> why plain LRU fails on scans and how segmented LRU or TinyLFU-style admission fixes it.</li>
+<li><strong>Tiering:</strong> RAM for small hot objects, SSD for the tail and large objects, chunking for ranges.</li>
+<li><strong>Purge propagation:</strong> durable log, broadcast, acknowledgements, replay for nodes that missed purges, and the race where a fetch started before a purge.</li>
+<li><strong>Origin protection:</strong> shields/parent tiers, coalescing, connection pooling, and <code>stale-if-error</code>.</li>
+<li><strong>Security:</strong> cache poisoning via unkeyed headers, never caching <code>Set-Cookie</code> responses, and access control on purge APIs.</li>
 </ul>
-<p><strong>Step 5: Scaling (5 min)</strong></p>
+<h2 id="section-9">Common Pitfalls</h2>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Why it hurts</th>
+<th>Better</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Cache everything for an hour&quot;</td>
+<td>Stale content after updates, personalized data leaks</td>
+<td>Per-path rules, purge, bypass for private content</td>
+</tr>
+<tr>
+<td>Keys include all cookies/headers</td>
+<td>Hit rate near zero</td>
+<td>Normalize keys; include only what changes the response</td>
+</tr>
+<tr>
+<td>No stampede protection</td>
+<td>Origin overload when popular keys expire</td>
+<td>Coalescing + stale serving</td>
+</tr>
+<tr>
+<td>Replicating all data to every node</td>
+<td>Cluster capacity = one node</td>
+<td>Consistent hashing, replicate only hot keys</td>
+</tr>
+<tr>
+<td>Ignoring byte hit ratio</td>
+<td>A few large files can dominate bandwidth</td>
+<td>Track and optimize both ratios</td>
+</tr>
+<tr>
+<td>Treating cache failure as harmless</td>
+<td>A cold cluster can take down the origin</td>
+<td>Warming, gradual ramp, origin limits</td>
+</tr>
+</tbody></table>
+<h2 id="section-10">Strong Signals vs Weak Signals</h2>
+<p><strong>Strong:</strong></p>
 <ul>
-<li>Horizontal scaling (add nodes)</li>
-<li>Geographic distribution</li>
-<li>Load balancing strategies</li>
+<li>Derives origin load from hit rate and peak traffic.</li>
+<li>Explains HTTP caching headers precisely (<code>s-maxage</code>, <code>stale-while-revalidate</code>, <code>Vary</code>, ETags and 304s).</li>
+<li>Raises the thundering herd and cache poisoning unprompted.</li>
+<li>Discusses operational behavior: adding nodes, purging during deploys, measuring top-miss URLs.</li>
 </ul>
-<p><strong>Step 6: Failure Handling (5 min)</strong></p>
+<p><strong>Weak:</strong></p>
 <ul>
-<li>Serve stale on origin failure</li>
-<li>Circuit breaker</li>
-<li>Health checks and failover</li>
+<li>Uses &quot;cache&quot; as a generic box without discussing keys or invalidation.</li>
+<li>Proposes strong consistency for a web cache.</li>
+<li>Has no plan for a cold start or origin outage.</li>
 </ul>
-<h2 id="section-3">Key Topics to Cover</h2>
-<h3 id="section-4">Must Cover</h3>
+<h2 id="section-11">Sample Answers</h2>
+<p><strong>&quot;How do you keep content fresh without killing the hit rate?&quot;</strong>
+&quot;Static assets get versioned URLs and one-year TTLs, so they never need purging. Pages and API responses get long TTLs plus surrogate-key tags; when the CMS updates a product, it purges tag <code>product-42</code>, which invalidates the product page, category pages and API responses in seconds. TTLs remain as a safety net.&quot;</p>
+<p><strong>&quot;A popular page expires and 50K requests arrive in a second. What happens?&quot;</strong>
+&quot;The first request on each node triggers a fetch; the others wait on it (coalescing). With <code>stale-while-revalidate</code>, they don&#39;t even wait: they get the stale copy while one background refresh happens. The origin sees roughly one request per node, not 50K.&quot;</p>
+<p><strong>&quot;We add 10 nodes during peak. What happens to the hit rate?&quot;</strong>
+&quot;About 10% of keys move to the new nodes and miss once. To avoid a dip, new nodes fill from the previous owner (peer fill) for a while and ramp their ring weight gradually. Better still, add capacity off-peak.&quot;</p>
+<p><strong>&quot;How do you know the cache is working well?&quot;</strong>
+&quot;Request and byte hit ratio per origin and path, origin request rate, p99 latency for hits, eviction rate, and the top miss URLs, which usually expose fixable key problems.&quot;</p>
+<h2 id="section-12">Interview Talking Points</h2>
 <ul>
-<li>✅ Cache storage (memory + disk)</li>
-<li>✅ Cache key generation</li>
-<li>✅ Eviction policies (LRU)</li>
-<li>✅ TTL and expiration</li>
-<li>✅ Cache invalidation</li>
+<li>Start from hit rate: at 3.5M req/s, each point of hit rate is ~35K origin requests/s.</li>
+<li>Design cache keys deliberately and normalize them.</li>
+<li>Invalidate with versioned URLs, tag purges and TTL backstops.</li>
+<li>Prevent stampedes with coalescing and stale serving; protect the origin with limits and a parent tier.</li>
+<li>Partition with consistent hashing, replicate hot keys, tier RAM and SSD.</li>
+<li>Cover security: cache poisoning and never caching private responses.</li>
 </ul>
-<h3 id="section-5">Should Cover</h3>
-<ul>
-<li>✅ Cache stampede prevention</li>
-<li>✅ Compression</li>
-<li>✅ Vary header handling</li>
-<li>✅ Monitoring and metrics</li>
-</ul>
-<h3 id="section-6">Nice to Cover</h3>
-<ul>
-<li>✅ CDN integration</li>
-<li>✅ Security (cache poisoning)</li>
-<li>✅ Cost optimization</li>
-</ul>
-<h2 id="section-7">Common Pitfalls</h2>
-<p>❌ <strong>Not discussing cache stampede</strong>
-✅ Explain request coalescing and stale-while-revalidate</p>
-<p>❌ <strong>Ignoring cache invalidation</strong>
-✅ Discuss multiple invalidation strategies</p>
-<p>❌ <strong>Forgetting about Vary headers</strong>
-✅ Explain how to cache multiple versions</p>
-<p>❌ <strong>Not considering origin failures</strong>
-✅ Discuss serving stale content</p>
-<h2 id="section-8">Talking Points</h2>
-<h3 id="section-9">Cache Hit Rate</h3>
-<p>&quot;We target 90%+ hit rate for static content. This is achieved through:</p>
-<ul>
-<li>Appropriate TTLs (longer for static, shorter for dynamic)</li>
-<li>Large cache size (more content cached)</li>
-<li>Cache warming for popular content</li>
-<li>Request coalescing to prevent stampede&quot;</li>
-</ul>
-<h3 id="section-10">Cache Stampede</h3>
-<p>&quot;When cache expires and many requests arrive simultaneously, we use:</p>
-<ul>
-<li>Request coalescing: First request fetches, others wait</li>
-<li>Stale-while-revalidate: Serve stale, refresh async</li>
-<li>Probabilistic early expiration: Refresh before TTL&quot;</li>
-</ul>
-<h3 id="section-11">Scaling</h3>
-<p>&quot;We scale horizontally by adding cache nodes. Each node is stateless,
-so no data migration needed. Load balancer distributes requests using
-consistent hashing or geographic routing.&quot;</p>
-<h2 id="section-12">Time Management</h2>
-<h3 id="section-13">45-Minute Interview</h3>
-<ul>
-<li>0-5 min: Clarify requirements</li>
-<li>5-15 min: High-level architecture</li>
-<li>15-25 min: Deep dive (storage, invalidation)</li>
-<li>25-35 min: Scaling and failure handling</li>
-<li>35-40 min: Follow-up questions</li>
-<li>40-45 min: Wrap-up</li>
-</ul>
-<h2 id="section-14">Practice Recommendations</h2>
-<ol>
-<li><strong>Draw diagrams quickly</strong>: Practice cache architecture diagrams</li>
-<li><strong>Know real systems</strong>: Study Varnish, Nginx, CloudFlare</li>
-<li><strong>Understand HTTP caching</strong>: Cache-Control, ETag, Vary headers</li>
-<li><strong>Practice explaining trade-offs</strong>: Memory vs disk, TTL vs invalidation</li>
-</ol>
-<p>This guide helps you approach web cache design interviews with confidence and structure.</p>
+
+
 
       </article>
 
@@ -209,25 +263,37 @@ consistent hashing or geographic routing.&quot;</p>
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Interview Approach</a>
-<a href="#section-1" class="toc-link toc-link--sub">Initial Questions (5 minutes)</a>
-<a href="#section-2" class="toc-link toc-link--sub">Design Progression</a>
-<a href="#section-3" class="toc-link ">Key Topics to Cover</a>
-<a href="#section-4" class="toc-link toc-link--sub">Must Cover</a>
-<a href="#section-5" class="toc-link toc-link--sub">Should Cover</a>
-<a href="#section-6" class="toc-link toc-link--sub">Nice to Cover</a>
-<a href="#section-7" class="toc-link ">Common Pitfalls</a>
-<a href="#section-8" class="toc-link ">Talking Points</a>
-<a href="#section-9" class="toc-link toc-link--sub">Cache Hit Rate</a>
-<a href="#section-10" class="toc-link toc-link--sub">Cache Stampede</a>
-<a href="#section-11" class="toc-link toc-link--sub">Scaling</a>
-<a href="#section-12" class="toc-link ">Time Management</a>
-<a href="#section-13" class="toc-link toc-link--sub">45-Minute Interview</a>
-<a href="#section-14" class="toc-link ">Practice Recommendations</a>
+        <a href="#section-0" class="toc-link ">A 45-Minute Plan</a>
+<a href="#section-1" class="toc-link ">Clarifying Questions That Change the Design</a>
+<a href="#section-2" class="toc-link ">Must-Cover Topics</a>
+<a href="#section-3" class="toc-link toc-link--sub">Hit rate math</a>
+<a href="#section-4" class="toc-link toc-link--sub">Cache keys</a>
+<a href="#section-5" class="toc-link toc-link--sub">Invalidation</a>
+<a href="#section-6" class="toc-link toc-link--sub">Stampede prevention</a>
+<a href="#section-7" class="toc-link toc-link--sub">Distribution and hot keys</a>
+<a href="#section-8" class="toc-link ">Deep-Dive Topics to Prepare</a>
+<a href="#section-9" class="toc-link ">Common Pitfalls</a>
+<a href="#section-10" class="toc-link ">Strong Signals vs Weak Signals</a>
+<a href="#section-11" class="toc-link ">Sample Answers</a>
+<a href="#section-12" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

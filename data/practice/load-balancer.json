@@ -1,0 +1,152 @@
+{
+  "slug": "load-balancer",
+  "title": "Design a Load Balancer",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "What is the key difference between L4 and L7 load balancing?",
+      "options": [
+        "L4 is slower",
+        "L4 routes by IP and port without inspecting content (fast, protocol-agnostic); L7 parses HTTP and can route by path, header or cookie, terminate TLS and retry",
+        "L7 cannot handle HTTPS",
+        "L4 only works with UDP"
+      ],
+      "answer": 1,
+      "explain": "Large systems often put L4 (for example Maglev or ECMP) in front of an L7 proxy tier."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "Why is \"power of two random choices\" a good load-balancing algorithm?",
+      "options": [
+        "It is perfectly fair",
+        "Picking two random backends and choosing the less loaded one gives near-optimal balance with little coordination or stale-state herding",
+        "It requires global locks",
+        "It always picks the fastest server"
+      ],
+      "answer": 1,
+      "explain": "It avoids the herd effect of \"least connections\" with stale data across many balancers, and is cheap to compute."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "When should you use consistent hashing (for example Maglev or ring hash) in a load balancer?",
+      "options": [
+        "Never",
+        "When requests for the same key should hit the same backend (cache affinity, stateful sessions) with minimal remapping when backends change",
+        "For random traffic only",
+        "To encrypt traffic"
+      ],
+      "answer": 1,
+      "explain": "Consistent hashing preserves affinity while limiting disruption when the pool changes."
+    },
+    {
+      "id": "q4",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "The balancer must handle 3.5M requests/sec at peak, and each L7 node handles about 15K TLS requests/sec at its 60% utilization target. How many L7 nodes are needed?",
+      "answer": 233,
+      "tolerance": 0.1,
+      "unit": "nodes",
+      "explain": "3.5M / 15K ≈ 233 nodes, which the design rounds to ~235. Add N+2 or 20–30% headroom for failures and deploys; TLS handshakes are the main CPU cost."
+    },
+    {
+      "id": "q5",
+      "type": "multi",
+      "section": "06-scaling-considerations",
+      "q": "How are health checks designed well? Select all that apply.",
+      "options": [
+        "Active checks against a meaningful endpoint, with thresholds to mark down and up",
+        "Passive checks (outlier detection) based on real request errors",
+        "Removing a backend after a single failed probe",
+        "Avoiding marking every backend down at once (panic threshold, fail open)"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Hysteresis prevents flapping; panic mode keeps serving when health checks themselves misbehave."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "06-scaling-considerations",
+      "q": "What is connection draining?",
+      "options": [
+        "Closing all connections immediately",
+        "When a backend is removed, it stops receiving new connections while in-flight requests finish within a timeout",
+        "Compressing connections",
+        "Load testing"
+      ],
+      "answer": 1,
+      "explain": "Draining enables zero-downtime deploys and scale-in."
+    },
+    {
+      "id": "q7",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "How do you avoid the load balancer itself being a single point of failure?",
+      "options": [
+        "Use a bigger machine",
+        "Run multiple instances behind ECMP or anycast or a virtual IP with failover (VRRP), stateless where possible, across availability zones",
+        "Restart it quickly",
+        "Use DNS TTL 0"
+      ],
+      "answer": 1,
+      "explain": "Horizontal L4 tiers with consistent hashing let any instance handle any flow; L7 proxies are stateless and replicated."
+    },
+    {
+      "id": "q8",
+      "type": "multi",
+      "section": "09-security-privacy",
+      "q": "Which security functions belong at the load balancer or edge proxy? Select all that apply.",
+      "options": [
+        "TLS termination with modern ciphers and certificate management",
+        "Rate limiting and basic DDoS protection (SYN cookies, connection limits)",
+        "Storing user passwords",
+        "Passing client identity via signed headers or mTLS to backends"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "The edge enforces transport security and abuse protection; application auth stays in services."
+    },
+    {
+      "id": "q9",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "25M concurrent connections are tracked, and each connection-table entry uses about 256 bytes. How much memory is needed across the L4 tier (in GB)?",
+      "answer": 6.4,
+      "tolerance": 0.15,
+      "unit": "GB",
+      "explain": "25M × 256 B = 6.4 GB, spread across instances. Consistent hashing lets you avoid syncing this state between nodes."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Clients complain that a few backends are overloaded even though round-robin should be fair. What is going on and what do you change?",
+      "hints": [
+        "Not all requests cost the same."
+      ],
+      "answer": "Round-robin balances request counts, not work. Long-lived connections (HTTP/2, gRPC, WebSockets) pin many requests to one backend, request costs vary widely, and backends may have different capacity. Fixes: switch to least-outstanding-requests or power-of-two choices using in-flight requests or latency (EWMA), and balance at the request level for HTTP/2/gRPC rather than per connection.\n\nWeight backends by capacity, add slow-start for new instances, cap connection lifetime so clients rebalance, and enable outlier ejection for unhealthy hosts."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "10-interview-tips",
+      "q": "How would you structure a load balancer design answer in an interview?",
+      "hints": [
+        "Layers, algorithms, health, HA."
+      ],
+      "answer": "Clarify the traffic type (HTTP versus TCP and UDP), scale (requests/sec, connections), TLS and global versus regional scope. Then cover the architecture: DNS or anycast for global steering, then an L4 tier (ECMP or Maglev hashing), then an L7 proxy tier.\n\nNext, the algorithms (round-robin, least requests, power of two choices, consistent hashing for affinity), health checking and draining, and HA of the balancer itself. Then observability and configuration (service discovery). Finish with trade-offs: L4 versus L7, hardware versus software, and centralized versus service mesh."
+    }
+  ]
+}

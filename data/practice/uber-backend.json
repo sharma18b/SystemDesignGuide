@@ -1,0 +1,147 @@
+{
+ "slug": "uber-backend",
+ "title": "Design Uber Backend",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "3 million drivers are online at peak, and each sends a GPS update every 4 seconds. How many location updates per second does the system ingest?",
+   "answer": 750000,
+   "tolerance": 0.25,
+   "unit": "updates/sec",
+   "explain": "3,000,000 / 4 s = 750,000 updates/second. This write rate is why driver locations live in an in-memory geospatial index rather than the primary database."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "At 750,000 updates/second, how many location updates arrive per day?",
+   "answer": 65,
+   "tolerance": 0.25,
+   "unit": "billion/day",
+   "explain": "750,000 × 86,400 s ≈ 64.8 billion, about 65 billion updates/day. At 100 bytes each that is about 6.5 TB of raw GPS data per day."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "At about 65 billion location updates per day and 100 bytes each, how much raw GPS data is produced daily?",
+   "answer": 6.5,
+   "tolerance": 0.25,
+   "unit": "TB/day",
+   "explain": "65,000,000,000 × 100 bytes = 6.5 TB/day. Only recent locations are needed for matching; the full history goes to cheap storage for trip records, ETA models and disputes."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does the location service find drivers near a rider quickly?",
+   "options": [
+    "Scan all online drivers and compute the distance to each",
+    "Index drivers by geospatial cell (for example H3 hexagons or geohash), then look up the rider's cell and its neighbors",
+    "Query a relational table ordered by latitude",
+    "Ask each driver app whether it is nearby"
+   ],
+   "answer": 1,
+   "explain": "Cells turn a 2D proximity search into a few key lookups. Neighboring cells are included because a nearby driver can sit just across a cell boundary."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why does the matching service batch ride requests over a short window (a couple of seconds) instead of assigning each rider the nearest driver immediately?",
+   "options": [
+    "Batching is simpler to implement",
+    "Optimizing assignments across several riders and drivers at once reduces total pickup time compared with greedy nearest-driver matching",
+    "It reduces GPS traffic",
+    "It is required by payment processing"
+   ],
+   "answer": 1,
+   "explain": "Greedy matching can give one rider the driver who was the only good option for another rider. A brief batch allows a global assignment that improves average ETA, at the cost of a small delay."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How is the surge multiplier computed?",
+   "options": [
+    "Once a day per city",
+    "Per geographic cell from the ratio of ride requests (demand) to available drivers (supply) over the last few minutes",
+    "From the rider's trip history",
+    "Randomly, to test prices"
+   ],
+   "answer": 1,
+   "explain": "A local, recent supply/demand ratio reacts to events like concerts ending. Smoothing and caps avoid wild jumps, and the surge raises supply by drawing drivers in."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which data needs strong consistency, and which can be eventually consistent? Select every item that needs strong consistency.",
+   "options": [
+    "Trip state transitions (requested, accepted, started, completed)",
+    "Payment charges",
+    "Driver locations shown on the rider's map",
+    "Assigning a driver to exactly one trip"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Trip state, payments and assignments must never diverge, because double-assigning a driver or double-charging a rider is a real failure. Map positions are refreshed every few seconds, so a slightly stale position is fine."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "The rider app times out while requesting a ride and retries. How do you avoid creating two trips?",
+   "options": [
+    "Disable retries",
+    "The client sends an idempotency key with the request, and the trip service returns the existing trip for a repeated key",
+    "Create both trips and cancel one later",
+    "Ask the rider to confirm again"
+   ],
+   "answer": 1,
+   "explain": "Idempotency keys make retries safe across the whole request path, including payment authorization. The key is stored with the trip for the retry window."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "How should rider and driver phone numbers be handled during a trip?",
+   "options": [
+    "Show the real numbers to each other",
+    "Use masked, temporary proxy numbers that route calls and messages and expire after the trip",
+    "Hide all contact",
+    "Email the numbers to both parties"
+   ],
+   "answer": 1,
+   "explain": "Proxy numbers allow contact during the trip without revealing personal numbers, and expiring them limits misuse afterwards."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "A driver's phone loses connectivity for 3 minutes in the middle of a trip. What should the system do?",
+   "hints": [
+    "What does the rider see?",
+    "Where is trip data recorded while offline?",
+    "How do you reconcile afterwards?"
+   ],
+   "answer": "The backend should not end or cancel the trip just because updates stopped. The trip service keeps the trip in the \"in progress\" state and marks the driver's location as stale, so the rider's app shows the last known position with a \"reconnecting\" indicator rather than a frozen car. The driver app keeps recording GPS points and trip events locally, with their timestamps, and uploads them in order when it reconnects. The server uses idempotent event IDs so retried uploads do not duplicate anything, and fills in the route for fare calculation. If the gap is long, the fare can be calculated from the recorded route or, if data is missing, from the estimated route, with a flag for review. Safety features should treat a long silence on an active trip as a signal to check on the rider."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "How would you run the trip service active-active across two regions?",
+   "hints": [
+    "Which data belongs to a region naturally?",
+    "How do you avoid two regions changing the same trip?"
+   ],
+   "answer": "Trips are local: a trip in São Paulo never needs to be served from Europe. Assign each city to a home region, so the trip, matching and location data for that city are written only there, and there are no write conflicts. Replicate trip data asynchronously to the other region so it can take over if the home region fails. During failover, move ownership of the affected cities in a controlled way, for example by changing the routing configuration, and accept that a few seconds of in-flight updates may need to be replayed from the client apps, which keep recent events. Global data, such as user accounts and payment methods, can be replicated to both regions with strong consistency for rare writes. Explain the trade-off: this is active-active at the fleet level but single-writer per city."
+  }
+ ]
+}

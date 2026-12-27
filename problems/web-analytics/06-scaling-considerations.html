@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Analytics</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,103 +100,269 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Analytics Tool - Scaling Considerations</h1>
-<h2 id="section-0">Horizontal Scaling Strategy</h2>
-<h3 id="section-1">Ingestion Layer Scaling</h3>
-<ul>
-<li>Auto-scaling groups for tracking endpoints (100-1000 nodes)</li>
-<li>Kafka cluster scaling (100+ brokers, 10K partitions)</li>
-<li>Load balancer distribution across regions</li>
-<li>CDN for SDK delivery and static assets</li>
+        <p>The system ingests 100B events/day: 1.16M events/s on average and 5M/s at peak. It tracks 10M websites, stores about 60 TB of compressed data per day, and serves 1M concurrent dashboard users. Traffic is extremely skewed: a small fraction of websites produces most of the events, while millions of small sites send a handful each. The scaling strategy treats ingestion, processing, storage, and query as independent tiers, and handles the skew explicitly at each tier.</p>
+<h2 id="section-0">Scaling Targets by Tier</h2>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Load</th>
+<th>Scaling unit</th>
+<th>Approximate fleet</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Collection endpoints</td>
+<td>5M events/s peak, ~20 events per batch → ~250K req/s</td>
+<td>Stateless HTTP node (~5K req/s)</td>
+<td>100-1,000 nodes, autoscaled</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>5M events/s × ~2 KB = ~10 GB/s in, 3x replicated</td>
+<td>Broker (~100-200 MB/s sustained)</td>
+<td>100+ brokers, 10K partitions</td>
+</tr>
+<tr>
+<td>Stream processing (Flink)</td>
+<td>5M events/s</td>
+<td>Task slot (~5K events/s with sessionization)</td>
+<td>~1,000 nodes</td>
+</tr>
+<tr>
+<td>Batch (Spark)</td>
+<td>Daily reprocessing of 200 TB raw</td>
+<td>Executor</td>
+<td>~5,000 nodes, mostly spot</td>
+</tr>
+<tr>
+<td>OLAP storage (ClickHouse)</td>
+<td>60 TB/day compressed</td>
+<td>Shard (3 replicas)</td>
+<td>500+ nodes</td>
+</tr>
+<tr>
+<td>Real-time rollups (Druid)</td>
+<td>Minute-level aggregates</td>
+<td>Historical / middle-manager nodes</td>
+<td>~200 nodes</td>
+</tr>
+<tr>
+<td>Query cache (Redis)</td>
+<td>1M concurrent dashboard users</td>
+<td>Cache node</td>
+<td>~200 nodes</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Ingestion Layer</h2>
+<h3 id="section-2">Stateless Collectors at the Edge</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Browser SDK ──► CDN edge / anycast ──► Collector (validate, enrich, batch)
+  batches ~20 events,                    - drop malformed / bot traffic
+  sendBeacon on unload                   - add geo (IP → city), then drop IP
+                                         - partition key = site_id + session_id
+                                         ──► Kafka (regional cluster)</code></pre></div><ul>
+<li>Collectors keep no state, so they autoscale on CPU and request rate. A 5x spike just adds nodes.</li>
+<li>The <strong>response is sent before the Kafka write is acknowledged</strong> only for best-effort traffic. The default waits for the local Kafka acknowledgement, because analytics customers notice missing data more than slightly higher beacon latency.</li>
+<li><strong>Backpressure:</strong> if Kafka is unavailable, collectors buffer to local disk for a few minutes and then shed load by dropping events from sampled tiers first.</li>
 </ul>
-<h3 id="section-2">Processing Layer Scaling</h3>
+<h3 id="section-3">Kafka Partitioning</h3>
+<p>Partitioning by <code>site_id</code> alone creates hot partitions: one large customer&#39;s traffic could exceed a single partition&#39;s throughput (~10-50 MB/s). Two-level keys fix this:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">partition_key</span>(<span class="hljs-params">event</span>):
+    <span class="hljs-keyword">if</span> event.<span class="hljs-property">site_id</span> <span class="hljs-keyword">in</span> HIGH_VOLUME_SITES:          <span class="hljs-comment"># top ~0.1% of sites</span>
+        <span class="hljs-comment"># spread a big site over N sub-partitions, keep a session together</span>
+        <span class="hljs-keyword">return</span> <span class="hljs-string">f&quot;<span class="hljs-subst">{event.site_id}</span>:<span class="hljs-subst">{<span class="hljs-built_in">hash</span>(event.session_id) % <span class="hljs-number">64</span>}</span>&quot;</span>
+    <span class="hljs-keyword">return</span> event.<span class="hljs-property">site_id</span></code></pre></div><p>Sessions stay on one partition, so sessionization in Flink needs no cross-partition shuffle, and a large site is spread over 64 partitions instead of one.</p>
+<h2 id="section-4">Processing Layer</h2>
+<h3 id="section-5">Stream Processing (Flink)</h3>
 <ul>
-<li>Flink cluster auto-scaling based on lag</li>
-<li>Spark cluster for batch jobs (5000+ nodes)</li>
-<li>Separate clusters for real-time vs batch</li>
-<li>Resource isolation per workload</li>
+<li><strong>Sessionization:</strong> keyed by <code>(site_id, session_id)</code> with a 30-minute inactivity gap. State lives in RocksDB on local SSD and is checkpointed to object storage every 1-2 minutes.</li>
+<li><strong>Autoscaling on consumer lag:</strong> if lag exceeds about 60 s, add task managers. Rescaling a stateful job means restoring from a savepoint, so scale-ups happen in steps rather than continuously.</li>
+<li><strong>Late events:</strong> a watermark allows events up to about 10 minutes late. Later events go to a correction stream that the batch layer merges.</li>
 </ul>
-<h3 id="section-3">Storage Layer Scaling</h3>
+<h3 id="section-6">Batch Processing (Spark)</h3>
 <ul>
-<li>ClickHouse sharding by website_id (500+ nodes)</li>
-<li>Druid cluster scaling (200+ nodes)</li>
-<li>Redis cluster for caching (200+ nodes)</li>
-<li>S3 for unlimited cold storage</li>
+<li>Recomputes the previous day&#39;s aggregates from the raw event lake to correct late data, bot filtering, and attribution changes.</li>
+<li>Runs on spot instances (often 60-70% cheaper) because jobs are checkpointed and retryable; a lost spot node only re-runs its tasks.</li>
+<li>Separate clusters for real-time and batch, so a large backfill never slows the live pipeline.</li>
 </ul>
-<h3 id="section-4">Query Layer Scaling</h3>
+<h2 id="section-7">Storage Layer</h2>
+<h3 id="section-8">Tiered Retention</h3>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Age</th>
+<th>Medium</th>
+<th>Size (from scale estimates)</th>
+<th>Query latency</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hot</td>
+<td>0-7 days</td>
+<td>NVMe in ClickHouse</td>
+<td>~470 TB</td>
+<td>&lt; 1 s</td>
+</tr>
+<tr>
+<td>Warm</td>
+<td>7-90 days</td>
+<td>SSD</td>
+<td>~5.5 PB</td>
+<td>1-5 s</td>
+</tr>
+<tr>
+<td>Cold</td>
+<td>90 days - 2+ years</td>
+<td>Object storage (Parquet)</td>
+<td>~55 PB</td>
+<td>Minutes (async reports)</td>
+</tr>
+</tbody></table>
+<p>ClickHouse TTL rules move parts between volumes automatically (<code>TTL event_date + INTERVAL 7 DAY TO VOLUME &#39;warm&#39;</code>), so there are no separate migration jobs.</p>
+<h3 id="section-9">Sharding ClickHouse</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Shard by site so a dashboard query touches one shard group.</span>
+<span class="hljs-comment">-- Large sites are written to a separate table whose sharding key</span>
+<span class="hljs-comment">-- also includes the session, spreading them over many shards.</span>
+<span class="hljs-keyword">CREATE TABLE</span> events <span class="hljs-keyword">ON</span> CLUSTER analytics <span class="hljs-keyword">AS</span> events_local
+ENGINE <span class="hljs-operator">=</span> Distributed(analytics, <span class="hljs-keyword">default</span>, events_local, cityHash64(site_id));
+
+<span class="hljs-keyword">CREATE TABLE</span> events_large <span class="hljs-keyword">ON</span> CLUSTER analytics <span class="hljs-keyword">AS</span> events_local
+ENGINE <span class="hljs-operator">=</span> Distributed(analytics, <span class="hljs-keyword">default</span>, events_local,
+                     cityHash64(site_id, session_id));</code></pre></div><ul>
+<li>Small sites (most of the 10M) live entirely on one shard, so their queries are cheap and isolated.</li>
+<li>Large sites are spread over several shards and queried in parallel.</li>
+<li>Data is ordered by <code>(site_id, event_date, event_type)</code>, so reading one site&#39;s day scans a contiguous range.</li>
+</ul>
+<h3 id="section-10">Pre-aggregation</h3>
+<p>Most dashboard tiles (visitors, page views, top pages, referrers) are served from rollups, not raw events:</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Granularity</th>
+<th>Rows vs raw</th>
+<th>Serves</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>minute_rollup</code> (Druid)</td>
+<td>site × minute × dimension</td>
+<td>~1/100</td>
+<td>Real-time widget</td>
+</tr>
+<tr>
+<td><code>hourly_site_metrics</code> (ClickHouse materialized view)</td>
+<td>site × hour × top dimensions</td>
+<td>~1/1,000</td>
+<td>Standard reports</td>
+</tr>
+<tr>
+<td><code>daily_summary</code></td>
+<td>site × day</td>
+<td>~1/50,000</td>
+<td>Overview, long ranges</td>
+</tr>
+</tbody></table>
+<p>Unique visitor counts use HyperLogLog sketches (~1.6% error at 1.5 KB per sketch). Sketches can be merged across hours and days, while exact distinct counts cannot be merged without rescanning.</p>
+<h2 id="section-11">Query Layer</h2>
 <ul>
-<li>Query node pools by query type</li>
-<li>Read replicas for popular queries</li>
-<li>Query result caching</li>
-<li>Connection pooling</li>
+<li><strong>Routing by query shape:</strong> real-time widgets go to Druid, standard reports to ClickHouse rollups, and custom ad-hoc queries to raw tables with a per-query row and time limit.</li>
+<li><strong>Result caching:</strong> the key is <code>(site_id, report, date_range, filters)</code>. Completed days are immutable and cached for a long time; &quot;today&quot; is cached for 30-60 s. An 80% hit rate removes most repeated dashboard refreshes.</li>
+<li><strong>Sampling:</strong> for very large sites and long ranges, queries run on a 1-10% sample and display the confidence level. This is often 10-100x faster.</li>
+<li><strong>Fairness:</strong> per-customer concurrency limits and priority queues stop one customer&#39;s heavy export from slowing everyone else.</li>
 </ul>
-<h2 id="section-5">Performance Optimization</h2>
-<h3 id="section-6">Data Ingestion</h3>
-<ul>
-<li>Batch event processing (20 events per request)</li>
-<li>Compression (gzip, snappy)</li>
-<li>Async processing with Kafka</li>
-<li>Event validation at edge</li>
-</ul>
-<h3 id="section-7">Query Performance</h3>
-<ul>
-<li>Materialized views for common queries</li>
-<li>Pre-aggregated data in Druid</li>
-<li>Query result caching (80% hit rate)</li>
-<li>Sampling for large datasets</li>
-</ul>
-<h3 id="section-8">Storage Optimization</h3>
-<ul>
-<li>Columnar storage format</li>
-<li>Data compression (4:1 ratio)</li>
-<li>Partitioning by date</li>
-<li>TTL-based data lifecycle</li>
-</ul>
-<h2 id="section-9">Bottleneck Mitigation</h2>
-<h3 id="section-10">Hot Partition Problem</h3>
-<ul>
-<li>Consistent hashing for distribution</li>
-<li>Sub-partitioning by hour</li>
-<li>Separate high-traffic websites</li>
-<li>Dynamic rebalancing</li>
-</ul>
-<h3 id="section-11">Query Overload</h3>
-<ul>
-<li>Query queue management</li>
-<li>Rate limiting per user</li>
-<li>Query timeout enforcement</li>
-<li>Priority queuing</li>
-</ul>
-<h3 id="section-12">Write Amplification</h3>
-<ul>
-<li>Batch writes to reduce I/O</li>
-<li>Async replication</li>
-<li>Write-ahead logging</li>
-<li>Compaction scheduling</li>
-</ul>
+<h2 id="section-12">Bottleneck Mitigation</h2>
+<table>
+<thead>
+<tr>
+<th>Bottleneck</th>
+<th>Symptom</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hot Kafka partition</td>
+<td>One partition&#39;s lag grows</td>
+<td>Sub-partition high-volume sites; monitor per-partition lag</td>
+</tr>
+<tr>
+<td>Hot ClickHouse shard</td>
+<td>One shard at 100% CPU</td>
+<td>Spread large sites over more shards; move them to a dedicated cluster</td>
+</tr>
+<tr>
+<td>Too many small inserts</td>
+<td>&quot;Too many parts&quot; errors, merge backlog</td>
+<td>Batch inserts (≥100K rows or every few seconds); buffer tables</td>
+</tr>
+<tr>
+<td>Expensive ad-hoc queries</td>
+<td>Cluster-wide slowdowns</td>
+<td>Row and time limits, sampling, query queue per customer</td>
+</tr>
+<tr>
+<td>Flink state growth</td>
+<td>Checkpoint time grows</td>
+<td>State TTL for sessions, incremental checkpoints</td>
+</tr>
+<tr>
+<td>Traffic spikes (Black Friday, viral pages)</td>
+<td>5x load in minutes</td>
+<td>Autoscaled collectors, Kafka buffering absorbs the gap while processing scales</td>
+</tr>
+</tbody></table>
 <h2 id="section-13">Cost Optimization</h2>
-<h3 id="section-14">Compute Costs</h3>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Technique</th>
+<th>Typical saving</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Batch compute</td>
+<td>Spot instances with checkpointed jobs</td>
+<td>60-70%</td>
+</tr>
+<tr>
+<td>Base load</td>
+<td>Reserved / committed-use capacity for steady tiers (Kafka, ClickHouse)</td>
+<td>30-50%</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Columnar compression (4:1), tiering to object storage</td>
+<td>Cold tier ~10x cheaper per TB than NVMe</td>
+</tr>
+<tr>
+<td>Raw data</td>
+<td>Drop or sample bot and low-value events at the edge</td>
+<td>10-30% of volume</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Regional processing (EU data stays in EU), compression between tiers</td>
+<td>Avoids cross-region egress fees</td>
+</tr>
+<tr>
+<td>Query</td>
+<td>Rollups and caching instead of scanning raw data</td>
+<td>Most dashboard load never touches raw tables</td>
+</tr>
+</tbody></table>
+<p>Regional processing is also a compliance requirement: EU visitor data is processed and stored in EU regions, and only anonymized aggregates cross regions.</p>
+<h2 id="section-14">Interview Talking Points</h2>
 <ul>
-<li>Spot instances for batch processing (70% savings)</li>
-<li>Reserved instances for base load</li>
-<li>Auto-scaling for variable load</li>
-<li>Right-sizing instances</li>
+<li>Convert 100B events/day into 1.16M/s average and 5M/s peak, and size each tier separately.</li>
+<li>Treat skew explicitly: sub-partition the largest sites in Kafka and ClickHouse, while most small sites stay on a single shard.</li>
+<li>Keep collectors stateless and use Kafka as a buffer, so spikes are absorbed while processing scales.</li>
+<li>Serve dashboards from rollups and HyperLogLog sketches, and keep raw events for ad-hoc queries and reprocessing.</li>
+<li>Tier storage by age (NVMe → SSD → object storage) and run batch work on spot instances; these are the two largest cost levers.</li>
 </ul>
-<h3 id="section-15">Storage Costs</h3>
-<ul>
-<li>Tiered storage (hot/warm/cold)</li>
-<li>Data compression</li>
-<li>Lifecycle policies</li>
-<li>S3 Intelligent-Tiering</li>
-</ul>
-<h3 id="section-16">Network Costs</h3>
-<ul>
-<li>Regional data processing</li>
-<li>CDN for static content</li>
-<li>Compression for data transfer</li>
-<li>VPC peering for internal traffic</li>
-</ul>
-<p>This scaling strategy ensures the system can handle billions of events while maintaining performance and controlling costs.</p>
+
+
 
       </article>
 
@@ -195,27 +376,39 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling Strategy</a>
-<a href="#section-1" class="toc-link toc-link--sub">Ingestion Layer Scaling</a>
-<a href="#section-2" class="toc-link toc-link--sub">Processing Layer Scaling</a>
-<a href="#section-3" class="toc-link toc-link--sub">Storage Layer Scaling</a>
-<a href="#section-4" class="toc-link toc-link--sub">Query Layer Scaling</a>
-<a href="#section-5" class="toc-link ">Performance Optimization</a>
-<a href="#section-6" class="toc-link toc-link--sub">Data Ingestion</a>
-<a href="#section-7" class="toc-link toc-link--sub">Query Performance</a>
-<a href="#section-8" class="toc-link toc-link--sub">Storage Optimization</a>
-<a href="#section-9" class="toc-link ">Bottleneck Mitigation</a>
-<a href="#section-10" class="toc-link toc-link--sub">Hot Partition Problem</a>
-<a href="#section-11" class="toc-link toc-link--sub">Query Overload</a>
-<a href="#section-12" class="toc-link toc-link--sub">Write Amplification</a>
+        <a href="#section-0" class="toc-link ">Scaling Targets by Tier</a>
+<a href="#section-1" class="toc-link ">Ingestion Layer</a>
+<a href="#section-2" class="toc-link toc-link--sub">Stateless Collectors at the Edge</a>
+<a href="#section-3" class="toc-link toc-link--sub">Kafka Partitioning</a>
+<a href="#section-4" class="toc-link ">Processing Layer</a>
+<a href="#section-5" class="toc-link toc-link--sub">Stream Processing (Flink)</a>
+<a href="#section-6" class="toc-link toc-link--sub">Batch Processing (Spark)</a>
+<a href="#section-7" class="toc-link ">Storage Layer</a>
+<a href="#section-8" class="toc-link toc-link--sub">Tiered Retention</a>
+<a href="#section-9" class="toc-link toc-link--sub">Sharding ClickHouse</a>
+<a href="#section-10" class="toc-link toc-link--sub">Pre-aggregation</a>
+<a href="#section-11" class="toc-link ">Query Layer</a>
+<a href="#section-12" class="toc-link ">Bottleneck Mitigation</a>
 <a href="#section-13" class="toc-link ">Cost Optimization</a>
-<a href="#section-14" class="toc-link toc-link--sub">Compute Costs</a>
-<a href="#section-15" class="toc-link toc-link--sub">Storage Costs</a>
-<a href="#section-16" class="toc-link toc-link--sub">Network Costs</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

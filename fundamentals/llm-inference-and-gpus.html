@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM Inference & GPU Economics — System Design Fundamentals | Learn System Design</title>
+  <meta name="description" content="LLM serving for interviews: decode roofline math, the GPU memory and KV-cache budget, continuous batching, paged attention, parallelism, quantization, speculative decoding and cost per 1M tokens.">
+  <meta property="og:type" content="article">
+  <meta property="og:description" content="LLM serving for interviews: decode roofline math, the GPU memory and KV-cache budget, continuous batching, paged attention, parallelism, quantization, speculative decoding and cost per 1M tokens.">
+  <meta property="og:title" content="LLM Inference & GPU Economics — System Design Fundamentals">
+  <meta property="og:url" content="https://learnsystemdesign.in/fundamentals/llm-inference-and-gpus.html">
+  <meta property="og:image" content="https://learnsystemdesign.in/images/heroes/fundamentals-caching.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/fundamentals/llm-inference-and-gpus.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "LLM Inference & GPU Economics — System Design Fundamentals",
+    "description": "LLM serving for interviews: decode roofline math, the GPU memory and KV-cache budget, continuous batching, paged attention, parallelism, quantization, speculative decoding and cost per 1M tokens.",
+    "author": {"@type": "Organization", "name": "Learn System Design"},
+    "publisher": {"@type": "Organization", "name": "Learn System Design", "logo": {"@type": "ImageObject", "url": "https://learnsystemdesign.in/favicon.svg"}}
+  }
+  </script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
+</head>
+<body class="generated-page generated-page--fundamentals" data-theme="dark">
+  <div id="reading-progress-bar"></div>
+
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">🔥 LLM Inference & GPU Economics</span>
+    </div>
+    <div class="gen-nav-actions">
+      <button class="gen-nav-btn" id="toc-toggle" aria-label="Table of contents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div class="gen-layout gen-layout--fundamentals">
+    <main class="gen-main gen-main--wide">
+      <header class="gen-header gen-header--fundamentals">
+        <div class="gen-badge">🔥 Inference</div>
+        <h1 class="gen-title">LLM Inference & GPU Economics</h1>
+        <div class="gen-meta">
+          <span>📖 16 min read</span>
+          <span>🧠 Complete Guide</span>
+        </div>
+      </header>
+
+      <article class="gen-article markdown-content">
+        <h2 id="section-0">Overview</h2>
+<p>Serving a large model is a memory-management problem disguised as a compute problem. A single accelerator node costs tens of dollars per hour, and whether it serves 50 or 500 users at once depends on how you batch requests, how you store the KV cache, and how you split the model across GPUs.</p>
+<p>This guide builds the mental model behind every &quot;design an LLM serving platform&quot; question: the roofline math for prefill and decode, the GPU memory budget, batching and paged attention, parallelism, quantization, speculative decoding, disaggregation, autoscaling and cost per token.</p>
+<p><strong>Assumptions for this guide</strong> (teaching numbers, not benchmarks): a 70B-class dense model with 80 layers, 8 KV heads (grouped-query attention) and head dimension 128, served on 8-GPU nodes of 80 GB H100-class accelerators with about 3.35 TB/s of memory bandwidth and roughly 1 PFLOP/s of dense BF16 compute per GPU.</p>
+<hr>
+<h2 id="section-1">1. Prefill vs Decode</h2>
+<p>Every request has two phases with opposite bottlenecks.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>What happens</th>
+<th>Bottleneck</th>
+<th>Scales with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Prefill</strong></td>
+<td>All prompt tokens processed in parallel; KV cache built</td>
+<td><strong>Compute</strong> (FLOPs)</td>
+<td>Prompt length</td>
+</tr>
+<tr>
+<td><strong>Decode</strong></td>
+<td>One new token per step, per sequence</td>
+<td><strong>Memory bandwidth</strong> (reading weights + KV)</td>
+<td>Output length × steps</td>
+</tr>
+</tbody></table>
+<h3 id="section-2">Prefill: compute bound</h3>
+<p>A forward pass costs about <strong>2 × parameters FLOPs per token</strong>. For 70B parameters that is 140 GFLOP per token.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Assume</span> ~<span class="hljs-number">40</span>% of ~<span class="hljs-number">1</span> PFLOP/s achieved per GPU = <span class="hljs-number">0</span>.<span class="hljs-number">4</span> PFLOP/s
+<span class="hljs-attribute">Prefill</span> throughput per GPU ≈ <span class="hljs-number">0</span>.<span class="hljs-number">4</span>e15 ÷ <span class="hljs-number">140</span>e9 ≈ <span class="hljs-number">2</span>,<span class="hljs-number">860</span> prompt tokens/s
+<span class="hljs-attribute">A</span> <span class="hljs-number">4</span>,<span class="hljs-number">000</span>-token prompt <span class="hljs-literal">on</span> one GPU&#x27;s share ≈ <span class="hljs-number">1</span>.<span class="hljs-number">4</span> s; spread over <span class="hljs-number">8</span> GPUs (tensor parallel) ≈ <span class="hljs-number">0</span>.<span class="hljs-number">18</span> s</code></pre></div><p>Plug in your own FLOP/s and utilisation; the formula is what matters.</p>
+<h3 id="section-3">Decode: memory-bandwidth bound</h3>
+<p>Each decode step must read every weight once (shared by all sequences in the batch) plus each sequence&#39;s KV cache.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Aggregate</span> HBM bandwidth (<span class="hljs-number">8</span> GPUs) ≈ <span class="hljs-number">8</span> × <span class="hljs-number">3</span>.<span class="hljs-number">35</span> TB/s ≈ <span class="hljs-number">26</span>.<span class="hljs-number">8</span> TB/s
+<span class="hljs-attribute">Weights</span> at FP16 = <span class="hljs-number">140</span> GB
+<span class="hljs-attribute">Minimum</span> time per step ≈ <span class="hljs-number">140</span> GB ÷ <span class="hljs-number">26</span>.<span class="hljs-number">8</span> TB/s ≈ <span class="hljs-number">5</span>.<span class="hljs-number">2</span> ms  →  at most ≈ <span class="hljs-number">190</span> steps/s</code></pre></div><p>A step produces one token <strong>per sequence in the batch</strong>. So:</p>
+<ul>
+<li>Batch of 1 → ≈ 190 tokens/s for that user, and the GPUs are mostly idle compute.</li>
+<li>Batch of 128 → up to ≈ 24,000 tokens/s total (an upper bound; KV reads, attention and overheads reduce it).</li>
+</ul>
+<p>For capacity planning on this site we use <strong>≈ 8–12K output tokens/s per node</strong>, labelled as an assumption.</p>
+<p><strong>The key insight:</strong> batching makes decode cheaper per token, because the weight read is shared. Every serving trick below is about fitting more sequences into the batch without blowing latency or memory.</p>
+<hr>
+<h2 id="section-4">2. The GPU Memory Budget</h2>
+<p>Three things compete for HBM: weights, KV cache, and activations/overhead.</p>
+<h3 id="section-5">Weights</h3>
+<table>
+<thead>
+<tr>
+<th>Precision</th>
+<th>Bytes per parameter</th>
+<th>70B model</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>FP16 / BF16</td>
+<td>2</td>
+<td>≈ 140 GB</td>
+</tr>
+<tr>
+<td>FP8 / INT8</td>
+<td>1</td>
+<td>≈ 70 GB</td>
+</tr>
+<tr>
+<td>4-bit</td>
+<td>0.5</td>
+<td>≈ 35 GB</td>
+</tr>
+</tbody></table>
+<h3 id="section-6">KV cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">KV bytes per token = <span class="hljs-number">2</span> (K <span class="hljs-keyword">and</span> V) × layers × KV heads × head_dim × bytes
+                   = <span class="hljs-number">2</span> × <span class="hljs-number">80</span> × <span class="hljs-number">8</span> × <span class="hljs-number">128</span> × <span class="hljs-number">2</span> = <span class="hljs-number">327</span>,<span class="hljs-number">680</span> B ≈ <span class="hljs-number">320</span> KB at FP16</code></pre></div><table>
+<thead>
+<tr>
+<th>Context length</th>
+<th>KV per sequence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>4K tokens</td>
+<td>≈ 1.3 GB</td>
+</tr>
+<tr>
+<td>8K tokens</td>
+<td>≈ 2.6 GB</td>
+</tr>
+<tr>
+<td>32K tokens</td>
+<td>≈ 10.5 GB</td>
+</tr>
+<tr>
+<td>128K tokens</td>
+<td>≈ 42 GB</td>
+</tr>
+</tbody></table>
+<h3 id="section-7">Putting it together on one node</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">HBM</span>: <span class="hljs-number">8</span> × <span class="hljs-number">80</span> GB = <span class="hljs-number">640</span> GB
+<span class="hljs-title function_ invoke__">Weights</span> (FP16): −<span class="hljs-number">140</span> GB
+Activations, CUDA graphs, <span class="hljs-variable">fragmentation</span>: plan ~<span class="hljs-number">100</span> GB
+KV budget ≈ <span class="hljs-number">400</span> GB  →  <span class="hljs-number">400</span> GB ÷ <span class="hljs-number">320</span> KB ≈ <span class="hljs-number">1.25</span>M cached tokens
+                    →  ≈ <span class="hljs-number">300</span> concurrent <span class="hljs-number">4</span>K-token sequences, <span class="hljs-keyword">or</span> ≈ <span class="hljs-number">9</span> at <span class="hljs-number">128</span>K</code></pre></div><p>That last line is why long-context features are expensive: one 128K-token conversation uses the KV memory of about 32 short ones.</p>
+<p><strong>Grouped-query attention (GQA)</strong> is why the numbers are this &quot;small&quot;: with 8 KV heads instead of 64, KV memory is 8× smaller than full multi-head attention. When an interviewer asks &quot;how would you reduce KV memory?&quot;, GQA/MQA in the model, KV quantization (FP8 KV) and prefix sharing are the three answers.</p>
+<hr>
+<h2 id="section-8">3. Batching</h2>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How it works</th>
+<th>Problem</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Static batching</strong></td>
+<td>Wait for N requests, run them together until all finish</td>
+<td>Short requests wait for the longest one; slots sit idle</td>
+</tr>
+<tr>
+<td><strong>Dynamic batching</strong></td>
+<td>Group requests that arrive within a time window</td>
+<td>Better, but still whole-request granularity</td>
+</tr>
+<tr>
+<td><strong>Continuous (in-flight) batching</strong></td>
+<td>Scheduler re-forms the batch <strong>every decode step</strong>: finished sequences leave, new ones join</td>
+<td>The modern default; needs KV management (next section)</td>
+</tr>
+</tbody></table>
+<h3 id="section-9">Chunked prefill</h3>
+<p>A long prompt&#39;s prefill can stall every decoding sequence in the batch for hundreds of milliseconds, spiking their TPOT. <strong>Chunked prefill</strong> splits a long prompt into chunks (say 512–2,048 tokens) and interleaves them with decode steps, smoothing inter-token latency at a small cost to that request&#39;s TTFT.</p>
+<div class="gen-animation-embed"><iframe src="/animations/kv-cache-batching.html" title="Interactive: Continuous Batching and the KV Cache" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+<h3 id="section-10">The scheduler&#39;s real job</h3>
+<p>Each step the scheduler decides which waiting requests to admit, based on:</p>
+<ul>
+<li><strong>Free KV blocks</strong> (can this sequence&#39;s prompt and expected output fit?)</li>
+<li><strong>Latency targets</strong> (admitting more raises TPOT for everyone)</li>
+<li><strong>Priority and fairness</strong> (interactive before batch; per-tenant limits)</li>
+<li><strong>Preemption</strong> (when memory runs out mid-generation, swap a sequence&#39;s KV to CPU memory or drop and recompute it later)</li>
+</ul>
+<hr>
+<h2 id="section-11">4. Paged Attention and Prefix Caching</h2>
+<h3 id="section-12">The fragmentation problem</h3>
+<p>If each sequence reserves contiguous KV memory for its maximum length, most of it is wasted: a request that might generate 4K tokens but stops at 300 holds 13× more than it needs.</p>
+<h3 id="section-13">Paged attention</h3>
+<p>Borrowing the idea of virtual memory, the KV cache is split into fixed-size <strong>blocks</strong> (for example 16 tokens each). A per-sequence block table maps logical token positions to physical blocks anywhere in HBM.</p>
+<ul>
+<li>Memory is allocated a block at a time as tokens are generated, so waste is under one block per sequence.</li>
+<li>Blocks can be <strong>shared</strong> between sequences: copy-on-write for parallel samples from the same prompt.</li>
+<li>Engines that use this approach (as of 2026, e.g. vLLM-style engines) report large throughput gains over contiguous allocation, because many more sequences fit in the batch.</li>
+</ul>
+<h3 id="section-14">Prefix caching</h3>
+<p>Many requests share a prefix: the same system prompt, tool definitions or document. With block-level hashing, the engine can keep those KV blocks and reuse them:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-selector-tag">Request</span> <span class="hljs-selector-tag">A</span>: <span class="hljs-selector-attr">[system prompt 2,000 tok]</span><span class="hljs-selector-attr">[history]</span><span class="hljs-selector-attr">[question]</span>
+<span class="hljs-selector-tag">Request</span> <span class="hljs-selector-tag">B</span>: <span class="hljs-selector-attr">[system prompt 2,000 tok]</span><span class="hljs-selector-attr">[history]</span><span class="hljs-selector-attr">[question]</span>
+                 └─ <span class="hljs-selector-tag">same</span> <span class="hljs-selector-tag">blocks</span> → <span class="hljs-selector-tag">skip</span> <span class="hljs-number">2</span>,<span class="hljs-number">000</span> <span class="hljs-selector-tag">tokens</span> <span class="hljs-selector-tag">of</span> <span class="hljs-selector-tag">prefill</span></code></pre></div><p>This is the server-side mechanism behind provider <strong>prompt caching</strong> discounts. It only works if the shared part is <strong>byte-identical and at the start</strong>. A gateway that injects a timestamp into the system prompt silently destroys the cache hit rate.</p>
+<hr>
+<h2 id="section-15">5. Parallelism</h2>
+<p>A 140 GB model doesn&#39;t fit on one 80 GB GPU, and even when it fits, you may want more bandwidth per request.</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>What is split</th>
+<th>Communication</th>
+<th>When to use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Tensor parallel (TP)</strong></td>
+<td>Each layer&#39;s matrices across GPUs</td>
+<td>All-reduce every layer; needs fast intra-node links</td>
+<td>Within a node, to fit the model and cut per-token latency</td>
+</tr>
+<tr>
+<td><strong>Pipeline parallel (PP)</strong></td>
+<td>Consecutive layers on different GPUs/nodes</td>
+<td>Activations between stages</td>
+<td>Models too big for one node; adds bubbles</td>
+</tr>
+<tr>
+<td><strong>Data parallel (replicas)</strong></td>
+<td>Whole model copies</td>
+<td>None between replicas</td>
+<td>Scaling throughput horizontally</td>
+</tr>
+<tr>
+<td><strong>Expert parallel (EP)</strong></td>
+<td>MoE experts across GPUs</td>
+<td>All-to-all routing of tokens</td>
+<td>Mixture-of-experts models</td>
+</tr>
+</tbody></table>
+<p><strong>Typical layout:</strong> TP = 8 inside a node for a 70B model, then N replicas behind a load balancer. Cross-node tensor parallelism is usually avoided because the network is much slower than intra-node links.</p>
+<h3 id="section-16">Choosing a layout</h3>
+<p>Start from memory: weights at your chosen precision plus the KV you need for target concurrency must fit across the GPUs of one replica. Then use the smallest tensor-parallel degree that fits, because each extra GPU in a replica adds communication. If latency per user is too high, raise TP inside the node (more bandwidth per sequence); if total throughput is too low, add replicas. Pipeline parallelism is the last resort, for models that don&#39;t fit on a single node even when quantized.</p>
+<h3 id="section-17">Mixture of experts (MoE)</h3>
+<p>MoE models activate only a few experts per token, so FLOPs per token are far below the total parameter count, but <strong>all experts must still sit in memory</strong>. They&#39;re cheap per token in compute and expensive in HBM, which shapes the hardware choice.</p>
+<hr>
+<h2 id="section-18">6. Quantization</h2>
+<p>Lower precision shrinks weights (and optionally the KV cache), which helps twice: more room for KV, and less data to read each decode step.</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Memory vs FP16</th>
+<th>Typical use</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>FP8</td>
+<td>50%</td>
+<td>Weights and KV on hardware with FP8 support</td>
+<td>Small quality loss; validate</td>
+</tr>
+<tr>
+<td>INT8</td>
+<td>50%</td>
+<td>Weights</td>
+<td>Small quality loss</td>
+</tr>
+<tr>
+<td>4-bit (e.g. GPTQ/AWQ-style)</td>
+<td>25%</td>
+<td>Fitting large models on fewer GPUs; edge</td>
+<td>Noticeable loss on some tasks</td>
+</tr>
+</tbody></table>
+<h3 id="section-19">Effect on the reference node</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">70</span>B at FP8 = <span class="hljs-number">70</span> GB weights → KV budget ≈ <span class="hljs-number">640</span> − <span class="hljs-number">70</span> − <span class="hljs-number">100</span> ≈ <span class="hljs-number">470</span> GB
+Decode step reads <span class="hljs-number">70</span> GB instead of <span class="hljs-number">140</span> GB → roofline ≈ <span class="hljs-number">380</span> steps/s instead of <span class="hljs-number">190</span></code></pre></div><p><strong>Always say &quot;and we&#39;d run our eval suite before and after&quot;.</strong> Quantization can hurt specific capabilities (maths, code, long-context recall) more than averages show.</p>
+<hr>
+<h2 id="section-20">7. Speculative Decoding</h2>
+<p>Decode is bandwidth bound, so the GPU has spare compute. Speculative decoding spends it:</p>
+<ol>
+<li>A small, fast <strong>draft</strong> model (or extra prediction heads) proposes the next <em>k</em> tokens.</li>
+<li>The big <strong>target</strong> model checks all <em>k</em> in <strong>one</strong> forward pass.</li>
+<li>It accepts the longest prefix that matches what it would have produced, plus one token of its own.</li>
+</ol>
+<p>The output distribution is the same as the target model&#39;s; only speed changes.</p>
+<h3 id="section-21">How much faster?</h3>
+<p>With per-token acceptance rate α and k draft tokens, the expected tokens produced per target pass is:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">E<span class="hljs-selector-attr">[tokens per pass]</span> = (<span class="hljs-number">1</span> − α^(k+<span class="hljs-number">1</span>)) ÷ (<span class="hljs-number">1</span> − α)
+
+α = <span class="hljs-number">0.8</span>, k = <span class="hljs-number">4</span>:  (<span class="hljs-number">1</span> − <span class="hljs-number">0.8</span>^<span class="hljs-number">5</span>) ÷ <span class="hljs-number">0.2</span> = (<span class="hljs-number">1</span> − <span class="hljs-number">0.328</span>) ÷ <span class="hljs-number">0.2</span> ≈ <span class="hljs-number">3.4</span> tokens per pass</code></pre></div><p>Subtract the draft model&#39;s cost to get the real speedup. Typical reported gains are in the 1.5–3× range, and they&#39;re highest for predictable text (code, structured output) and at <strong>small batch sizes</strong>: at large batches the GPU is busier and the spare compute shrinks.</p>
+<div class="gen-animation-embed"><iframe src="/animations/speculative-decoding.html" title="Interactive: Speculative Decoding" loading="lazy" sandbox="allow-scripts"></iframe></div>
+
+<hr>
+<h2 id="section-22">8. Disaggregated Prefill and Decode</h2>
+<p>Because prefill and decode have different bottlenecks, mixing them on one GPU makes each worse: long prefills stall decodes, and decode-heavy batches waste compute.</p>
+<p><strong>Disaggregation</strong> runs them on separate pools:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">request ──► prefill pool <span class="hljs-punctuation">(</span>compute-optimised, big batches of prompt tokens<span class="hljs-punctuation">)</span>
+              │  transfer KV cache over fast interconnect
+              ▼
+           decode pool <span class="hljs-punctuation">(</span>memory-optimised, many concurrent sequences<span class="hljs-punctuation">)</span> ──► stream tokens</code></pre></div><table>
+<thead>
+<tr>
+<th>Benefit</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tune each pool separately (TTFT vs TPOT SLOs)</td>
+<td>KV transfer bandwidth: a 4K-token prompt moves ≈ 1.3 GB</td>
+</tr>
+<tr>
+<td>Prefill spikes don&#39;t hurt streaming users</td>
+<td>More complex scheduling and failure handling</td>
+</tr>
+<tr>
+<td>Scale pools independently with the input/output mix</td>
+<td>Needs fast networking (RDMA-class) between pools</td>
+</tr>
+</tbody></table>
+<p>It pays off at large scale with long prompts; small deployments usually keep both phases together with chunked prefill.</p>
+<hr>
+<h2 id="section-23">9. Autoscaling and Cold Starts</h2>
+<p>LLM replicas are slow to start, which breaks the usual &quot;scale on CPU at 70%&quot; playbook.</p>
+<h3 id="section-24">Where the time goes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Provision <span class="hljs-title function_ invoke__">node</span> (<span class="hljs-keyword">if</span> no spare capacity): minutes
+Pull container + model <span class="hljs-variable">weights</span>: <span class="hljs-number">140</span> GB at ~<span class="hljs-number">2</span> GB/s ≈ <span class="hljs-number">70</span> <span class="hljs-title function_ invoke__">s</span> (from a nearby cache; much longer from object storage)
+Load into GPU memory, compile/capture graphs, warm <span class="hljs-variable">up</span>: tens of seconds</code></pre></div><h3 id="section-25">What works</h3>
+<ul>
+<li><strong>Scale on the right signal:</strong> queue depth, KV-cache utilisation, or measured TTFT/TPOT, not CPU.</li>
+<li><strong>Warm pools:</strong> keep spare replicas loaded for burst headroom; cost is idle GPUs.</li>
+<li><strong>Local weight caches</strong> on nodes or a fast shared filesystem; stream weights in parallel.</li>
+<li><strong>Priority tiers:</strong> interactive traffic gets capacity first; batch and eval jobs soak up the troughs and are preempted at peaks.</li>
+<li><strong>Multi-model packing:</strong> serve several small models or fine-tuned adapters (LoRA-style) on shared base weights to raise utilisation.</li>
+</ul>
+<hr>
+<h2 id="section-26">10. Cost per 1M Tokens</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">$/<span class="hljs-number">1</span>M output tokens = (GPU $/hour × GPUs per <span class="hljs-keyword">replica</span>) ÷ (output tokens/s per <span class="hljs-keyword">replica</span> × <span class="hljs-number">3</span>,<span class="hljs-number">600</span>) × <span class="hljs-number">1</span>,<span class="hljs-number">000</span>,<span class="hljs-number">000</span></code></pre></div><h3 id="section-27">Worked example (assumed, illustrative price)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">8</span> GPUs × <span class="hljs-number">$2</span>.<span class="hljs-number">50</span>/h = <span class="hljs-number">$20</span>/h per replica
+Throughput <span class="hljs-variable">assumption</span>: <span class="hljs-number">10</span>,<span class="hljs-number">000</span> output tokens/s
+<span class="hljs-number">$20</span> ÷ (<span class="hljs-number">10</span>,<span class="hljs-number">000</span> × <span class="hljs-number">3</span>,<span class="hljs-number">600</span>) × <span class="hljs-number">1</span>e6 ≈ <span class="hljs-number">$0</span>.<span class="hljs-number">56</span> per <span class="hljs-number">1</span>M output tokens at <span class="hljs-number">100</span>% utilisation
+At <span class="hljs-number">40</span>% average <span class="hljs-variable">utilisation</span>: ≈ <span class="hljs-number">$1</span>.<span class="hljs-number">39</span> per <span class="hljs-number">1</span>M</code></pre></div><h3 id="section-28">The levers</h3>
+<table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Effect on $/token</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Higher batch (continuous batching, paged KV)</td>
+<td>Biggest single win</td>
+</tr>
+<tr>
+<td>Quantization (FP8)</td>
+<td>≈ 2× more room and bandwidth</td>
+</tr>
+<tr>
+<td>Prefix caching</td>
+<td>Removes repeated prefill</td>
+</tr>
+<tr>
+<td>Speculative decoding</td>
+<td>Faster decode at low batch</td>
+</tr>
+<tr>
+<td>Utilisation (mix interactive and batch, autoscale well)</td>
+<td>Often the difference between profit and loss</td>
+</tr>
+<tr>
+<td>Smaller or distilled models for easy traffic</td>
+<td>Routing at the gateway</td>
+</tr>
+</tbody></table>
+<h3 id="section-29">Worked example: sizing a fleet</h3>
+<p>Assumptions for this exercise: an assistant with 2M daily active users, 15 requests per user per day, 1,500 input and 300 output tokens per request, and a peak-to-average ratio of 3.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Requests</span>/day   = <span class="hljs-number">2</span>M × <span class="hljs-number">15</span> = <span class="hljs-number">30</span>M  →  average ≈ <span class="hljs-number">30</span>M ÷ <span class="hljs-number">86</span>,<span class="hljs-number">400</span> ≈ <span class="hljs-number">350</span> requests/s, peak ≈ <span class="hljs-number">1</span>,<span class="hljs-number">050</span>/s
+<span class="hljs-attribute">Output</span> tokens/s at peak = <span class="hljs-number">1</span>,<span class="hljs-number">050</span> × <span class="hljs-number">300</span> ≈ <span class="hljs-number">315</span>K tokens/s
+<span class="hljs-attribute">Nodes</span> for decode at <span class="hljs-number">10</span>K tokens/s each ≈ <span class="hljs-number">315</span>K ÷ <span class="hljs-number">10</span>K ≈ <span class="hljs-number">32</span> nodes (≈ <span class="hljs-number">256</span> GPUs)
+<span class="hljs-attribute">Input</span> tokens/s at peak = <span class="hljs-number">1</span>,<span class="hljs-number">050</span> × <span class="hljs-number">1</span>,<span class="hljs-number">500</span> ≈ <span class="hljs-number">1</span>.<span class="hljs-number">6</span>M prompt tokens/s
+<span class="hljs-attribute">Prefill</span> capacity per node ≈ <span class="hljs-number">8</span> GPUs × <span class="hljs-number">2</span>,<span class="hljs-number">860</span> ≈ <span class="hljs-number">23</span>K tokens/s → ≈ <span class="hljs-number">70</span> node-equivalents of prefill</code></pre></div><p>Prefill dominates in this mix, which is a surprise to most candidates. The fixes are the levers above: prefix caching (if 1,000 of the 1,500 input tokens are a shared system prompt and the hit rate is high, prefill drops to roughly a third), shorter prompts, and disaggregated prefill pools sized separately from decode. Add headroom for failures and deploys (say +20%) and you have a fleet plan you can defend line by line.</p>
+<p><strong>Check KV concurrency too:</strong> at peak, with an average request lasting TTFT + 300 × 30 ms ≈ 10 s, about 1,050 × 10 ≈ 10,500 sequences are active. At roughly 1.8K tokens each (prompt + output) that is ≈ 0.6 GB of KV per sequence, ≈ 6.3 TB in total, or ≈ 16 nodes&#39; worth of the 400 GB KV budget. The decode node count (32) covers it.</p>
+<h3 id="section-30">Build vs buy</h3>
+<p>Self-hosting wins when traffic is high and steady, data must stay in your environment, or you need custom models. Hosted APIs win for spiky or small traffic, frontier capability, and teams without GPU operations experience. A hybrid (self-host the high-volume simple traffic, call an API for the hard tail) is a strong interview answer.</p>
+<hr>
+<h2 id="section-31">11. Where This Shows Up in Interviews</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Where inference economics decide the design</th>
+<th>What to say</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="/problems/llm-inference-platform/03-architecture.html">LLM Inference Platform</a></td>
+<td>The whole problem</td>
+<td>Continuous batching + paged KV, TP within node, replicas, autoscale on queue/KV, priority tiers</td>
+</tr>
+<tr>
+<td><a href="/problems/llm-chat-assistant/06-scaling-considerations.html">LLM Chat Assistant</a></td>
+<td>GPU count for peak tokens/s</td>
+<td>Convert DAU → tokens/s → nodes; long-context limits per plan</td>
+</tr>
+<tr>
+<td><a href="/problems/llm-gateway/07-tradeoffs-alternatives.html">LLM Gateway</a></td>
+<td>Self-host vs provider routing</td>
+<td>Route by cost/quality; keep prefixes stable for caching</td>
+</tr>
+<tr>
+<td><a href="/problems/ai-coding-agent/06-scaling-considerations.html">AI Coding Agent</a></td>
+<td>Long contexts, many steps</td>
+<td>KV memory per session, prefix caching across steps</td>
+</tr>
+<tr>
+<td><a href="/problems/vector-database/02-scale-constraints.html">Vector Database</a></td>
+<td>Embedding throughput</td>
+<td>Embedding models are small but run at huge volume; batch them</td>
+</tr>
+</tbody></table>
+<hr>
+<h2 id="section-32">12. Common Mistakes</h2>
+<ol>
+<li><strong>Using FLOPs to size decode.</strong> Decode is bandwidth bound; size it from bytes read per step.</li>
+<li><strong>Forgetting the KV cache.</strong> &quot;The model is 140 GB, so 2 nodes&quot; ignores that concurrency is limited by KV memory.</li>
+<li><strong>Promising long context for free.</strong> A 128K-token session uses ≈ 42 GB of KV; price and limit it.</li>
+<li><strong>Autoscaling on CPU or GPU utilisation alone.</strong> Use queue depth, KV utilisation and latency; plan for minutes of cold start.</li>
+<li><strong>Cross-node tensor parallelism by default.</strong> Keep TP inside the node; scale out with replicas.</li>
+<li><strong>Quantizing without evals.</strong> Average quality can hide task-specific regressions.</li>
+<li><strong>Quoting 100% utilisation costs.</strong> Real fleets run far lower; show both numbers.</li>
+<li><strong>Injecting per-request data into the shared prefix,</strong> which kills prefix caching.</li>
+</ol>
+<hr>
+<h2 id="section-33">13. Interview Cheat Sheet</h2>
+<table>
+<thead>
+<tr>
+<th>When the interviewer asks...</th>
+<th>Key points</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Why is decode slow?&quot;</td>
+<td>Memory bound: every step reads all weights; batching amortises the read</td>
+</tr>
+<tr>
+<td>&quot;How many users per node?&quot;</td>
+<td>KV budget ÷ KV per sequence (≈ 400 GB ÷ 1.3 GB ≈ 300 at 4K)</td>
+</tr>
+<tr>
+<td>&quot;How do you raise throughput?&quot;</td>
+<td>Continuous batching, paged attention, FP8, prefix caching, speculative decoding</td>
+</tr>
+<tr>
+<td>&quot;How do you protect latency?&quot;</td>
+<td>Chunked prefill, priority scheduling, admission control, disaggregation at scale</td>
+</tr>
+<tr>
+<td>&quot;How do you scale?&quot;</td>
+<td>Replicas behind a router; scale on queue/KV/latency; warm pools for cold starts</td>
+</tr>
+<tr>
+<td>&quot;What does a token cost?&quot;</td>
+<td>(GPU $/h × GPUs) ÷ (tokens/s × 3,600) × 10⁶, then divide by utilisation</td>
+</tr>
+</tbody></table>
+<p><strong>Numbers to remember (assumptions)</strong></p>
+<ul>
+<li>70B FP16 weights ≈ 140 GB; FP8 ≈ 70 GB; 4-bit ≈ 35 GB</li>
+<li>KV ≈ 320 KB per token → 1.3 GB per 4K sequence</li>
+<li>8 × 80 GB node → ≈ 400 GB KV → ≈ 300 concurrent 4K sequences</li>
+<li>Decode roofline ≈ 190 steps/s at FP16; plan 8–12K output tokens/s per node</li>
+<li>Prefill ≈ 2 × params FLOPs per token</li>
+<li>Speculative decoding: E[tokens/pass] = (1 − α^(k+1)) ÷ (1 − α)</li>
+</ul>
+
+
+
+
+
+      </article>
+
+      <nav class="gen-pagination">
+        <a href="/fundamentals/database-internals.html" class="gen-page-btn gen-page-prev">← Database Internals</a>
+        <a href="/fundamentals/distributed-systems-theory.html" class="gen-page-btn gen-page-next">Distributed Systems Theory →</a>
+      </nav>
+    </main>
+
+    <aside class="gen-toc" id="gen-toc">
+      <div class="gen-toc-header">On this page</div>
+      <nav class="gen-toc-nav">
+        <a href="#section-0" class="toc-link ">Overview</a>
+<a href="#section-1" class="toc-link ">1. Prefill vs Decode</a>
+<a href="#section-2" class="toc-link toc-link--sub">Prefill: compute bound</a>
+<a href="#section-3" class="toc-link toc-link--sub">Decode: memory-bandwidth bound</a>
+<a href="#section-4" class="toc-link ">2. The GPU Memory Budget</a>
+<a href="#section-5" class="toc-link toc-link--sub">Weights</a>
+<a href="#section-6" class="toc-link toc-link--sub">KV cache</a>
+<a href="#section-7" class="toc-link toc-link--sub">Putting it together on one node</a>
+<a href="#section-8" class="toc-link ">3. Batching</a>
+<a href="#section-9" class="toc-link toc-link--sub">Chunked prefill</a>
+<a href="#section-10" class="toc-link toc-link--sub">The scheduler&#39;s real job</a>
+<a href="#section-11" class="toc-link ">4. Paged Attention and Prefix Caching</a>
+<a href="#section-12" class="toc-link toc-link--sub">The fragmentation problem</a>
+<a href="#section-13" class="toc-link toc-link--sub">Paged attention</a>
+<a href="#section-14" class="toc-link toc-link--sub">Prefix caching</a>
+<a href="#section-15" class="toc-link ">5. Parallelism</a>
+<a href="#section-16" class="toc-link toc-link--sub">Choosing a layout</a>
+<a href="#section-17" class="toc-link toc-link--sub">Mixture of experts (MoE)</a>
+<a href="#section-18" class="toc-link ">6. Quantization</a>
+<a href="#section-19" class="toc-link toc-link--sub">Effect on the reference node</a>
+<a href="#section-20" class="toc-link ">7. Speculative Decoding</a>
+<a href="#section-21" class="toc-link toc-link--sub">How much faster?</a>
+<a href="#section-22" class="toc-link ">8. Disaggregated Prefill and Decode</a>
+<a href="#section-23" class="toc-link ">9. Autoscaling and Cold Starts</a>
+<a href="#section-24" class="toc-link toc-link--sub">Where the time goes</a>
+<a href="#section-25" class="toc-link toc-link--sub">What works</a>
+<a href="#section-26" class="toc-link ">10. Cost per 1M Tokens</a>
+<a href="#section-27" class="toc-link toc-link--sub">Worked example (assumed, illustrative price)</a>
+<a href="#section-28" class="toc-link toc-link--sub">The levers</a>
+<a href="#section-29" class="toc-link toc-link--sub">Worked example: sizing a fleet</a>
+<a href="#section-30" class="toc-link toc-link--sub">Build vs buy</a>
+<a href="#section-31" class="toc-link ">11. Where This Shows Up in Interviews</a>
+<a href="#section-32" class="toc-link ">12. Common Mistakes</a>
+<a href="#section-33" class="toc-link ">13. Interview Cheat Sheet</a>
+      </nav>
+    </aside>
+  </div>
+
+  <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

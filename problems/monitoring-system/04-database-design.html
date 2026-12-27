@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Monitoring System</span>
     </div>
@@ -77,78 +92,285 @@
         </nav>
         <h1 class="gen-title">Database Design</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 4 of 10</span>
         </div>
       </header>
 
       
 
+      <div class="gen-animation-embed"><iframe src="/animations/lsm-tree.html" title="Interactive: LSM Tree Write Path" loading="lazy" sandbox="allow-scripts"></iframe></div>
       <article class="gen-article markdown-content">
-        <h1>Metrics Monitoring System - Database Design</h1>
-<h2 id="section-0">Time-Series Database Schema</h2>
-<h3 id="section-1">Metric Storage (VictoriaMetrics/Prometheus)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Time Series Format:
-metric_name{<span class="hljs-attribute">label1</span>=<span class="hljs-string">&quot;value1&quot;</span>, <span class="hljs-attribute">label2</span>=<span class="hljs-string">&quot;value2&quot;</span>} value timestamp
+        <p>A monitoring system has three very different kinds of data, and putting them in one database is the most common design mistake:</p>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Volume</th>
+<th>Access pattern</th>
+<th>Store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Samples (timestamp, value)</td>
+<td>~57.6B/day, 13.8 TB raw per 15 days</td>
+<td>Append-only, scanned by time range</td>
+<td>Custom TSDB: in-memory head + immutable blocks in object storage</td>
+</tr>
+<tr>
+<td>Series index (labels → series IDs)</td>
+<td>100M series ceiling, ~20 GB metadata</td>
+<td>Exact and regex label matching</td>
+<td>Inverted index inside each block plus the ingester head</td>
+</tr>
+<tr>
+<td>Configuration (rules, dashboards, silences, users)</td>
+<td>Thousands to millions of rows</td>
+<td>Read-mostly, transactional edits</td>
+<td>PostgreSQL</td>
+</tr>
+</tbody></table>
+<p>Everything below follows from the numbers in the scale estimates: 10M active series, 667K samples/sec on average, 2M/sec peak, 15 days at full resolution and 1 year downsampled.</p>
+<h2 id="section-0">Time-Series Data Model</h2>
+<h3 id="section-1">Series identity</h3>
+<p>A series is a metric name plus a unique set of labels. The metric name is just another label (<code>__name__</code>).</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">http_requests_total{service=&quot;api&quot;, method=&quot;GET&quot;, status=&quot;200&quot;, pod=&quot;api-7f9c&quot;}
+└──────┬─────────┘ └─────────────────────┬──────────────────────────────────┘
+   __name__                       label set (sorted by name)
 
-Example:
-http_requests_total{<span class="hljs-attribute">method</span>=<span class="hljs-string">&quot;GET&quot;</span>, <span class="hljs-attribute">status</span>=<span class="hljs-string">&quot;200&quot;</span>, <span class="hljs-attribute">service</span>=<span class="hljs-string">&quot;api&quot;</span>} 1523 1704729600
+series_id = hash64(sorted label pairs)   # stable across restarts</code></pre></div><p>Sorting the labels before hashing means <code>{a=&quot;1&quot;,b=&quot;2&quot;}</code> and <code>{b=&quot;2&quot;,a=&quot;1&quot;}</code> map to the same series. The distributor uses the same hash (plus the tenant ID) to pick 3 ingesters on the ring.</p>
+<h3 id="section-2">Samples</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">sample = (timestamp int64 ms, value float64)  → 16 bytes uncompressed</code></pre></div><p>Counters, gauges and histograms are all stored as plain float samples. A histogram is several series: one per bucket (<code>le=&quot;0.1&quot;</code>, <code>le=&quot;0.5&quot;</code>...) plus <code>_sum</code> and <code>_count</code>. That is why one histogram with 10 buckets and 50 pods adds 600 series, a point worth making in any cardinality discussion.</p>
+<h2 id="section-3">In-Memory Head (Ingesters)</h2>
+<p>The newest ~2 hours of every series live in the ingester&#39;s head block:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Head block
+├── series map:   series_id → memSeries{labels, chunks[]}
+├── postings:     label name → label value → sorted []series_id
+├── chunks:       Gorilla-compressed, 120 samples each (~30 min at 15 s)
+└── WAL:          append-only segment files, 128 MB each, fsync per batch</code></pre></div><h3 id="section-4">Gorilla compression</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Technique</th>
+<th>Why it works</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Timestamp</td>
+<td>Delta-of-delta</td>
+<td>Scrapes are regular, so most deltas-of-deltas are 0 and cost 1 bit</td>
+</tr>
+<tr>
+<td>Value</td>
+<td>XOR with previous value</td>
+<td>Metrics change slowly; leading and trailing zero bits are skipped</td>
+</tr>
+<tr>
+<td>Result</td>
+<td>~1.3 bytes/sample vs 16 raw</td>
+<td>~12x compression</td>
+</tr>
+</tbody></table>
+<p>At 10M active series, the head holds about 10M × 480 samples (2 h at 15 s) × 1.3 B ≈ 6.2 GB of chunk data per replica. RAM is dominated instead by labels and index entries, which is where the ~5 KB per series and the ~1.5 TB total (100M × 3 replicas) come from.</p>
+<h3 id="section-5">Write-ahead log</h3>
+<p>Each sample is appended to the WAL before it is acknowledged. On restart the ingester replays the WAL to rebuild the head. Checkpoints every 2 hours truncate old segments so replay takes minutes, not hours.</p>
+<h2 id="section-6">Persistent Blocks (Object Storage)</h2>
+<p>Every 2 hours an ingester cuts its head into an immutable block and uploads it:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">s3://metrics-blocks/&lt;tenant&gt;/&lt;block_ulid&gt;/
+├── meta.json      # minTime, maxTime, series count, compaction level, source ingesters
+├── index          # symbol table + postings + series → chunk references
+├── chunks/000001  # concatenated compressed chunks, 512 MB segments
+└── tombstones     # deletions (rare: used for GDPR or bad data)</code></pre></div><h3 id="section-7">Compaction levels</h3>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Block span</th>
+<th>Produced by</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>2 hours</td>
+<td>Ingesters (×3 replicas)</td>
+<td>Fresh data</td>
+</tr>
+<tr>
+<td>1</td>
+<td>12 hours</td>
+<td>Compactor</td>
+<td>Merge replicas, deduplicate</td>
+</tr>
+<tr>
+<td>2</td>
+<td>1 day</td>
+<td>Compactor</td>
+<td>Fewer files per query</td>
+</tr>
+<tr>
+<td>3</td>
+<td>14 days</td>
+<td>Compactor</td>
+<td>Long-range queries</td>
+</tr>
+<tr>
+<td>Downsampled</td>
+<td>1 day, 1-minute and 1-hour resolution</td>
+<td>Compactor</td>
+<td>1-year retention tier</td>
+</tr>
+</tbody></table>
+<p>Deduplication at level 1 removes the 3x replication, so long-term storage holds one copy (object storage provides its own durability). That is how 13.8 TB raw shrinks to about 9.8 TB compressed for the 15-day window.</p>
+<h3 id="section-8">Downsampled tier</h3>
+<p>For each series and each 1-minute (or 1-hour) window the compactor stores five aggregates, not one:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">count, sum, min, max, counter (reset-aware last value)</code></pre></div><p>Storing all five means <code>avg</code>, <code>max</code>, and <code>rate()</code> stay correct on downsampled data. Keeping only the average, which many naive designs do, makes spikes vanish from long-range dashboards.</p>
+<h2 id="section-9">Inverted Index and Label Queries</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Postings (per block)
+service=api        → [3, 7, 12, 19, ...]
+status=500         → [7, 44, 90, ...]
+__name__=http_requests_total → [3, 7, 12, 44, ...]
 
-Storage Structure:
-- Metric Name: http_requests_total
-- Labels: {<span class="hljs-attribute">method</span>=<span class="hljs-string">&quot;GET&quot;</span>, <span class="hljs-attribute">status</span>=<span class="hljs-string">&quot;200&quot;</span>, <span class="hljs-attribute">service</span>=<span class="hljs-string">&quot;api&quot;</span>}
-- Value: 1523
-- Timestamp: 1704729600 (Unix timestamp)</code></pre></div><h3 id="section-2">Time-Series Index</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">Inverted</span> <span class="hljs-type">Index</span>:
-label_name -&gt; label_value -&gt; [series_ids]
-
-<span class="hljs-type">Example</span>:
-<span class="hljs-keyword">method</span> -&gt; <span class="hljs-type">GET</span> -&gt; [series_1, series_3, series_5]
-<span class="hljs-keyword">method</span> -&gt; <span class="hljs-type">POST</span> -&gt; [series_2, series_4]
-status -&gt; <span class="hljs-number">200</span> -&gt; [series_1, series_2]
-status -&gt; <span class="hljs-number">500</span> -&gt; [series_3]</code></pre></div><h3 id="section-3">Data Blocks</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Block</span> Structure:
-- Time <span class="hljs-built_in">Range</span>: <span class="hljs-number">2</span> hours per <span class="hljs-keyword">block</span>
-- Compression: Delta-of-delta + XOR encoding
-- <span class="hljs-built_in">Index</span>: Per-<span class="hljs-keyword">block</span> inverted <span class="hljs-built_in">index</span>
-- Metadata: <span class="hljs-built_in">Min</span>/<span class="hljs-built_in">max</span> timestamps, series <span class="hljs-built_in">count</span></code></pre></div><h2 id="section-4">Metadata Store (PostgreSQL)</h2>
-<h3 id="section-5">Alert Rules</h3>
+Query: http_requests_total{service=&quot;api&quot;, status=&quot;500&quot;}
+→ intersect(postings(__name__), postings(service=api), postings(status=500))
+→ [7]</code></pre></div><ul>
+<li>Postings lists are sorted, so intersections are linear merges.</li>
+<li>Regex matchers (<code>pod=~&quot;api-.*&quot;</code>) are resolved by scanning the label-value list (symbol table) first, then unioning postings.</li>
+<li>Negative matchers (<code>status!=&quot;200&quot;</code>) subtract postings, which is why a query with only negative matchers is rejected: it would touch every series.</li>
+</ul>
+<h3 id="section-10">Cardinality guardrails stored with the index</h3>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Default</th>
+<th>Enforced at</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Active series per tenant</td>
+<td>5M</td>
+<td>Distributor</td>
+</tr>
+<tr>
+<td>Series per metric name</td>
+<td>200K</td>
+<td>Distributor</td>
+</tr>
+<tr>
+<td>Label value length</td>
+<td>2 KB</td>
+<td>Distributor</td>
+</tr>
+<tr>
+<td>Series fetched per query</td>
+<td>500K</td>
+<td>Querier</td>
+</tr>
+</tbody></table>
+<h2 id="section-11">Configuration Store (PostgreSQL)</h2>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> alert_rules (
-    rule_id UUID <span class="hljs-keyword">PRIMARY KEY</span>,
-    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
-    query TEXT <span class="hljs-keyword">NOT NULL</span>,
-    duration <span class="hljs-type">INTERVAL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;5 minutes&#x27;</span>,
-    severity <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
-    labels JSONB,
-    annotations JSONB,
-    is_active <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">true</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
-);</code></pre></div><h3 id="section-6">Alert Instances</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> alert_instances (
-    instance_id UUID <span class="hljs-keyword">PRIMARY KEY</span>,
-    rule_id UUID <span class="hljs-keyword">REFERENCES</span> alert_rules(rule_id),
-    labels JSONB,
-    state <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
-    fired_at <span class="hljs-type">TIMESTAMP</span>,
-    resolved_at <span class="hljs-type">TIMESTAMP</span>,
-    <span class="hljs-keyword">value</span> <span class="hljs-type">DOUBLE PRECISION</span>
-);</code></pre></div><h3 id="section-7">Dashboards</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> dashboards (
+    rule_id      UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    tenant_id    UUID <span class="hljs-keyword">NOT NULL</span>,
+    group_name   TEXT <span class="hljs-keyword">NOT NULL</span>,            <span class="hljs-comment">-- rules in a group are evaluated together</span>
+    name         TEXT <span class="hljs-keyword">NOT NULL</span>,
+    expr         TEXT <span class="hljs-keyword">NOT NULL</span>,            <span class="hljs-comment">-- PromQL expression</span>
+    for_duration <span class="hljs-type">INTERVAL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;5 minutes&#x27;</span>,
+    severity     TEXT <span class="hljs-keyword">CHECK</span> (severity <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;critical&#x27;</span>,<span class="hljs-string">&#x27;warning&#x27;</span>,<span class="hljs-string">&#x27;info&#x27;</span>)),
+    labels       JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,
+    annotations  JSONB <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;{}&#x27;</span>,       <span class="hljs-comment">-- summary, runbook_url</span>
+    version      <span class="hljs-type">INT</span> <span class="hljs-keyword">NOT NULL</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">1</span>,
+    updated_at   TIMESTAMPTZ <span class="hljs-keyword">DEFAULT</span> now(),
+    <span class="hljs-keyword">UNIQUE</span> (tenant_id, group_name, name)
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> silences (
+    silence_id  UUID <span class="hljs-keyword">PRIMARY KEY</span>,
+    tenant_id   UUID <span class="hljs-keyword">NOT NULL</span>,
+    matchers    JSONB <span class="hljs-keyword">NOT NULL</span>,            <span class="hljs-comment">-- [{&quot;name&quot;:&quot;service&quot;,&quot;value&quot;:&quot;api&quot;,&quot;op&quot;:&quot;=&quot;}]</span>
+    starts_at   TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>,
+    ends_at     TIMESTAMPTZ <span class="hljs-keyword">NOT NULL</span>,
+    created_by  TEXT <span class="hljs-keyword">NOT NULL</span>,
+    comment     TEXT
+);
+<span class="hljs-keyword">CREATE</span> INDEX <span class="hljs-keyword">ON</span> silences (tenant_id, ends_at);
+
+<span class="hljs-keyword">CREATE TABLE</span> dashboards (
     dashboard_id UUID <span class="hljs-keyword">PRIMARY KEY</span>,
-    name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">NOT NULL</span>,
-    description TEXT,
-    panels JSONB,
-    variables JSONB,
-    created_by UUID,
-    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
-);</code></pre></div><h2 id="section-8">Cache Layer (Redis)</h2>
-<h3 id="section-9">Query Result Cache</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Key:</span> query:{hash}
-<span class="hljs-symbol">Value:</span> JSON result
-<span class="hljs-symbol">TTL:</span> <span class="hljs-number">60</span> seconds</code></pre></div><h3 id="section-10">Metric Metadata Cache</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Key:</span> <span class="hljs-string">series:{series_id}</span>
-<span class="hljs-attr">Value:</span> {<span class="hljs-string">labels</span>, <span class="hljs-string">last_seen</span>}
-<span class="hljs-attr">TTL:</span> <span class="hljs-number">3600 </span><span class="hljs-string">seconds</span></code></pre></div><p>This database design efficiently stores and queries time-series metric data at scale.</p>
+    tenant_id    UUID <span class="hljs-keyword">NOT NULL</span>,
+    title        TEXT <span class="hljs-keyword">NOT NULL</span>,
+    spec         JSONB <span class="hljs-keyword">NOT NULL</span>,           <span class="hljs-comment">-- panels, queries, variables</span>
+    version      <span class="hljs-type">INT</span> <span class="hljs-keyword">NOT NULL</span>,
+    updated_by   TEXT,
+    updated_at   TIMESTAMPTZ <span class="hljs-keyword">DEFAULT</span> now()
+);
+
+<span class="hljs-keyword">CREATE TABLE</span> dashboard_versions (
+    dashboard_id UUID <span class="hljs-keyword">REFERENCES</span> dashboards <span class="hljs-keyword">ON</span> <span class="hljs-keyword">DELETE</span> CASCADE,
+    version      <span class="hljs-type">INT</span>,
+    spec         JSONB <span class="hljs-keyword">NOT NULL</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (dashboard_id, version)
+);</code></pre></div><p>Design notes:</p>
+<ul>
+<li><strong>Rule evaluators do not read PostgreSQL on every cycle.</strong> They load rule groups on change (via a version bump and a notification) and keep them in memory.</li>
+<li><strong>Alert state is not stored here.</strong> Active alerts (pending/firing) live in the Alertmanager cluster, which gossips state between 3 nodes and snapshots to disk. A relational table of every firing would be write-heavy and is not needed for correctness.</li>
+<li><strong>Alert history</strong> (who was paged, when it resolved) is written asynchronously to an append-only table partitioned by month, for post-incident review.</li>
+</ul>
+<h2 id="section-12">Caching</h2>
+<table>
+<thead>
+<tr>
+<th>Cache</th>
+<th>Key</th>
+<th>TTL</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Query results</td>
+<td>hash(query, step, aligned time range)</td>
+<td>Completed days: 24 h; current day: 60 s</td>
+<td>Front-end splits by day, so old days are reused</td>
+</tr>
+<tr>
+<td>Postings / series</td>
+<td>block ULID + matcher</td>
+<td>Until block deleted</td>
+<td>Memcached on store gateways</td>
+</tr>
+<tr>
+<td>Chunks</td>
+<td>block ULID + chunk ref</td>
+<td>LRU</td>
+<td>Avoids repeat object-storage GETs</td>
+</tr>
+<tr>
+<td>Index headers</td>
+<td>block ULID</td>
+<td>Until block deleted</td>
+<td>Store gateways load only headers into memory</td>
+</tr>
+</tbody></table>
+<p>Aligning query time ranges to the step (for example, rounding a 30-second dashboard&#39;s range to 30 s) is what makes the result cache reach the ~80% hit rate assumed in the scale estimates.</p>
+<h2 id="section-13">Retention and Deletion</h2>
+<ul>
+<li><strong>Raw blocks:</strong> deleted by the compactor once older than 15 days (object-storage lifecycle rules act as a backstop).</li>
+<li><strong>Downsampled blocks:</strong> kept 1 year.</li>
+<li><strong>Tenant deletion:</strong> mark the tenant, stop ingestion, then delete the tenant prefix. Because blocks are per tenant, this is a prefix delete, not a rewrite.</li>
+<li><strong>Targeted deletion</strong> (for example, a secret leaked into a label value) uses tombstones, and the next compaction rewrites the affected blocks.</li>
+</ul>
+<h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>Separate the three data shapes: samples in a purpose-built TSDB, the label index alongside it, and configuration in PostgreSQL.</li>
+<li>Explain Gorilla compression (delta-of-delta timestamps, XOR values, ~1.3 bytes/sample) and why it works for regular scrapes.</li>
+<li>Memory for the head block and index, driven by series count, sizes the ingester fleet; disk is cheap object storage.</li>
+<li>Compaction deduplicates replicas and builds downsampled tiers that keep count/sum/min/max so spikes survive.</li>
+<li>Show a label query as a postings-list intersection, and explain why negative-only matchers are rejected.</li>
+<li>Name the cardinality limits and where they are enforced; they protect the whole cluster from one bad deploy.</li>
+</ul>
+
+
 
       </article>
 
@@ -162,21 +384,39 @@ status -&gt; <span class="hljs-number">500</span> -&gt; [series_3]</code></pre><
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Time-Series Database Schema</a>
-<a href="#section-1" class="toc-link toc-link--sub">Metric Storage (VictoriaMetrics/Prometheus)</a>
-<a href="#section-2" class="toc-link toc-link--sub">Time-Series Index</a>
-<a href="#section-3" class="toc-link toc-link--sub">Data Blocks</a>
-<a href="#section-4" class="toc-link ">Metadata Store (PostgreSQL)</a>
-<a href="#section-5" class="toc-link toc-link--sub">Alert Rules</a>
-<a href="#section-6" class="toc-link toc-link--sub">Alert Instances</a>
-<a href="#section-7" class="toc-link toc-link--sub">Dashboards</a>
-<a href="#section-8" class="toc-link ">Cache Layer (Redis)</a>
-<a href="#section-9" class="toc-link toc-link--sub">Query Result Cache</a>
-<a href="#section-10" class="toc-link toc-link--sub">Metric Metadata Cache</a>
+        <a href="#section-0" class="toc-link ">Time-Series Data Model</a>
+<a href="#section-1" class="toc-link toc-link--sub">Series identity</a>
+<a href="#section-2" class="toc-link toc-link--sub">Samples</a>
+<a href="#section-3" class="toc-link ">In-Memory Head (Ingesters)</a>
+<a href="#section-4" class="toc-link toc-link--sub">Gorilla compression</a>
+<a href="#section-5" class="toc-link toc-link--sub">Write-ahead log</a>
+<a href="#section-6" class="toc-link ">Persistent Blocks (Object Storage)</a>
+<a href="#section-7" class="toc-link toc-link--sub">Compaction levels</a>
+<a href="#section-8" class="toc-link toc-link--sub">Downsampled tier</a>
+<a href="#section-9" class="toc-link ">Inverted Index and Label Queries</a>
+<a href="#section-10" class="toc-link toc-link--sub">Cardinality guardrails stored with the index</a>
+<a href="#section-11" class="toc-link ">Configuration Store (PostgreSQL)</a>
+<a href="#section-12" class="toc-link ">Caching</a>
+<a href="#section-13" class="toc-link ">Retention and Deletion</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

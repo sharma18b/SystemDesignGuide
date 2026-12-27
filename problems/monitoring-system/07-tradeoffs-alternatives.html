@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Monitoring System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -85,113 +100,289 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Metrics Monitoring System - Tradeoffs and Alternatives</h1>
-<h2 id="section-0">Architecture Tradeoffs</h2>
-<h3 id="section-1">Pull vs Push Model</h3>
-<p><strong>Pull (Prometheus-style)</strong></p>
+        <p>Every choice below is judged against the same targets: 10M active series (100M ceiling), 667K samples/sec average and 2M/sec peak, sub-second simple queries, alert evaluation within 30 seconds, 15 days of full resolution and 1 year downsampled.</p>
+<h2 id="section-0">Summary of Decisions</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Main alternative</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Collection</td>
+<td>Pull by default, push gateway for batch jobs</td>
+<td>Push only</td>
+<td>Pull gives target health (&quot;up&quot; metric) and central scrape control</td>
+</tr>
+<tr>
+<td>Storage engine</td>
+<td>Prometheus-compatible, horizontally sharded TSDB with blocks in object storage</td>
+<td>Single-node Prometheus; VictoriaMetrics; InfluxDB</td>
+<td>Scales past one node, cheap long-term storage, PromQL ecosystem</td>
+</tr>
+<tr>
+<td>Ingest buffer</td>
+<td>Kafka between collectors and distributors</td>
+<td>Direct writes</td>
+<td>Absorbs storage outages and allows replay</td>
+</tr>
+<tr>
+<td>Replication</td>
+<td>3 ingester replicas, 2-of-3 quorum writes</td>
+<td>Single copy + WAL</td>
+<td>One node loss must not lose recent data</td>
+</tr>
+<tr>
+<td>Query language</td>
+<td>PromQL</td>
+<td>SQL</td>
+<td>Purpose-built for rates, aggregation and label matching</td>
+</tr>
+<tr>
+<td>Alerting</td>
+<td>Separate rule evaluators + Alertmanager cluster</td>
+<td>Alerts inside the TSDB</td>
+<td>Independent scaling, dedup, routing, silences</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Eventual for reads</td>
+<td>Strong reads</td>
+<td>Seconds of staleness are acceptable for monitoring</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Pull vs Push Collection</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Pull (scrape)</th>
+<th>Push</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Target health</td>
+<td>Free: a failed scrape sets <code>up=0</code></td>
+<td>Must infer from silence</td>
+</tr>
+<tr>
+<td>Rate control</td>
+<td>Central: the scraper sets the interval</td>
+<td>Clients can flood the collector</td>
+</tr>
+<tr>
+<td>Short-lived jobs</td>
+<td>Missed if they end between scrapes</td>
+<td>Natural fit</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Scraper must reach targets (hard across NAT/firewalls)</td>
+<td>Targets reach one endpoint</td>
+</tr>
+<tr>
+<td>Service discovery</td>
+<td>Required (Kubernetes, Consul, cloud APIs)</td>
+<td>Not needed</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> pull for long-running services, which are almost all of the 100K targets, plus a push gateway for batch and serverless jobs. The push gateway is a known footgun: series pushed there never go stale on their own, so jobs must delete their group when they finish.</p>
+<h2 id="section-2">Storage Engine</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Strengths</th>
+<th>Weaknesses</th>
+<th>Fits when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Single Prometheus (+ federation)</td>
+<td>Simple, battle-tested</td>
+<td>One node&#39;s RAM caps series (~10M at best); no HA without duplicates</td>
+<td>Under a few million series</td>
+</tr>
+<tr>
+<td>Sharded Prometheus-compatible TSDB (Cortex/Mimir/Thanos style)</td>
+<td>Horizontal ingesters, blocks in S3, multi-tenant limits</td>
+<td>Many moving parts (distributors, ingesters, compactors, store gateways)</td>
+<td><strong>This design</strong></td>
+</tr>
+<tr>
+<td>VictoriaMetrics cluster</td>
+<td>Excellent compression, fewer components, PromQL-compatible</td>
+<td>Local disks instead of object storage; smaller ecosystem</td>
+<td>Cost-sensitive, ops team comfortable with stateful disks</td>
+</tr>
+<tr>
+<td>InfluxDB / TimescaleDB</td>
+<td>SQL or Flux, good for event-like data</td>
+<td>Weaker at high-cardinality label queries at this scale</td>
+<td>Mixed analytics + metrics, lower series counts</td>
+</tr>
+<tr>
+<td>Managed (Datadog, Grafana Cloud, Amazon Managed Prometheus)</td>
+<td>No operations</td>
+<td>Cost grows with series: at 10M active series, custom-metric pricing typically reaches millions per year</td>
+<td>Small teams, or as an overflow tier</td>
+</tr>
+</tbody></table>
+<p><strong>Why object storage for blocks?</strong> 9.8 TB of 15-day data plus the downsampled year on S3 costs a few hundred dollars a month, survives node loss, and lets compute scale separately from storage. The price is slower long-range queries, which store-gateway caches and the 1-minute downsampled tier offset.</p>
+<h2 id="section-3">Kafka in the Write Path</h2>
 <ul>
-<li>Pros: Service discovery, scrape control, simpler targets</li>
-<li>Cons: Firewall issues, short-lived jobs difficult</li>
-<li>Use when: Long-running services, control over scraping</li>
+<li><strong>With Kafka:</strong> a storage upgrade or ingester crash delays data instead of dropping it; data can be replayed after a bug fix; distributors can scale independently of collectors.</li>
+<li><strong>Without Kafka:</strong> lower end-to-end latency (no extra hop, ~50-200 ms saved) and one less system to run.</li>
+<li><strong>Decision:</strong> keep Kafka, because losing metrics during an incident, exactly when the storage tier is most stressed, is the worst failure a monitoring system can have. Alert evaluation reads from ingesters, so Kafka adds only a small, bounded delay to alerts.</li>
 </ul>
-<p><strong>Push (StatsD-style)</strong></p>
+<h2 id="section-4">Replication and Consistency</h2>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Cost</th>
+<th>Benefit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RF=1 + WAL</td>
+<td>1x memory</td>
+<td>Data available again after restart, but gaps during the restart</td>
+</tr>
+<tr>
+<td><strong>RF=3, quorum 2</strong></td>
+<td>3x ingester memory (~1.5 TB total)</td>
+<td>No gaps on single-node loss, rolling upgrades with zero data loss</td>
+</tr>
+<tr>
+<td>RF=3, write-all</td>
+<td>Same memory, higher write latency</td>
+<td>Marginal: compactor deduplicates anyway</td>
+</tr>
+</tbody></table>
+<p>Reads are eventually consistent: a query may hit two replicas that differ by the last scrape. Queriers merge replicas and deduplicate. For monitoring that is fine; for billing-grade metering, use a separate pipeline with exactly-once counting.</p>
+<h2 id="section-5">Query Language</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>PromQL</th>
+<th>SQL</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>rate()</code> over counters with resets</td>
+<td>Built in</td>
+<td>Hand-written window functions</td>
+</tr>
+<tr>
+<td>Label matching and aggregation</td>
+<td><code>sum by (service) (...)</code></td>
+<td>GROUP BY over JSON or wide tables</td>
+</tr>
+<tr>
+<td>Ecosystem</td>
+<td>Grafana, alert rules, exporters</td>
+<td>BI tools</td>
+</tr>
+<tr>
+<td>Learning curve</td>
+<td>Steep for newcomers</td>
+<td>Familiar</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> PromQL for compatibility with exporters, dashboards and existing alert rules. Offer SQL only through an export to the data warehouse for capacity planning.</p>
+<h2 id="section-6">Alerting Placement</h2>
 <ul>
-<li>Pros: Works behind firewalls, good for short jobs</li>
-<li>Cons: No service discovery, backpressure issues</li>
-<li>Use when: Batch jobs, serverless, restricted networks</li>
+<li><strong>Inside the TSDB nodes:</strong> fewer hops, but rule load competes with ingestion, and one busy shard delays its alerts.</li>
+<li><strong>Separate rule evaluators + Alertmanager (chosen):</strong> evaluators are sharded by rule group, use a dedicated query pool, and the Alertmanager cluster handles deduplication, grouping, silences and inhibition.</li>
+<li><strong>Trade-off:</strong> one more failure domain, covered by meta-monitoring and a dead man&#39;s switch that pages if the always-firing heartbeat alert stops arriving.</li>
 </ul>
-<p><strong>Decision</strong>: Support both with push gateway</p>
-<h3 id="section-2">Storage Tradeoffs</h3>
-<p><strong>Prometheus TSDB</strong></p>
+<h2 id="section-7">Resolution and Retention</h2>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Storage (approx.)</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>15 s for 15 days, 1 min for 1 year (<strong>chosen</strong>)</td>
+<td>9.8 TB + ~25 TB compressed</td>
+<td>Detailed incident debugging, cheap trends</td>
+</tr>
+<tr>
+<td>15 s for 1 year</td>
+<td>~240 TB</td>
+<td>Rarely needed; 20x the cost</td>
+</tr>
+<tr>
+<td>1 min only</td>
+<td>~1/4 of 15-day tier</td>
+<td>Misses short spikes in recent data</td>
+</tr>
+</tbody></table>
+<p>Downsampled data keeps count, sum, min and max per window, so a 1-year chart still shows a 30-second spike as a max.</p>
+<h2 id="section-8">Cardinality: Limit vs Absorb</h2>
 <ul>
-<li>Pros: Simple, proven, good for single node</li>
-<li>Cons: Limited horizontal scaling, no HA</li>
-<li>Best for: Small to medium deployments</li>
+<li><strong>Absorb:</strong> let teams add any label and scale ingesters. Costs grow without bound; one <code>user_id</code> label can create millions of series in minutes.</li>
+<li><strong>Limit (chosen):</strong> per-tenant active-series limits (5M), per-metric limits (200K), and rejection of samples beyond them, with a cardinality dashboard that shows teams their top series.</li>
+<li><strong>Middle ground:</strong> relabeling rules at scrape time that drop or hash high-cardinality labels before ingestion.</li>
 </ul>
-<p><strong>VictoriaMetrics</strong></p>
+<h2 id="section-9">Sampling</h2>
+<p>Metrics are aggregates already, so sampling counters is wrong: it breaks <code>rate()</code>. Reduce volume instead by:</p>
+<ol>
+<li>Lengthening scrape intervals for low-value targets (15 s → 60 s cuts samples 4x).</li>
+<li>Dropping unused metrics at scrape time (often 30-50% of exporter output is never queried).</li>
+<li>Using recording rules and dropping the raw per-pod series for very large fleets.</li>
+</ol>
+<p>High-volume per-request detail belongs in tracing and logs, where sampling is appropriate.</p>
+<h2 id="section-10">Build vs Buy</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Self-hosted (this design)</th>
+<th>Managed SaaS</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cost at 10M active series</td>
+<td>Infrastructure ~$45K/month plus 3-5 engineers</td>
+<td>Often several times higher</td>
+</tr>
+<tr>
+<td>Time to value</td>
+<td>Months</td>
+<td>Days</td>
+</tr>
+<tr>
+<td>Data control</td>
+<td>Full</td>
+<td>Vendor-held</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Large fleets, strict data residency</td>
+<td>Teams without a platform group</td>
+</tr>
+</tbody></table>
+<p>Many companies run a hybrid: self-hosted for infrastructure metrics, SaaS for a small set of business-critical dashboards.</p>
+<h2 id="section-11">Interview Talking Points</h2>
 <ul>
-<li>Pros: Better compression, horizontal scaling, PromQL compatible</li>
-<li>Cons: Less mature, smaller community</li>
-<li>Best for: Large scale, cost-sensitive</li>
+<li>Start from the constraints: series count drives memory, sample rate drives CPU and disk, and query fan-out drives latency.</li>
+<li>Pull with a push gateway is the standard answer; mention the stale-series problem with push gateways.</li>
+<li>Choose a sharded, Prometheus-compatible TSDB with object-storage blocks, and explain why single-node Prometheus stops at roughly 10M series.</li>
+<li>Defend Kafka as insurance against losing data during incidents.</li>
+<li>RF=3 with quorum writes costs 3x memory but removes gaps; reads are eventually consistent and that is acceptable.</li>
+<li>Treat cardinality limits as a product decision, not just a technical one, and never sample counters.</li>
 </ul>
-<p><strong>InfluxDB</strong></p>
-<ul>
-<li>Pros: Mature, good tooling, clustering</li>
-<li>Cons: Different query language, higher cost</li>
-<li>Best for: Multi-tenant, need SQL-like queries</li>
-</ul>
-<p><strong>Decision</strong>: VictoriaMetrics for scale and cost</p>
-<h3 id="section-3">Alert Manager Tradeoffs</h3>
-<p><strong>Embedded Alerting</strong></p>
-<ul>
-<li>Pros: Simpler architecture, lower latency</li>
-<li>Cons: Tightly coupled, harder to scale</li>
-<li>Use when: Small scale, simple requirements</li>
-</ul>
-<p><strong>Separate Alert Manager</strong></p>
-<ul>
-<li>Pros: Independent scaling, deduplication, routing</li>
-<li>Cons: More complex, additional component</li>
-<li>Use when: Large scale, complex routing</li>
-</ul>
-<p><strong>Decision</strong>: Separate for flexibility</p>
-<h2 id="section-4">Query Language Tradeoffs</h2>
-<p><strong>PromQL</strong></p>
-<ul>
-<li>Pros: Purpose-built for metrics, powerful, standard</li>
-<li>Cons: Learning curve, limited to time-series</li>
-<li>Best for: Metrics-focused monitoring</li>
-</ul>
-<p><strong>SQL</strong></p>
-<ul>
-<li>Pros: Familiar, flexible, tooling support</li>
-<li>Cons: Not optimized for time-series</li>
-<li>Best for: General-purpose queries</li>
-</ul>
-<p><strong>Decision</strong>: PromQL for compatibility</p>
-<h2 id="section-5">Consistency Tradeoffs</h2>
-<p><strong>Strong Consistency</strong></p>
-<ul>
-<li>Pros: Always accurate, no stale data</li>
-<li>Cons: Higher latency, lower availability</li>
-<li>Use for: Billing metrics, SLA tracking</li>
-</ul>
-<p><strong>Eventual Consistency</strong></p>
-<ul>
-<li>Pros: Lower latency, higher availability</li>
-<li>Cons: Temporary inconsistencies</li>
-<li>Use for: Monitoring dashboards, alerts</li>
-</ul>
-<p><strong>Decision</strong>: Eventual for most, strong for critical</p>
-<h2 id="section-6">Alternative Approaches</h2>
-<h3 id="section-7">Managed Services</h3>
-<p><strong>Datadog, New Relic</strong></p>
-<ul>
-<li>Pros: No operations, rich features, support</li>
-<li>Cons: High cost, vendor lock-in, data privacy</li>
-<li>Best for: Small teams, want turnkey solution</li>
-</ul>
-<p><strong>Self-hosted</strong></p>
-<ul>
-<li>Pros: Full control, lower cost at scale, data ownership</li>
-<li>Cons: Operational burden, need expertise</li>
-<li>Best for: Large scale, specific requirements</li>
-</ul>
-<h3 id="section-8">Sampling vs Full Collection</h3>
-<p><strong>Full Collection</strong></p>
-<ul>
-<li>Pros: Complete data, accurate</li>
-<li>Cons: Higher cost, more storage</li>
-<li>Use when: Critical metrics, low volume</li>
-</ul>
-<p><strong>Sampling</strong></p>
-<ul>
-<li>Pros: Lower cost, reduced load</li>
-<li>Cons: May miss issues, statistical only</li>
-<li>Use when: High volume, trends sufficient</li>
-</ul>
-<p><strong>Decision</strong>: Full for critical, sampling for high-volume</p>
-<p>These tradeoffs guide architectural decisions based on scale, requirements, and constraints.</p>
+
+
 
       </article>
 
@@ -205,19 +396,36 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Architecture Tradeoffs</a>
-<a href="#section-1" class="toc-link toc-link--sub">Pull vs Push Model</a>
-<a href="#section-2" class="toc-link toc-link--sub">Storage Tradeoffs</a>
-<a href="#section-3" class="toc-link toc-link--sub">Alert Manager Tradeoffs</a>
-<a href="#section-4" class="toc-link ">Query Language Tradeoffs</a>
-<a href="#section-5" class="toc-link ">Consistency Tradeoffs</a>
-<a href="#section-6" class="toc-link ">Alternative Approaches</a>
-<a href="#section-7" class="toc-link toc-link--sub">Managed Services</a>
-<a href="#section-8" class="toc-link toc-link--sub">Sampling vs Full Collection</a>
+        <a href="#section-0" class="toc-link ">Summary of Decisions</a>
+<a href="#section-1" class="toc-link ">Pull vs Push Collection</a>
+<a href="#section-2" class="toc-link ">Storage Engine</a>
+<a href="#section-3" class="toc-link ">Kafka in the Write Path</a>
+<a href="#section-4" class="toc-link ">Replication and Consistency</a>
+<a href="#section-5" class="toc-link ">Query Language</a>
+<a href="#section-6" class="toc-link ">Alerting Placement</a>
+<a href="#section-7" class="toc-link ">Resolution and Retention</a>
+<a href="#section-8" class="toc-link ">Cardinality: Limit vs Absorb</a>
+<a href="#section-9" class="toc-link ">Sampling</a>
+<a href="#section-10" class="toc-link ">Build vs Buy</a>
+<a href="#section-11" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

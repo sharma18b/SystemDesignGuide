@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta name="robots" content="noindex, follow">
+<meta charset="UTF-8">
+<script src="/animations/anim-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>The Agent Loop: Tool Calls, Sandbox and Approvals — Interactive</title>
+<meta name="description" content="Interactive AI agent loop demo: the model plans, calls tools, a sandbox executes them, observations return to the context, a risky action waits for human approval, and a failed tool call is handled as an observation.">
+<link rel="canonical" href="https://learnsystemdesign.in/animations/agent-loop.html">
+<style>
+:root{--ink:#0b1220;--panel:#111a2e;--panel2:#0d1628;--line:#24324f;--chalk:#e7edf6;--slate:#93a1b8;--dim:#64748b;
+--signal:#4cc3f5;--amber:#f2b14a;--pass:#5fd39a;--miss:#f2766b;--syn:#b59cff;--syn-f:rgba(181,156,255,.14)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--ink);color:var(--chalk);font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:14px}
+.container{max-width:720px;width:100%;min-height:430px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.header{text-align:center}
+.header h2{font-size:12px;color:var(--syn);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.header h1{font-size:18px;color:var(--chalk);margin-top:2px;font-weight:700}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;align-items:center;font-size:12px;color:var(--slate)}
+.controls label{display:flex;align-items:center;gap:6px}
+.controls input[type=range]{width:96px;accent-color:var(--syn)}
+.controls output{color:var(--chalk);font-weight:700;font-variant-numeric:tabular-nums;min-width:26px}
+.tgl{font:600 12px Inter,-apple-system,sans-serif;color:var(--slate);background:var(--panel2);border:1px solid var(--line);
+border-radius:999px;padding:4px 11px;cursor:pointer}
+.tgl[aria-pressed=true]{color:var(--ink);background:var(--syn);border-color:var(--syn)}
+.tgl:hover{border-color:var(--syn)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.stats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.stat{background:var(--panel2);border:1px solid var(--line);padding:5px 11px;border-radius:6px;text-align:center;min-width:84px}
+.stat .label{font-size:10px;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}
+.stat .value{font-size:15px;font-weight:700;color:var(--chalk);font-variant-numeric:tabular-nums}
+.stat .value.pass{color:var(--pass)}.stat .value.miss{color:var(--miss)}.stat .value.syn{color:var(--syn)}.stat .value.amber{color:var(--amber)}
+.tok{display:inline-block;font:12px/1.5 'JetBrains Mono',ui-monospace,Menlo,monospace;padding:1px 6px;border:1px solid var(--line);
+border-radius:4px;background:var(--panel2);color:var(--chalk);white-space:nowrap}
+.note{font-size:11px;color:var(--slate);text-align:center}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+.board{display:grid;grid-template-columns:230px 1fr;gap:10px;flex:1;min-height:0}
+svg{width:100%;max-width:260px;height:auto;display:block;margin:0 auto}
+.log{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:5px;max-height:250px;overflow:auto}
+.msg{font:11.5px/1.45 'JetBrains Mono',ui-monospace,Menlo,monospace;color:var(--slate);border-left:3px solid var(--line);padding:2px 0 2px 7px}
+.msg b{font-weight:600;margin-right:6px}
+.msg.user{border-color:var(--signal)}.msg.user b{color:var(--signal)}
+.msg.call{border-color:var(--syn)}.msg.call b{color:var(--syn)}
+.msg.obs{border-color:var(--pass)}.msg.obs b{color:var(--pass)}
+.msg.err{border-color:var(--miss)}.msg.err b{color:var(--miss)}
+.msg.gate{border-color:var(--amber)}.msg.gate b{color:var(--amber)}
+.msg.final{border-color:var(--chalk)}.msg.final b{color:var(--chalk)}
+.msg.cur{background:rgba(181,156,255,.08)}
+.budget{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--slate)}
+.budget .bar{flex:1;height:6px;background:#1b2742;border-radius:3px;overflow:hidden}
+.budget .bar i{display:block;height:100%;background:var(--syn)}
+.node rect{fill:#0d1628;stroke:#24324f;stroke-width:1.2}
+.node text{fill:#e7edf6;font:600 11px Inter,-apple-system,sans-serif;text-anchor:middle}
+.node .sub{fill:#93a1b8;font:10px 'JetBrains Mono',ui-monospace,monospace}
+.node.on rect{stroke:#b59cff;stroke-width:2;fill:rgba(181,156,255,.12)}
+.node.warn rect{stroke:#f2b14a;stroke-width:2}
+.node.err rect{stroke:#f2766b;stroke-width:2}
+.edge{stroke:#2b3a5c;stroke-width:1.6;fill:none}
+.edge.on{stroke:#b59cff;stroke-width:2.4}
+@media (max-width:560px){.board{grid-template-columns:1fr}svg{max-width:200px}.log{max-height:150px}}</style>
+</head>
+<body>
+<div class="container">
+  <div class="header"><h2>Agents</h2><h1>The agent loop</h1></div>
+  <div class="controls">
+    <button type="button" class="tgl" id="appr" aria-pressed="true">Require approval for risky tools</button>
+    <button type="button" class="tgl" id="fail" aria-pressed="false">Make a tool call fail</button>
+  </div>
+  <div class="board">
+    <svg viewBox="0 0 230 236" role="img" aria-label="Agent loop: model, policy check, sandbox, observation, human approval">
+      <path class="edge" id="e1" d="M100 52 L100 84"/>
+      <path class="edge" id="e2" d="M100 120 L100 150"/>
+      <path class="edge" id="e3" d="M100 186 L100 206 Q100 214 90 214 L26 214 Q16 214 16 204 L16 44 Q16 34 26 34 L40 34"/>
+      <path class="edge" id="e4" d="M160 102 L170 102"/>
+      <g class="node" id="nModel"><rect x="40" y="16" width="120" height="36" rx="8"/><text x="100" y="32">Model (LLM)</text><text class="sub" x="100" y="45">plans next step</text></g>
+      <g class="node" id="nPolicy"><rect x="40" y="84" width="120" height="36" rx="8"/><text x="100" y="100">Tool router + policy</text><text class="sub" x="100" y="113">validates the call</text></g>
+      <g class="node" id="nBox"><rect x="40" y="150" width="120" height="36" rx="8"/><text x="100" y="166">Sandbox</text><text class="sub" x="100" y="179">runs the tool</text></g>
+      <g class="node" id="nHuman"><rect x="170" y="86" width="56" height="32" rx="8"/><text x="198" y="100">Human</text><text class="sub" x="198" y="112">approves</text></g>
+      <text x="11" y="126" fill="#5fd39a" font-size="9.5" font-family="JetBrains Mono, ui-monospace, monospace" text-anchor="middle" transform="rotate(-90 11 126)">observation → context</text>
+    </svg>
+    <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+      <div class="log" id="log" aria-label="Agent transcript"></div>
+      <div class="budget"><span id="stepTxt">step 0 / 20</span><div class="bar"><i id="tokBar" style="width:0"></i></div><span id="tokTxt">0 / 32K tokens</span></div>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="label">Tool calls</div><div class="value syn" id="sCalls">0</div></div>
+    <div class="stat"><div class="label">Errors recovered</div><div class="value amber" id="sErr">0</div></div>
+    <div class="stat"><div class="label">Approvals</div><div class="value" id="sAppr">0</div></div>
+  </div>
+  <p class="note">Scripted scenario. Tool output is returned to the model as an observation; the loop stops at a final answer or when the step or token budget runs out.</p>
+</div>
+<script>
+let approval = true, failing = false;
+let s, history = [];
+function script() {
+  const a = [];
+  a.push({ k: 'user', who: 'user', t: 'Fix the failing test in parser.py', node: 'nModel', tok: 1200 });
+  a.push({ k: 'call', who: 'tool_call', t: 'read_file("tests/test_parser.py")', node: 'nPolicy', edge: 'e1', tok: 120 });
+  a.push({ k: 'obs', who: 'result', t: 'def test_empty_input(): assert parse("") == []', node: 'nBox', edge: 'e2', tok: 700, back: true });
+  a.push({ k: 'call', who: 'tool_call', t: 'run_tests()', node: 'nPolicy', edge: 'e1', tok: 80 });
+  if (failing) {
+    a.push({ k: 'err', who: 'error', t: 'Sandbox timeout after 120 s (full suite)', node: 'nBox', edge: 'e2', tok: 90, back: true, err: true });
+    a.push({ k: 'call', who: 'tool_call', t: 'run_tests(filter="test_parser")', node: 'nPolicy', edge: 'e1', tok: 90 });
+  }
+  a.push({ k: 'obs', who: 'result', t: '1 failed: test_empty_input · IndexError: list index out of range', node: 'nBox', edge: 'e2', tok: 400, back: true });
+  a.push({ k: 'call', who: 'tool_call', t: 'edit_file("parser.py", guard empty input)', node: 'nPolicy', edge: 'e1', tok: 260 });
+  a.push({ k: 'obs', who: 'result', t: 'patched parser.py (+2 −0)', node: 'nBox', edge: 'e2', tok: 60, back: true });
+  a.push({ k: 'call', who: 'tool_call', t: 'run_tests(filter="test_parser")', node: 'nPolicy', edge: 'e1', tok: 90 });
+  a.push({ k: 'obs', who: 'result', t: '12 passed', node: 'nBox', edge: 'e2', tok: 120, back: true });
+  a.push({ k: 'call', who: 'tool_call', t: 'git_push(branch="fix/empty-input")', node: 'nPolicy', edge: 'e1', tok: 70, risky: true });
+  if (approval) a.push({ k: 'gate', who: 'approval', t: 'Risky tool: waiting for a human to approve the push… approved', node: 'nHuman', edge: 'e4', tok: 0, gate: true });
+  a.push({ k: 'obs', who: 'result', t: 'pushed fix/empty-input', node: 'nBox', edge: 'e2', tok: 40, back: true });
+  a.push({ k: 'final', who: 'answer', t: 'Fixed: parse("") now returns []. Tests pass; branch fix/empty-input pushed.', node: 'nModel', tok: 150 });
+  return a;
+}
+function caption(e) {
+  switch (e.k) {
+    case 'user': return 'The user gives the agent a goal. The task and the available tool schemas go into the model\'s context.';
+    case 'call': return e.risky ? (approval ? 'The model wants to push code. Policy marks git_push as risky, so it is routed to a human first.'
+      : 'Approval is OFF: the risky push goes straight to the sandbox. Fine in a demo, dangerous in production.')
+      : `The model emits a structured tool call: ${e.t}. The router checks the name, arguments and permissions before running it.`;
+    case 'obs': return 'The sandbox runs the tool and the result is appended to the context as an observation. The model reads it on the next step.';
+    case 'err': return 'The tool fails. The error is returned as an observation, not a crash, so the model can recover: here it retries with a narrower command.';
+    case 'gate': return 'Human-in-the-loop: the push waits for approval. The agent can\'t continue until someone approves or rejects it.';
+    case 'final': return 'The model decides the goal is met and returns a final answer instead of another tool call. The loop ends.';
+  }
+}
+function fresh() { return { i: -1, tokens: 0, calls: 0, errs: 0, apprs: 0, text: 'Press play or step forward. Each step is one turn of the loop.' }; }
+function snapshot() { history.push(JSON.stringify(s)); if (history.length > 300) history.shift(); }
+function step() {
+  snapshot();
+  const a = script();
+  if (s.i >= a.length - 1) { s = fresh(); render(); return; }
+  s.i++;
+  const e = a[s.i];
+  s.tokens += e.tok;
+  if (e.k === 'call') s.calls++;
+  if (e.err) s.errs++;
+  if (e.gate) s.apprs++;
+  s.text = caption(e);
+  render();
+}
+function render() {
+  const a = script();
+  const shown = a.slice(0, s.i + 1);
+  const log = document.getElementById('log');
+  log.innerHTML = shown.map((e, i) => `<div class="msg ${e.k}${i === s.i ? ' cur' : ''}"><b>${e.who}</b>${e.t}</div>`).join('') || '<div class="msg">transcript is empty</div>';
+  log.scrollTop = log.scrollHeight;
+  ['nModel', 'nPolicy', 'nBox', 'nHuman'].forEach(id => document.getElementById(id).setAttribute('class', 'node'));
+  ['e1', 'e2', 'e3', 'e4'].forEach(id => document.getElementById(id).setAttribute('class', 'edge'));
+  const e = a[s.i];
+  if (e) {
+    document.getElementById(e.node).setAttribute('class', 'node ' + (e.err ? 'err' : e.gate ? 'warn' : 'on'));
+    if (e.edge) document.getElementById(e.edge).setAttribute('class', 'edge on');
+    if (e.back) document.getElementById('e3').setAttribute('class', 'edge on');
+  }
+  document.getElementById('stepTxt').textContent = `step ${Math.max(0, s.i + 1)} / 20 max`;
+  document.getElementById('tokTxt').textContent = `${(s.tokens / 1000).toFixed(1)}K / 32K tokens`;
+  document.getElementById('tokBar').style.width = Math.min(100, 100 * s.tokens / 32000) + '%';
+  document.getElementById('sCalls').textContent = s.calls;
+  document.getElementById('sErr').textContent = s.errs;
+  document.getElementById('sAppr').textContent = s.apprs;
+  document.getElementById('appr').setAttribute('aria-pressed', approval);
+  document.getElementById('fail').setAttribute('aria-pressed', failing);
+}
+function restart(msg) { s = fresh(); history = []; s.text = msg; render(); if (window.AnimKit) AnimKit.refreshCaption(); }
+document.getElementById('appr').addEventListener('click', () => { approval = !approval; restart(approval ? 'Risky tools (git_push) now need human approval.' : 'Approval off: every tool call runs automatically.'); });
+document.getElementById('fail').addEventListener('click', () => { failing = !failing; restart(failing ? 'The first test run will time out. Watch the agent recover.' : 'All tool calls succeed.'); });
+s = fresh(); render();
+setInterval(step, 1800);
+window.animCaption = () => s.text;
+AnimKit.register({ stepped: true, stepForward: step,
+  stepBack: () => { if (history.length) { s = JSON.parse(history.pop()); render(); } },
+  canStepBack: () => history.length > 0, reset: () => { s = fresh(); history = []; render(); } });
+</script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<script id="lsd-hide-when-framed">if(window.self!==window.top){var f=document.querySelector(".lsd-legal-footer");if(f)f.style.display="none";}</script>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Monitoring System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,10 +100,49 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Metrics Monitoring System - API Design</h1>
-<h2 id="section-0">Query API</h2>
-<h3 id="section-1">Instant Query</h3>
+        <h2 id="section-0">API Overview</h2>
+<p>The monitoring system exposes four groups of APIs, each with a very different traffic profile:</p>
+<table>
+<thead>
+<tr>
+<th>API group</th>
+<th>Callers</th>
+<th>Volume</th>
+<th>Latency target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ingestion (push / remote write)</td>
+<td>Agents, scrapers, SDKs</td>
+<td>~667K samples/sec avg, 2M/sec peak</td>
+<td>p99 &lt; 100 ms per batch</td>
+</tr>
+<tr>
+<td>Query (instant, range, metadata)</td>
+<td>Dashboards, alert evaluator, scripts</td>
+<td>~4K–15K queries/sec</td>
+<td>p95 &lt; 500 ms for 1 h ranges</td>
+</tr>
+<tr>
+<td>Alerting (rules, silences, state)</td>
+<td>Engineers, CI, on-call tools</td>
+<td>Low (hundreds/min)</td>
+<td>&lt; 1 s</td>
+</tr>
+<tr>
+<td>Management (dashboards, tenants, keys)</td>
+<td>UI, Terraform</td>
+<td>Low</td>
+<td>&lt; 1 s</td>
+</tr>
+</tbody></table>
+<p>The query API is PromQL-compatible so existing tools such as Grafana work without changes. All endpoints are versioned under <code>/api/v1</code>, require authentication, and are scoped to a tenant via the <code>X-Scope-OrgID</code> header (or the tenant bound to the API key).</p>
+<h2 id="section-1">Query API</h2>
+<h3 id="section-2">Instant Query</h3>
+<p>Evaluates an expression at a single point in time.</p>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/query?query=http_requests_total&amp;time=1704729600
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+<span class="hljs-attribute">X-Scope-OrgID</span><span class="hljs-punctuation">: </span>team-payments
 
 <span class="hljs-attribute">Response</span>:
 {
@@ -102,7 +156,8 @@
       }
     ]
   }
-}</code></pre></div><h3 id="section-2">Range Query</h3>
+}</code></pre></div><h3 id="section-3">Range Query</h3>
+<p>Evaluates an expression at each <code>step</code> between <code>start</code> and <code>end</code>. This is what every dashboard panel calls.</p>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/query_range?query=rate(http_requests_total[5m])&amp;start=1704729600&amp;end=1704733200&amp;step=15
 
 <span class="hljs-attribute">Response</span>:
@@ -119,38 +174,223 @@
         ]
       }
     ]
+  },
+  &quot;stats&quot;: {
+    &quot;seriesFetched&quot;: 42,
+    &quot;samplesProcessed&quot;: 10080,
+    &quot;executionTimeMs&quot;: 38,
+    &quot;cacheHit&quot;: false
   }
-}</code></pre></div><h2 id="section-3">Alert API</h2>
-<h3 id="section-4">Create Alert Rule</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/alerts/rules
-{
-  &quot;name&quot;: &quot;HighErrorRate&quot;,
-  &quot;query&quot;: &quot;rate(http_errors_total[5m]) &gt; 0.05&quot;,
-  &quot;duration&quot;: &quot;5m&quot;,
-  &quot;severity&quot;: &quot;critical&quot;,
-  &quot;annotations&quot;: {
-    &quot;summary&quot;: &quot;High error rate detected&quot;
-  }
-}</code></pre></div><h3 id="section-5">List Alerts</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/alerts
+}</code></pre></div><p><strong>Design notes:</strong></p>
+<ul>
+<li><strong>Step alignment</strong>: The query frontend rounds <code>start</code> and <code>end</code> to multiples of <code>step</code>. Two users opening the same dashboard a few seconds apart then produce identical queries, which makes caching effective.</li>
+<li><strong>Query splitting</strong>: A 7-day range is split into per-day sub-queries that run in parallel and are cached independently. Only the most recent day must be recomputed on refresh.</li>
+<li><strong>Automatic resolution</strong>: If <code>(end - start) / step</code> exceeds 11,000 points, the request is rejected with a hint to increase <code>step</code>. Long ranges read from downsampled data (5 m or 1 h resolution).</li>
+</ul>
+<h3 id="section-4">Metadata Queries</h3>
+<p>Used for autocomplete and dashboard variables.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/labels?start=...&amp;end=...
+GET /api/v1/label/service/values?match[]=up{env=&quot;prod&quot;}
+GET /api/v1/series?match[]=http_requests_total{service=&quot;checkout&quot;}&amp;start=...&amp;end=...
+GET /api/v1/metadata?metric=http_requests_total</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;success&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;api&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;checkout&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;inventory&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;payments&quot;</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Metadata endpoints are served from the inverted index and must always include a <code>match[]</code> selector or a time range, otherwise a single call could scan the whole index of tens of millions of series.</p>
+<h3 id="section-5">Query Error Responses</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;error&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;errorType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;execution&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;query would fetch 2,400,000 series, limit is 500,000; add label filters&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><table>
+<thead>
+<tr>
+<th>HTTP</th>
+<th>errorType</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td><code>bad_data</code></td>
+<td>Invalid PromQL or parameters</td>
+</tr>
+<tr>
+<td>422</td>
+<td><code>execution</code></td>
+<td>Limits exceeded (series, samples, range)</td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>too_many_requests</code></td>
+<td>Per-tenant query rate limit hit</td>
+</tr>
+<tr>
+<td>503</td>
+<td><code>timeout</code> / <code>unavailable</code></td>
+<td>Query exceeded timeout (default 2 min) or storage degraded</td>
+</tr>
+</tbody></table>
+<h2 id="section-6">Ingestion API</h2>
+<h3 id="section-7">Remote Write (Primary Path)</h3>
+<p>Agents and scrapers send batches using the Prometheus remote-write protocol: Protocol Buffers compressed with Snappy.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/push
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/x-protobuf
+<span class="hljs-attribute">Content-Encoding</span><span class="hljs-punctuation">: </span>snappy
+<span class="hljs-attribute">X-Prometheus-Remote-Write-Version</span><span class="hljs-punctuation">: </span>0.1.0
+<span class="hljs-attribute">X-Scope-OrgID</span><span class="hljs-punctuation">: </span>team-payments
+
+&lt;binary WriteRequest: repeated TimeSeries { labels[], samples[] }&gt;</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-protobuf"><span class="hljs-keyword">message </span><span class="hljs-title class_">WriteRequest</span> {
+  <span class="hljs-keyword">repeated</span> TimeSeries timeseries = <span class="hljs-number">1</span>;
+  <span class="hljs-keyword">repeated</span> MetricMetadata metadata = <span class="hljs-number">3</span>;
+}
+<span class="hljs-keyword">message </span><span class="hljs-title class_">TimeSeries</span> {
+  <span class="hljs-keyword">repeated</span> Label labels = <span class="hljs-number">1</span>;   <span class="hljs-comment">// sorted by name, includes __name__</span>
+  <span class="hljs-keyword">repeated</span> Sample samples = <span class="hljs-number">2</span>; <span class="hljs-comment">// (value double, timestamp_ms int64)</span>
+}</code></pre></div><p><strong>Behavior:</strong></p>
+<ul>
+<li><strong>Batching</strong>: Clients send around 500–2,000 samples per request. This amortizes TLS and HTTP overhead.</li>
+<li><strong>Ordering</strong>: Samples for a series must arrive in timestamp order. Out-of-order samples older than a small tolerance window (e.g. 10 minutes) are rejected.</li>
+<li><strong>Idempotency</strong>: Resending the same <code>(series, timestamp, value)</code> is a no-op, so clients can retry safely after a timeout.</li>
+<li><strong>Responses</strong>:<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+<th>Client action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>200/204</td>
+<td>Accepted</td>
+<td>—</td>
+</tr>
+<tr>
+<td>400</td>
+<td>Invalid labels, out-of-order, too many labels</td>
+<td>Drop batch, do not retry</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Tenant ingestion rate or series limit exceeded</td>
+<td>Retry with backoff</td>
+</tr>
+<tr>
+<td>5xx</td>
+<td>Temporary failure</td>
+<td>Retry with exponential backoff and jitter</td>
+</tr>
+</tbody></table>
+</li>
+</ul>
+<h3 id="section-8">Text Push (Convenience)</h3>
+<p>For batch jobs and scripts that cannot run an agent:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/push/text
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>text/plain
+
+http_requests_total{method=&quot;GET&quot;} 1523 1704729600000
+cpu_usage{host=&quot;server1&quot;} 45.2 1704729600000
+batch_job_last_success_timestamp{job=&quot;nightly-etl&quot;} 1704729600</code></pre></div><p>Push is meant for short-lived jobs. Long-running services should be scraped, because a missed scrape is itself a health signal (the <code>up</code> metric).</p>
+<h3 id="section-9">Ingestion Limits (per tenant)</h3>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Default</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Samples per second</td>
+<td>100K</td>
+<td>Fair sharing of write capacity</td>
+</tr>
+<tr>
+<td>Active series</td>
+<td>1M</td>
+<td>Protects index memory from cardinality explosions</td>
+</tr>
+<tr>
+<td>Labels per series</td>
+<td>30</td>
+<td>Bounds series size</td>
+</tr>
+<tr>
+<td>Label value length</td>
+<td>2,048 bytes</td>
+<td>Prevents stack traces or URLs as label values</td>
+</tr>
+</tbody></table>
+<p>The current usage is reported in response headers so clients can see how close they are:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-attribute">X-RateLimit-Limit</span><span class="hljs-punctuation">: </span>100000
+<span class="hljs-attribute">X-RateLimit-Remaining</span><span class="hljs-punctuation">: </span>23400
+<span class="hljs-attribute">X-Series-Limit</span><span class="hljs-punctuation">: </span>1000000
+<span class="hljs-attribute">X-Series-Active</span><span class="hljs-punctuation">: </span>812345</code></pre></div><h2 id="section-10">Alerting API</h2>
+<h3 id="section-11">Create or Update Alert Rule</h3>
+<p>Rules are grouped. Each group is evaluated on one interval and is updated atomically.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PUT /api/v1/rules/payments/checkout-slo
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/yaml
+
+<span class="hljs-attribute">name</span><span class="hljs-punctuation">: </span>checkout-slo
+<span class="hljs-attribute">interval</span><span class="hljs-punctuation">: </span>30s
+<span class="hljs-attribute">rules</span>:
+  - alert: HighErrorRate
+    expr: |
+      sum(rate(http_requests_total{service=&quot;checkout&quot;,status=~&quot;5..&quot;}[5m]))
+        / sum(rate(http_requests_total{service=&quot;checkout&quot;}[5m])) &gt; 0.05
+    for: 5m
+    labels:
+      severity: critical
+      team: payments
+    annotations:
+      summary: &quot;Checkout error rate {{ $value | humanizePercentage }}&quot;
+      runbook: &quot;https://runbooks.example.com/checkout/high-error-rate&quot;</code></pre></div><p>The server validates that the expression parses and dry-runs it once before saving. Invalid rules are rejected with a <code>400</code>.</p>
+<h3 id="section-12">List Active Alerts</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/alerts?state=firing&amp;severity=critical
 
 <span class="hljs-attribute">Response</span>:
 {
   &quot;alerts&quot;: [
     {
-      &quot;labels&quot;: {&quot;alertname&quot;: &quot;HighErrorRate&quot;},
+      &quot;labels&quot;: {&quot;alertname&quot;: &quot;HighErrorRate&quot;, &quot;service&quot;: &quot;checkout&quot;, &quot;severity&quot;: &quot;critical&quot;},
       &quot;state&quot;: &quot;firing&quot;,
       &quot;value&quot;: &quot;0.08&quot;,
-      &quot;activeAt&quot;: &quot;2026-01-08T10:30:00Z&quot;
+      &quot;activeAt&quot;: &quot;2026-01-08T10:30:00Z&quot;,
+      &quot;fingerprint&quot;: &quot;a1b2c3d4&quot;
     }
   ]
-}</code></pre></div><h2 id="section-6">Push API</h2>
-<h3 id="section-7">Push Metrics</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/push
-<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>text/plain
+}</code></pre></div><h3 id="section-13">Silences</h3>
+<p>Silences mute notifications during maintenance without disabling the rule.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/silences
+{
+  &quot;matchers&quot;: [
+    {&quot;name&quot;: &quot;service&quot;, &quot;value&quot;: &quot;checkout&quot;, &quot;isRegex&quot;: false},
+    {&quot;name&quot;: &quot;severity&quot;, &quot;value&quot;: &quot;warning&quot;, &quot;isRegex&quot;: false}
+  ],
+  &quot;startsAt&quot;: &quot;2026-01-08T22:00:00Z&quot;,
+  &quot;endsAt&quot;:   &quot;2026-01-08T23:00:00Z&quot;,
+  &quot;createdBy&quot;: &quot;alice&quot;,
+  &quot;comment&quot;: &quot;Planned DB failover&quot;
+}
 
-http_requests_total{method=&quot;GET&quot;} 1523 1704729600
-cpu_usage{host=&quot;server1&quot;} 45.2 1704729600</code></pre></div><p>This API design provides comprehensive access to monitoring functionality.</p>
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>{ &quot;silenceID&quot;: &quot;7f3e...&quot; }</code></pre></div><p>Silences require an <code>endsAt</code>. Indefinite silences are a common way for real outages to go unnoticed.</p>
+<h2 id="section-14">Management APIs</h2>
+<h3 id="section-15">Dashboards</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET    /api/v1/dashboards?tag=payments
+POST   /api/v1/dashboards
+PUT    /api/v1/dashboards/{id}        (If-Match: &quot;&lt;version&gt;&quot;)
+DELETE /api/v1/dashboards/{id}</code></pre></div><p>Dashboard updates use optimistic concurrency. The client sends the version it read in <code>If-Match</code>, and the server returns <code>412 Precondition Failed</code> if someone else saved in the meantime.</p>
+<h3 id="section-16">API Keys and Tenants</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/tenants/{tenant}/keys
+{ &quot;name&quot;: &quot;ci-pipeline&quot;, &quot;scopes&quot;: [&quot;metrics:write&quot;], &quot;expiresIn&quot;: &quot;90d&quot; }</code></pre></div><p>Keys are scoped (read, write, admin) and expire by default.</p>
+<h2 id="section-17">Interview Talking Points</h2>
+<ul>
+<li>Reuse the PromQL and remote-write wire formats so the ecosystem works out of the box.</li>
+<li>Step alignment and range splitting make dashboard queries cacheable.</li>
+<li>Ingestion responses must separate &quot;don&#39;t retry&quot; (400) from &quot;retry later&quot; (429/5xx), or clients will hammer the system with bad data.</li>
+<li>Per-tenant series limits enforced at the API are the first defense against cardinality explosions.</li>
+</ul>
+
+
 
       </article>
 
@@ -164,18 +404,42 @@ cpu_usage{host=&quot;server1&quot;} 45.2 1704729600</code></pre></div><p>This AP
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Query API</a>
-<a href="#section-1" class="toc-link toc-link--sub">Instant Query</a>
-<a href="#section-2" class="toc-link toc-link--sub">Range Query</a>
-<a href="#section-3" class="toc-link ">Alert API</a>
-<a href="#section-4" class="toc-link toc-link--sub">Create Alert Rule</a>
-<a href="#section-5" class="toc-link toc-link--sub">List Alerts</a>
-<a href="#section-6" class="toc-link ">Push API</a>
-<a href="#section-7" class="toc-link toc-link--sub">Push Metrics</a>
+        <a href="#section-0" class="toc-link ">API Overview</a>
+<a href="#section-1" class="toc-link ">Query API</a>
+<a href="#section-2" class="toc-link toc-link--sub">Instant Query</a>
+<a href="#section-3" class="toc-link toc-link--sub">Range Query</a>
+<a href="#section-4" class="toc-link toc-link--sub">Metadata Queries</a>
+<a href="#section-5" class="toc-link toc-link--sub">Query Error Responses</a>
+<a href="#section-6" class="toc-link ">Ingestion API</a>
+<a href="#section-7" class="toc-link toc-link--sub">Remote Write (Primary Path)</a>
+<a href="#section-8" class="toc-link toc-link--sub">Text Push (Convenience)</a>
+<a href="#section-9" class="toc-link toc-link--sub">Ingestion Limits (per tenant)</a>
+<a href="#section-10" class="toc-link ">Alerting API</a>
+<a href="#section-11" class="toc-link toc-link--sub">Create or Update Alert Rule</a>
+<a href="#section-12" class="toc-link toc-link--sub">List Active Alerts</a>
+<a href="#section-13" class="toc-link toc-link--sub">Silences</a>
+<a href="#section-14" class="toc-link ">Management APIs</a>
+<a href="#section-15" class="toc-link toc-link--sub">Dashboards</a>
+<a href="#section-16" class="toc-link toc-link--sub">API Keys and Tenants</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Top K Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 16 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,80 +100,395 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Top-K Analysis System - Variations and Follow-ups</h1>
-<h2 id="section-0">Common Variations</h2>
-<h3 id="section-1">1. Trending Detection</h3>
+        <h2 id="section-0">Detailed Variations</h2>
+<h3 id="section-1">1. Trending Detection System (Velocity-Based)</h3>
+<p><strong>Core difference from Top-K</strong>: Trending measures rate of change, not absolute count. An item with 1000 views that got 900 in the last hour is &quot;trending&quot; while an item with 10,000 views that gets 100/hour is not.</p>
+<p><strong>Architecture</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Events</span> -&gt; <span class="hljs-title class_">Kafka</span> -&gt; <span class="hljs-title class_">Flink</span> (dual <span class="hljs-built_in">window</span>) -&gt; <span class="hljs-title class_">Scoring</span> -&gt; <span class="hljs-title class_">Redis</span> -&gt; API
+                      |                      |
+                 <span class="hljs-title class_">Current</span> <span class="hljs-title class_">Window</span>        <span class="hljs-title class_">Historical</span> <span class="hljs-title class_">Baseline</span>
+                  (last <span class="hljs-number">1</span> hour)         (last <span class="hljs-number">7</span> days avg)
+
+<span class="hljs-title class_">Trending</span> <span class="hljs-title class_">Score</span> = (current_rate - baseline_rate) / baseline_rate
+               = (<span class="hljs-number">900</span>/hr - <span class="hljs-number">100</span>/hr) / <span class="hljs-number">100</span>/hr = <span class="hljs-number">8.0</span> (strongly trending)</code></pre></div><p><strong>Key components</strong>:</p>
 <ul>
-<li>Identify rapidly rising items</li>
-<li>Compare current vs historical</li>
-<li>Growth rate calculation</li>
-<li>Anomaly detection</li>
+<li><strong>Dual-window processing</strong>: Maintain both short-term (1hr) and long-term (7d) counts</li>
+<li><strong>Z-score normalization</strong>: Detect statistical anomalies vs normal variance</li>
+<li><strong>Velocity calculation</strong>: First derivative of count over time</li>
+<li><strong>Acceleration detection</strong>: Second derivative to catch &quot;about to trend&quot; items</li>
 </ul>
-<h3 id="section-2">2. Personalized Top-K</h3>
+<p><strong>Scoring formula</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">trending_score</span>(<span class="hljs-params">item</span>):
+    current_rate = counts_last_hour[item] / <span class="hljs-number">1</span>  <span class="hljs-comment"># events per hour</span>
+    baseline_rate = counts_last_7d[item] / (<span class="hljs-number">7</span> * <span class="hljs-number">24</span>)  <span class="hljs-comment"># avg events per hour</span>
+    std_dev = historical_std_dev[item]
+    
+    <span class="hljs-keyword">if</span> baseline_rate == <span class="hljs-number">0</span>:
+        <span class="hljs-keyword">return</span> current_rate * novelty_boost  <span class="hljs-comment"># New item bonus</span>
+    
+    z_score = (current_rate - baseline_rate) / <span class="hljs-built_in">max</span>(std_dev, <span class="hljs-number">1</span>)
+    velocity = current_rate / baseline_rate
+    
+    <span class="hljs-comment"># Combine signals</span>
+    <span class="hljs-keyword">return</span> z_score * log(current_rate) * velocity_weight(velocity)</code></pre></div><p><strong>Challenges unique to trending</strong>:</p>
 <ul>
-<li>Top-K per user segment</li>
-<li>Collaborative filtering</li>
-<li>Recommendation integration</li>
-<li>User preference weighting</li>
+<li>Cold start: New items have no baseline (use category average)</li>
+<li>Periodic patterns: Monday morning spikes aren&#39;t &quot;trending&quot; (seasonal decomposition)</li>
+<li>Flash-in-the-pan vs sustained: Require minimum duration before declaring &quot;trending&quot;</li>
 </ul>
-<h3 id="section-3">3. Multi-dimensional Top-K</h3>
+<h3 id="section-2">2. Personalized Top-K (Per-User Recommendations)</h3>
+<p><strong>Core difference</strong>: Instead of global top-K, compute top-K relevant to each user based on their history and preferences.</p>
+<p><strong>Architecture</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">                    User Profile Store
+                          |
+Events -&gt; Kafka -&gt; Flink -+-&gt; Per-Segment Top-K -&gt; Redis
+                          |
+                    Collaborative Filtering Model
+                          |
+<span class="hljs-variable">Query</span>: GET /top-k?user=<span class="hljs-number">123</span>
+  -&gt; Fetch user segments [tech, gaming, US-west]
+  -&gt; Blend segment top-K lists <span class="hljs-keyword">with</span> personalization weights
+  -&gt; Re-rank <span class="hljs-keyword">with</span> user preference model
+  -&gt; Return personalized top-K</code></pre></div><p><strong>Personalization strategies</strong>:</p>
+<ol>
+<li><strong>Segment-based</strong> (simple, scalable):</li>
+</ol>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"># Pre-compute top-K per segment
+<span class="hljs-variable">segments</span>: [age_group, location, interest_category]
+<span class="hljs-variable">total_segments</span>: <span class="hljs-number">50</span> age <span class="hljs-variable language_">x</span> <span class="hljs-number">200</span> geo <span class="hljs-variable language_">x</span> <span class="hljs-number">100</span> interest = <span class="hljs-number">1</span>M combinations
+<span class="hljs-variable">storage</span>: <span class="hljs-number">1</span>M <span class="hljs-variable language_">x</span> <span class="hljs-number">100</span> items <span class="hljs-variable language_">x</span> <span class="hljs-number">50</span> bytes = <span class="hljs-number">5</span> GB in Redis
+
+# <span class="hljs-variable">Query</span>: intersect user&#x27;s segments, weighted blend
+user_segments = <span class="hljs-title function_ invoke__">get_segments</span>(user_id)  # [<span class="hljs-number">25</span>-<span class="hljs-number">34</span>, US-West, Technology]
+results = <span class="hljs-title function_ invoke__">weighted_merge</span>([
+    (<span class="hljs-number">0.5</span>, topk[<span class="hljs-string">&quot;Technology&quot;</span>]),
+    (<span class="hljs-number">0.3</span>, topk[<span class="hljs-string">&quot;US-West&quot;</span>]),
+    (<span class="hljs-number">0.2</span>, topk[<span class="hljs-string">&quot;25-34&quot;</span>])
+])</code></pre></div><ol start="2">
+<li><strong>Collaborative filtering</strong> (accurate, expensive):</li>
+</ol>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"># User-item interaction matrix factorization
+# Find similar users, recommend their top items
+similar_users = find_nearest_neighbors<span class="hljs-punctuation">(</span>user_embedding, k=<span class="hljs-number">50</span><span class="hljs-punctuation">)</span>
+candidate_items = union<span class="hljs-punctuation">(</span>top_items[u] for u <span class="hljs-type">in</span> similar_users<span class="hljs-punctuation">)</span>
+scores = dot_product<span class="hljs-punctuation">(</span>user_embedding, item_embeddings[candidate_items]<span class="hljs-punctuation">)</span>
+return top_k<span class="hljs-punctuation">(</span>scores, k=<span class="hljs-number">100</span><span class="hljs-punctuation">)</span></code></pre></div><ol start="3">
+<li><strong>Hybrid approach</strong> (recommended):</li>
+</ol>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-comment"># Global top-K as base (70% weight)</span>
+<span class="hljs-comment"># Segment top-K for relevance (20% weight)  </span>
+<span class="hljs-comment"># Personal history for diversity (10% weight)</span>
+<span class="hljs-attribute">final_score</span> = <span class="hljs-number">0</span>.<span class="hljs-number">7</span> * global_rank + <span class="hljs-number">0</span>.<span class="hljs-number">2</span> * segment_rank + <span class="hljs-number">0</span>.<span class="hljs-number">1</span> * personal_affinity</code></pre></div><p><strong>Challenges</strong>:</p>
 <ul>
-<li>Top-K across multiple dimensions</li>
-<li>Cross-dimension correlation</li>
-<li>Hierarchical aggregation</li>
-<li>Drill-down analysis</li>
+<li>Cold start for new users (use demographic defaults)</li>
+<li>Filter bubbles (inject diversity with epsilon-greedy exploration)</li>
+<li>Privacy (can&#39;t store raw user history, use embeddings)</li>
+<li>Scale: Can&#39;t compute per-user in real-time for 100M users (use segments)</li>
 </ul>
-<h3 id="section-4">4. Real-time Leaderboards</h3>
+<h3 id="section-3">3. Multi-Dimensional Top-K (OLAP Cube Approach)</h3>
+<p><strong>Core difference</strong>: Support top-K queries across arbitrary dimension combinations (e.g., &quot;top products in Electronics category in California for users aged 25-34&quot;).</p>
+<p><strong>Architecture</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Events -&gt; Kafka -&gt; Flink -&gt; ClickHouse (OLAP) -&gt; Query Engine -&gt; API
+                              |
+                    <span class="hljs-keyword">Materialized</span> Views <span class="hljs-keyword">for</span> common combinations
+                              |
+                    Pre-aggregated cubes <span class="hljs-keyword">for</span> fast queries
+
+Query: <span class="hljs-keyword">SELECT</span> item, count(*) <span class="hljs-keyword">as</span> cnt
+       <span class="hljs-keyword">FROM</span> events
+       <span class="hljs-keyword">WHERE</span> category = <span class="hljs-string">&#x27;Electronics&#x27;</span>
+         <span class="hljs-keyword">AND</span> state = <span class="hljs-string">&#x27;CA&#x27;</span>
+         <span class="hljs-keyword">AND</span> age_group = <span class="hljs-string">&#x27;25-34&#x27;</span>
+         <span class="hljs-keyword">AND</span> <span class="hljs-type">timestamp</span> &gt; now() - <span class="hljs-type">interval</span> <span class="hljs-number">1</span> hour
+       <span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> item
+       <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> cnt <span class="hljs-keyword">DESC</span>
+       <span class="hljs-keyword">LIMIT</span> <span class="hljs-number">100</span></code></pre></div><p><strong>OLAP cube design</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Dimensions</span>:
+- <span class="hljs-variable">Time</span>: minute, hour, day, week, month
+- <span class="hljs-variable">Geography</span>: country, state, city
+- <span class="hljs-variable">Category</span>: L1, L2, <span class="hljs-title function_ invoke__">L3</span> (<span class="hljs-number">3</span> levels)
+- User <span class="hljs-variable">segment</span>: age, gender, subscription_tier
+- <span class="hljs-variable">Platform</span>: web, ios, android
+
+Total dimension <span class="hljs-variable">combinations</span>: <span class="hljs-number">5</span> <span class="hljs-variable language_">x</span> <span class="hljs-number">4</span> <span class="hljs-variable language_">x</span> <span class="hljs-number">3</span> <span class="hljs-variable language_">x</span> <span class="hljs-number">3</span> <span class="hljs-variable language_">x</span> <span class="hljs-number">3</span> = <span class="hljs-number">540</span> possible cubes
+Pre-<span class="hljs-variable">materialized</span>: Top <span class="hljs-number">20</span> most-queried combinations
+On-<span class="hljs-variable">demand</span>: Remaining combinations computed at query time</code></pre></div><p><strong>Storage strategy</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"># Pre-aggregated cubes in ClickHouse
+<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">MATERIALIZED</span> <span class="hljs-keyword">VIEW</span> top_k_by_category_geo
+ENGINE = AggregatingMergeTree()
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(event_time)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (category_l1, country, event_hour)
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    category_l1,
+    country,
+    toStartOfHour(event_time) <span class="hljs-keyword">as</span> event_hour,
+    item_id,
+    countState() <span class="hljs-keyword">as</span> view_count
+<span class="hljs-keyword">FROM</span> events
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> category_l1, country, event_hour, item_id;</code></pre></div><p><strong>Challenges</strong>:</p>
 <ul>
-<li>Gaming leaderboards</li>
-<li>Sales rankings</li>
-<li>Performance metrics</li>
-<li>Live updates</li>
+<li>Cube explosion: N dimensions with M values each = M^N cells</li>
+<li>Sparse cubes: Most combinations have too few events for meaningful top-K</li>
+<li>Query latency: Ad-hoc dimension combinations can&#39;t be pre-computed</li>
+<li>Solution: Approximate with sampling for rare combinations, exact for popular ones</li>
 </ul>
-<h2 id="section-5">Follow-up Questions</h2>
-<p><strong>Q: How do you handle high cardinality?</strong>
-A: Count-Min Sketch for space efficiency, Heavy Hitters for top-K, sampling for long tail, dimension reduction.</p>
-<p><strong>Q: How do you detect trending items?</strong>
-A: Compare current window vs previous, calculate growth rate, threshold-based detection, exponential smoothing.</p>
-<p><strong>Q: How do you ensure accuracy?</strong>
-A: Multiple algorithms (CMS + Heavy Hitters), periodic exact counting, reconciliation, error bounds.</p>
-<p><strong>Q: How do you handle late-arriving events?</strong>
-A: Watermarks with grace period, allowed lateness, late data side output, batch reconciliation.</p>
-<p><strong>Q: How do you optimize memory?</strong>
-A: Probabilistic structures, sliding window cleanup, state compression, dimension reduction.</p>
-<p><strong>Q: How do you handle multiple time windows?</strong>
-A: Separate state per window, hierarchical aggregation, incremental computation, shared base counts.</p>
-<p><strong>Q: How do you scale to billions of items?</strong>
-A: Approximate counting, sampling, dimension reduction, distributed processing, sharding.</p>
-<p><strong>Q: How do you handle bursty traffic?</strong>
-A: Kafka buffering, backpressure, auto-scaling, rate limiting, graceful degradation.</p>
-<h2 id="section-6">Edge Cases</h2>
-<h3 id="section-7">Sudden Spikes</h3>
+<h3 id="section-4">4. Real-Time Gaming Leaderboards</h3>
+<p><strong>Core difference</strong>: Need exact rankings, support rank queries (&quot;what&#39;s my rank?&quot;), and handle ties. Updates must be visible within 1 second.</p>
+<p><strong>Architecture</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Game Events -&gt; Kafka -&gt; Score Processor -&gt; Redis Sorted Sets -&gt; API
+                              |
+                    Score <span class="hljs-title function_ invoke__">validation</span> (anti-cheat)
+                              |
+                    Achievement triggers
+
+Redis data <span class="hljs-variable">model</span>:
+- ZADD <span class="hljs-variable">leaderboard</span>:<span class="hljs-literal">global</span> {<span class="hljs-variable language_">score</span>} {<span class="hljs-variable language_">player_id</span>}
+- ZADD <span class="hljs-variable">leaderboard</span>:<span class="hljs-variable">weekly</span>:{week} {<span class="hljs-variable language_">score</span>} {<span class="hljs-variable language_">player_id</span>}
+- ZADD <span class="hljs-variable">leaderboard</span>:<span class="hljs-variable">friends</span>:{user_id} {<span class="hljs-variable language_">score</span>} {friend_id}</code></pre></div><p><strong>Key operations and complexity</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"># Update <span class="hljs-variable">score</span>: <span class="hljs-title function_ invoke__">O</span>(log N)
+ZADD <span class="hljs-variable">leaderboard</span>:<span class="hljs-literal">global</span> <span class="hljs-number">15000</span> player_123
+
+# Get top-<span class="hljs-variable">K</span>: <span class="hljs-title function_ invoke__">O</span>(log N + K)
+ZREVRANGE <span class="hljs-variable">leaderboard</span>:<span class="hljs-literal">global</span> <span class="hljs-number">0</span> <span class="hljs-number">99</span> WITHSCORES
+
+# Get player <span class="hljs-variable">rank</span>: <span class="hljs-title function_ invoke__">O</span>(log N)
+ZREVRANK <span class="hljs-variable">leaderboard</span>:<span class="hljs-literal">global</span> player_123
+
+# Get nearby <span class="hljs-title function_ invoke__">players</span> (rank +/- <span class="hljs-number">5</span>): <span class="hljs-title function_ invoke__">O</span>(log N + <span class="hljs-number">10</span>)
+rank = ZREVRANK <span class="hljs-variable">leaderboard</span>:<span class="hljs-literal">global</span> player_123
+ZREVRANGE <span class="hljs-variable">leaderboard</span>:<span class="hljs-title function_ invoke__">global</span> (rank-<span class="hljs-number">5</span>) (rank+<span class="hljs-number">5</span>) WITHSCORES</code></pre></div><p><strong>Scaling for 100M players</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Problem</span>: Single Redis sorted set <span class="hljs-keyword">with</span> <span class="hljs-number">100</span>M members = ~<span class="hljs-number">10</span> GB
+<span class="hljs-variable">Solution</span>: Tiered leaderboard
+
+Tier <span class="hljs-number">1</span> (Top <span class="hljs-number">10</span>,<span class="hljs-number">000</span>): Single Redis sorted set, exact ranks
+Tier <span class="hljs-number">2</span> (<span class="hljs-number">10</span>K-<span class="hljs-number">1</span>M): Sharded by <span class="hljs-variable language_">score</span> range, approximate ranks
+Tier <span class="hljs-number">3</span> (<span class="hljs-number">1</span>M+): Bucket-<span class="hljs-title function_ invoke__">based</span> (<span class="hljs-variable language_">score</span> ranges), estimated percentile
+
+# Rank estimation <span class="hljs-keyword">for</span> Tier <span class="hljs-number">3</span>:
+estimated_rank = bucket_start_rank + position_in_bucket
+<span class="hljs-variable">accuracy</span>: +/- <span class="hljs-number">100</span> <span class="hljs-title function_ invoke__">ranks</span> (acceptable <span class="hljs-keyword">for</span> non-competitive players)</code></pre></div><p><strong>Anti-cheat considerations</strong>:</p>
 <ul>
-<li>Viral content</li>
-<li>Breaking news</li>
-<li>Flash sales</li>
-<li><strong>Handling</strong>: Auto-scaling, sampling, rate limiting</li>
+<li>Score validation: Server-authoritative scoring, reject impossible scores</li>
+<li>Rate limiting: Max score increase per time period</li>
+<li>Statistical detection: Flag scores &gt; 3 standard deviations from player&#39;s history</li>
+<li>Replay verification: Store game replay data, verify top scores</li>
 </ul>
-<h3 id="section-8">Long Tail Distribution</h3>
+<h3 id="section-5">5. Distributed Top-K with Privacy (Differential Privacy)</h3>
+<p><strong>Core difference</strong>: Compute top-K while guaranteeing that no individual user&#39;s contribution can be inferred from the output.</p>
+<p><strong>Architecture</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">User Events -&gt; <span class="hljs-keyword">Local</span> DP Noise -&gt; Aggregator -&gt; Noisy Top-K -&gt; API
+                  |
+          <span class="hljs-type">(epsilon</span>-differential privacy per user)
+
+# Each user&#x27;s contribution <span class="hljs-keyword">is</span> bounded and noised
+# Aggregated result <span class="hljs-keyword">is</span> differentially private</code></pre></div><p><strong>Differential privacy implementation</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">private_top_k</span>(<span class="hljs-params">counts, epsilon, k</span>):
+    <span class="hljs-string">&quot;&quot;&quot;
+    Exponential mechanism for top-K selection.
+    epsilon: privacy budget (lower = more private, less accurate)
+    &quot;&quot;&quot;</span>
+    sensitivity = <span class="hljs-number">1</span>  <span class="hljs-comment"># Each user contributes at most 1 count</span>
+    
+    <span class="hljs-comment"># Add Laplace noise to each count</span>
+    noisy_counts = {}
+    <span class="hljs-keyword">for</span> item, count <span class="hljs-keyword">in</span> counts.<span class="hljs-title function_ invoke__">items</span>():
+        noise = np.<span class="hljs-property">random</span>.<span class="hljs-title function_ invoke__">laplace</span>(<span class="hljs-number">0</span>, sensitivity / epsilon)
+        noisy_counts[item] = count + noise
+    
+    <span class="hljs-comment"># Select top-K from noisy counts</span>
+    top_k = <span class="hljs-built_in">sorted</span>(noisy_counts.<span class="hljs-title function_ invoke__">items</span>(), key=<span class="hljs-keyword">lambda</span> x: -x[<span class="hljs-number">1</span>])[:k]
+    
+    <span class="hljs-comment"># Report noisy counts (not true counts)</span>
+    <span class="hljs-keyword">return</span> [(item, noisy_count) <span class="hljs-keyword">for</span> item, noisy_count <span class="hljs-keyword">in</span> top_k]
+
+<span class="hljs-comment"># Privacy guarantee:</span>
+<span class="hljs-comment"># For epsilon=1.0: Adding/removing any single user changes</span>
+<span class="hljs-comment"># output probability by at most e^1 = 2.7x</span></code></pre></div><p><strong>Accuracy vs privacy tradeoff</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Epsilon</th>
+<th>Privacy Level</th>
+<th>Top-10 Accuracy</th>
+<th>Top-100 Accuracy</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0.1</td>
+<td>Very high privacy</td>
+<td>60%</td>
+<td>40%</td>
+</tr>
+<tr>
+<td>0.5</td>
+<td>High privacy</td>
+<td>80%</td>
+<td>65%</td>
+</tr>
+<tr>
+<td>1.0</td>
+<td>Moderate privacy</td>
+<td>90%</td>
+<td>80%</td>
+</tr>
+<tr>
+<td>5.0</td>
+<td>Low privacy</td>
+<td>98%</td>
+<td>95%</td>
+</tr>
+<tr>
+<td>infinity</td>
+<td>No privacy</td>
+<td>100%</td>
+<td>100%</td>
+</tr>
+</tbody></table>
+<p><strong>Practical considerations</strong>:</p>
 <ul>
-<li>Many items with low counts</li>
-<li>Few items with high counts</li>
-<li><strong>Handling</strong>: Focus on top-K, ignore long tail, sampling</li>
+<li>Privacy budget composition: Each query consumes epsilon; total budget is finite</li>
+<li>Minimum threshold: Don&#39;t report items with count &lt; threshold (prevents rare item identification)</li>
+<li>Aggregation period: Longer windows = more data = better accuracy at same privacy level</li>
 </ul>
-<h3 id="section-9">Tie Breaking</h3>
+<h3 id="section-6">6. Top-K with Fairness Constraints (Diversity in Results)</h3>
+<p><strong>Core difference</strong>: Ensure top-K results represent diverse categories/sources, not just highest counts. Prevents monopolization by a single source.</p>
+<p><strong>Architecture</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Raw</span> <span class="hljs-title class_">Top</span>-K -&gt; <span class="hljs-title class_">Fairness</span> <span class="hljs-title class_">Re</span>-ranker -&gt; <span class="hljs-title class_">Diverse</span> <span class="hljs-title class_">Top</span>-K -&gt; API
+                  |
+          <span class="hljs-title class_">Fairness</span> constraints:
+          - <span class="hljs-title class_">Max</span> <span class="hljs-number">3</span> items per category
+          - <span class="hljs-title class_">Min</span> <span class="hljs-number">2</span> categories represented
+          - <span class="hljs-title class_">Geographic</span> diversity requirement</code></pre></div><p><strong>Re-ranking algorithm</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">fair_top_k</span>(<span class="hljs-params">candidates, k, constraints</span>):
+    <span class="hljs-string">&quot;&quot;&quot;
+    MMR-style (Maximal Marginal Relevance) diversification.
+    &quot;&quot;&quot;</span>
+    selected = []
+    remaining = <span class="hljs-built_in">list</span>(candidates)
+    
+    <span class="hljs-keyword">while</span> <span class="hljs-built_in">len</span>(selected) &lt; k <span class="hljs-keyword">and</span> remaining:
+        best_item = <span class="hljs-literal">None</span>
+        best_score = -inf
+        
+        <span class="hljs-keyword">for</span> item <span class="hljs-keyword">in</span> remaining:
+            <span class="hljs-keyword">if</span> violates_constraints(selected + [item], constraints):
+                <span class="hljs-keyword">continue</span>
+            
+            relevance = item.<span class="hljs-property">count</span> / max_count  <span class="hljs-comment"># Normalized popularity</span>
+            diversity = min_distance(item, selected)  <span class="hljs-comment"># Category distance</span>
+            
+            <span class="hljs-comment"># Lambda controls relevance vs diversity tradeoff</span>
+            score = lambda_ * relevance + (<span class="hljs-number">1</span> - lambda_) * diversity
+            
+            <span class="hljs-keyword">if</span> score &gt; best_score:
+                best_score = score
+                best_item = item
+        
+        <span class="hljs-keyword">if</span> best_item:
+            selected.<span class="hljs-title function_ invoke__">append</span>(best_item)
+            remaining.<span class="hljs-title function_ invoke__">remove</span>(best_item)
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-keyword">break</span>  <span class="hljs-comment"># No valid items remaining</span>
+    
+    <span class="hljs-keyword">return</span> selected</code></pre></div><p><strong>Use cases</strong>:</p>
 <ul>
-<li>Multiple items with same count</li>
-<li>Ranking ambiguity</li>
-<li><strong>Handling</strong>: Secondary sort (timestamp, lexicographic), stable sorting</li>
+<li>News aggregation: Prevent single-source domination</li>
+<li>App store rankings: Ensure indie developers get visibility</li>
+<li>Search suggestions: Diverse query completions across topics</li>
+<li>Content moderation: Prevent harmful content from dominating trending</li>
 </ul>
-<h3 id="section-10">Window Boundaries</h3>
-<ul>
-<li>Items crossing window boundaries</li>
-<li>Count attribution</li>
-<li><strong>Handling</strong>: Clear window semantics, event time processing</li>
-</ul>
-<p>These variations demonstrate comprehensive understanding of top-K analysis systems.</p>
+<h2 id="section-7">Follow-up Questions with Detailed Answers</h2>
+<h3 id="section-8">How to handle high cardinality (billions of unique items)?</h3>
+<p>When the number of unique items reaches billions (e.g., unique URLs, unique search queries, unique product combinations), traditional exact counting becomes infeasible. A HashMap storing 1 billion entries with 8-byte keys and 8-byte counts requires 16 GB of RAM per counting node, and this grows linearly with cardinality.</p>
+<p>The solution is a multi-tier approach. First, use Count-Min Sketch for frequency estimation -- it uses fixed memory (e.g., 2 MB) regardless of cardinality. Second, maintain a Space-Saving data structure of size 10*K to track candidate top-K items. The CMS tells you approximate counts; Space-Saving tells you which items are likely in the top-K. Third, for items that enter the Space-Saving set, promote them to exact counting in a smaller HashMap (only tracking ~1000 items exactly at any time).</p>
+<p>For the long tail (items with count &lt; threshold), apply aggressive filtering. Use a Bloom filter to detect &quot;first occurrence&quot; items and only start counting after an item appears N times. This eliminates 90%+ of unique items from the counting pipeline since most items in a Zipf distribution appear only once or twice.</p>
+<h3 id="section-9">How to detect manipulation/gaming of rankings?</h3>
+<p>Manipulation detection requires multiple signals analyzed together. Single-signal detection (e.g., just rate limiting) is easily circumvented by sophisticated attackers who distribute their activity across time and accounts.</p>
+<p>Implement a layered defense. Layer 1: Rate limiting and unique-user counting using HyperLogLog -- if an item&#39;s count is high but unique user count is low, it&#39;s likely bot-driven. Layer 2: Behavioral analysis -- legitimate engagement follows patterns (session duration, navigation path, time-of-day distribution). Bot traffic often shows uniform timing, no session context, and geographic clustering. Layer 3: Statistical anomaly detection -- compare an item&#39;s growth curve against similar items. Legitimate viral content follows a characteristic S-curve; manipulated content shows step-function jumps. Layer 4: Network analysis -- identify coordinated accounts using shared IPs, device fingerprints, or behavioral similarity.</p>
+<p>When manipulation is detected, don&#39;t simply remove the item (this reveals your detection to attackers). Instead, apply a &quot;shadow penalty&quot; that reduces the item&#39;s effective count without visible feedback. Log all suspected manipulation for offline analysis and model improvement. Consider implementing a &quot;confidence score&quot; alongside counts -- items with high counts but low confidence are flagged for human review before appearing in public top-K results.</p>
+<h3 id="section-10">How to merge top-K from multiple data centers?</h3>
+<p>Cross-datacenter top-K merging is fundamentally a distributed aggregation problem with the constraint that you can&#39;t ship all raw data between regions (bandwidth cost and latency).</p>
+<p>The naive approach -- each region sends its local top-K to a central merger -- has a critical flaw: an item ranked #101 in three regions might be global #1, but it never appears in any region&#39;s top-100 list. The solution is to over-fetch: each region sends top-K*M items (where M is the number of regions) to ensure global top-K items are captured. With K=100 and M=5 regions, each region sends 500 items -- still very manageable.</p>
+<p>For Count-Min Sketch, merging is trivial: element-wise addition of the sketch matrices. Each region periodically (every 30 seconds) sends its CMS delta (changes since last sync) to other regions. The merged CMS gives global frequency estimates. For the actual top-K set, use a gossip protocol: each region broadcasts its local top-500 with counts every 30 seconds. A global merger process combines these lists, queries the merged CMS for global counts, and produces the authoritative global top-K. Conflict resolution uses &quot;sum of regional counts&quot; as the ground truth. This approach adds 30-60 seconds of latency to global results while keeping regional results immediate.</p>
+<h3 id="section-11">How to handle schema evolution in events?</h3>
+<p>Event schema evolution is inevitable as the product grows. New dimensions get added, existing fields change type, and deprecated fields need removal -- all while the streaming pipeline runs continuously.</p>
+<p>Implement schema evolution using Apache Avro with a Schema Registry (Confluent Schema Registry or AWS Glue). All events are serialized with a schema ID header, allowing the consumer to deserialize any version. Define compatibility rules: BACKWARD (new schema can read old data) for consumers, FORWARD (old schema can read new data) for producers. This allows rolling deployments without downtime.</p>
+<p>For the counting pipeline specifically, handle schema changes gracefully. When a new dimension is added, the Flink job detects the new field and creates a new counting operator for it -- existing windows continue unaffected. When a field is renamed, maintain a mapping table (old_name -&gt; new_name) in the schema registry metadata. When a field is removed, stop counting it but retain historical data in ClickHouse for backward-compatible queries. Use a &quot;schema version&quot; field in your ClickHouse tables to enable version-aware queries. Test schema changes in a shadow pipeline (consuming the same Kafka topic) before deploying to production.</p>
+<h3 id="section-12">How to provide exactly-once counting?</h3>
+<p>Exactly-once semantics in a distributed streaming system requires coordination between the source (Kafka), processor (Flink), and sink (Redis/ClickHouse). The challenge is that any component can fail at any point, potentially causing duplicates or data loss.</p>
+<p>Flink provides exactly-once through its checkpoint mechanism: it periodically snapshots all operator state and Kafka consumer offsets atomically. On failure, it restores from the last checkpoint and replays from the saved Kafka offsets. This gives exactly-once within Flink. For the sink, use Flink&#39;s two-phase commit protocol with transactional sinks. For Redis, implement idempotent writes: instead of INCREMENT operations (which aren&#39;t idempotent), use SET-IF-GREATER or versioned writes where each update carries a sequence number. For ClickHouse, use ReplicatedMergeTree with deduplication based on a unique insert ID.</p>
+<p>However, for top-K specifically, consider whether exactly-once is worth the cost. The CMS already introduces approximation error of epsilon*N. If epsilon=0.001 and N=1M events/window, the error bound is 1000 counts. A few duplicate counts (from at-least-once) add maybe 10-100 extra counts -- well within the existing error bound. Recommendation: Use at-least-once for the streaming path (simpler, faster, cheaper) and rely on the hourly batch reconciliation for exact correction.</p>
+<h3 id="section-13">How to support ad-hoc top-K queries on historical data?</h3>
+<p>Ad-hoc queries like &quot;what were the top-10 search terms in France last Tuesday between 2-4 PM for mobile users?&quot; can&#39;t be pre-computed because the dimension combinations are infinite.</p>
+<p>Store raw events in ClickHouse with a well-designed schema optimized for this access pattern. Partition by date, order by (dimension1, dimension2, timestamp) for the most common query patterns. Use ClickHouse&#39;s columnar storage and vectorized execution to scan billions of rows in seconds. For a typical query scanning 1 hour of data (360M events), ClickHouse can return top-K in 2-5 seconds using parallel execution across shards.</p>
+<p>For faster ad-hoc queries, maintain pre-aggregated rollups at multiple granularities: per-minute counts by (item, dimension1, dimension2). This reduces the scan from 360M raw events to 60 x unique_items aggregated rows. With materialized views in ClickHouse, these rollups are maintained automatically as data arrives. For extremely common dimension combinations, create dedicated materialized views that maintain running top-K -- these serve in milliseconds. The tradeoff is storage: each materialized view adds 10-20% storage overhead, so limit pre-materialization to the top 20 most-queried combinations (identified from query logs).</p>
+<h2 id="section-14">Edge Cases with Detailed Solutions</h2>
+<h3 id="section-15">Sudden Viral Spikes</h3>
+<p><strong>Problem</strong>: A single item goes from 0 to 1M events/sec in minutes (breaking news, viral meme, celebrity tweet).</p>
+<p><strong>Solution</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> <span class="hljs-variable">Detection</span>: Monitor per-item rate. <span class="hljs-property">Alert</span> <span class="hljs-keyword">if</span> any item exceeds <span class="hljs-number">10</span><span class="hljs-variable language_">x</span> its 
+   historical average within <span class="hljs-number">5</span> minutes.
+
+<span class="hljs-number">2.</span> Hot-key <span class="hljs-variable">mitigation</span>: Automatically split the hot key across <span class="hljs-number">16</span> sub-partitions.
+   <span class="hljs-property">Each</span> Flink operator counts locally, merge every second.
+
+<span class="hljs-number">3.</span> <span class="hljs-variable">Sampling</span>: If item rate &gt; <span class="hljs-number">100</span>K/sec, <span class="hljs-keyword">switch</span> to <span class="hljs-number">10</span>% sampling <span class="hljs-keyword">for</span> that item.
+   <span class="hljs-property">Multiply</span> by <span class="hljs-number">10</span> <span class="hljs-keyword">for</span> display. <span class="hljs-property">Accuracy</span>: +/-<span class="hljs-number">3</span>% at this volume.
+
+<span class="hljs-number">4.</span> Circuit <span class="hljs-variable">breaker</span>: If single item consumes &gt;<span class="hljs-number">50</span>% of cluster resources,
+   cap its counting rate <span class="hljs-keyword">and</span> log overflow <span class="hljs-keyword">for</span> batch reconciliation.
+
+<span class="hljs-number">5.</span> Auto-<span class="hljs-variable">scaling</span>: Trigger immediate scale-up of Flink TaskManagers.
+   <span class="hljs-property">Target</span>: <span class="hljs-keyword">new</span> capacity online within <span class="hljs-number">90</span> seconds.</code></pre></div><h3 id="section-16">Count Overflow and Numeric Limits</h3>
+<p><strong>Problem</strong>: A popular item accumulates billions of counts, exceeding 32-bit integer limits.</p>
+<p><strong>Solution</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">- Use <span class="hljs-number">64</span>-bit integers <span class="hljs-keyword">for</span> <span class="hljs-literal">all</span> <span class="hljs-title function_ invoke__">counters</span> (<span class="hljs-variable">max</span>: <span class="hljs-number">9.2</span> <span class="hljs-variable language_">x</span> <span class="hljs-number">10</span>^<span class="hljs-number">18</span>)
+- For <span class="hljs-variable">CMS</span>: Use <span class="hljs-number">32</span>-bit counters per <span class="hljs-title function_ invoke__">cell</span> (<span class="hljs-title function_">max</span> <span class="hljs-number">4.2</span>B per cell)
+  - If any cell approaches overflow, halve <span class="hljs-literal">all</span> <span class="hljs-title function_ invoke__">counters</span> (divide by <span class="hljs-number">2</span>)
+  - This maintains relative ordering <span class="hljs-keyword">while</span> preventing overflow
+- For Redis <span class="hljs-variable">ZINCRBY</span>: Redis uses double-precision <span class="hljs-title function_ invoke__">float</span> (<span class="hljs-number">53</span>-bit integer precision)
+  - Safe up to <span class="hljs-number">9</span> <span class="hljs-variable language_">x</span> <span class="hljs-number">10</span>^<span class="hljs-number">15</span> without precision loss
+  - For higher counts, use <span class="hljs-title function_">string</span>-encoded big integers
+- <span class="hljs-variable">Monitor</span>: Alert when any counter exceeds <span class="hljs-number">2</span>^<span class="hljs-number">31</span> (<span class="hljs-number">50</span>% of <span class="hljs-number">32</span>-bit range)</code></pre></div><h3 id="section-17">Time Zone and Daylight Saving Transitions</h3>
+<p><strong>Problem</strong>: &quot;Top-K today&quot; means different things in different time zones. DST transitions create 23-hour or 25-hour days.</p>
+<p><strong>Solution</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">- Store <span class="hljs-keyword">all</span> events <span class="hljs-keyword">in</span> UTC internally
+- Compute windows <span class="hljs-keyword">in</span> UTC
+- Apply timezone <span class="hljs-keyword">conversion</span> <span class="hljs-keyword">only</span> at the API/display layer
+- <span class="hljs-keyword">For</span> &quot;daily&quot; top-K: Compute per-UTC-hour, <span class="hljs-keyword">aggregate</span> at query <span class="hljs-type">time</span>
+  based <span class="hljs-keyword">on</span> <span class="hljs-keyword">user</span><span class="hljs-string">&#x27;s timezone
+- DST handling: Use IANA timezone database, compute day boundaries
+  correctly (a &quot;day&quot; in US/Eastern on spring-forward is 23 hours)
+- Cache invalidation: Daily top-K cache keys include timezone offset
+  Key: &quot;topk:daily:2024-03-10:America/New_York&quot; (23-hour day)</span></code></pre></div><h3 id="section-18">Tie Breaking at Rank Boundaries</h3>
+<p><strong>Problem</strong>: Items at positions K and K+1 have identical counts. Which one makes the top-K?</p>
+<p><strong>Solution</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Primary sort: Count <span class="hljs-punctuation">(</span>descending<span class="hljs-punctuation">)</span>
+Secondary sort: First-seen timestamp <span class="hljs-punctuation">(</span>earlier = higher rank<span class="hljs-punctuation">)</span>
+Tertiary sort: Item ID <span class="hljs-punctuation">(</span>lexicographic, for determinism<span class="hljs-punctuation">)</span>
+
+# This ensures:
+# <span class="hljs-number">1</span>. Stable rankings <span class="hljs-punctuation">(</span>same input always produces same output<span class="hljs-punctuation">)</span>
+# <span class="hljs-number">2</span>. Incumbency advantage <span class="hljs-punctuation">(</span>existing top-K items stay unless clearly displaced<span class="hljs-punctuation">)</span>
+# <span class="hljs-number">3</span>. Deterministic across distributed nodes <span class="hljs-punctuation">(</span>same sort on all replicas<span class="hljs-punctuation">)</span>
+
+# Implementation <span class="hljs-type">in</span> Redis:
+# Score = count * <span class="hljs-number">1</span>_000_000_000 + <span class="hljs-punctuation">(</span>MAX_TIMESTAMP - first_seen_timestamp<span class="hljs-punctuation">)</span>
+# This encodes both count and timestamp <span class="hljs-type">in</span> <span class="hljs-keyword">a</span> single score value</code></pre></div><h3 id="section-19">Backfill After Extended Outage</h3>
+<p><strong>Problem</strong>: The streaming pipeline was down for 2 hours. How to backfill the gap without disrupting current processing?</p>
+<p><strong>Solution</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Kafka retention ensures no data <span class="hljs-title function_ invoke__">loss</span> (<span class="hljs-number">72</span>-hour retention)
+<span class="hljs-number">2.</span> Deploy a separate <span class="hljs-string">&quot;backfill&quot;</span> Flink job reading from the gap period
+<span class="hljs-number">3.</span> Backfill job writes to a separate Redis <span class="hljs-title function_ invoke__">namespace</span> (<span class="hljs-string">&quot;topk:backfill:*&quot;</span>)
+<span class="hljs-number">4.</span> Merge service combines backfill results <span class="hljs-keyword">with</span> live results
+<span class="hljs-number">5.</span> Once backfill catches up, atomically swap namespaces
+<span class="hljs-number">6.</span> Delete backfill namespace
+
+# <span class="hljs-variable">Key</span>: Never mix backfill processing <span class="hljs-keyword">with</span> live processing
+# <span class="hljs-variable">Reason</span>: Backfill processes old data <span class="hljs-title function_ invoke__">fast</span> (no waiting), which would
+# distort windowed counts <span class="hljs-keyword">if</span> mixed <span class="hljs-keyword">with</span> <span class="hljs-title function_">real</span>-time data</code></pre></div><p>These variations and follow-ups demonstrate the breadth of top-K analysis applications and the depth of engineering challenges involved in building production systems.</p>
+
+
 
       </article>
 
@@ -172,21 +502,44 @@ A: Kafka buffering, backpressure, auto-scaling, rate limiting, graceful degradat
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Common Variations</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Trending Detection</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Personalized Top-K</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Multi-dimensional Top-K</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Real-time Leaderboards</a>
-<a href="#section-5" class="toc-link ">Follow-up Questions</a>
-<a href="#section-6" class="toc-link ">Edge Cases</a>
-<a href="#section-7" class="toc-link toc-link--sub">Sudden Spikes</a>
-<a href="#section-8" class="toc-link toc-link--sub">Long Tail Distribution</a>
-<a href="#section-9" class="toc-link toc-link--sub">Tie Breaking</a>
-<a href="#section-10" class="toc-link toc-link--sub">Window Boundaries</a>
+        <a href="#section-0" class="toc-link ">Detailed Variations</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. Trending Detection System (Velocity-Based)</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Personalized Top-K (Per-User Recommendations)</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. Multi-Dimensional Top-K (OLAP Cube Approach)</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Real-Time Gaming Leaderboards</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Distributed Top-K with Privacy (Differential Privacy)</a>
+<a href="#section-6" class="toc-link toc-link--sub">6. Top-K with Fairness Constraints (Diversity in Results)</a>
+<a href="#section-7" class="toc-link ">Follow-up Questions with Detailed Answers</a>
+<a href="#section-8" class="toc-link toc-link--sub">How to handle high cardinality (billions of unique items)?</a>
+<a href="#section-9" class="toc-link toc-link--sub">How to detect manipulation/gaming of rankings?</a>
+<a href="#section-10" class="toc-link toc-link--sub">How to merge top-K from multiple data centers?</a>
+<a href="#section-11" class="toc-link toc-link--sub">How to handle schema evolution in events?</a>
+<a href="#section-12" class="toc-link toc-link--sub">How to provide exactly-once counting?</a>
+<a href="#section-13" class="toc-link toc-link--sub">How to support ad-hoc top-K queries on historical data?</a>
+<a href="#section-14" class="toc-link ">Edge Cases with Detailed Solutions</a>
+<a href="#section-15" class="toc-link toc-link--sub">Sudden Viral Spikes</a>
+<a href="#section-16" class="toc-link toc-link--sub">Count Overflow and Numeric Limits</a>
+<a href="#section-17" class="toc-link toc-link--sub">Time Zone and Daylight Saving Transitions</a>
+<a href="#section-18" class="toc-link toc-link--sub">Tie Breaking at Rank Boundaries</a>
+<a href="#section-19" class="toc-link toc-link--sub">Backfill After Extended Outage</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

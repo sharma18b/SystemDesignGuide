@@ -1,0 +1,158 @@
+{
+ "slug": "vector-database",
+ "title": "Design a Vector Database",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "10B vectors of 768 float32 dimensions. How many terabytes of raw vector data is that?",
+   "answer": 30,
+   "tolerance": 0.1,
+   "unit": "TB",
+   "explain": "768 × 4 B = 3,072 B ≈ 3 KB per vector. 10B × 3 KB ≈ 30.7 TB, about 30 TB."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "With HNSW at M = 16, layer 0 stores 2M neighbour IDs of 4 bytes each. How many bytes of layer-0 links is that per vector?",
+   "answer": 128,
+   "tolerance": 0.05,
+   "unit": "bytes",
+   "explain": "2M = 32 neighbours × 4 B = 128 B per vector. Adding upper layers gives ≈ 150 B, or ≈ 1.5 TB of graph for 10B vectors."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Using 96-byte PQ codes plus an 8-byte ID per vector, how much RAM do the codes for 10B vectors need, in terabytes?",
+   "answer": 1.04,
+   "tolerance": 0.15,
+   "unit": "TB",
+   "explain": "10B × (96 + 8) B = 1.04 TB, about 1 TB in RAM, versus ≈ 31 TB for full-precision HNSW. Full float32 vectors stay on NVMe for re-ranking."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "A query fans out to 100 shards. Each shard independently exceeds its p99 latency 1% of the time. What percentage of queries hit at least one slow shard?",
+   "answer": 63,
+   "tolerance": 0.1,
+   "unit": "%",
+   "explain": "1 − 0.99^100 ≈ 1 − 0.366 = 0.634, about 63%. That is why shard p99.9 drives user-visible p99, and why hedging and namespace routing matter."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "In HNSW, what does increasing the query parameter ef do?",
+   "options": [
+    "Adds more links per node, increasing memory",
+    "Widens the candidate list during search, raising recall and latency",
+    "Compresses vectors to fewer bytes",
+    "Changes the distance metric"
+   ],
+   "answer": 1,
+   "explain": "ef is the beam width at query time. More candidates are explored, so recall rises and latency grows roughly with nodes visited. M controls links per node and memory."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "A filter matches only about 0.05% of a 100M-vector shard (≈ 50K vectors). Which strategy should the planner pick?",
+   "options": [
+    "Post-filter the normal top-10 ANN results",
+    "Filtered HNSW traversal with ef = 10",
+    "Brute-force scoring over the matching IDs from the bitmap",
+    "Reject the query"
+   ],
+   "answer": 2,
+   "explain": "Post-filtering would return almost nothing and filtered traversal struggles at extreme selectivity. 50K vectors × 768 int8 dimensions is only ≈ 38M operations, so exact brute force over the bitmap is fast and gives perfect recall."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Why does compaction trigger when a segment's deleted fraction reaches about 15%?",
+   "options": [
+    "Deleted vectors are still returned to clients until compaction",
+    "Tombstoned HNSW nodes still occupy memory and are traversed during search, wasting work in proportion to the deleted fraction",
+    "Object storage charges per deleted row",
+    "The WAL cannot accept new writes until compaction"
+   ],
+   "answer": 1,
+   "explain": "Deletes are bitmap tombstones, so results are correct immediately, but dead nodes remain in the graph. A 30% deleted segment wastes about 30% of search work, so segments are rewritten before that."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "Which techniques reduce tail latency in the scatter-gather query path? Select all that apply.",
+   "options": [
+    "Hedging a shard request to a second replica after that shard's p95",
+    "Routing tenant-scoped queries by namespace to 1–2 shards",
+    "Asking every shard for k × 100 results",
+    "Load-aware replica selection",
+    "Deadlines with optional partial results"
+   ],
+   "answers": [
+    0,
+    1,
+    3,
+    4
+   ],
+   "explain": "Hedging, fewer shards per query, load-aware replica choice and deadlines all cut the tail. Asking each shard for huge k increases merge work and network traffic; use a small k' such as k + margin."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "How does the API give a client read-your-writes without making every read strongly consistent?",
+   "options": [
+    "Every write is synchronously applied to all replicas before acknowledging",
+    "Writes return an LSN; the client passes it as min_lsn and a replica that has not applied it waits briefly or forwards to the leader",
+    "Clients must always read from the shard leader",
+    "The client sleeps for 5 seconds after each write"
+   ],
+   "answer": 1,
+   "explain": "Session consistency via log sequence numbers fixes the common 'I just upserted it' case while other reads stay eventually consistent on any replica."
+  },
+  {
+   "id": "q10",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "When is a relational database with a vector extension the better choice than a dedicated vector database?",
+   "options": [
+    "Always, because it supports SQL",
+    "For around 10M vectors where you need transactions and joins and want one system to operate",
+    "For 10B vectors at 20K QPS with heavy filtering",
+    "Only when vectors have more than 2,048 dimensions"
+   ],
+   "answer": 1,
+   "explain": "At tens of millions of vectors the operational simplicity and transactional consistency win. At 10B vectors, 20K QPS and 50K writes/s, memory tiering, segments and scatter-gather justify a dedicated system."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "02-scale-constraints",
+   "q": "Compare memory needs for HNSW float32, HNSW int8 and IVF-PQ at 10B × 768 dimensions, and explain how the capacity tier recovers recall.",
+   "hints": [
+    "Vector bytes plus ≈ 150 B of graph per vector for HNSW",
+    "PQ codes are 96 B; where do the full vectors live?"
+   ],
+   "answer": "HNSW float32 keeps 3 KB vectors plus about 150 B of links per vector, roughly 31 TB of RAM per copy. HNSW over int8 stores 768 B vectors plus the graph, about 920 B each, so roughly 9.2 TB. IVF-PQ stores 96-byte codes plus an 8-byte ID, about 1 TB of RAM, with full float32 vectors on NVMe. PQ distances are approximate, so raw recall can be well below 0.95. The capacity tier fixes this by re-ranking: each shard takes its best PQ candidates (about 20), reads their exact float32 vectors from SSD, recomputes true distances, and returns the re-ordered list. Re-ranking a small number per shard keeps SSD reads within NVMe IOPS limits."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "09-security-privacy",
+   "q": "Why should embeddings be treated as sensitive data, and what controls follow from that?",
+   "hints": [
+    "Can source text be recovered from an embedding?",
+    "Who really needs raw vector values?"
+   ],
+   "answer": "Embeddings are derived from source text, images or behaviour, and research shows text embeddings can be partially inverted to recover the gist or even wording of short inputs. Similarity scores can also reveal whether a near-duplicate of a known document is stored. So vectors get the same classification as their source. Controls: encryption at rest and in transit with per-namespace keys where needed; raw vector export gated behind an elevated permission, since most apps need only IDs and metadata; rate limits on fetch and large top_k; audit logs for bulk reads, exports and snapshots; optional score coarsening for public-facing uses; and deletion that covers every segment, replica and snapshot."
+  }
+ ]
+}

@@ -1,0 +1,152 @@
+{
+  "slug": "web-cache",
+  "title": "Design a Web Cache",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "The cache serves 3.5M requests/sec at peak with a 90% hit rate. How many requests per second reach the origin?",
+      "answer": 350000,
+      "tolerance": 0.1,
+      "unit": "requests/sec",
+      "explain": "3.5M × (1 − 0.90) = 350K/sec. Raising the hit rate to 95% halves origin load to ~175K/sec, which is why small hit-rate gains matter."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "What is the cache-aside pattern?",
+      "options": [
+        "The cache writes to the database automatically",
+        "The application checks the cache, and on a miss reads from the database and populates the cache; writes go to the database and invalidate or update the cache",
+        "The database pushes to the cache",
+        "Clients cache everything locally"
+      ],
+      "answer": 1,
+      "explain": "Cache-aside is simple and resilient (the cache can be empty), but risks stale data and stampedes without care."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "How should Vary headers be handled?",
+      "options": [
+        "Ignore them",
+        "Include the request header values named by Vary (for example Accept-Encoding) in the cache key, normalized to limit fragmentation",
+        "Never cache responses with Vary",
+        "Cache only the first variant"
+      ],
+      "answer": 1,
+      "explain": "Vary means the response differs by those headers; normalization (for example collapsing Accept-Encoding to gzip/br/identity) keeps the variant count low."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "06-scaling-considerations",
+      "q": "What is a cache stampede (dogpile), and how do you prevent it?",
+      "options": [
+        "Too many cache nodes",
+        "Many concurrent misses for the same hot key all hit the origin at once; prevent it with request coalescing (single flight), locks or early probabilistic refresh, and stale-while-revalidate",
+        "A DNS failure",
+        "Slow disks"
+      ],
+      "answer": 1,
+      "explain": "Coalescing lets one request fetch while others wait; serving stale content during refresh keeps latency flat."
+    },
+    {
+      "id": "q5",
+      "type": "multi",
+      "section": "04-database-design",
+      "q": "Which eviction policies or approaches are commonly used? Select all that apply.",
+      "options": [
+        "LRU (least recently used)",
+        "LFU or TinyLFU admission to resist one-hit wonders",
+        "Random eviction of the newest items only",
+        "Segmented LRU or W-TinyLFU combining recency and frequency"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Modern caches (for example Caffeine) use W-TinyLFU for high hit ratios; plain LRU is simple but vulnerable to scans."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "What does a conditional request (If-None-Match / ETag) achieve?",
+      "options": [
+        "It forces a full download",
+        "A stale cached object is revalidated with the origin; if unchanged, the origin returns 304 Not Modified with no body, saving bandwidth",
+        "It deletes the cache entry",
+        "It encrypts the response"
+      ],
+      "answer": 1,
+      "explain": "Revalidation extends freshness cheaply when content has not changed."
+    },
+    {
+      "id": "q7",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "When is event-based invalidation better than TTL-only expiry?",
+      "options": [
+        "Never",
+        "When content changes unpredictably and staleness is costly (for example prices or inventory): purge on change events, with a TTL as a safety net",
+        "When content never changes",
+        "When the cache is small"
+      ],
+      "answer": 1,
+      "explain": "TTLs are simple but trade freshness for hit ratio; event-driven purges give freshness with long TTLs."
+    },
+    {
+      "id": "q8",
+      "type": "multi",
+      "section": "09-security-privacy",
+      "q": "Which practices prevent caches from leaking private data? Select all that apply.",
+      "options": [
+        "Respect Cache-Control: private and no-store",
+        "Never cache responses that set cookies or carry Authorization unless explicitly allowed",
+        "Cache all responses regardless of headers",
+        "Guard against cache poisoning by normalizing and validating unkeyed headers"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Caching a personalized response and serving it to others is a serious data leak; cache poisoning uses unkeyed headers to store malicious variants."
+    },
+    {
+      "id": "q9",
+      "type": "numeric",
+      "section": "06-scaling-considerations",
+      "q": "300 TB of hot data (the last 30 days) lives on each node's 3 TB NVMe hot tier. Roughly how many cache nodes are needed (ignoring replication)?",
+      "answer": 100,
+      "tolerance": 0.15,
+      "unit": "nodes",
+      "explain": "300 TB / 3 TB per node = 100 nodes, matching the design. Each node also has ~128 GB of RAM as L1 and 7 TB of SSD for warm data."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Design the cache key for product pages that vary by currency, language and device type, without exploding the hit ratio.",
+      "hints": [
+        "Which dimensions really change the bytes?"
+      ],
+      "answer": "Build the key from the normalized URL path plus only the dimensions that change the response: currency (from a normalized header or cookie, not the raw cookie string), language (collapsed to supported locales) and a coarse device class (mobile or desktop, not the full user agent). Strip tracking query parameters (utm_*), sort the remaining ones and lowercase the host.\n\nKeep personalization (cart, user name) out of the cached HTML, loading it client-side or through edge-side includes. This keeps the variant count small, for example 5 currencies × 8 locales × 2 devices, and the hit ratio high."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "10-interview-tips",
+      "q": "How do you decide which tier (browser, CDN, reverse proxy, application cache) should cache a given piece of data?",
+      "hints": [
+        "Who shares the data, how fresh must it be?"
+      ],
+      "answer": "Public, rarely changing assets (JS, CSS, images, with versioned URLs) go to the browser and CDN with long TTLs. Public but changing pages (product, article) go to the CDN or reverse proxy with short TTLs, stale-while-revalidate and purges on change. Shared computed data (query results, sessions) goes to an application cache such as Redis.\n\nUser-specific data should be private: browser only, or an app cache keyed by user. Cache as close to the user as freshness and privacy allow."
+    }
+  ]
+}

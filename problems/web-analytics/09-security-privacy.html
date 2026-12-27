@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Analytics</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,99 +100,196 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Analytics Tool - Security and Privacy</h1>
-<h2 id="section-0">Data Privacy</h2>
-<h3 id="section-1">GDPR Compliance</h3>
-<ul>
-<li>User consent management</li>
-<li>Right to access (data export)</li>
-<li>Right to deletion (30-day SLA)</li>
-<li>Right to portability</li>
-<li>Data minimization</li>
-<li>Privacy by design</li>
+        <h2 id="section-0">Two Kinds of Data Subjects</h2>
+<p>A web analytics platform holds data about two different groups, and the obligations differ:</p>
+<table>
+<thead>
+<tr>
+<th>Party</th>
+<th>Relationship</th>
+<th>Data</th>
+<th>Role under GDPR</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Customers</strong> (site owners)</td>
+<td>Contract with the platform</td>
+<td>Accounts, billing, configuration, reports</td>
+<td>Platform is controller for account data</td>
+</tr>
+<tr>
+<td><strong>Visitors</strong> to customer sites</td>
+<td>No direct relationship</td>
+<td>Page views, events, device info, IP-derived location, cookie IDs</td>
+<td>Customer is controller; platform is <strong>processor</strong></td>
+</tr>
+</tbody></table>
+<p>As a processor, the platform must process visitor data only on the customer&#39;s instructions, sign a data processing agreement (DPA), help customers answer data subject requests, and give customers the controls they need (consent integration, retention, deletion, IP anonymization). Designing these controls into the pipeline from the start is far cheaper than retrofitting them.</p>
+<h2 id="section-1">Privacy by Design in the Collection Pipeline</h2>
+<h3 id="section-2">Data Minimization at the Edge</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Browser tracker ──► Collection <span class="hljs-title function_ invoke__">endpoint</span> (edge)
+                      │ <span class="hljs-number">1.</span> Check consent state sent <span class="hljs-keyword">with</span> the hit
+                      │ <span class="hljs-number">2.</span> Derive coarse <span class="hljs-title function_ invoke__">geo</span> (country/region/city) from IP
+                      │ <span class="hljs-number">3.</span> Truncate <span class="hljs-title function_ invoke__">IP</span> (IPv4 /<span class="hljs-number">24</span>, IPv6 /<span class="hljs-number">48</span>) <span class="hljs-keyword">or</span> drop it
+                      │ <span class="hljs-number">4.</span> Parse user agent into device/browser/OS, drop raw <span class="hljs-title function_">string</span>
+                      │ <span class="hljs-number">5.</span> Strip denylisted query params from <span class="hljs-title function_ invoke__">URLs</span> (email, token, phone)
+                      ▼
+                    <span class="hljs-title function_ invoke__">Kafka</span> (raw events, short retention) ──► processing ──► warehouse</code></pre></div><ul>
+<li>Full IPs are never written to durable storage; geolocation happens in memory at the edge and only the derived fields continue.</li>
+<li>URL scrubbing removes common PII parameters (<code>email=</code>, <code>token=</code>, <code>ssn=</code>), and customers can add their own denylist. Values that look like email addresses are redacted by pattern match as an extra safety net.</li>
+<li>Customers are contractually prohibited from sending PII as custom dimensions, and the platform enforces this with automated detection, alerts and dropping of matched fields.</li>
 </ul>
-<h3 id="section-2">CCPA Compliance</h3>
+<h3 id="section-3">Consent Handling</h3>
+<table>
+<thead>
+<tr>
+<th>Consent State</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Analytics consent granted</td>
+<td>Set first-party cookie (visitor ID), full event collection</td>
+</tr>
+<tr>
+<td>Consent denied</td>
+<td>No cookies or device storage; optionally send <strong>cookieless pings</strong> with no identifier, used only for aggregate modeled counts</td>
+</tr>
+<tr>
+<td>No decision yet (EU)</td>
+<td>Treat as denied until the visitor chooses</td>
+</tr>
+<tr>
+<td>Global Privacy Control / opt-out signal</td>
+<td>Honored as an opt-out of sale/sharing (CCPA/CPRA)</td>
+</tr>
+</tbody></table>
 <ul>
-<li>Do-not-sell mechanism</li>
-<li>Opt-out honored within 15 days</li>
-<li>Consumer data access requests</li>
-<li>Disclosure of data collection</li>
-<li>Non-discrimination for opt-outs</li>
+<li>The tracker integrates with consent management platforms through a standard consent API; the consent state is sent with every hit so the server can enforce it, not just the browser.</li>
+<li>Consent changes take effect immediately: withdrawing consent deletes the cookie and stops identified collection.</li>
+<li>An <strong>audit trail</strong> records which consent configuration was active for a property over time.</li>
 </ul>
-<h3 id="section-3">Cookie Consent</h3>
+<h3 id="section-4">Identifiers</h3>
 <ul>
-<li>Respect browser do-not-track</li>
-<li>Cookie consent banners</li>
-<li>Granular consent options</li>
-<li>Consent audit trail</li>
-<li>Withdrawal mechanism</li>
+<li>Visitor IDs are random first-party cookie values, not derived from personal data.</li>
+<li>Customer-supplied user IDs (for logged-in users) are <strong>hashed with a per-property salt</strong> (HMAC-SHA-256) before storage so the same user cannot be joined across different customers&#39; properties.</li>
+<li>A separate, access-restricted identity mapping is kept only when a customer enables cross-device features.</li>
+<li>Note: hashing is <strong>pseudonymization</strong>, not anonymization — hashed IDs are still personal data under GDPR and remain subject to deletion and access requests.</li>
 </ul>
-<h2 id="section-4">Data Security</h2>
-<h3 id="section-5">Encryption</h3>
+<h2 id="section-5">Regulatory Compliance</h2>
+<h3 id="section-6">GDPR (EU/UK)</h3>
 <ul>
-<li>TLS 1.3 for data in transit</li>
-<li>AES-256 for data at rest</li>
-<li>Key rotation every 90 days</li>
-<li>HSM for key management</li>
-<li>End-to-end encryption option</li>
+<li><strong>Lawful basis</strong>: consent for analytics cookies in most EU states (ePrivacy rules); the customer collects it, the platform enforces it.</li>
+<li><strong>Data subject rights</strong>: access and deletion APIs that take a visitor ID or user ID and act across all stores.</li>
+<li><strong>International transfers</strong>: EU data residency option (collection, processing and storage in EU regions) plus standard contractual clauses where transfers occur.</li>
+<li><strong>Records of processing and DPIA</strong> support documentation for customers.</li>
 </ul>
-<h3 id="section-6">Authentication</h3>
+<h3 id="section-7">CCPA/CPRA (California)</h3>
 <ul>
-<li>OAuth 2.0 / OpenID Connect</li>
-<li>Multi-factor authentication</li>
-<li>API key management</li>
-<li>JWT tokens with short expiry</li>
-<li>Session management</li>
+<li>Honor &quot;Do Not Sell or Share&quot; and Global Privacy Control signals.</li>
+<li>No use of visitor data for the platform&#39;s own advertising purposes when acting as a service provider.</li>
+<li>Respond to consumer requests within the statutory 45-day window; opt-outs applied within 15 business days or sooner.</li>
 </ul>
-<h3 id="section-7">Authorization</h3>
+<h3 id="section-8">Other Regimes</h3>
+<p>LGPD (Brazil), PIPEDA (Canada), APPI (Japan) and similar laws follow the same pattern: consent or legitimate basis, data subject rights, transfer controls. A configurable policy layer (per region: consent default, retention, IP handling) avoids hard-coding one law.</p>
+<h2 id="section-9">Deletion and Retention</h2>
+<h3 id="section-10">Retention</h3>
+<p>Customers choose event-level retention (for example 2, 14 or 26 months). <strong>Aggregated reports</strong> (daily totals with no identifiers) can be kept longer because they no longer contain personal data.</p>
+<p>Retention is enforced by partitioning raw event tables by day and <strong>dropping whole partitions</strong> after the retention window — cheap and reliable, unlike row-by-row deletes.</p>
+<h3 id="section-11">Deletion Requests</h3>
+<p>Deleting one visitor&#39;s data from a columnar warehouse holding trillions of events is the hardest privacy operation in this system.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Deletion request (visitor_id / user_id)
+    → Recorded <span class="hljs-keyword">in</span> deletion <span class="hljs-built_in">log</span>, immediately added <span class="hljs-built_in">to</span> <span class="hljs-keyword">a</span> <span class="hljs-string">&quot;suppressed IDs&quot;</span> <span class="hljs-built_in">filter</span>
+      (queries exclude these IDs <span class="hljs-literal">right</span> away)
+    → Batch compaction job rewrites affected partitions <span class="hljs-keyword">without</span> those rows (e.g. weekly)
+    → Removed <span class="hljs-built_in">from</span> raw Kafka topics <span class="hljs-keyword">by</span> retention expiry (<span class="hljs-keyword">short</span>, e.g. <span class="hljs-number">7</span> days)
+    → Removed <span class="hljs-built_in">from</span> backups <span class="hljs-keyword">as</span> they age out
+    → Completion confirmed <span class="hljs-built_in">to</span> customer <span class="hljs-keyword">within</span> <span class="hljs-keyword">the</span> SLA (e.g. <span class="hljs-number">30</span> days)</code></pre></div><ul>
+<li>The <strong>suppression filter</strong> gives immediate effect; physical deletion catches up in batches because rewriting columnar files is expensive.</li>
+<li>Table formats that support row-level deletes (merge-on-read delete files) make the rewrite incremental.</li>
+<li><strong>Property deletion</strong> (a customer closes an account) removes all data for that property after a grace period.</li>
+</ul>
+<h2 id="section-12">Data Security</h2>
+<h3 id="section-13">Encryption</h3>
 <ul>
-<li>Role-based access control (RBAC)</li>
-<li>Website-level permissions</li>
-<li>API rate limiting</li>
-<li>IP whitelisting option</li>
-<li>Audit logging</li>
+<li><strong>In transit</strong>: TLS 1.3 from trackers to collection endpoints, between services, and to dashboards; HSTS on the UI.</li>
+<li><strong>At rest</strong>: AES-256 for object storage, warehouse and backups; keys in a KMS/HSM with rotation (e.g. every 90 days for key-encryption keys).</li>
+<li><strong>Per-tenant keys</strong> for large customers, enabling crypto-shredding: destroying a tenant&#39;s key makes all their data unreadable, a strong form of deletion.</li>
 </ul>
-<h2 id="section-8">Data Anonymization</h2>
-<h3 id="section-9">IP Anonymization</h3>
+<h3 id="section-14">Authentication</h3>
 <ul>
-<li>Last octet removal (default)</li>
-<li>Full IP hashing option</li>
-<li>Geo-location before anonymization</li>
-<li>Configurable per website</li>
+<li>OAuth 2.0 / OpenID Connect, with <strong>SSO (SAML/OIDC)</strong> for enterprise customers.</li>
+<li>Mandatory MFA for administrators; phishing-resistant options such as passkeys.</li>
+<li>Short-lived access tokens; scoped API keys for reporting APIs (read-only by default).</li>
 </ul>
-<h3 id="section-10">User ID Hashing</h3>
+<h3 id="section-15">Authorization</h3>
 <ul>
-<li>SHA-256 hashing with salt</li>
-<li>Pseudonymization</li>
-<li>No PII in analytics data</li>
-<li>Separate identity store</li>
+<li>Hierarchy: organization → account → property → view, with roles (admin, editor, analyst, viewer) at each level.</li>
+<li><strong>Row-level security</strong> in the query layer: every query is rewritten to include <code>property_id IN (allowed)</code> derived from the caller&#39;s grants — never trusting a property ID supplied by the client.</li>
+<li>Optional <strong>IP allowlist</strong> for dashboard and API access.</li>
+<li>Least-privilege internal access: engineers get just-in-time, approved, audited access to customer data.</li>
 </ul>
-<h2 id="section-11">Security Best Practices</h2>
-<h3 id="section-12">Infrastructure Security</h3>
+<h2 id="section-16">Tenant Isolation</h2>
+<p>Many customers share the same clusters, so isolation failures would expose one company&#39;s traffic data to a competitor.</p>
 <ul>
-<li>VPC isolation</li>
-<li>Security groups</li>
-<li>WAF for DDoS protection</li>
-<li>Regular security audits</li>
-<li>Penetration testing</li>
+<li>Every row carries <code>property_id</code>; storage paths and partitions include it.</li>
+<li>The query service is the only path to the warehouse and always injects tenant filters; direct warehouse access is restricted to audited internal jobs.</li>
+<li>Query results are cached with the tenant in the cache key.</li>
+<li>Automated tests attempt cross-tenant access on every release.</li>
 </ul>
-<h3 id="section-13">Application Security</h3>
+<h2 id="section-17">Integrity and Abuse</h2>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Fake hits / referrer spam</strong> (forged events injected into a property)</td>
+<td>Per-property measurement secrets for server-side APIs, hostname allowlists, bot filtering, anomaly detection</td>
+</tr>
+<tr>
+<td><strong>Bot traffic</strong> inflating metrics</td>
+<td>Known-bot lists, behavioral detection, separate &quot;bot&quot; flag rather than deletion</td>
+</tr>
+<tr>
+<td><strong>Tracker tampering</strong> (malicious script injection)</td>
+<td>Serve the tracker from a dedicated domain with Subresource Integrity (SRI) support; strict release process</td>
+</tr>
+<tr>
+<td><strong>Collection endpoint DDoS</strong></td>
+<td>Edge rate limiting, autoscaling, shedding low-priority events</td>
+</tr>
+<tr>
+<td><strong>Query abuse</strong> (huge queries exhausting resources)</td>
+<td>Per-tenant quotas, query cost estimation, timeouts</td>
+</tr>
+</tbody></table>
+<h2 id="section-18">Application and Infrastructure Security</h2>
 <ul>
-<li>Input validation</li>
-<li>SQL injection prevention</li>
-<li>XSS protection</li>
-<li>CSRF tokens</li>
-<li>Rate limiting</li>
+<li>Input validation on all event fields (length limits, type checks); events that fail validation go to a dead-letter queue, not the warehouse.</li>
+<li>Parameterized queries in the reporting layer; dashboards escape user-supplied dimension values to prevent stored XSS through event data (an attacker can put <code>&lt;script&gt;</code> in a page title).</li>
+<li>CSRF protection and strict Content Security Policy on the dashboard.</li>
+<li>Private networking for data stores; only the collection edge and dashboard are internet-facing.</li>
+<li>Regular penetration tests, dependency scanning and a bug bounty.</li>
 </ul>
-<h3 id="section-14">Monitoring</h3>
+<h2 id="section-19">Monitoring and Incident Response</h2>
 <ul>
-<li>Security event logging</li>
-<li>Anomaly detection</li>
-<li>Intrusion detection</li>
-<li>Incident response plan</li>
-<li>Regular security reviews</li>
+<li>Security event logging for logins, permission changes, API key creation, large exports and deletion jobs.</li>
+<li>Alerts on unusual exports (a user downloading all properties), access from new countries and spikes in denied queries.</li>
+<li>Breach response: contain, assess which tenants and data were affected, notify customers promptly so they can meet their own 72-hour GDPR notification duty, then publish a post-incident review.</li>
 </ul>
-<p>This comprehensive security and privacy approach ensures compliance and protects user data.</p>
+<h2 id="section-20">Interview Talking Points</h2>
+<ul>
+<li>The platform is a <strong>processor</strong> for visitor data; build customer controls (consent, retention, deletion) into the pipeline.</li>
+<li>Minimize at the edge: truncate IPs, derive geo, scrub URLs before durable storage.</li>
+<li>Consent state travels with every hit and is enforced server-side.</li>
+<li>Deletion in columnar storage: immediate suppression plus batched rewrites; retention by partition drops.</li>
+<li>Tenant isolation through enforced query rewriting and tenant-scoped caches.</li>
+</ul>
+
+
 
       </article>
 
@@ -191,25 +303,45 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Data Privacy</a>
-<a href="#section-1" class="toc-link toc-link--sub">GDPR Compliance</a>
-<a href="#section-2" class="toc-link toc-link--sub">CCPA Compliance</a>
-<a href="#section-3" class="toc-link toc-link--sub">Cookie Consent</a>
-<a href="#section-4" class="toc-link ">Data Security</a>
-<a href="#section-5" class="toc-link toc-link--sub">Encryption</a>
-<a href="#section-6" class="toc-link toc-link--sub">Authentication</a>
-<a href="#section-7" class="toc-link toc-link--sub">Authorization</a>
-<a href="#section-8" class="toc-link ">Data Anonymization</a>
-<a href="#section-9" class="toc-link toc-link--sub">IP Anonymization</a>
-<a href="#section-10" class="toc-link toc-link--sub">User ID Hashing</a>
-<a href="#section-11" class="toc-link ">Security Best Practices</a>
-<a href="#section-12" class="toc-link toc-link--sub">Infrastructure Security</a>
-<a href="#section-13" class="toc-link toc-link--sub">Application Security</a>
-<a href="#section-14" class="toc-link toc-link--sub">Monitoring</a>
+        <a href="#section-0" class="toc-link ">Two Kinds of Data Subjects</a>
+<a href="#section-1" class="toc-link ">Privacy by Design in the Collection Pipeline</a>
+<a href="#section-2" class="toc-link toc-link--sub">Data Minimization at the Edge</a>
+<a href="#section-3" class="toc-link toc-link--sub">Consent Handling</a>
+<a href="#section-4" class="toc-link toc-link--sub">Identifiers</a>
+<a href="#section-5" class="toc-link ">Regulatory Compliance</a>
+<a href="#section-6" class="toc-link toc-link--sub">GDPR (EU/UK)</a>
+<a href="#section-7" class="toc-link toc-link--sub">CCPA/CPRA (California)</a>
+<a href="#section-8" class="toc-link toc-link--sub">Other Regimes</a>
+<a href="#section-9" class="toc-link ">Deletion and Retention</a>
+<a href="#section-10" class="toc-link toc-link--sub">Retention</a>
+<a href="#section-11" class="toc-link toc-link--sub">Deletion Requests</a>
+<a href="#section-12" class="toc-link ">Data Security</a>
+<a href="#section-13" class="toc-link toc-link--sub">Encryption</a>
+<a href="#section-14" class="toc-link toc-link--sub">Authentication</a>
+<a href="#section-15" class="toc-link toc-link--sub">Authorization</a>
+<a href="#section-16" class="toc-link ">Tenant Isolation</a>
+<a href="#section-17" class="toc-link ">Integrity and Abuse</a>
+<a href="#section-18" class="toc-link ">Application and Infrastructure Security</a>
+<a href="#section-19" class="toc-link ">Monitoring and Incident Response</a>
+<a href="#section-20" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

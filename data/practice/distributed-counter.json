@@ -1,0 +1,146 @@
+{
+ "slug": "distributed-counter",
+ "title": "Design a Distributed Counter",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "You split one hot counter into 16 sub-counters (shards) and add each increment to a random shard. What is the main cost of this design?",
+   "options": [
+    "Increments become slower",
+    "Reading the total requires summing all 16 shards",
+    "The counter can no longer be decremented",
+    "Counts become permanently inaccurate"
+   ],
+   "answer": 1,
+   "explain": "Sharding spreads write contention across 16 keys, so writes scale roughly 16x. The read path has to fetch and sum every shard, which is why reads are cached or pre-aggregated for very hot counters."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "In a CRDT G-Counter replicated across three regions, how do two replicas merge their states?",
+   "options": [
+    "Sum both vectors element by element",
+    "Take the element-wise maximum of each node's entry, then sum the entries for the total",
+    "Keep the vector with the latest timestamp",
+    "Average the two totals"
+   ],
+   "answer": 1,
+   "explain": "Each node only increments its own slot, so its slot only grows. Taking the per-slot maximum is idempotent and commutative, so replicas converge no matter how often or in which order they exchange state. Summing vectors would double count."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The 1 million hottest counters are kept in memory at 32 bytes each. How much memory do they use?",
+   "answer": 32,
+   "tolerance": 0.25,
+   "unit": "MB",
+   "explain": "1,000,000 × 32 bytes = 32,000,000 bytes ≈ 32 MB. Hot counters easily fit in RAM on every node; the bulk of storage cost comes from the 100M-counter long tail and time-windowed history."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "All 100 million active counters are stored at about 64 bytes each (value plus metadata). What is the total size?",
+   "answer": 6.4,
+   "tolerance": 0.25,
+   "unit": "GB",
+   "explain": "100,000,000 × 64 bytes = 6.4 GB. That still fits comfortably within the target of under 10 GB of memory for 100M counters."
+  },
+  {
+   "id": "q5",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "At the 10 million increments/second peak, each increment message is about 32 bytes. What network bandwidth does that need?",
+   "answer": 320,
+   "tolerance": 0.25,
+   "unit": "MB/s",
+   "explain": "10,000,000 × 32 bytes = 320,000,000 bytes/s = 320 MB/s (about 2.6 Gbps), before batching. Client-side batching reduces the number of messages, which matters more for CPU than for bytes."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "You need to count unique viewers per video with about 1% error and fixed memory per video. Which structure fits?",
+   "options": [
+    "A sorted set of all viewer IDs",
+    "HyperLogLog",
+    "A count-min sketch",
+    "A sharded integer counter"
+   ],
+   "answer": 1,
+   "explain": "HyperLogLog estimates cardinality in ~12 KB per counter with ~0.81% standard error, regardless of how many viewers there are. A set of IDs grows without bound, count-min sketch estimates frequencies rather than distinct counts, and a plain counter cannot deduplicate."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "A viral post receives 1 million like increments per second. Which mitigations help? Select all that apply.",
+   "options": [
+    "Split the counter into many sub-counters",
+    "Aggregate increments locally on each server and flush every 100 ms–1 s",
+    "Do a single-row UPDATE with a row lock for every increment",
+    "Retry failed increments immediately in a tight loop"
+   ],
+   "answers": [
+    0,
+    1
+   ],
+   "explain": "Sub-counters spread write contention and local batching turns many increments into one write per interval. A row lock per increment serializes all writers on one row, and tight retry loops amplify the overload."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which of these counters most needs strong consistency rather than eventual consistency?",
+   "options": [
+    "Video view count displayed on the page",
+    "Likes on a post",
+    "Remaining units in a limited flash sale",
+    "Number of page views for an analytics dashboard"
+   ],
+   "answer": 2,
+   "explain": "Overselling inventory has a real cost, so the decrement must be checked and applied atomically. Views and likes can be a second behind without harming anyone, which is why they use eventual consistency for throughput."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "How do you best implement a \"last 60 minutes\" counter that slides every minute?",
+   "options": [
+    "Store every increment with a timestamp and scan them on read",
+    "Keep 60 per-minute buckets in a ring buffer and sum them on read",
+    "Reset a single counter every 60 minutes",
+    "Recompute from the raw event log on every read"
+   ],
+   "answer": 1,
+   "explain": "A ring of per-minute buckets uses fixed memory, expires old minutes by overwriting them, and answers reads by summing 60 small numbers. Storing every increment is the sliding log approach and uses far more memory."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Design a video view counter that is fast for display but accurate enough to pay creators based on views.",
+   "hints": [
+    "Two different consumers need two different guarantees",
+    "Where does deduplication happen?",
+    "Can the display number and the billing number differ for a while?"
+   ],
+   "answer": "Separate the display path from the payment path. For display, increment approximate sharded counters in memory, batch them every second, and serve the cached total; being a few seconds behind is fine. For payment, write every view event with a unique view ID to a durable log such as Kafka. A stream or batch job deduplicates by view ID, filters bots and invalid views, and produces the authoritative daily count per video, which becomes the billing record. The two numbers can differ temporarily, and the billing count is usually lower after filtering, so the product should label the display number as approximate. This gives low latency for millions of reads per second while keeping a reproducible, auditable number for money, and it lets you replay the log if the fraud rules change."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "A client times out and retries an increment request. How do you avoid counting it twice?",
+   "hints": [
+    "What makes an operation idempotent?",
+    "Where would you remember request IDs, and for how long?"
+   ],
+   "answer": "Increments are not naturally idempotent, so the retry would double count. Give each increment a client-generated request ID. The server records recently seen IDs, for example in a per-shard set with a TTL of a few minutes that covers the retry window, and ignores an ID it has already applied. To make this cheap, record the ID and apply the increment atomically, for example in one Redis Lua script or one database transaction. For approximate counters such as views, you may accept the rare duplicate instead of paying for deduplication; say this explicitly. For counters that affect money or inventory, deduplication is mandatory. Mention that CRDT G-Counter merges are idempotent, but the client's increment request still needs an ID before it reaches the replica."
+  }
+ ]
+}

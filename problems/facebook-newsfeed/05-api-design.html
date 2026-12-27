@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Facebook Newsfeed</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,85 +100,289 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Facebook Newsfeed - API Design</h1>
-<h2 id="section-0">Core API Endpoints</h2>
-<h3 id="section-1">1. Feed APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">GET</span> /api/v1/feed
-<span class="hljs-type">Authorization</span>: <span class="hljs-type">Bearer</span> &lt;token&gt;
-<span class="hljs-type">Query</span>: count=<span class="hljs-number">20</span>, cursor=abc123
-
-<span class="hljs-type">Response</span>:
+        <h2 id="section-0">API Design Principles</h2>
+<p>The newsfeed API serves about <strong>1.16M feed requests per second</strong> (3× at peak) with a 200:1 read:write ratio, from mobile clients that are often on slow, unreliable networks. That shapes the API:</p>
+<table>
+<thead>
+<tr>
+<th>Principle</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>One round trip per screen</strong></td>
+<td>Mobile latency dominates; the feed response embeds author, media and engagement summaries instead of requiring follow-up calls</td>
+</tr>
+<tr>
+<td><strong>Client-selected fields</strong></td>
+<td>Different surfaces (feed card, notification preview, profile) need different subsets; GraphQL-style field selection avoids over-fetching</td>
+</tr>
+<tr>
+<td><strong>Opaque cursors</strong></td>
+<td>Feed ranking is not a stable ordering; offset pagination would skip or repeat stories</td>
+</tr>
+<tr>
+<td><strong>Idempotent writes</strong></td>
+<td>Mobile clients retry on timeouts; duplicate posts or comments are user-visible bugs</td>
+</tr>
+<tr>
+<td><strong>Async counts</strong></td>
+<td>Reaction and comment counts are eventually consistent (5–10 s lag is acceptable per the requirements)</td>
+</tr>
+<tr>
+<td><strong>Privacy enforced server-side, per request</strong></td>
+<td>Visibility is strongly consistent; the API never trusts cached results that ignore the viewer</td>
+</tr>
+</tbody></table>
+<p>Facebook exposes this through GraphQL in practice. The examples below use REST-style endpoints for readability, with a GraphQL equivalent for the main feed query.</p>
+<h2 id="section-1">Feed APIs</h2>
+<h3 id="section-2">Get Feed</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/feed?count=10&amp;cursor=eyJyYW5r...&amp;surface=home
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;token&gt;
+<span class="hljs-attribute">X-Client-Capabilities</span><span class="hljs-punctuation">: </span>video=hls,av1; image=webp,avif; dpr=3</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;stories&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;story_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s_88f1&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;post&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;post&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;post_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;p_123&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;author&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;u_456&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Jane Doe&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;avatar_url&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://img.cdn.example/u_456/64.webp&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;text&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Hello world!&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;media&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+          <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;photo&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;url&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://img.cdn.example/p_123/1080.avif&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;width&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1080</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;height&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1350</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;blurhash&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;LEHV6nWB2y&quot;</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;privacy&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;friends&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;created_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;engagement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;reaction_summary&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;total&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">151</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;top&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;like&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;love&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;comment_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">25</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;share_count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;viewer_reaction&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;preview_comments&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;comment_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;c_1&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;author_name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Sam&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;text&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Congrats!&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;context&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;reason&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;friend_post&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ranking_token&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;rt_9a2&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;story_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s_ad_02&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sponsored&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;sponsored&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;advertiser&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;...&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;label&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Sponsored&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;next_cursor&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;eyJyYW5r...&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;has_more&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;refresh_after_seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">300</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Notes:</p>
+<ul>
+<li><strong>Small pages (≈10 stories).</strong> Ranking is expensive; the client fetches the next page as the user scrolls, and pages beyond the first two are ranked lazily.</li>
+<li><strong>Cursor contents.</strong> The cursor encodes the ranking session (which candidate set was ranked, which stories were already returned). Subsequent pages continue from the same ranked candidate list instead of re-ranking, so stories don&#39;t repeat across pages.</li>
+<li><strong><code>X-Client-Capabilities</code></strong> lets the server choose image size, format and video codec per device, cutting bytes on low-end phones.</li>
+<li><strong>Placeholders</strong> (<code>blurhash</code>) let the client paint layout before images arrive.</li>
+<li><strong><code>ranking_token</code></strong> is echoed back in impression events so engagement can be attributed to a ranking model version and experiment.</li>
+<li><strong>Ads</strong> are inserted by the server at ad slots; the client only renders them and must show the &quot;Sponsored&quot; label.</li>
+</ul>
+<h3 id="section-3">GraphQL Equivalent</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-graphql"><span class="hljs-keyword">query</span> HomeFeed<span class="hljs-punctuation">(</span><span class="hljs-variable">$count</span>: Int<span class="hljs-punctuation">!</span>, <span class="hljs-variable">$cursor</span>: String<span class="hljs-punctuation">)</span> <span class="hljs-punctuation">{</span>
+  viewer <span class="hljs-punctuation">{</span>
+    newsFeed<span class="hljs-punctuation">(</span><span class="hljs-symbol">first</span><span class="hljs-punctuation">:</span> <span class="hljs-variable">$count</span>, <span class="hljs-symbol">after</span><span class="hljs-punctuation">:</span> <span class="hljs-variable">$cursor</span>) <span class="hljs-punctuation">{</span>
+      edges <span class="hljs-punctuation">{</span>
+        cursor
+        node <span class="hljs-punctuation">{</span>
+          id
+          <span class="hljs-punctuation">...</span> <span class="hljs-keyword">on</span> PostStory <span class="hljs-punctuation">{</span>
+            author <span class="hljs-punctuation">{</span> id name avatar<span class="hljs-punctuation">(</span><span class="hljs-symbol">size</span><span class="hljs-punctuation">:</span> <span class="hljs-number">64</span><span class="hljs-punctuation">)</span> <span class="hljs-punctuation">}</span>
+            text
+            attachments <span class="hljs-punctuation">{</span> <span class="hljs-punctuation">...</span> <span class="hljs-keyword">on</span> Photo <span class="hljs-punctuation">{</span> url<span class="hljs-punctuation">(</span><span class="hljs-symbol">width</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1080</span><span class="hljs-punctuation">)</span> blurhash <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+            feedback <span class="hljs-punctuation">{</span> reactionCount viewerReaction commentCount <span class="hljs-punctuation">}</span>
+          <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+      pageInfo <span class="hljs-punctuation">{</span> hasNextPage endCursor <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>In production, mobile apps typically ship <strong>persisted queries</strong>: the query text is registered at build time and the client sends only a query ID plus variables, which reduces payload size and prevents arbitrary expensive queries.</p>
+<h3 id="section-4">New Stories Check</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/feed/new_count?since_cursor=eyJ...
+→ { &quot;new_stories&quot;: 7 }</code></pre></div><p>Used by the &quot;New posts&quot; pill: cheap to compute because it reads only the viewer&#39;s precomputed inbox, without ranking.</p>
+<h3 id="section-5">Impression and Engagement Logging</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/feed/events
 {
-  <span class="hljs-string">&quot;posts&quot;</span>: [{
-    <span class="hljs-string">&quot;post_id&quot;</span>: <span class="hljs-string">&quot;123&quot;</span>,
-    <span class="hljs-string">&quot;user&quot;</span>: <span class="hljs-meta">{...}</span>,
-    <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-string">&quot;Hello world!&quot;</span>,
-    <span class="hljs-string">&quot;created_at&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span>,
-    <span class="hljs-string">&quot;reactions&quot;</span>: {<span class="hljs-string">&quot;like&quot;</span>: <span class="hljs-number">100</span>, <span class="hljs-string">&quot;love&quot;</span>: <span class="hljs-number">50</span>},
-    <span class="hljs-string">&quot;comments_count&quot;</span>: <span class="hljs-number">25</span>,
-    <span class="hljs-string">&quot;shares_count&quot;</span>: <span class="hljs-number">10</span>
-  }],
-  <span class="hljs-string">&quot;next_cursor&quot;</span>: <span class="hljs-string">&quot;xyz789&quot;</span>,
-  <span class="hljs-string">&quot;has_more&quot;</span>: <span class="hljs-literal">true</span>
-}</code></pre></div><h3 id="section-2">2. Post APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">POST</span> /api/v1/posts
+  &quot;events&quot;: [
+    { &quot;type&quot;: &quot;impression&quot;, &quot;story_id&quot;: &quot;s_88f1&quot;, &quot;ranking_token&quot;: &quot;rt_9a2&quot;, &quot;visible_ms&quot;: 2300 },
+    { &quot;type&quot;: &quot;hide&quot;, &quot;story_id&quot;: &quot;s_77aa&quot;, &quot;reason&quot;: &quot;not_interested&quot; }
+  ]
+}
+→ 204 No Content</code></pre></div><p>Events are batched by the client and written to a log pipeline; they feed ranking models and &quot;seen&quot; state so that the next feed request does not re-show stories already viewed.</p>
+<h2 id="section-6">Post APIs</h2>
+<h3 id="section-7">Create Post</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/posts
+<span class="hljs-attribute">Idempotency-Key</span><span class="hljs-punctuation">: </span>0c5d4c4e-...
 {
-  <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-string">&quot;Hello world!&quot;</span>,
-  <span class="hljs-string">&quot;privacy&quot;</span>: <span class="hljs-string">&quot;friends&quot;</span>,
-  <span class="hljs-string">&quot;media_ids&quot;</span>: [<span class="hljs-string">&quot;media_123&quot;</span>],
-  <span class="hljs-string">&quot;tagged_users&quot;</span>: [<span class="hljs-number">456</span>, <span class="hljs-number">789</span>]
+  &quot;text&quot;: &quot;Hello world!&quot;,
+  &quot;privacy&quot;: { &quot;type&quot;: &quot;friends_except&quot;, &quot;excluded_user_ids&quot;: [&quot;u_999&quot;] },
+  &quot;media_ids&quot;: [&quot;m_123&quot;],
+  &quot;tagged_user_ids&quot;: [&quot;u_456&quot;, &quot;u_789&quot;],
+  &quot;place_id&quot;: &quot;pl_42&quot;
 }
 
-<span class="hljs-type">Response</span> (<span class="hljs-number">201</span>):
-{
-  <span class="hljs-string">&quot;post_id&quot;</span>: <span class="hljs-string">&quot;123&quot;</span>,
-  <span class="hljs-string">&quot;user&quot;</span>: <span class="hljs-meta">{...}</span>,
-  <span class="hljs-string">&quot;content&quot;</span>: <span class="hljs-string">&quot;Hello world!&quot;</span>,
-  <span class="hljs-string">&quot;created_at&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:00:00Z&quot;</span>
-}</code></pre></div><h3 id="section-3">3. Reaction APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">POST /api/v1/posts/:post_id/reactions
-{
-  <span class="hljs-string">&quot;reaction_type&quot;</span>: <span class="hljs-string">&quot;love&quot;</span>
-}
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>201 Created
+{ &quot;post_id&quot;: &quot;p_123&quot;, &quot;created_at&quot;: &quot;2026-01-08T10:00:00Z&quot;, &quot;fanout&quot;: &quot;queued&quot; }</code></pre></div><ul>
+<li><strong>Media first.</strong> Photos and videos are uploaded beforehand through a resumable media upload API to object storage; the post references <code>media_ids</code>. A post is not published until its media has been processed, or it is published with a &quot;processing&quot; placeholder for video.</li>
+<li><strong>Idempotency key.</strong> If the client times out and retries, the server returns the original <code>post_id</code> instead of creating a duplicate post.</li>
+<li><strong><code>fanout: queued</code>.</strong> The post is durable, and distribution to friends&#39; feeds happens asynchronously (push for normal users, pull at read time for high-follower accounts and pages).</li>
+<li><strong>Privacy options.</strong> public, friends, friends_except, specific friends, only_me, custom lists. The privacy setting is stored with the post and checked on every read.</li>
+</ul>
+<h3 id="section-8">Edit, Delete, Change Audience</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PATCH  /api/v1/posts/p_123   { &quot;text&quot;: &quot;Hello again&quot;, &quot;privacy&quot;: { &quot;type&quot;: &quot;only_me&quot; } }
+DELETE /api/v1/posts/p_123</code></pre></div><p>Changing privacy to a narrower audience must take effect <strong>immediately</strong> on reads (strong consistency), even though the post may still sit in friends&#39; precomputed feed inboxes. The feed service therefore re-checks visibility at hydration time; stale inbox entries are filtered out rather than relying on asynchronous removal.</p>
+<h2 id="section-9">Reaction APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PUT    /api/v1/posts/p_123/reaction    { &quot;type&quot;: &quot;love&quot; }     # set or change
+DELETE /api/v1/posts/p_123/reaction                          # remove
+GET    /api/v1/posts/p_123/reactions?type=love&amp;cursor=...     # who reacted
 
-Response:
-{
-  <span class="hljs-string">&quot;reacted&quot;</span>: <span class="hljs-literal">true</span>,
-  <span class="hljs-string">&quot;reactions&quot;</span>: {<span class="hljs-string">&quot;like&quot;</span>: 100, <span class="hljs-string">&quot;love&quot;</span>: 51}
-}</code></pre></div><h3 id="section-4">4. Comment APIs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">POST</span> /api/v1/posts/:post_id/comments
-{
-  <span class="hljs-string">&quot;text&quot;</span>: <span class="hljs-string">&quot;Great post!&quot;</span>,
-  <span class="hljs-string">&quot;parent_comment_id&quot;</span>: null
-}
+Response (PUT): 200 OK
+{ &quot;viewer_reaction&quot;: &quot;love&quot; }</code></pre></div><ul>
+<li><code>PUT</code> with an explicit type is idempotent; changing from like to love is one call.</li>
+<li>The response returns the viewer&#39;s state, not the exact total. Totals are aggregated asynchronously (10 billion reactions per day ≈ 116K/s average) and the client increments its displayed count optimistically.</li>
+<li>Target latency: &lt;100 ms acknowledgement.</li>
+</ul>
+<h2 id="section-10">Comment APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET  /api/v1/posts/p_123/comments?order=most_relevant&amp;count=20&amp;cursor=...
+POST /api/v1/posts/p_123/comments
+<span class="hljs-attribute">Idempotency-Key</span><span class="hljs-punctuation">: </span>4a6e...
+{ &quot;text&quot;: &quot;Great post!&quot;, &quot;parent_comment_id&quot;: null, &quot;mentions&quot;: [&quot;u_456&quot;] }
 
-<span class="hljs-type">Response</span>:
-{
-  <span class="hljs-string">&quot;comment_id&quot;</span>: <span class="hljs-string">&quot;456&quot;</span>,
-  <span class="hljs-string">&quot;user&quot;</span>: <span class="hljs-meta">{...}</span>,
-  <span class="hljs-string">&quot;text&quot;</span>: <span class="hljs-string">&quot;Great post!&quot;</span>,
-  <span class="hljs-string">&quot;created_at&quot;</span>: <span class="hljs-string">&quot;2026-01-08T11:00:00Z&quot;</span>
-}</code></pre></div><h2 id="section-5">Rate Limiting</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Authenticated:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Post creation:</span> <span class="hljs-number">100</span> <span class="hljs-string">posts</span> <span class="hljs-string">per</span> <span class="hljs-string">hour</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Feed requests:</span> <span class="hljs-number">500</span> <span class="hljs-string">requests</span> <span class="hljs-string">per</span> <span class="hljs-string">hour</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Reactions:</span> <span class="hljs-number">1000 </span><span class="hljs-string">per</span> <span class="hljs-string">hour</span>
+<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>201 Created
+{ &quot;comment_id&quot;: &quot;c_456&quot;, &quot;author&quot;: { &quot;id&quot;: &quot;u_me&quot;, &quot;name&quot;: &quot;...&quot; }, &quot;text&quot;: &quot;Great post!&quot;, &quot;created_at&quot;: &quot;2026-01-08T11:00:00Z&quot; }</code></pre></div><ul>
+<li>Two levels of threading (comment and replies) keep rendering simple on mobile; deeper replies are flattened with a mention.</li>
+<li><code>most_relevant</code> order ranks comments from friends and high-engagement comments first; <code>newest</code> is time ordered.</li>
+<li>Comment load target: &lt;300 ms for the first page.</li>
+</ul>
+<h2 id="section-11">Feed Preferences APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">PUT  /api/v1/feed/preferences/favorites   { &quot;add&quot;: [&quot;u_456&quot;, &quot;page_12&quot;] }      # prioritize
+PUT  /api/v1/feed/preferences/snooze      { &quot;actor_id&quot;: &quot;u_789&quot;, &quot;days&quot;: 30 }
+PUT  /api/v1/feed/preferences/unfollow    { &quot;actor_id&quot;: &quot;page_33&quot; }
+POST /api/v1/feed/stories/s_77aa/hide     { &quot;reason&quot;: &quot;not_interested&quot; }</code></pre></div><p>These are inputs to ranking and filtering; they take effect on the next feed request.</p>
+<h2 id="section-12">Real-Time Updates</h2>
+<p>Live updates use a persistent connection (MQTT or WebSocket on mobile) shared with notifications and messaging, rather than one socket per feature.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Subscribe</span>: feed/story/p_123/feedback     # live reaction/comment counts <span class="hljs-keyword">for</span> <span class="hljs-variable language_">visible</span> stories
+<span class="hljs-variable">Events</span>:
+{ <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;feedback_update&quot;</span>, <span class="hljs-string">&quot;post_id&quot;</span>: <span class="hljs-string">&quot;p_123&quot;</span>, <span class="hljs-string">&quot;reaction_total&quot;</span>: <span class="hljs-number">152</span>, <span class="hljs-string">&quot;comment_count&quot;</span>: <span class="hljs-number">26</span> }
+{ <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;new_stories_available&quot;</span>, <span class="hljs-string">&quot;count&quot;</span>: <span class="hljs-number">3</span> }</code></pre></div><ul>
+<li>The client subscribes only to stories currently on screen, which bounds the update fan-out.</li>
+<li>New stories are <strong>not</strong> pushed into the visible feed (that would move content under the user&#39;s thumb); the client shows a &quot;New posts&quot; pill instead.</li>
+</ul>
+<h2 id="section-13">Error Model</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CONTENT_UNAVAILABLE&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;This content isn&#x27;t available right now.&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;retryable&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;trace_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;t_8812&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span></code></pre></div><table>
+<thead>
+<tr>
+<th>HTTP</th>
+<th>Code</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>INVALID_ARGUMENT</td>
+<td>Text too long, invalid privacy</td>
+</tr>
+<tr>
+<td>401</td>
+<td>UNAUTHENTICATED</td>
+<td>Token expired → refresh</td>
+</tr>
+<tr>
+<td>403</td>
+<td>CONTENT_UNAVAILABLE</td>
+<td>Privacy-blocked; message deliberately does not reveal whether the post exists</td>
+</tr>
+<tr>
+<td>409</td>
+<td>DUPLICATE_REQUEST</td>
+<td>Idempotency replay with different payload</td>
+</tr>
+<tr>
+<td>429</td>
+<td>RATE_LIMITED</td>
+<td>With <code>Retry-After</code></td>
+</tr>
+<tr>
+<td>503</td>
+<td>DEGRADED</td>
+<td>Client shows cached feed</td>
+</tr>
+</tbody></table>
+<p>Privacy failures return the same generic error as missing content, to avoid leaking that a post exists.</p>
+<h2 id="section-14">Graceful Degradation</h2>
+<table>
+<thead>
+<tr>
+<th>Dependency failure</th>
+<th>API behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ranking service slow</td>
+<td>Return chronological or lightly ranked feed from the inbox</td>
+</tr>
+<tr>
+<td>Engagement counts unavailable</td>
+<td>Omit counts; render the post</td>
+</tr>
+<tr>
+<td>Ads service down</td>
+<td>Return organic stories only</td>
+</tr>
+<tr>
+<td>Media CDN degraded</td>
+<td>Return lower-resolution URLs</td>
+</tr>
+</tbody></table>
+<h2 id="section-15">Rate Limiting</h2>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Limit</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Post creation</td>
+<td>100/hour (lower for new accounts)</td>
+<td>Per user</td>
+</tr>
+<tr>
+<td>Comments</td>
+<td>300/hour, burst 10</td>
+<td>Per user</td>
+</tr>
+<tr>
+<td>Reactions</td>
+<td>1,000/hour</td>
+<td>Per user</td>
+</tr>
+<tr>
+<td>Feed reads</td>
+<td>500/hour</td>
+<td>Per user / per app token</td>
+</tr>
+<tr>
+<td>Friend requests</td>
+<td>Strict daily limits</td>
+<td>Per user (anti-spam)</td>
+</tr>
+</tbody></table>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-attribute">X-RateLimit-Limit</span><span class="hljs-punctuation">: </span>500
+<span class="hljs-attribute">X-RateLimit-Remaining</span><span class="hljs-punctuation">: </span>499
+<span class="hljs-attribute">X-RateLimit-Reset</span><span class="hljs-punctuation">: </span>1704675600</code></pre></div><p>Write limits are also adaptive: accounts flagged by spam classifiers get lower limits without a visible change in the API.</p>
+<h2 id="section-16">Interview Talking Points</h2>
+<ul>
+<li>One request per screen: the feed response embeds author, media and engagement summaries.</li>
+<li>Ranked feeds need <strong>session cursors</strong>, not offsets.</li>
+<li>Post creation returns immediately; <strong>fan-out is asynchronous</strong>.</li>
+<li>Privacy is re-checked at read time, so audience changes apply instantly.</li>
+<li>Counts are eventually consistent; reactions are idempotent <code>PUT</code>s.</li>
+<li>Real-time updates are scoped to visible stories, and new stories are announced rather than injected.</li>
+</ul>
 
-<span class="hljs-attr">Response Headers:</span>
-<span class="hljs-attr">X-RateLimit-Limit:</span> <span class="hljs-number">500</span>
-<span class="hljs-attr">X-RateLimit-Remaining:</span> <span class="hljs-number">499</span>
-<span class="hljs-attr">X-RateLimit-Reset:</span> <span class="hljs-number">1704675600</span></code></pre></div><h2 id="section-6">WebSocket API</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-type">WebSocket</span>: wss://realtime.facebook.com/v1/stream
-<span class="hljs-type">Authorization</span>: <span class="hljs-type">Bearer</span> &lt;token&gt;
 
-<span class="hljs-type">Events</span>:
-{
-  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;new_post&quot;</span>,
-  <span class="hljs-string">&quot;data&quot;</span>: {
-    <span class="hljs-string">&quot;post_id&quot;</span>: <span class="hljs-string">&quot;123&quot;</span>,
-    <span class="hljs-string">&quot;user&quot;</span>: <span class="hljs-meta">{...}</span>
-  }
-}</code></pre></div><p>This API design provides comprehensive access to Facebook newsfeed functionality.</p>
 
       </article>
 
@@ -177,17 +396,41 @@ Response:
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Core API Endpoints</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Feed APIs</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Post APIs</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Reaction APIs</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Comment APIs</a>
-<a href="#section-5" class="toc-link ">Rate Limiting</a>
-<a href="#section-6" class="toc-link ">WebSocket API</a>
+        <a href="#section-0" class="toc-link ">API Design Principles</a>
+<a href="#section-1" class="toc-link ">Feed APIs</a>
+<a href="#section-2" class="toc-link toc-link--sub">Get Feed</a>
+<a href="#section-3" class="toc-link toc-link--sub">GraphQL Equivalent</a>
+<a href="#section-4" class="toc-link toc-link--sub">New Stories Check</a>
+<a href="#section-5" class="toc-link toc-link--sub">Impression and Engagement Logging</a>
+<a href="#section-6" class="toc-link ">Post APIs</a>
+<a href="#section-7" class="toc-link toc-link--sub">Create Post</a>
+<a href="#section-8" class="toc-link toc-link--sub">Edit, Delete, Change Audience</a>
+<a href="#section-9" class="toc-link ">Reaction APIs</a>
+<a href="#section-10" class="toc-link ">Comment APIs</a>
+<a href="#section-11" class="toc-link ">Feed Preferences APIs</a>
+<a href="#section-12" class="toc-link ">Real-Time Updates</a>
+<a href="#section-13" class="toc-link ">Error Model</a>
+<a href="#section-14" class="toc-link ">Graceful Degradation</a>
+<a href="#section-15" class="toc-link ">Rate Limiting</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

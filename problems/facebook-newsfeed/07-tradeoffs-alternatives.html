@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Facebook Newsfeed</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Trade-offs & Alternatives</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 7 of 10</span>
         </div>
       </header>
@@ -85,139 +100,256 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Facebook Newsfeed - Tradeoffs and Alternatives</h1>
-<h2 id="section-0">Core Decisions</h2>
-<h3 id="section-1">1. Feed Ranking: Chronological vs Algorithmic</h3>
-<h4>Chronological (Simple)</h4>
-<p><strong>Pros</strong>: Simple, transparent, real-time
-<strong>Cons</strong>: Miss important content, spam visible, poor engagement</p>
-<h4>Algorithmic (Chosen)</h4>
-<p><strong>Pros</strong>: Personalized, higher engagement, better content quality
-<strong>Cons</strong>: Complex, ML infrastructure needed, less transparent</p>
-<p><strong>Decision</strong>: Algorithmic ranking with ML models</p>
+        <p>Each decision below is evaluated against the same constraints: 2B DAU, 500M posts/day, ~1.16M feed loads/s, a p99 feed latency under 300 ms, and a read/write ratio of roughly 200:1.</p>
+<h2 id="section-0">Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Chosen</th>
+<th>Main alternative</th>
+<th>Deciding factor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Feed ordering</td>
+<td>Ranked (ML) with a &quot;Most recent&quot; option</td>
+<td>Pure chronological</td>
+<td>Engagement and relevance with ~1,500 candidates per user</td>
+</tr>
+<tr>
+<td>Fan-out</td>
+<td>Hybrid (push for most, pull for &gt;10K followers)</td>
+<td>Pure push or pure pull</td>
+<td>Celebrity write amplification vs read latency</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>MySQL (users), Cassandra (posts/feeds), TAO (graph)</td>
+<td>One database</td>
+<td>Different access patterns</td>
+</tr>
+<tr>
+<td>Caching</td>
+<td>Aggressive, multi-tier</td>
+<td>Minimal caching</td>
+<td>200:1 read ratio</td>
+</tr>
+<tr>
+<td>Real-time updates</td>
+<td>Push &quot;new posts&quot; signal + pull on refresh</td>
+<td>Stream every post live</td>
+<td>Battery, bandwidth, ranking</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Strong for account/privacy, eventual for feeds</td>
+<td>Strong everywhere</td>
+<td>Latency and availability across regions</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">1. Feed Ordering: Chronological vs Ranked</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Chronological</th>
+<th>Ranked (chosen)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Implementation</td>
+<td>Merge by timestamp</td>
+<td>Candidate generation + multi-stage ML</td>
+</tr>
+<tr>
+<td>Cost per feed load</td>
+<td>Cheap</td>
+<td>~100 ms of ranking compute</td>
+</tr>
+<tr>
+<td>User experience</td>
+<td>Predictable, but important posts get buried</td>
+<td>Shows the ~20 most relevant of ~1,500 candidates</td>
+</tr>
+<tr>
+<td>Risks</td>
+<td>Spam and high-volume posters dominate</td>
+<td>Filter bubbles, opaque to users</td>
+</tr>
+<tr>
+<td>Debuggability</td>
+<td>Easy</td>
+<td>Needs logging of features and scores</td>
+</tr>
+</tbody></table>
+<p><strong>Decision:</strong> ranked by default, because a typical user has far more candidate posts than they will ever scroll. Offer a &quot;Most recent&quot; view that skips ranking, and add integrity demotions (clickbait, misinformation) and diversity rules (not five posts from the same author in a row) in the final ranking pass.</p>
+<h2 id="section-2">2. Fan-out: Push vs Pull vs Hybrid</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Push (fan-out on write)</th>
+<th>Pull (fan-out on read)</th>
+<th>Hybrid (chosen)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Write cost</td>
+<td>1 insert per follower</td>
+<td>1 insert</td>
+<td>Push below threshold only</td>
+</tr>
+<tr>
+<td>Read cost</td>
+<td>Read 1 precomputed list</td>
+<td>Query every followed author</td>
+<td>Precomputed list + ~50 celebrity lists</td>
+</tr>
+<tr>
+<td>Celebrity post (150M followers)</td>
+<td>150M writes, minutes of lag</td>
+<td>Cheap</td>
+<td>Cheap (pulled)</td>
+</tr>
+<tr>
+<td>Feed latency</td>
+<td>Lowest</td>
+<td>High (hundreds of queries)</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>~24 TB of feed IDs</td>
+<td>Minimal</td>
+<td>~24 TB</td>
+</tr>
+</tbody></table>
+<p><strong>Threshold choice:</strong> around 10K followers. Below it, push costs at most 10K small writes; above it, reads of that author&#39;s recent posts are cached once and shared by all followers. The threshold can be tuned by monitoring fan-out lag and feed latency.</p>
+<p><strong>Further refinement:</strong> push only to followers active in the last ~30 days. Inactive users&#39; feeds are rebuilt by pull when they return, saving a large share of writes.</p>
+<h2 id="section-3">3. Database Choices</h2>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Chosen for</th>
+<th>Why not the alternative</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>MySQL</td>
+<td>Users, privacy settings, audience lists</td>
+<td>Needs transactions; Cassandra&#39;s eventual consistency risks privacy bugs</td>
+</tr>
+<tr>
+<td>Cassandra</td>
+<td>Posts, feeds, reactions</td>
+<td>MySQL sharding at ~1.2M feed inserts/s is operationally heavy; Cassandra scales writes linearly</td>
+</tr>
+<tr>
+<td>TAO (cache over MySQL)</td>
+<td>Friend lists, likes, follows</td>
+<td>A general graph database is slower for the one-hop queries that dominate feeds</td>
+</tr>
+<tr>
+<td>Blob store + CDN</td>
+<td>Photos and video</td>
+<td>Databases are the wrong place for ~570 TB/day of immutable files</td>
+</tr>
+</tbody></table>
+<p>The cost of polyglot persistence is operational: four storage systems, four sets of runbooks, and no cross-store transactions. The design avoids needing them by using IDs as the only links between stores and accepting brief inconsistency (a post visible before its like count catches up).</p>
+<h2 id="section-4">4. Caching: Aggressive vs Conservative</h2>
 <ul>
-<li>Higher user engagement</li>
-<li>Better content discovery</li>
-<li>Spam filtering</li>
-<li>Personalization</li>
+<li><strong>Aggressive (chosen):</strong> ~100 TB of Memcached, 95%+ hit rates for posts and users, feed lists cached for active users. Required to keep hydration at a few batched round trips.</li>
+<li><strong>Conservative:</strong> less memory and fewer invalidation bugs, but the databases would need to serve millions of reads per second directly.</li>
+<li><strong>Main risk:</strong> stale or inconsistent caches. Mitigated by write-then-invalidate ordering, lease-based fills against thundering herds, and short TTLs on counts (30 s).</li>
 </ul>
-<h3 id="section-2">2. Fan-out: Push vs Pull vs Hybrid</h3>
-<h4>Push Model</h4>
-<p><strong>Pros</strong>: Fast reads, simple
-<strong>Cons</strong>: Slow writes for celebrities, storage overhead</p>
-<h4>Pull Model</h4>
-<p><strong>Pros</strong>: Fast writes, no storage overhead
-<strong>Cons</strong>: Slow reads, complex merge</p>
-<h4>Hybrid (Chosen)</h4>
-<p><strong>Pros</strong>: Optimized for different user types
-<strong>Cons</strong>: Complex implementation</p>
-<p><strong>Decision</strong>: Hybrid approach</p>
+<h2 id="section-5">5. Real-time Updates</h2>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>WebSocket stream of every new post</td>
+<td>Instant</td>
+<td>Constant connection cost, wasted battery, posts appear before ranking</td>
+</tr>
+<tr>
+<td>Long polling</td>
+<td>Simple</td>
+<td>Wasteful at 2B users</td>
+</tr>
+<tr>
+<td><strong>Signal + pull (chosen)</strong></td>
+<td>Lightweight push (&quot;12 new posts&quot;) over the existing notification channel; ranking happens when the user refreshes</td>
+<td>Not truly live</td>
+</tr>
+</tbody></table>
+<p>Live content (comments on a live video, chat) still uses persistent connections, but the feed itself does not need sub-second freshness.</p>
+<h2 id="section-6">6. Architecture Style</h2>
 <ul>
-<li>&lt;1K friends: Push</li>
-<li>1K-100K: Partial push</li>
-<li><blockquote>
-<p>100K: Pull</p>
-</blockquote>
-</li>
+<li><strong>Microservices (chosen):</strong> post, feed, ranking, graph, notification and ads services scale and deploy independently; ranking can ship models daily without touching post storage.</li>
+<li><strong>Monolith:</strong> simpler early on, but a 2B-user feed involves hundreds of engineers and very different scaling profiles per component.</li>
+<li><strong>Cost:</strong> network hops add latency, so the feed service batches calls and runs services in the same region and cell.</li>
 </ul>
-<h3 id="section-3">3. Database: SQL vs NoSQL</h3>
-<h4>MySQL (Chosen for Users)</h4>
-<p><strong>Pros</strong>: ACID, strong consistency, complex queries
-<strong>Cons</strong>: Vertical scaling limits, sharding complex</p>
-<h4>Cassandra (Chosen for Posts/Feeds)</h4>
-<p><strong>Pros</strong>: Horizontal scalability, high write throughput
-<strong>Cons</strong>: Eventual consistency, limited queries</p>
-<p><strong>Decision</strong>: Polyglot persistence</p>
+<h2 id="section-7">7. Replication and Durability</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Cost</th>
+<th>Benefit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>3 replicas in one region</td>
+<td>3x storage</td>
+<td>Survives node and rack loss</td>
+</tr>
+<tr>
+<td><strong>3 replicas per region in 2+ regions (chosen for posts and users)</strong></td>
+<td>6x+ storage</td>
+<td>Survives region loss; local reads everywhere</td>
+</tr>
+<tr>
+<td>Feeds with 2 replicas, single region</td>
+<td>Lower</td>
+<td>Feeds can be rebuilt from posts and the graph</td>
+</tr>
+</tbody></table>
+<p>Feeds are derived data, so they get cheaper replication than the source-of-truth stores.</p>
+<h2 id="section-8">8. Consistency vs Availability</h2>
 <ul>
-<li>MySQL for users (consistency critical)</li>
-<li>Cassandra for posts/feeds (high volume)</li>
-<li>TAO for social graph (graph queries)</li>
+<li><strong>Strong (CP) for:</strong> account credentials, privacy settings, blocks. A privacy change must apply before the next feed load anywhere; reads for these go to the primary or check a version number.</li>
+<li><strong>Eventual (AP) for:</strong> feeds, counts, comments. A friend seeing a post 2 seconds later, or a like count off by a few, is acceptable.</li>
+<li><strong>Read-your-writes for the author:</strong> the author&#39;s own region serves their new post immediately from the write path, so they never wonder whether it posted.</li>
 </ul>
-<h3 id="section-4">4. Caching: Aggressive vs Conservative</h3>
-<h4>Aggressive (Chosen)</h4>
-<p><strong>Pros</strong>: Lower database load, faster response, better UX
-<strong>Cons</strong>: Higher cache cost, stale data, complex invalidation</p>
-<p><strong>Decision</strong>: Aggressive caching (95%+ hit rate)</p>
+<h2 id="section-9">9. Data Retention</h2>
 <ul>
-<li>100TB Memcached cluster</li>
-<li>Multi-level caching</li>
-<li>Read-heavy workload (200:1)</li>
+<li><strong>Keep posts for the account&#39;s lifetime</strong> (users expect old memories) but tier old media to cheaper storage.</li>
+<li><strong>Expire feed entries after 30 days</strong>; regenerate on demand.</li>
+<li><strong>Keep ranking logs for 90 days</strong>; longer retention increases privacy risk and storage cost with little model benefit.</li>
 </ul>
-<h3 id="section-5">5. Real-time Updates: WebSocket vs Polling</h3>
-<h4>WebSocket (Chosen)</h4>
-<p><strong>Pros</strong>: Real-time, efficient, bidirectional
-<strong>Cons</strong>: Complex scaling, connection management</p>
-<h4>Long Polling</h4>
-<p><strong>Pros</strong>: Simple, works everywhere
-<strong>Cons</strong>: High latency, resource intensive</p>
-<p><strong>Decision</strong>: WebSocket with polling fallback</p>
+<h2 id="section-10">Alternatives Worth Mentioning</h2>
 <ul>
-<li>Real-time feed updates</li>
-<li>Live reactions and comments</li>
-<li>Fallback for restricted networks</li>
+<li><strong>Graph database (Neo4j-style) for the social graph:</strong> good for multi-hop queries, but feeds need fast one-hop lookups at enormous QPS, which TAO&#39;s cached edge lists serve better.</li>
+<li><strong>Event-sourced feeds</strong> (store every event, derive feeds with stream processing): elegant replays, but read latency depends on materialized views anyway.</li>
+<li><strong>Pure pull with heavy caching:</strong> works for smaller networks (or follower-heavy networks with few authors), but not with 2B users who each follow hundreds of accounts.</li>
 </ul>
-<h2 id="section-6">Alternative Architectures</h2>
-<h3 id="section-7">Monolith vs Microservices</h3>
-<h4>Microservices (Chosen)</h4>
-<p><strong>Pros</strong>: Independent scaling, technology flexibility, fault isolation
-<strong>Cons</strong>: Operational complexity, network latency, distributed debugging</p>
-<p><strong>Decision</strong>: Microservices (200+ services)</p>
+<h2 id="section-11">Interview Talking Points</h2>
 <ul>
-<li>Independent scaling</li>
-<li>Team autonomy</li>
-<li>Better fault isolation</li>
+<li>Justify ranking with the candidate math: ~1,500 candidates, ~20 slots per page.</li>
+<li>Present hybrid fan-out with a concrete threshold (~10K) and active-user prioritization.</li>
+<li>Explain why each store was chosen and how IDs are the only cross-store link.</li>
+<li>Treat feeds as derived, rebuildable data with lighter replication.</li>
+<li>Split consistency: strong for privacy and accounts, eventual for feeds and counts, read-your-writes for authors.</li>
 </ul>
-<h3 id="section-8">Self-Hosted vs Cloud</h3>
-<h4>Self-Hosted (Chosen)</h4>
-<p><strong>Pros</strong>: Full control, lower cost at scale, custom optimizations
-<strong>Cons</strong>: High capex, operational complexity</p>
-<p><strong>Decision</strong>: Self-hosted data centers</p>
-<ul>
-<li>Cost-effective at Facebook&#39;s scale</li>
-<li>Custom hardware optimizations</li>
-<li>Full control over infrastructure</li>
-</ul>
-<h2 id="section-9">Performance vs Cost</h2>
-<h3 id="section-10">Replication Factor</h3>
-<h4>High (5 replicas - Chosen)</h4>
-<p><strong>Pros</strong>: High availability, better read performance
-<strong>Cons</strong>: 5x storage cost, higher write latency</p>
-<p><strong>Decision</strong>: 5 replicas for balance</p>
-<ul>
-<li>1 master + 5 read replicas</li>
-<li>High availability (99.99%)</li>
-<li>Read scaling</li>
-</ul>
-<h3 id="section-11">Data Retention</h3>
-<h4>Long (5 years - Chosen)</h4>
-<p><strong>Pros</strong>: Complete history, better analytics
-<strong>Cons</strong>: High storage cost, slower queries</p>
-<p><strong>Decision</strong>: Tiered storage</p>
-<ul>
-<li>Hot: 0-30 days (NVMe SSD)</li>
-<li>Warm: 30-365 days (SATA SSD)</li>
-<li>Cold: &gt;365 days (S3 Glacier)</li>
-</ul>
-<h2 id="section-12">Consistency vs Availability</h2>
-<h3 id="section-13">CP vs AP (CAP Theorem)</h3>
-<h4>Strong Consistency (User data)</h4>
-<ul>
-<li>User authentication</li>
-<li>Privacy settings</li>
-<li>Friend relationships</li>
-</ul>
-<h4>Eventual Consistency (Feed data)</h4>
-<ul>
-<li>Feed delivery (5-10s lag acceptable)</li>
-<li>Reaction counts</li>
-<li>Comment counts</li>
-</ul>
-<p><strong>Decision</strong>: Hybrid based on criticality</p>
-<ul>
-<li>Strong for critical operations</li>
-<li>Eventual for feeds and metrics</li>
-</ul>
-<p>This analysis provides the foundation for making informed architectural decisions for Facebook&#39;s newsfeed system.</p>
+
+
 
       </article>
 
@@ -231,24 +363,36 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Core Decisions</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Feed Ranking: Chronological vs Algorithmic</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Fan-out: Push vs Pull vs Hybrid</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Database: SQL vs NoSQL</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Caching: Aggressive vs Conservative</a>
-<a href="#section-5" class="toc-link toc-link--sub">5. Real-time Updates: WebSocket vs Polling</a>
-<a href="#section-6" class="toc-link ">Alternative Architectures</a>
-<a href="#section-7" class="toc-link toc-link--sub">Monolith vs Microservices</a>
-<a href="#section-8" class="toc-link toc-link--sub">Self-Hosted vs Cloud</a>
-<a href="#section-9" class="toc-link ">Performance vs Cost</a>
-<a href="#section-10" class="toc-link toc-link--sub">Replication Factor</a>
-<a href="#section-11" class="toc-link toc-link--sub">Data Retention</a>
-<a href="#section-12" class="toc-link ">Consistency vs Availability</a>
-<a href="#section-13" class="toc-link toc-link--sub">CP vs AP (CAP Theorem)</a>
+        <a href="#section-0" class="toc-link ">Summary</a>
+<a href="#section-1" class="toc-link ">1. Feed Ordering: Chronological vs Ranked</a>
+<a href="#section-2" class="toc-link ">2. Fan-out: Push vs Pull vs Hybrid</a>
+<a href="#section-3" class="toc-link ">3. Database Choices</a>
+<a href="#section-4" class="toc-link ">4. Caching: Aggressive vs Conservative</a>
+<a href="#section-5" class="toc-link ">5. Real-time Updates</a>
+<a href="#section-6" class="toc-link ">6. Architecture Style</a>
+<a href="#section-7" class="toc-link ">7. Replication and Durability</a>
+<a href="#section-8" class="toc-link ">8. Consistency vs Availability</a>
+<a href="#section-9" class="toc-link ">9. Data Retention</a>
+<a href="#section-10" class="toc-link ">Alternatives Worth Mentioning</a>
+<a href="#section-11" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

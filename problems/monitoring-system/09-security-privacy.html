@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Monitoring System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,93 +100,280 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Metrics Monitoring System - Security and Privacy</h1>
-<h2 id="section-0">Authentication and Authorization</h2>
-<h3 id="section-1">Authentication</h3>
+        <h2 id="section-0">Why Monitoring Data Is Sensitive</h2>
+<p>It is tempting to treat metrics as harmless numbers, but a monitoring system is a high-value target:</p>
+<table>
+<thead>
+<tr>
+<th>Asset</th>
+<th>Why an attacker wants it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Metric labels and names</td>
+<td>Reveal internal service names, hostnames, IPs, versions — a map of the infrastructure</td>
+</tr>
+<tr>
+<td>Business metrics</td>
+<td>Revenue per minute, signups, order volume — material non-public information</td>
+</tr>
+<tr>
+<td>Scrape credentials</td>
+<td>Tokens that the scraper uses to reach every service</td>
+</tr>
+<tr>
+<td>Alert routing config</td>
+<td>Webhook URLs and paging keys that can be abused or silenced</td>
+</tr>
+<tr>
+<td>Write access</td>
+<td>Ability to inject fake data to hide an attack or trigger false pages</td>
+</tr>
+<tr>
+<td>Silence/rule access</td>
+<td>Ability to mute alerts during an intrusion</td>
+</tr>
+</tbody></table>
+<p>The last two are often overlooked: <strong>an attacker who can silence alerts can operate unnoticed.</strong></p>
+<h2 id="section-1">Authentication</h2>
+<h3 id="section-2">Users (UI and API)</h3>
 <ul>
-<li>API key authentication</li>
-<li>OAuth 2.0 / OIDC</li>
-<li>Service account tokens</li>
-<li>Mutual TLS for scrapers</li>
-<li>Session management</li>
+<li>Single sign-on with <strong>OIDC / SAML</strong> against the corporate identity provider, with MFA enforced by the IdP.</li>
+<li>Short-lived sessions (e.g. 8–12 hours) and refresh tokens tied to the device.</li>
 </ul>
-<h3 id="section-2">Authorization</h3>
+<h3 id="section-3">Machines</h3>
+<table>
+<thead>
+<tr>
+<th>Caller</th>
+<th>Mechanism</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Agents and scrapers writing data</td>
+<td>Mutual TLS with workload certificates, or scoped API keys</td>
+</tr>
+<tr>
+<td>Scrapers reading service <code>/metrics</code> endpoints</td>
+<td>mTLS or bearer tokens from a secrets manager, rotated automatically</td>
+</tr>
+<tr>
+<td>CI pipelines managing rules/dashboards</td>
+<td>Scoped service account tokens with expiry</td>
+</tr>
+<tr>
+<td>Internal components (distributor ↔ ingester)</td>
+<td>mTLS with certificate-based identity</td>
+</tr>
+</tbody></table>
+<h3 id="section-4">API Key Design</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;key_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;mk_01HV...&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;tenant&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;team-payments&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;scopes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;metrics:write&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;created_by&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;alice&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;expires_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-04-01T00:00:00Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;last_used_at&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:00Z&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre></div><ul>
+<li>Store only a hash of the key secret. Show the secret once, at creation.</li>
+<li>Scope keys narrowly: a write-only key for agents cannot read dashboards.</li>
+<li>Alert on keys unused for 90 days and revoke them automatically.</li>
+</ul>
+<h2 id="section-5">Authorization</h2>
+<h3 id="section-6">Role-Based Access Control</h3>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Read metrics</th>
+<th>Write metrics</th>
+<th>Edit dashboards</th>
+<th>Edit rules / silences</th>
+<th>Manage tenant</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Viewer</td>
+<td>✅ own tenant</td>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>Editor</td>
+<td>✅</td>
+<td>❌</td>
+<td>✅</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>On-call</td>
+<td>✅</td>
+<td>❌</td>
+<td>✅</td>
+<td>✅ (silences with expiry)</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>Rule admin</td>
+<td>✅</td>
+<td>❌</td>
+<td>✅</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>Agent</td>
+<td>❌</td>
+<td>✅</td>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>Tenant admin</td>
+<td>✅</td>
+<td>❌</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+</tbody></table>
+<h3 id="section-7">Tenant Isolation</h3>
 <ul>
-<li>Role-based access control (RBAC)</li>
-<li>Resource-level permissions</li>
-<li>Query filtering by tenant</li>
-<li>Dashboard access control</li>
-<li>Alert rule permissions</li>
+<li>Every series is stored with an internal tenant ID that the client cannot set directly. The distributor derives it from the authenticated identity.</li>
+<li>The query layer <strong>injects tenant matchers</strong> into every PromQL query. A user cannot widen the scope by editing the query.</li>
+<li>Cross-tenant queries (e.g. a central SRE team viewing all tenants) require an explicit role and are audit logged.</li>
+<li>Per-tenant limits on ingestion, series, and query concurrency prevent one tenant from causing a denial of service for others.</li>
 </ul>
-<h2 id="section-3">Data Security</h2>
-<h3 id="section-4">Encryption</h3>
+<h3 id="section-8">Label-Based Access</h3>
+<p>Within a tenant, sensitive metric groups (e.g. <code>finance_*</code>) can be restricted with label-based policies:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">policy:</span> <span class="hljs-string">finance-metrics</span>
+<span class="hljs-attr">match:</span> <span class="hljs-string">&#x27;{__name__=~&quot;finance_.*&quot;}&#x27;</span>
+<span class="hljs-attr">allow_groups:</span> [<span class="hljs-string">finance-eng</span>, <span class="hljs-string">executives</span>]</code></pre></div><h2 id="section-9">Data Security</h2>
+<h3 id="section-10">Encryption in Transit</h3>
 <ul>
-<li>TLS 1.3 for data in transit</li>
-<li>Encryption at rest (AES-256)</li>
-<li>Key rotation policies</li>
-<li>Secure key management</li>
-<li>Certificate management</li>
+<li>TLS 1.2+ (prefer 1.3) on every external endpoint: ingestion, query, UI.</li>
+<li>mTLS between internal components so a compromised host on the network cannot impersonate an ingester.</li>
+<li>Certificates issued by an internal CA with automatic rotation (e.g. every 30 days).</li>
 </ul>
-<h3 id="section-5">Network Security</h3>
+<h3 id="section-11">Encryption at Rest</h3>
 <ul>
-<li>VPC isolation</li>
-<li>Security groups</li>
-<li>Private endpoints</li>
-<li>Firewall rules</li>
-<li>DDoS protection</li>
+<li>Object storage buckets for long-term blocks use server-side encryption with KMS-managed keys.</li>
+<li>Ingester WAL and local disks use volume encryption.</li>
+<li>Per-tenant keys are an option for regulated tenants. Deleting a tenant&#39;s key makes its historical blocks unreadable (crypto-shredding).</li>
+<li>Buckets block public access and allow only the monitoring service&#39;s roles.</li>
 </ul>
-<h2 id="section-6">Metric Privacy</h2>
-<h3 id="section-7">Sensitive Data</h3>
+<h3 id="section-12">Secrets in Configuration</h3>
 <ul>
-<li>No PII in metric labels</li>
-<li>Sanitize metric values</li>
-<li>Redact sensitive labels</li>
-<li>Audit logging</li>
-<li>Data retention policies</li>
+<li>Scrape credentials, webhook URLs, and paging keys live in a secrets manager and are referenced by name, never embedded in rule or dashboard JSON.</li>
+<li>The UI masks secret fields, and export APIs exclude them.</li>
 </ul>
-<h3 id="section-8">Multi-tenancy</h3>
+<h2 id="section-13">Metric Privacy</h2>
+<h3 id="section-14">Keep PII Out of Labels</h3>
+<p>Labels become indexed, long-lived, and visible to everyone with read access to the tenant. Never put these in labels:</p>
+<table>
+<thead>
+<tr>
+<th>❌ Avoid</th>
+<th>✅ Instead</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>user_id</code>, <code>email</code>, <code>phone</code></td>
+<td>Aggregate counts; use traces or logs (with access controls) for per-user debugging</td>
+</tr>
+<tr>
+<td>Full URLs with query strings</td>
+<td>Route templates: <code>/users/:id</code></td>
+</tr>
+<tr>
+<td>Client IP addresses</td>
+<td>Region or ASN</td>
+</tr>
+<tr>
+<td>Free-text error messages</td>
+<td>Error codes or classes</td>
+</tr>
+</tbody></table>
+<p>This also prevents cardinality explosions, so privacy and scalability point in the same direction.</p>
+<h3 id="section-15">Automated Enforcement</h3>
 <ul>
-<li>Tenant isolation</li>
-<li>Query filtering</li>
-<li>Separate namespaces</li>
-<li>Resource quotas</li>
-<li>Cost allocation</li>
+<li><strong>Ingestion-time scanning</strong>: The distributor rejects or redacts label values matching PII patterns (emails, card numbers, IPv4/IPv6) according to per-tenant policy.</li>
+<li><strong>Relabeling at the scraper</strong>: Drop known-sensitive labels before data leaves the host.</li>
+<li><strong>Periodic audits</strong>: A job samples label values across tenants and reports suspected PII to owners.</li>
 </ul>
-<h2 id="section-9">Compliance</h2>
-<h3 id="section-10">Audit Logging</h3>
+<h3 id="section-16">Retention and Deletion</h3>
 <ul>
-<li>API access logs</li>
-<li>Configuration changes</li>
-<li>Alert modifications</li>
-<li>Query history</li>
-<li>Authentication events</li>
+<li>Default retention: 15 days raw, 1 year downsampled, matching the storage design.</li>
+<li>Tenants can set shorter retention for sensitive metrics.</li>
+<li>A <strong>deletion API</strong> marks series for removal by matcher. The compactor physically removes them from blocks on the next compaction cycle, and the UI hides them immediately through tombstones.</li>
 </ul>
-<h3 id="section-11">Data Retention</h3>
+<h2 id="section-17">Integrity: Protecting Against Fake Data and Muted Alerts</h2>
 <ul>
-<li>Configurable retention</li>
-<li>Automatic deletion</li>
-<li>Backup policies</li>
-<li>Compliance reports</li>
-<li>Data export</li>
+<li><strong>Write isolation</strong>: Agents can write only to their own tenant and, optionally, only with specific <code>job</code> or <code>cluster</code> labels bound to their certificate.</li>
+<li><strong>Out-of-order rejection</strong> makes it harder to rewrite history for an existing series.</li>
+<li><strong>Silence governance</strong>: Every silence requires an author, comment, and end time. Silences longer than 24 hours on critical alerts require a second approver.</li>
+<li><strong>Rule changes via GitOps</strong>: Alert rules live in version control and are applied by CI, so every change is reviewed and reversible.</li>
+<li><strong>Dead man&#39;s switch</strong>: A heartbeat alert that always fires, received by an external service. If it stops, someone has disabled alerting or the system is down.</li>
 </ul>
-<h2 id="section-12">Security Best Practices</h2>
-<h3 id="section-13">Infrastructure</h3>
+<h2 id="section-18">Audit Logging</h2>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Fields</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Authentication (success/failure)</td>
+<td>user, method, IP, timestamp</td>
+</tr>
+<tr>
+<td>Query execution</td>
+<td>user, tenant, query text, series touched, duration</td>
+</tr>
+<tr>
+<td>Rule / silence / dashboard change</td>
+<td>user, before/after diff</td>
+</tr>
+<tr>
+<td>API key create/revoke</td>
+<td>creator, scopes, expiry</td>
+</tr>
+<tr>
+<td>Cross-tenant access</td>
+<td>user, tenants accessed, justification</td>
+</tr>
+</tbody></table>
 <ul>
-<li>Regular security updates</li>
-<li>Vulnerability scanning</li>
-<li>Penetration testing</li>
-<li>Incident response plan</li>
-<li>Security monitoring</li>
+<li>Audit logs go to a separate, append-only store that monitoring administrators cannot modify.</li>
+<li>Alert on suspicious patterns: a new silence on a critical alert at 3 a.m., bulk metadata enumeration, or a burst of failed logins.</li>
 </ul>
-<h3 id="section-14">Application</h3>
+<h2 id="section-19">Network Security</h2>
 <ul>
-<li>Input validation</li>
-<li>Rate limiting</li>
-<li>Query timeouts</li>
-<li>Resource limits</li>
-<li>Error handling</li>
+<li>Ingestion and query endpoints are private by default, reachable from internal networks or through private endpoints. They are not exposed to the internet.</li>
+<li>The UI sits behind the SSO proxy.</li>
+<li>Internal component ports (ingester gRPC, gossip) accept traffic only from the monitoring cluster&#39;s security group.</li>
+<li>Rate limiting and request-size limits at the gateway protect against abusive or malformed traffic.</li>
 </ul>
-<p>This security approach ensures monitoring data is protected while maintaining compliance.</p>
+<h2 id="section-20">Compliance Considerations</h2>
+<ul>
+<li><strong>SOC 2 / ISO 27001</strong>: Access reviews every quarter, audit log retention, change management via GitOps.</li>
+<li><strong>GDPR / CCPA</strong>: Personal data should not be in metrics at all. If it slips in, the deletion API and retention limits provide the remedy.</li>
+<li><strong>Financial data</strong>: Business-sensitive metrics are restricted to specific groups, and access is logged.</li>
+</ul>
+<h2 id="section-21">Interview Talking Points</h2>
+<ul>
+<li>Monitoring data reveals infrastructure and business secrets; treat it as confidential.</li>
+<li>The tenant ID comes from authentication, and the query layer injects tenant matchers. Clients never choose their tenant.</li>
+<li>Keeping PII out of labels is both a privacy and a cardinality win.</li>
+<li>Protect alerting integrity: silences need expiry and approval, rules go through GitOps, and a dead man&#39;s switch detects muted alerting.</li>
+</ul>
+
+
 
       </article>
 
@@ -185,25 +387,46 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Authentication and Authorization</a>
-<a href="#section-1" class="toc-link toc-link--sub">Authentication</a>
-<a href="#section-2" class="toc-link toc-link--sub">Authorization</a>
-<a href="#section-3" class="toc-link ">Data Security</a>
-<a href="#section-4" class="toc-link toc-link--sub">Encryption</a>
-<a href="#section-5" class="toc-link toc-link--sub">Network Security</a>
-<a href="#section-6" class="toc-link ">Metric Privacy</a>
-<a href="#section-7" class="toc-link toc-link--sub">Sensitive Data</a>
-<a href="#section-8" class="toc-link toc-link--sub">Multi-tenancy</a>
-<a href="#section-9" class="toc-link ">Compliance</a>
-<a href="#section-10" class="toc-link toc-link--sub">Audit Logging</a>
-<a href="#section-11" class="toc-link toc-link--sub">Data Retention</a>
-<a href="#section-12" class="toc-link ">Security Best Practices</a>
-<a href="#section-13" class="toc-link toc-link--sub">Infrastructure</a>
-<a href="#section-14" class="toc-link toc-link--sub">Application</a>
+        <a href="#section-0" class="toc-link ">Why Monitoring Data Is Sensitive</a>
+<a href="#section-1" class="toc-link ">Authentication</a>
+<a href="#section-2" class="toc-link toc-link--sub">Users (UI and API)</a>
+<a href="#section-3" class="toc-link toc-link--sub">Machines</a>
+<a href="#section-4" class="toc-link toc-link--sub">API Key Design</a>
+<a href="#section-5" class="toc-link ">Authorization</a>
+<a href="#section-6" class="toc-link toc-link--sub">Role-Based Access Control</a>
+<a href="#section-7" class="toc-link toc-link--sub">Tenant Isolation</a>
+<a href="#section-8" class="toc-link toc-link--sub">Label-Based Access</a>
+<a href="#section-9" class="toc-link ">Data Security</a>
+<a href="#section-10" class="toc-link toc-link--sub">Encryption in Transit</a>
+<a href="#section-11" class="toc-link toc-link--sub">Encryption at Rest</a>
+<a href="#section-12" class="toc-link toc-link--sub">Secrets in Configuration</a>
+<a href="#section-13" class="toc-link ">Metric Privacy</a>
+<a href="#section-14" class="toc-link toc-link--sub">Keep PII Out of Labels</a>
+<a href="#section-15" class="toc-link toc-link--sub">Automated Enforcement</a>
+<a href="#section-16" class="toc-link toc-link--sub">Retention and Deletion</a>
+<a href="#section-17" class="toc-link ">Integrity: Protecting Against Fake Data and Muted Alerts</a>
+<a href="#section-18" class="toc-link ">Audit Logging</a>
+<a href="#section-19" class="toc-link ">Network Security</a>
+<a href="#section-20" class="toc-link ">Compliance Considerations</a>
+<a href="#section-21" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -1,0 +1,136 @@
+{
+  "slug": "fundamentals-ai-ml-system-design",
+  "title": "ML Systems: Recommendations, Feature Stores & Model Serving",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "section": "",
+      "q": "What is training–serving skew?",
+      "options": [
+        "Training on GPUs and serving on CPUs",
+        "Features computed differently offline and online, so the model sees different inputs in production",
+        "Serving a model older than the training data",
+        "Having more training than serving traffic"
+      ],
+      "answer": 1,
+      "explain": "One feature definition (a feature store) used by both paths prevents it."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "",
+      "q": "What does a point-in-time join prevent?",
+      "options": [
+        "Duplicate events",
+        "Leaking future feature values into training examples",
+        "Slow queries",
+        "Model drift"
+      ],
+      "answer": 1,
+      "explain": "Each training example must see feature values as they were at event time; otherwise offline metrics are inflated."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "",
+      "q": "Why do recommenders use a multi-stage funnel?",
+      "options": [
+        "To use more GPUs",
+        "Scoring every item with a heavy model per request is too slow, so cheap stages narrow candidates first",
+        "To avoid feature stores",
+        "Because ANN cannot return more than 20 items"
+      ],
+      "answer": 1,
+      "explain": "Candidate generation, light ranking, heavy ranking and re-ranking keep latency within ~100 ms."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "",
+      "q": "Which deployment order is safest for a new ranking model?",
+      "options": [
+        "Full rollout, then A/B test",
+        "Shadow → canary → A/B test → full rollout",
+        "Canary → shadow → full rollout",
+        "Offline metrics only"
+      ],
+      "answer": 1,
+      "explain": "Shadow catches errors without user impact; canary limits blast radius; A/B measures business impact."
+    },
+    {
+      "id": "q5",
+      "type": "mcq",
+      "section": "",
+      "q": "Which inference mode suits nightly churn scores for every customer?",
+      "options": [
+        "Online",
+        "Batch",
+        "Streaming",
+        "None"
+      ],
+      "answer": 1,
+      "explain": "Precompute with batch inference and serve from storage; reserve online inference for request-dependent decisions."
+    },
+    {
+      "id": "q6",
+      "type": "multi",
+      "section": "",
+      "q": "Which are good cold-start strategies for new users?",
+      "options": [
+        "Popular or trending items",
+        "Content-based features from onboarding choices",
+        "Exploration traffic to learn preferences",
+        "Refusing to show recommendations until 100 interactions"
+      ],
+      "answers": [
+        0,
+        1,
+        2
+      ],
+      "explain": "Popularity, content features and explore/exploit bootstrap new users; waiting for data loses them."
+    },
+    {
+      "id": "q7",
+      "type": "numeric",
+      "section": "",
+      "q": "Online features: 100M users × 200 features × 8 bytes each. Roughly how many GB is that (1 GB = 1e9 bytes)?",
+      "answer": 160,
+      "tolerance": 0.05,
+      "unit": "GB",
+      "explain": "1e8 × 200 × 8 = 1.6e11 bytes ≈ 160 GB, which fits a replicated in-memory or SSD-backed key-value cluster."
+    },
+    {
+      "id": "q8",
+      "type": "numeric",
+      "section": "",
+      "q": "Heavy ranking scores 200 candidates per request at 20,000 requests/s. How many candidate scores per second is that?",
+      "answer": 4000000,
+      "tolerance": 0.05,
+      "unit": "scores per second",
+      "explain": "20,000 × 200 = 4M scores/s, which is why the light ranking stage exists and heavy ranking runs on batched model servers."
+    },
+    {
+      "id": "q9",
+      "type": "open",
+      "section": "",
+      "q": "Design the data pipeline that produces training data for a click-through-rate model.",
+      "hints": [
+        "Late labels, deduplication, point-in-time features",
+        "Versioning and privacy"
+      ],
+      "answer": "Log impressions and clicks with unique event IDs to a durable, partitioned event log. Stream or batch jobs deduplicate by event ID, then join clicks to impressions within an attribution window, recording label time separately because clicks and conversions arrive late. Join features from the offline store as of each impression timestamp so no future information leaks in. Down-sample abundant negatives and record the rate so predictions can be recalibrated. Write versioned, columnar training datasets to object storage, and register each trained model with its dataset and feature versions so it can be reproduced. Remove or pseudonymise personal data, honour deletion requests in future datasets, and keep some exploration traffic so the model is not trained only on what it already chose to show."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "",
+      "q": "How would you monitor a production recommendation model?",
+      "hints": [
+        "Service health vs model health",
+        "Drift in inputs and predictions, business metrics, feedback loops"
+      ],
+      "answer": "Monitor service health first: latency per funnel stage against the budget, error rates, timeouts and fallback usage. Then model health: input feature distributions compared with training data to detect drift, missing or stale features from the feature store, and prediction distributions such as average scores and calibration. Track business outcomes like click-through, watch time and conversion per segment, with alerts for sudden drops after deploys. Watch diversity and coverage to catch feedback loops narrowing what users see, and keep a small exploration slice for unbiased data. Compare online metrics with offline evaluation to catch training-serving skew, and keep automatic rollback to the previous model when guardrail metrics breach thresholds."
+    }
+  ]
+}

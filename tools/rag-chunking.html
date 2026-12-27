@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAG Chunking Playground | Learn System Design</title>
+  <meta name="description" content="Compare fixed, sentence, heading-aware and recursive chunking on real text, see overlap and keyword retrieval in action, and size the vector storage for a whole corpus.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="RAG Chunking Playground | Learn System Design">
+  <meta property="og:description" content="Compare fixed, sentence, heading-aware and recursive chunking on real text, see overlap and keyword retrieval in action, and size the vector storage for a whole corpus.">
+  <meta property="og:url" content="https://learnsystemdesign.in/tools/rag-chunking.html">
+  <meta property="og:image" content="https://learnsystemdesign.in/images/heroes/fundamentals-estimation.webp">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://learnsystemdesign.in/tools/rag-chunking.html">
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/markdown.css">
+  <link rel="stylesheet" href="/css/generated-page.css">
+  <link rel="stylesheet" href="/css/tools.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+</head>
+<body class="generated-page" data-theme="dark">
+  <!-- Nav -->
+  <nav class="gen-nav" id="gen-nav">
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
+    <div class="gen-nav-center">
+      <span class="gen-nav-problem">RAG chunking playground</span>
+    </div>
+    <div class="gen-nav-actions" data-search-slot></div>
+  </nav>
+
+  <main class="tools-layout" id="main">
+    <nav class="gen-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/tools/">Tools</a> › RAG chunking</nav>
+    <p class="t-eyebrow"><span class="ai-chip">AI track</span> Playground</p>
+    <h1 class="tools-title">RAG chunking playground</h1>
+    <p class="tools-lede">Retrieval quality starts with how documents are split. Try four chunking strategies on a sample handbook or your own text, watch where the boundaries and overlaps fall, then search it the way a keyword retriever would. Token counts are estimated as characters ÷ 4. Nothing you paste leaves this browser. Background: the <a href="/fundamentals/rag-and-vector-search.html">RAG and vector search guide</a>.</p>
+
+    <section class="t-panel rag-controls" aria-labelledby="rag-controls-title">
+      <h2 id="rag-controls-title" class="visually-hidden">Chunking settings</h2>
+      <div class="rag-strategy">
+        <p class="t-eyebrow" id="rag-strategy-label">Strategy</p>
+        <div class="est-presets" role="radiogroup" aria-labelledby="rag-strategy-label" id="rag-strategy">
+          <button type="button" role="radio" data-s="fixed" aria-checked="true">Fixed tokens</button>
+          <button type="button" role="radio" data-s="sentence" aria-checked="false">Sentences</button>
+          <button type="button" role="radio" data-s="heading" aria-checked="false">Heading-aware</button>
+          <button type="button" role="radio" data-s="recursive" aria-checked="false">Recursive</button>
+        </div>
+        <p class="t-hint rag-strategy-desc" id="rag-strategy-desc"></p>
+      </div>
+      <div class="rag-sliders">
+        <div class="t-field rag-slider">
+          <label for="rag-size">Chunk size <output id="rag-size-out" for="rag-size">80</output> tokens</label>
+          <input type="range" id="rag-size" min="40" max="600" step="10" value="80">
+        </div>
+        <div class="t-field rag-slider">
+          <label for="rag-overlap">Overlap <output id="rag-overlap-out" for="rag-overlap">15</output> tokens</label>
+          <input type="range" id="rag-overlap" min="0" max="200" step="5" value="15">
+        </div>
+      </div>
+      <details class="rag-doc">
+        <summary>Edit the document</summary>
+        <label for="rag-text" class="visually-hidden">Document text</label>
+        <textarea class="t-textarea" id="rag-text" spellcheck="false"># Northwind Robotics employee handbook: time off and travel
+
+This handbook covers paid time off, public holidays, parental leave and business travel for employees in all offices. It was last reviewed by the People team in January.
+
+## Paid time off
+
+Full-time employees earn 25 days of paid time off per year, accrued monthly from the first day of employment. Part-time employees earn time off in proportion to their contracted hours.
+
+Request time off in the HR portal at least two weeks in advance for absences longer than three days. Your manager approves or declines within five working days. During the product launch freeze in November, only emergency requests are approved.
+
+## Carrying over unused days
+
+You can carry up to 5 unused days into the next calendar year. Carried-over days must be used by March 31, after which they expire. Days above the carry-over limit are not paid out, except where local law requires it.
+
+Employees in the Berlin office follow the German statutory minimum instead, which allows carry-over until March 31 only when illness or operational needs prevented you from taking the leave.
+
+## Public holidays
+
+Each office observes the public holidays of its country. The holiday calendar for every office is published in the HR portal each December. If you work on a public holiday at your manager&#x27;s request, you receive a replacement day within three months.
+
+## Parental leave
+
+Primary caregivers receive 20 weeks of fully paid leave and secondary caregivers receive 8 weeks, available within the first year after a birth or adoption. Leave can be taken in up to three blocks. Tell your manager and the People team at least 8 weeks before your planned start date.
+
+## Business travel
+
+Book all flights and hotels through the travel desk. Economy class is the default for flights under 6 hours; premium economy is allowed for longer flights. Hotel stays are capped at the nightly limit for each city, listed on the travel page.
+
+### Meals and daily allowance
+
+While travelling you can claim up to 60 euros per day for meals. Alcohol is not reimbursed. Keep itemised receipts for anything above 25 euros.
+
+### Submitting expenses
+
+Submit expense reports within 30 days of returning from a trip. Reports older than 90 days are rejected unless your director approves an exception. Reimbursements are paid with the next monthly payroll.
+</textarea>
+        <div class="t-btn-row"><button type="button" class="t-btn t-btn--ghost" id="rag-reset">Restore the sample handbook</button></div>
+      </details>
+    </section>
+
+    <div class="rag-stats" id="rag-stats" aria-live="polite"></div>
+
+    <div class="rag-grid">
+      <section class="t-panel rag-docview" aria-labelledby="rag-docview-title">
+        <div class="rag-head"><h2 id="rag-docview-title">Document, split into chunks</h2>
+          <ul class="rag-key" aria-label="Legend"><li><span class="k k-a"></span>chunk</li><li><span class="k k-b"></span>next chunk</li><li><span class="k k-o"></span>overlap (stored twice)</li><li><span class="k k-hit"></span>matches your query</li></ul>
+        </div>
+        <div class="rag-text-view" id="rag-view"></div>
+      </section>
+      <section class="t-panel rag-chunks" aria-labelledby="rag-chunks-title">
+        <div class="rag-head"><h2 id="rag-chunks-title">Chunks</h2></div>
+        <ol class="rag-list" id="rag-list"></ol>
+      </section>
+    </div>
+
+    <section class="t-panel rag-search" aria-labelledby="rag-search-title">
+      <h2 id="rag-search-title">Search the chunks</h2>
+      <p class="t-hint rag-search-hint">A toy keyword retriever (BM25-style scoring over the chunks above). Production systems combine this with vector search and a reranker, but the lesson is the same: an answer split across two chunks scores lower in both.</p>
+      <div class="rag-search-row">
+        <label for="rag-q" class="visually-hidden">Query</label>
+        <input class="t-input" type="search" id="rag-q" placeholder="e.g. when do carried over vacation days expire" autocomplete="off">
+      </div>
+      <div class="est-presets rag-examples" role="group" aria-label="Example questions">
+        <button type="button" data-q="when do carried over days expire">When do carried-over days expire?</button>
+        <button type="button" data-q="berlin carry over illness">Berlin carry-over rule</button>
+        <button type="button" data-q="meal allowance receipts alcohol">Meal allowance</button>
+        <button type="button" data-q="expense report deadline rejected">Expense deadline</button>
+      </div>
+      <ol class="rag-results" id="rag-results" aria-live="polite"></ol>
+    </section>
+
+    <section class="rag-corpus" aria-labelledby="rag-corpus-title">
+      <h2 class="tools-title rag-corpus-title" id="rag-corpus-title">Size the whole corpus</h2>
+      <p class="tools-lede">The same chunk size and overlap, applied to every document you would index. Storage is for the raw vectors only; graph indexes such as HNSW add their own links on top.</p>
+      <div class="est-grid">
+        <form class="est-inputs t-panel" id="rag-corpus-form" aria-label="Corpus inputs">
+          <div class="t-row2">
+            <div class="t-field"><label for="rag-docs">Documents</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="rag-docs" min="0" step="any" value="500"><span>million</span></div></div>
+            <div class="t-field"><label for="rag-doctok">Average document</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="rag-doctok" min="0" step="100" value="5000"><span>tok</span></div></div>
+          </div>
+          <div class="t-row2">
+            <div class="t-field"><label for="rag-csize">Chunk size</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="rag-csize" min="10" step="10" value="500"><span>tok</span></div></div>
+            <div class="t-field"><label for="rag-coverlap">Overlap</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="rag-coverlap" min="0" step="5" value="50"><span>tok</span></div></div>
+          </div>
+          <div class="t-row2">
+            <div class="t-field"><label for="rag-dims">Embedding dimensions</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="rag-dims" min="1" step="1" value="1024"></div></div>
+            <div class="t-field"><label for="rag-pq">PQ code size</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="rag-pq" min="1" step="8" value="128"><span>B</span></div></div>
+          </div>
+          <div class="t-field"><label for="rag-churn">Documents changing per day</label><div class="t-input-unit"><input class="t-input" type="number" inputmode="decimal" id="rag-churn" min="0" max="100" step="0.5" value="2"><span>%</span></div></div>
+          <div class="t-btn-row"><button type="button" class="t-btn" id="rag-link">Use the playground's chunk size and overlap</button></div>
+        </form>
+        <div class="worksheet">
+          <div class="worksheet-head"><h2>Corpus worksheet</h2></div>
+          <div id="rag-sheet"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+  <script src="/js/tools/rag-chunking.js"></script>
+  <!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

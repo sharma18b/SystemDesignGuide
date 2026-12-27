@@ -1,0 +1,149 @@
+{
+ "slug": "messaging-system",
+ "title": "Design a Distributed Messaging System",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "At what granularity does a log-based messaging system like this one guarantee message ordering?",
+   "options": [
+    "Across the whole cluster",
+    "Across all partitions of a topic",
+    "Within a single partition",
+    "No ordering is guaranteed"
+   ],
+   "answer": 2,
+   "explain": "Each partition is an append-only log read sequentially, so ordering holds within a partition only. To keep all events for user_id=123 in order, use the user ID as the partition key so they land in the same partition."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "At the global peak of 10 million messages per second with an average size of 1 KB, what is the ingress bandwidth before replication?",
+   "answer": 10,
+   "tolerance": 0.25,
+   "unit": "GB/s",
+   "explain": "10,000,000 × 1 KB = 10,000,000 KB/s ≈ 10 GB/s. With 3x replication the brokers must also write ~20 GB/s of follower traffic, which is why the cluster runs on ~100 brokers."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The system averages about 3 million messages per second at 1 KB each. Roughly how much new data is written per day, before replication?",
+   "answer": 250,
+   "tolerance": 0.25,
+   "unit": "TB/day",
+   "explain": "3,000,000 × 1 KB × 86,400 s ≈ 259 TB/day (250 billion messages × 1 KB ≈ 250 TB). With 7-day retention and 3x replication this is why the cluster needs petabyte-scale storage."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "A topic has replication factor 3, min.insync.replicas=2 and producers use acks=all. How many brokers holding a partition can fail while the partition still accepts writes without losing acknowledged data?",
+   "options": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ],
+   "answer": 1,
+   "explain": "Writes need at least 2 in-sync replicas. With 3 replicas, losing 1 leaves 2, so writes continue. Losing 2 leaves 1, which is below min.insync.replicas, so the partition rejects writes rather than risk data loss."
+  },
+  {
+   "id": "q5",
+   "type": "multi",
+   "section": "03-architecture",
+   "q": "Which techniques let a single broker sustain around 1 million messages per second? Select all that apply.",
+   "options": [
+    "Zero-copy transfer (sendfile) from page cache to the network socket",
+    "Batching messages on the producer and in fetch requests",
+    "An fsync after every individual message",
+    "Sequential appends to segment files",
+    "Random-access B-tree updates per message"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Sequential appends, OS page cache, batching and zero-copy make the broker I/O-efficient. Durability comes from replication, not per-message fsync, which would cap throughput at disk-sync rates. B-tree updates would turn sequential I/O into random I/O."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "A consumer group has 15 consumers reading a topic with 10 partitions. What happens?",
+   "options": [
+    "All 15 consumers share every partition round-robin",
+    "10 consumers each get one partition and 5 sit idle",
+    "The broker creates 5 extra partitions automatically",
+    "The group fails to start"
+   ],
+   "answer": 1,
+   "explain": "A partition is assigned to at most one consumer in a group, so the partition count caps parallelism. Extra consumers are idle standbys. Plan partition counts for your maximum expected consumer parallelism."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which combination gives exactly-once processing for a read-process-write pipeline inside the messaging system?",
+   "options": [
+    "acks=1 and automatic offset commits",
+    "Idempotent producers plus transactions that commit output messages and consumer offsets together",
+    "At-most-once delivery with retries disabled",
+    "Consumers keep offsets in local memory only"
+   ],
+   "answer": 1,
+   "explain": "Idempotent producers remove duplicates from retries (via producer ID and sequence numbers), and transactions make the output writes and the offset commit atomic. Consumers read with read_committed isolation so they never see aborted writes."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Where does this design store committed consumer group offsets?",
+   "options": [
+    "In each consumer's local disk",
+    "In an internal, log-compacted offsets topic on the brokers",
+    "In a relational database row per message",
+    "Offsets are not stored; consumers always start from the latest message"
+   ],
+   "answer": 1,
+   "explain": "Storing offsets in a compacted internal topic keeps only the latest offset per (group, topic, partition) key, scales with the cluster, and avoids a separate database dependency."
+  },
+  {
+   "id": "q9",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "There are 200,000 consumers, each reading about 10 partitions, and each committed offset entry takes about 100 bytes. How much offset metadata is that?",
+   "answer": 200,
+   "tolerance": 0.25,
+   "unit": "MB",
+   "explain": "200,000 × 10 × 100 bytes = 200,000,000 bytes ≈ 200 MB. Offset metadata is small compared with message data, so it can live in a compacted topic and be cached in memory by group coordinators."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "One partition receives 20x more traffic than the others because a single customer ID dominates the key space. What do you do?",
+   "hints": [
+    "Why does one key map to one partition?",
+    "Can you relax ordering for this key?",
+    "Think about producer-side and consumer-side fixes"
+   ],
+   "answer": "The hot partition exists because the partitioner hashes the key, so every message for that customer lands in one place, and that broker and consumer become the bottleneck. First ask whether the customer really needs strict ordering across all its messages. If ordering only matters per sub-entity, such as per order or per device, change the key to customer_id plus that sub-ID so the load spreads. If ordering truly matters for the whole customer, keep one partition but give it dedicated capacity: move it to a lightly loaded broker, increase consumer processing speed with batching, and isolate that customer on its own topic. Key salting (customer_id plus a random suffix) spreads load but breaks ordering, so only use it when consumers can reorder or do not care. Finally, add per-partition lag and throughput alerts so the next hot key is caught early."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "Product asks for delayed delivery: a message published now should be delivered to consumers only after 30 minutes. How would you add this to a log-based system?",
+   "hints": [
+    "Logs are append-only and read in order",
+    "Consider time buckets",
+    "What happens to precision and ordering?"
+   ],
+   "answer": "A log cannot hide a message in the middle until later, so delayed messages need a separate holding area. One approach is a set of delay topics per time bucket (for example 1, 5, 30 and 60 minutes). The producer writes to the delay topic, and a delay service consumes it, pauses until each message's due time, then republishes to the real topic. Because each bucket has one fixed delay, messages in a bucket become due in the order they arrived, so the service only ever waits on the head of the partition. For arbitrary delays, keep a timer index (for example a time wheel or a sorted set keyed by due time) backed by a durable store, and republish due messages. Explain the trade-offs: delivery is only as precise as the polling interval, ordering is no longer guaranteed relative to non-delayed messages, and republishing adds at-least-once duplicates, so consumers must be idempotent."
+  }
+ ]
+}

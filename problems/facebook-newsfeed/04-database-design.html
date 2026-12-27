@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Facebook Newsfeed</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Database Design</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 4 of 10</span>
         </div>
       </header>
@@ -85,125 +100,282 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Facebook Newsfeed - Database Design</h1>
-<h2 id="section-0">Database Selection Strategy</h2>
+        <h2 id="section-0">Database Selection Strategy</h2>
 <h3 id="section-1">Polyglot Persistence</h3>
-<ul>
-<li><strong>MySQL</strong>: User accounts, relationships (ACID, relational)</li>
-<li><strong>Cassandra</strong>: Posts, feeds, comments (high write, time-series)</li>
-<li><strong>TAO</strong>: Social graph (custom graph database)</li>
-<li><strong>Memcached</strong>: Caching layer (in-memory, fast)</li>
-<li><strong>Haystack</strong>: Photo storage (custom blob store)</li>
-</ul>
+<p>A news feed has four kinds of data with very different access patterns, so no single database fits:</p>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Volume</th>
+<th>Access pattern</th>
+<th>Store</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Users, settings, privacy</td>
+<td>3B accounts</td>
+<td>Point reads, transactional updates</td>
+<td>MySQL (sharded)</td>
+<td>ACID for account and privacy changes</td>
+</tr>
+<tr>
+<td>Posts</td>
+<td>500M/day, ~456 TB text over 5 years</td>
+<td>Write once, read by ID and by author/time</td>
+<td>Cassandra</td>
+<td>High write throughput, time-ordered partitions</td>
+</tr>
+<tr>
+<td>Social graph (friends, follows, likes)</td>
+<td>~400B edges</td>
+<td>&quot;Friends of X&quot;, &quot;did X like Y&quot;</td>
+<td>TAO (graph cache over MySQL)</td>
+<td>Read-optimized edge lists, 99%+ cache hits</td>
+</tr>
+<tr>
+<td>Pre-computed feeds</td>
+<td>2B users × ~500 entries</td>
+<td>Read top N for one user, append</td>
+<td>Cassandra / in-memory feed cache</td>
+<td>One partition per user, cheap appends</td>
+</tr>
+<tr>
+<td>Engagement counters</td>
+<td>Billions of events/day</td>
+<td>Increment, read aggregate</td>
+<td>Counter service over Cassandra + cache</td>
+<td>Write-heavy, approximate reads are fine</td>
+</tr>
+<tr>
+<td>Media</td>
+<td>~570 TB/day compressed</td>
+<td>Blob by key</td>
+<td>Blob storage (Haystack-style) + CDN</td>
+<td>Immutable, served from edge</td>
+</tr>
+</tbody></table>
+<p>The guiding rule: store each object once, by ID, and make the feed a list of IDs. The feed never copies post content.</p>
 <h2 id="section-2">Core Database Schemas</h2>
 <h3 id="section-3">1. User Database (MySQL)</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> users (
-    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    email <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>) <span class="hljs-keyword">UNIQUE</span> <span class="hljs-keyword">NOT NULL</span>,
-    username <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">50</span>) <span class="hljs-keyword">UNIQUE</span>,
-    full_name <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
-    password_hash <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
-    profile_photo_url <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
-    cover_photo_url <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),
-    bio TEXT,
-    location <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">100</span>),
-    birthday <span class="hljs-type">DATE</span>,
-    gender <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
-    verified <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">FALSE</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
-    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW(),
-    INDEX idx_email (email),
-    INDEX idx_username (username)
+    user_id        <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    username       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">64</span>) <span class="hljs-keyword">UNIQUE</span>,
+    display_name   <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">128</span>) <span class="hljs-keyword">NOT NULL</span>,
+    locale         <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">10</span>),
+    created_at     DATETIME <span class="hljs-keyword">NOT NULL</span>,
+    status         ENUM(<span class="hljs-string">&#x27;active&#x27;</span>,<span class="hljs-string">&#x27;deactivated&#x27;</span>,<span class="hljs-string">&#x27;memorialized&#x27;</span>) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;active&#x27;</span>
 );
 
-<span class="hljs-keyword">CREATE TABLE</span> user_stats (
-    user_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    friends_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    followers_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    posts_count <span class="hljs-type">INT</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
-    updated_at <span class="hljs-type">TIMESTAMP</span> <span class="hljs-keyword">DEFAULT</span> NOW()
-);</code></pre></div><h3 id="section-4">2. Post Database (Cassandra)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> posts (
-    post_id <span class="hljs-type">BIGINT</span>,
-    user_id <span class="hljs-type">BIGINT</span>,
-    content <span class="hljs-type">TEXT</span>,
-    post_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
-    privacy <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
-    created_at <span class="hljs-type">TIMESTAMP</span>,
-    updated_at <span class="hljs-type">TIMESTAMP</span>,
-    location_id <span class="hljs-type">BIGINT</span>,
-    media_urls LIST&lt;<span class="hljs-type">TEXT</span>&gt;,
-    tagged_users <span class="hljs-keyword">SET</span>&lt;<span class="hljs-type">BIGINT</span>&gt;,
-    reactions_count <span class="hljs-type">INT</span>,
-    comments_count <span class="hljs-type">INT</span>,
-    shares_count <span class="hljs-type">INT</span>,
-    <span class="hljs-keyword">PRIMARY KEY</span> (post_id)
+<span class="hljs-keyword">CREATE TABLE</span> privacy_settings (
+    user_id          <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    default_audience ENUM(<span class="hljs-string">&#x27;public&#x27;</span>,<span class="hljs-string">&#x27;friends&#x27;</span>,<span class="hljs-string">&#x27;friends_except&#x27;</span>,<span class="hljs-string">&#x27;only_me&#x27;</span>,<span class="hljs-string">&#x27;custom&#x27;</span>),
+    allow_tagging    <span class="hljs-type">BOOLEAN</span> <span class="hljs-keyword">DEFAULT</span> <span class="hljs-literal">TRUE</span>,
+    updated_at       DATETIME <span class="hljs-keyword">NOT NULL</span>
 );
 
-<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> user_feed (
-    user_id <span class="hljs-type">BIGINT</span>,
-    post_id <span class="hljs-type">BIGINT</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span>,
-    author_id <span class="hljs-type">BIGINT</span>,
-    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, created_at, post_id)
-) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (created_at <span class="hljs-keyword">DESC</span>, post_id <span class="hljs-keyword">DESC</span>);</code></pre></div><h3 id="section-5">3. Social Graph (TAO)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Objects:
-- <span class="hljs-keyword">User</span>
-<span class="hljs-title">- Post</span>
-- Comment
-- Page
-- <span class="hljs-keyword">Group</span>
+<span class="hljs-keyword">CREATE TABLE</span> audience_lists (           <span class="hljs-comment">-- &quot;Close friends&quot;, &quot;Friends except coworkers&quot;</span>
+    list_id    <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    owner_id   <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">NOT NULL</span>,
+    name       <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">64</span>),
+    INDEX (owner_id)
+);</code></pre></div><p>Users are sharded by <code>user_id</code> into thousands of logical shards mapped onto fewer physical MySQL hosts, so shards can move without resharding.</p>
+<h3 id="section-4">2. Post Database (Cassandra)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Canonical post, read by ID (feed hydration)</span>
+<span class="hljs-keyword">CREATE TABLE</span> posts (
+    post_id      <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,     <span class="hljs-comment">-- Snowflake-style: time-ordered</span>
+    author_id    <span class="hljs-type">BIGINT</span>,
+    created_at   <span class="hljs-type">TIMESTAMP</span>,
+    audience     TEXT,                   <span class="hljs-comment">-- public | friends | list:&lt;id&gt; | custom</span>
+    text         TEXT,
+    media_ids    LIST<span class="hljs-operator">&lt;</span><span class="hljs-type">BIGINT</span><span class="hljs-operator">&gt;</span>,
+    link_preview FROZEN<span class="hljs-operator">&lt;</span>link_meta<span class="hljs-operator">&gt;</span>,
+    edited_at    <span class="hljs-type">TIMESTAMP</span>,
+    deleted      <span class="hljs-type">BOOLEAN</span>
+);
 
-<span class="hljs-title">Associations</span>:
-- FRIEND (<span class="hljs-keyword">User</span> <span class="hljs-title">→ User</span>)
-- LIKE (<span class="hljs-keyword">User</span> <span class="hljs-title">→ Page</span>)
-- MEMBER (<span class="hljs-keyword">User</span> <span class="hljs-title">→ Group</span>)
-- AUTHOR (<span class="hljs-keyword">User</span> <span class="hljs-title">→ Post</span>)
-- COMMENT (<span class="hljs-keyword">User</span> <span class="hljs-title">→ Post</span>)
+<span class="hljs-comment">-- Author timeline, read when viewing a profile or pulling celebrity posts</span>
+<span class="hljs-keyword">CREATE TABLE</span> posts_by_author (
+    author_id  <span class="hljs-type">BIGINT</span>,
+    bucket     <span class="hljs-type">INT</span>,                       <span class="hljs-comment">-- yyyymm, keeps partitions bounded</span>
+    post_id    <span class="hljs-type">BIGINT</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> ((author_id, bucket), post_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (post_id <span class="hljs-keyword">DESC</span>);</code></pre></div><p>Time-ordered post IDs mean &quot;newest first&quot; is a simple clustering order, and the ID alone tells you roughly when a post was created.</p>
+<h3 id="section-5">3. Social Graph (TAO)</h3>
+<p>TAO models everything as <strong>objects</strong> and typed <strong>associations</strong>:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Objects:       user:123, post:987, page:55
+Associations:  (user:123) -[FRIEND]-&gt;   (user:456)   time=..., data={}
+               (user:123) -[AUTHORED]-&gt; (post:987)
+               (user:456) -[LIKED]-&gt;    (post:987)
+               (user:789) -[FOLLOWS]-&gt;  (page:55)
 
-Queries:
-assoc_get(user_id, FRIEND) → List of friends
-assoc_count(user_id, FRIEND) → Friend count
-assoc_get(post_id, COMMENT) → List of comments</code></pre></div><h3 id="section-6">4. Engagement Database (Cassandra)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-cql"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> reactions (
-    post_id <span class="hljs-type">BIGINT</span>,
-    user_id <span class="hljs-type">BIGINT</span>,
-    reaction_type <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">20</span>),
+Queries:  assoc_range(user:123, FRIEND, offset, limit)  → friend list, newest first
+          assoc_count(post:987, LIKED)                  → like count
+          assoc_get(user:456, LIKED, [post:987])        → did 456 like 987?</code></pre></div><p>Storage is MySQL, sharded by the source object&#39;s ID, fronted by a two-tier cache (follower caches in each region, leader caches per shard). Reads hit cache more than 99% of the time; writes go through the leader so caches are invalidated in order.</p>
+<h3 id="section-6">4. Feed Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> feed_items (
+    user_id     <span class="hljs-type">BIGINT</span>,
+    post_id     <span class="hljs-type">BIGINT</span>,
+    author_id   <span class="hljs-type">BIGINT</span>,
+    source      TINYINT,          <span class="hljs-comment">-- friend, page, group, suggested</span>
+    inserted_at <span class="hljs-type">TIMESTAMP</span>,
+    <span class="hljs-keyword">PRIMARY KEY</span> (user_id, post_id)
+) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (post_id <span class="hljs-keyword">DESC</span>)
+  <span class="hljs-keyword">AND</span> default_time_to_live <span class="hljs-operator">=</span> <span class="hljs-number">2592000</span>;   <span class="hljs-comment">-- 30 days</span></code></pre></div><ul>
+<li>Each user&#39;s partition holds at most ~500 candidate entries; older ones are trimmed, since nobody scrolls that far and older content can be pulled on demand.</li>
+<li>Only IDs are stored: ~24 bytes per entry × 500 × 2B users ≈ 24 TB, which fits comfortably in a replicated cluster plus a hot in-memory tier for active users.</li>
+<li><strong>Celebrity posts are not written here.</strong> Authors above ~10K friends/followers are pulled at read time (hybrid fan-out).</li>
+</ul>
+<h3 id="section-7">5. Engagement</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> reactions (
+    post_id    <span class="hljs-type">BIGINT</span>,
+    user_id    <span class="hljs-type">BIGINT</span>,
+    type       TINYINT,               <span class="hljs-comment">-- like, love, haha, wow, sad, angry</span>
     created_at <span class="hljs-type">TIMESTAMP</span>,
     <span class="hljs-keyword">PRIMARY KEY</span> (post_id, user_id)
 );
 
-<span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">TABLE</span> comments (
-    comment_id <span class="hljs-type">BIGINT</span>,
-    post_id <span class="hljs-type">BIGINT</span>,
-    user_id <span class="hljs-type">BIGINT</span>,
-    <span class="hljs-type">text</span> <span class="hljs-type">TEXT</span>,
-    parent_comment_id <span class="hljs-type">BIGINT</span>,
-    created_at <span class="hljs-type">TIMESTAMP</span>,
-    reactions_count <span class="hljs-type">INT</span>,
-    <span class="hljs-keyword">PRIMARY KEY</span> (post_id, created_at, comment_id)
-) <span class="hljs-keyword">WITH</span> CLUSTERING <span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (created_at <span class="hljs-keyword">DESC</span>);</code></pre></div><h2 id="section-7">Sharding Strategy</h2>
-<h3 id="section-8">Post Sharding</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Sharding Key:</span> <span class="hljs-string">post_id</span>
-<span class="hljs-attr">Shards:</span> <span class="hljs-number">5000</span>
-<span class="hljs-attr">Selection:</span> <span class="hljs-string">post_id</span> <span class="hljs-string">%</span> <span class="hljs-number">5000</span></code></pre></div><h3 id="section-9">User Sharding</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Sharding Key:</span> <span class="hljs-string">user_id</span>
-<span class="hljs-attr">Shards:</span> <span class="hljs-number">1000</span>
-<span class="hljs-attr">Selection:</span> <span class="hljs-string">user_id</span> <span class="hljs-string">%</span> <span class="hljs-number">1000</span></code></pre></div><h3 id="section-10">Feed Sharding</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Sharding Key:</span> <span class="hljs-string">user_id</span>
-<span class="hljs-attr">Shards:</span> <span class="hljs-number">5000</span>
-<span class="hljs-attr">Selection:</span> <span class="hljs-string">user_id</span> <span class="hljs-string">%</span> <span class="hljs-number">5000</span></code></pre></div><h2 id="section-11">Caching Strategy</h2>
-<h3 id="section-12">Multi-Level Cache</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">L1</span> (Application): Recent posts, user sessions (<span class="hljs-number">1</span> min TTL)
-<span class="hljs-attribute">L2</span> (Memcached): Feeds, profiles, social graph (<span class="hljs-number">5</span>-<span class="hljs-number">60</span> min TTL)
-<span class="hljs-attribute">L3</span> (CDN): Media files (<span class="hljs-number">24</span> hours - <span class="hljs-number">7</span> days TTL)</code></pre></div><h3 id="section-13">Cache Keys</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Feed: feed:{user_id}:{<span class="hljs-attribute">page</span>}
-Post: post:{post_id}
-User: user:{user_id}
-Friends: friends:{user_id}</code></pre></div><h2 id="section-14">Data Retention</h2>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Hot</span> (<span class="hljs-number">0</span>-<span class="hljs-number">30</span> days): NVMe SSD
-<span class="hljs-attribute">Warm</span> (<span class="hljs-number">30</span>-<span class="hljs-number">365</span> days): SATA SSD
-<span class="hljs-attribute">Cold</span> (&gt;<span class="hljs-number">365</span> days): S3 Glacier</code></pre></div><p>This database design provides scalability and performance for Facebook&#39;s massive scale.</p>
+<span class="hljs-keyword">CREATE TABLE</span> post_counters (
+    post_id   <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
+    reactions COUNTER,
+    comments  COUNTER,
+    shares    COUNTER
+);</code></pre></div><p>A viral post can receive 100K reactions per minute. Counters are incremented in sharded in-memory buckets (for example, 64 sub-counters per hot post) and flushed every few seconds, so one row never becomes a write hotspot. The <code>reactions</code> table remains the source of truth for &quot;did I already react?&quot;.</p>
+<h2 id="section-8">Sharding Strategy</h2>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Shard key</th>
+<th>Hotspot risk</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>users</td>
+<td>user_id</td>
+<td>Low</td>
+<td>Logical shards ≫ physical hosts</td>
+</tr>
+<tr>
+<td>posts</td>
+<td>post_id</td>
+<td>Low (random-ish distribution)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>posts_by_author</td>
+<td>(author_id, month)</td>
+<td>Celebrities with many posts</td>
+<td>Monthly buckets</td>
+</tr>
+<tr>
+<td>feed_items</td>
+<td>user_id</td>
+<td>Low; each user reads only their own feed</td>
+<td>—</td>
+</tr>
+<tr>
+<td>TAO associations</td>
+<td>source object ID</td>
+<td>Celebrity friend lists, viral posts&#39; likes</td>
+<td>Cache tiers, read replicas, counter sharding</td>
+</tr>
+</tbody></table>
+<p><strong>Why not shard posts by author?</strong> A viral author would concentrate reads on one shard during hydration. Sharding by <code>post_id</code> spreads hydration reads evenly; the author index is a separate, bounded table.</p>
+<h2 id="section-9">Caching Strategy</h2>
+<h3 id="section-10">Multi-Level Cache</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Client cache (feed page, 5 min)
+  → Edge/CDN (media only)
+    → Memcached regional pools (~100 TB total)
+        post:{id}        → serialized post        TTL 1 h, invalidated on edit/delete
+        user:{id}        → profile summary        TTL 1 h
+        feed:{user}      → ranked ID list         TTL 5-15 min
+        counts:{post}    → reaction/comment counts TTL 30 s
+      → TAO caches (graph)
+        → Databases</code></pre></div><ul>
+<li><strong>Hydration batching:</strong> a feed page needs ~20 posts, their authors and counts. The feed service issues one multi-get per key type (3-4 round trips total), not one per post.</li>
+<li><strong>Lease-based fills:</strong> when a hot key expires, only one request refills it; others wait briefly or get the stale value. This prevents a thundering herd on viral posts.</li>
+<li><strong>Invalidation:</strong> writes go to the database first, then a delete is broadcast to regional caches via the replication stream, so caches never hold data newer than the database.</li>
+</ul>
+<h3 id="section-11">Cache Keys</h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Size</th>
+<th>Hit rate target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>feed:{user_id}</code></td>
+<td>~4 KB (500 IDs)</td>
+<td>80% for active users</td>
+</tr>
+<tr>
+<td><code>post:{post_id}</code></td>
+<td>~1 KB</td>
+<td>95%+</td>
+</tr>
+<tr>
+<td><code>user:{user_id}</code></td>
+<td>~300 B</td>
+<td>98%</td>
+</tr>
+<tr>
+<td><code>counts:{post_id}</code></td>
+<td>~50 B</td>
+<td>90%</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Data Retention</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Retention</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Posts and media</td>
+<td>Until the user deletes them or the account</td>
+<td>Soft delete, then purge within 30 days</td>
+</tr>
+<tr>
+<td>Feed entries</td>
+<td>30 days (TTL)</td>
+<td>Regenerated on demand if needed</td>
+</tr>
+<tr>
+<td>Reactions/comments</td>
+<td>Lifetime of the post</td>
+<td>Deleted with the post</td>
+</tr>
+<tr>
+<td>Ranking logs (impressions, clicks)</td>
+<td>90 days raw, aggregates longer</td>
+<td>Training data for ranking</td>
+</tr>
+<tr>
+<td>Deleted accounts</td>
+<td>Purged within 30-90 days, including backups by rotation</td>
+<td>Required for GDPR erasure</td>
+</tr>
+</tbody></table>
+<p>Deletion is a fan-out problem too: removing a post must remove its ID from every feed that contains it. Rather than deleting 1,000 feed rows, the post is tombstoned and filtered out at hydration; feed rows expire naturally through TTL.</p>
+<h2 id="section-13">Interview Talking Points</h2>
+<ul>
+<li>Use polyglot persistence: MySQL for users and privacy, Cassandra for posts and feeds, TAO for the graph, blob storage plus CDN for media.</li>
+<li>Store feeds as lists of post IDs only; hydrate content at read time with batched multi-gets.</li>
+<li>Bound partitions: 500 entries per feed, monthly buckets per author.</li>
+<li>Hybrid fan-out keeps celebrity posts out of feed tables.</li>
+<li>Shard counters for viral posts and use lease-based cache fills to avoid thundering herds.</li>
+<li>Handle deletion with tombstones at hydration time instead of rewriting every feed.</li>
+</ul>
+
+
 
       </article>
 
@@ -223,19 +395,32 @@ Friends: friends:{user_id}</code></pre></div><h2 id="section-14">Data Retention<
 <a href="#section-3" class="toc-link toc-link--sub">1. User Database (MySQL)</a>
 <a href="#section-4" class="toc-link toc-link--sub">2. Post Database (Cassandra)</a>
 <a href="#section-5" class="toc-link toc-link--sub">3. Social Graph (TAO)</a>
-<a href="#section-6" class="toc-link toc-link--sub">4. Engagement Database (Cassandra)</a>
-<a href="#section-7" class="toc-link ">Sharding Strategy</a>
-<a href="#section-8" class="toc-link toc-link--sub">Post Sharding</a>
-<a href="#section-9" class="toc-link toc-link--sub">User Sharding</a>
-<a href="#section-10" class="toc-link toc-link--sub">Feed Sharding</a>
-<a href="#section-11" class="toc-link ">Caching Strategy</a>
-<a href="#section-12" class="toc-link toc-link--sub">Multi-Level Cache</a>
-<a href="#section-13" class="toc-link toc-link--sub">Cache Keys</a>
-<a href="#section-14" class="toc-link ">Data Retention</a>
+<a href="#section-6" class="toc-link toc-link--sub">4. Feed Storage</a>
+<a href="#section-7" class="toc-link toc-link--sub">5. Engagement</a>
+<a href="#section-8" class="toc-link ">Sharding Strategy</a>
+<a href="#section-9" class="toc-link ">Caching Strategy</a>
+<a href="#section-10" class="toc-link toc-link--sub">Multi-Level Cache</a>
+<a href="#section-11" class="toc-link toc-link--sub">Cache Keys</a>
+<a href="#section-12" class="toc-link ">Data Retention</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

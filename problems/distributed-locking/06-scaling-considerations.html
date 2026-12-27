@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Locking</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,71 +100,266 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Locking System - Scaling Considerations</h1>
+        <p>A lock service scales differently from most systems. Adding nodes does <strong>not</strong> increase write throughput, because every lock acquisition is a write that must be replicated to a quorum through a single Raft leader. Scaling therefore means making each write cheaper, moving reads off the leader, and splitting the keyspace across independent consensus groups.</p>
+<p>Base numbers: 10K lock ops/sec average, 50K/sec peak, 10K connected clients, 100K active locks, &lt;10ms acquisition latency within a datacenter.</p>
 <h2 id="section-0">Horizontal Scaling Limits</h2>
 <h3 id="section-1">Cluster Size Constraints</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Optimal Cluster Sizes:
--<span class="hljs-number"> 3 </span>nodes: Development, small scale
--<span class="hljs-number"> 5 </span>nodes: Production (recommended)
--<span class="hljs-number"> 7 </span>nodes: High availability
+<table>
+<thead>
+<tr>
+<th>Nodes</th>
+<th>Quorum</th>
+<th>Failures tolerated</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>3</td>
+<td>2</td>
+<td>1</td>
+<td>Development, small production</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3</td>
+<td>2</td>
+<td>Production (recommended)</td>
+</tr>
+<tr>
+<td>7</td>
+<td>4</td>
+<td>3</td>
+<td>Very high availability, multi-zone</td>
+</tr>
+<tr>
+<td>9+</td>
+<td>5+</td>
+<td>4+</td>
+<td>Rarely worth it</td>
+</tr>
+</tbody></table>
+<p><strong>Why not more nodes?</strong></p>
+<ul>
+<li>Each write waits for a majority. More nodes means a larger quorum and a higher chance one of them is slow, so p99 latency grows.</li>
+<li>The leader sends every log entry to every follower, so leader network bandwidth grows linearly with cluster size.</li>
+<li>Elections take longer and are more likely to be disrupted.</li>
+<li>Fault tolerance beyond 2–3 simultaneous failures rarely changes real availability.</li>
+</ul>
+<p>Use <strong>non-voting learners</strong> (etcd learners, ZooKeeper observers) to add read capacity without enlarging the quorum.</p>
+<h3 id="section-2">Where the Bottleneck Actually Is</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Lock acquire latency (same AZ, 5 nodes)
+  client → leader RPC          ~0.3 ms
+  leader appends to WAL        ~0.5–2 ms  (fsync dominates)
+  replicate to 2 followers     ~0.5 ms    (parallel)
+  followers fsync              ~0.5–2 ms
+  apply + respond              ~0.2 ms
+  ──────────────────────────────────────
+  total                        ~2–5 ms</code></pre></div><p><strong>fsync is the bottleneck.</strong> A single NVMe drive manages a few thousand fsyncs per second, so without batching a cluster tops out at a few thousand writes/sec. With batching, one fsync covers hundreds of operations.</p>
+<h2 id="section-3">Performance Optimization</h2>
+<h3 id="section-4">Batching and Pipelining</h3>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>What it does</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Group commit</td>
+<td>Many client ops share one WAL fsync</td>
+<td>10–50x write throughput</td>
+</tr>
+<tr>
+<td>Raft batching</td>
+<td>Many entries per AppendEntries RPC</td>
+<td>Fewer network round trips</td>
+</tr>
+<tr>
+<td>Pipelining</td>
+<td>Leader sends the next batch before the previous one is acknowledged</td>
+<td>Higher throughput under load</td>
+</tr>
+<tr>
+<td>Client coalescing</td>
+<td>Client library merges renewals for many locks into one session heartbeat</td>
+<td>Fewer ops overall</td>
+</tr>
+</tbody></table>
+<p>With a 1–2 ms batching window, a 5-node cluster on NVMe sustains ~30–50K writes/sec, which covers the 50K/sec peak. Batching adds at most the window length to latency.</p>
+<h3 id="section-5">Sessions Instead of Per-Lock Heartbeats</h3>
+<p>The biggest load reduction is architectural. Instead of renewing every lock individually, a client holds one <strong>session</strong> (lease) and all its locks are tied to it.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Per-lock renewal:   10K clients × 10 locks × 1 renewal/s = 100K writes/sec
+Session keep-alive: 10K clients × 1 keep-alive/s         =  10K ops/sec</code></pre></div><p>Keep-alives can also be handled by the leader <strong>without</strong> a Raft write, by extending a lease timer in memory. Only expirations are written to the log. This is how etcd&#39;s lease keep-alives stay cheap.</p>
+<h3 id="section-6">Read Scaling</h3>
+<table>
+<thead>
+<tr>
+<th>Read mode</th>
+<th>Served by</th>
+<th>Consistency</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Linearizable (ReadIndex)</td>
+<td>Leader confirms leadership with a quorum heartbeat</td>
+<td>Strong</td>
+<td>One quorum round trip, no log write</td>
+</tr>
+<tr>
+<td>Lease-based read</td>
+<td>Leader, using its leader lease</td>
+<td>Strong if clocks behave</td>
+<td>Local, fastest</td>
+</tr>
+<tr>
+<td>Follower read with ReadIndex</td>
+<td>Follower asks leader for the commit index, waits to apply</td>
+<td>Strong</td>
+<td>Offloads data transfer from the leader</td>
+</tr>
+<tr>
+<td>Stale/serializable read</td>
+<td>Any node</td>
+<td>May be stale</td>
+<td>Cheapest</td>
+</tr>
+</tbody></table>
+<p>Rule of thumb: <strong>anything used to make a mutual-exclusion decision must be linearizable</strong>. Dashboards, lock-owner displays and debugging can use stale reads.</p>
+<h3 id="section-7">Watch Scaling</h3>
+<p>100K active watches can create a thundering herd: when a popular lock is released, every waiter wakes up and retries.</p>
+<ul>
+<li><strong>Watch the predecessor</strong>: in the ZooKeeper recipe, each waiter creates a sequential node and watches only the node immediately before it. A release wakes exactly one client.</li>
+<li><strong>Server-side fan-out</strong>: watches are served from the node the client is connected to. Add learners to spread 100K watches across more nodes.</li>
+<li><strong>Coalescing</strong>: deliver one notification per key per revision, not per intermediate change.</li>
+</ul>
+<h3 id="section-8">Connection Management</h3>
+<ul>
+<li>10K clients on 5 nodes is ~2K connections per node, which is fine for gRPC or HTTP/2 with multiplexing.</li>
+<li>Client libraries keep <strong>one long-lived connection</strong> per process, not one per lock.</li>
+<li>Spread clients with randomized endpoint selection; reconnect with jitter after a leader change so 10K clients don&#39;t reconnect at the same instant.</li>
+</ul>
+<h2 id="section-9">Partitioning the Keyspace</h2>
+<p>When one consensus group can&#39;t carry the load, split the lock namespace across independent groups.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">            ┌───────────────── Routing layer ─────────────────┐
+            │  hash(lock_path prefix) → group                 │
+            └────────┬──────────────────┬─────────────────────┘
+                     ▼                  ▼
+             Raft group A          Raft group B        ...
+             /payments/*           /inventory/*
+             5 nodes               5 nodes</code></pre></div><table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Partition by path prefix (per team or service)</td>
+<td>Isolation; a noisy tenant affects only its own group</td>
+<td>Uneven load across groups</td>
+</tr>
+<tr>
+<td>Hash partitioning</td>
+<td>Even load</td>
+<td>Multi-lock operations may cross groups</td>
+</tr>
+<tr>
+<td>Multi-Raft (CockroachDB-style ranges)</td>
+<td>Automatic split and rebalance</td>
+<td>Much more complex</td>
+</tr>
+</tbody></table>
+<p><strong>Cross-group operations</strong> (acquiring two locks in different groups atomically) need a two-phase protocol or a rule against them. Most designs forbid them and require lock ordering instead.</p>
+<h2 id="section-10">Geographic Distribution</h2>
+<h3 id="section-11">Options for Multi-Datacenter Deployment</h3>
+<table>
+<thead>
+<tr>
+<th>Topology</th>
+<th>Write latency</th>
+<th>Survives region loss</th>
+<th>Consistency</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Single cluster across 3 regions (e.g. 2+2+1 nodes)</td>
+<td>1 inter-region RTT (~30–80 ms)</td>
+<td>Yes</td>
+<td>Global linearizability</td>
+</tr>
+<tr>
+<td>Cluster per region, independent</td>
+<td>Local (~3 ms)</td>
+<td>Region-scoped only</td>
+<td>Per-region only</td>
+</tr>
+<tr>
+<td>Per-region clusters + global cluster for rare global locks</td>
+<td>Local for most, slow for few</td>
+<td>Yes for global locks</td>
+<td>Mixed</td>
+</tr>
+</tbody></table>
+<p>Most systems use <strong>regional clusters for regional resources</strong> and a small, slow global cluster only for genuinely global decisions, such as a single active scheduler worldwide.</p>
+<p>Place the leader in the region with most writers (leader affinity), and make sure no single region holds a majority, or a region failure halts the cluster.</p>
+<h2 id="section-12">Capacity Planning</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Target peak:                50K ops/sec
+Per-group capacity:         ~30K writes/sec with batching (5 NVMe nodes)
+Headroom target:            ≤50% utilization at peak
+Groups needed:              50K / (30K × 0.5) ≈ 4 consensus groups
 
-Why Not More?
-- Consensus overhead increases with cluster size
-- Write latency grows (more nodes to replicate)
-- Network bandwidth increases
-- Diminishing returns beyond<span class="hljs-number"> 7 </span>nodes
+Memory per group:           100K locks × ~200 B  = 20 MB state (tiny)
+WAL growth per group:       ~12.5K ops/s × 100 B ≈ 108 GB/day before compaction
+Snapshot + compaction:      every 10K entries; keep the WAL under ~10 GB</code></pre></div><p>State is small; <strong>WAL throughput and compaction</strong> drive disk sizing.</p>
+<h2 id="section-13">Failure Modes Under Scale</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Symptom</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Leader overload</td>
+<td>Rising p99, election timeouts</td>
+<td>Batching, offload reads, partition the keyspace</td>
+</tr>
+<tr>
+<td>Slow disk on one follower</td>
+<td>Usually hidden by quorum; visible when another node fails</td>
+<td>Monitor fsync latency per node, replace slow disks</td>
+</tr>
+<tr>
+<td>Reconnect storm after an election</td>
+<td>CPU spike, cascading timeouts</td>
+<td>Jittered backoff in client libraries</td>
+</tr>
+<tr>
+<td>Thundering herd on a hot lock</td>
+<td>Burst of acquire attempts</td>
+<td>Watch-predecessor recipe, fair queueing</td>
+</tr>
+<tr>
+<td>GC pause on the leader</td>
+<td>Lease expiry, spurious elections</td>
+<td>Tune heap, set election timeout above worst-case GC pause</td>
+</tr>
+</tbody></table>
+<h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>&quot;Adding nodes doesn&#39;t add write throughput.&quot; Explain quorum replication and the single leader.</li>
+<li>fsync is the real bottleneck; group commit and batching give 10–50x.</li>
+<li>Sessions with lease keep-alives cut write load 10x compared with per-lock renewal.</li>
+<li>Choose read consistency deliberately: linearizable for decisions, stale for display.</li>
+<li>Scale beyond one group by partitioning the namespace, and forbid cross-group atomic locks.</li>
+<li>For multi-region, prefer regional clusters and a small global cluster for rare global locks.</li>
+</ul>
 
-Quorum Requirements:
--<span class="hljs-number"> 3 </span>nodes:<span class="hljs-number"> 2 </span>for quorum (tolerates<span class="hljs-number"> 1 </span>failure)
--<span class="hljs-number"> 5 </span>nodes:<span class="hljs-number"> 3 </span>for quorum (tolerates<span class="hljs-number"> 2 </span>failures)
--<span class="hljs-number"> 7 </span>nodes:<span class="hljs-number"> 4 </span>for quorum (tolerates<span class="hljs-number"> 3 </span>failures)</code></pre></div><h3 id="section-2">Read Scaling</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Strategies</span><span class="hljs-punctuation">:</span>
-<span class="hljs-attribute">1. Follower Reads (Stale)</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Read from any node</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">May return stale data</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">High throughput</span>
 
-<span class="hljs-attribute">2. Linearizable Reads</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Read from leader only</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Always consistent</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Limited by leader capacity</span>
-
-<span class="hljs-attribute">3. Lease-Based Reads</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Followers with read leases</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Bounded staleness</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Good balance</span></code></pre></div><h2 id="section-3">Performance Optimization</h2>
-<h3 id="section-4">Batching Operations</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Batch Lock Acquisitions</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Group multiple lock requests</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Single Raft log entry</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Reduces consensus overhead</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10x throughput improvement</span>
-
-<span class="hljs-attribute">Implementation</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Client-side batching</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Server-side coalescing</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Configurable batch window (10ms)</span></code></pre></div><h3 id="section-5">Connection Pooling</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Client Connection Management</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Pool size: 10-50 connections</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Connection reuse</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Health checking</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Automatic failover</span></code></pre></div><h2 id="section-6">Geographic Distribution</h2>
-<h3 id="section-7">Multi-Datacenter Deployment</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Challenges</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">High latency between DCs</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Network partitions</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Consistency vs availability</span>
-
-<span class="hljs-attribute">Solutions</span><span class="hljs-punctuation">:</span>
-<span class="hljs-attribute">1. Single Cluster Across DCs</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Strong consistency</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">High write latency</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Suitable for &lt;100ms RTT</span>
-
-<span class="hljs-attribute">2. Multiple Independent Clusters</span><span class="hljs-punctuation">:</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Low latency per region</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">No cross-region consistency</span>
-   <span class="hljs-bullet">-</span> <span class="hljs-string">Application-level coordination</span></code></pre></div><p>This scaling guide ensures the locking system can grow while maintaining performance and consistency.</p>
 
       </article>
 
@@ -165,16 +375,37 @@ Quorum Requirements:
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Horizontal Scaling Limits</a>
 <a href="#section-1" class="toc-link toc-link--sub">Cluster Size Constraints</a>
-<a href="#section-2" class="toc-link toc-link--sub">Read Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Where the Bottleneck Actually Is</a>
 <a href="#section-3" class="toc-link ">Performance Optimization</a>
-<a href="#section-4" class="toc-link toc-link--sub">Batching Operations</a>
-<a href="#section-5" class="toc-link toc-link--sub">Connection Pooling</a>
-<a href="#section-6" class="toc-link ">Geographic Distribution</a>
-<a href="#section-7" class="toc-link toc-link--sub">Multi-Datacenter Deployment</a>
+<a href="#section-4" class="toc-link toc-link--sub">Batching and Pipelining</a>
+<a href="#section-5" class="toc-link toc-link--sub">Sessions Instead of Per-Lock Heartbeats</a>
+<a href="#section-6" class="toc-link toc-link--sub">Read Scaling</a>
+<a href="#section-7" class="toc-link toc-link--sub">Watch Scaling</a>
+<a href="#section-8" class="toc-link toc-link--sub">Connection Management</a>
+<a href="#section-9" class="toc-link ">Partitioning the Keyspace</a>
+<a href="#section-10" class="toc-link ">Geographic Distribution</a>
+<a href="#section-11" class="toc-link toc-link--sub">Options for Multi-Datacenter Deployment</a>
+<a href="#section-12" class="toc-link ">Capacity Planning</a>
+<a href="#section-13" class="toc-link ">Failure Modes Under Scale</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

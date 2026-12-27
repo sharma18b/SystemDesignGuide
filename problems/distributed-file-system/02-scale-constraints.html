@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed File System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scale & Constraints</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 2 of 10</span>
         </div>
       </header>
@@ -85,47 +100,264 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed File System - Scale and Constraints</h1>
-<h2 id="section-0">Storage Capacity</h2>
+        <h2 id="section-0">Baseline Assumptions</h2>
+<p>The goal of this section is to turn the requirements from the problem statement into concrete numbers you can defend in an interview. Every number below is derived from a small set of assumptions, so if an interviewer changes one input you can recompute the rest quickly.</p>
+<table>
+<thead>
+<tr>
+<th>Assumption</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Raw cluster capacity</td>
+<td>10 PB</td>
+</tr>
+<tr>
+<td>Replication factor</td>
+<td>3x</td>
+</tr>
+<tr>
+<td>Block size</td>
+<td>128 MB</td>
+</tr>
+<tr>
+<td>DataNodes</td>
+<td>1,000</td>
+</tr>
+<tr>
+<td>Disks per DataNode</td>
+<td>10 × 1 TB HDD</td>
+</tr>
+<tr>
+<td>Concurrent clients</td>
+<td>10,000</td>
+</tr>
+<tr>
+<td>Target disk utilization</td>
+<td>≤ 80% (headroom for re-replication)</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Storage Capacity</h2>
+<h3 id="section-2">Usable Capacity</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Raw capacity           = 1,000 nodes × 10 TB         = 10 PB
+Usable (3x replicas)   = 10 PB / 3                    ≈ 3.3 PB
+Usable at 80% fill     = 3.3 PB × 0.8                 ≈ 2.7 PB of logical data</code></pre></div><p>The 20% headroom is not optional. When a node or rack dies, its blocks are re-replicated onto the surviving nodes. If the cluster is 95% full, there is nowhere to put those copies and a single rack failure turns into permanent under-replication.</p>
+<h3 id="section-3">Files and Blocks</h3>
 <ul>
-<li><strong>Total Storage</strong>: 10PB raw capacity</li>
-<li><strong>Replication Factor</strong>: 3x</li>
-<li><strong>Usable Storage</strong>: 3.3PB (after replication)</li>
-<li><strong>Number of Files</strong>: 100 million files</li>
-<li><strong>Average File Size</strong>: 33GB</li>
-<li><strong>Block Size</strong>: 128MB</li>
-<li><strong>Total Blocks</strong>: 250 million blocks</li>
+<li><strong>Number of Files</strong>: 100 million</li>
+<li><strong>Average File Size</strong>: ~33 MB (3.3 PB / 100M files)</li>
+<li><strong>Block Size</strong>: 128 MB</li>
 </ul>
-<h2 id="section-1">Cluster Configuration</h2>
+<p>The average hides a skewed distribution, which is typical of analytics clusters:</p>
+<table>
+<thead>
+<tr>
+<th>File class</th>
+<th>Share of files</th>
+<th>Typical size</th>
+<th>Blocks per file</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Small (logs, configs, part files)</td>
+<td>70%</td>
+<td>1–10 MB</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Medium (daily partitions)</td>
+<td>25%</td>
+<td>100 MB–1 GB</td>
+<td>1–8</td>
+</tr>
+<tr>
+<td>Large (raw datasets, archives)</td>
+<td>5%</td>
+<td>10 GB–1 TB</td>
+<td>80–8,000</td>
+</tr>
+</tbody></table>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Small:  70M files × 1 block                ≈  70M blocks
+Medium: 25M files × ~4 blocks              ≈ 100M blocks
+Large:   5M files × ~16 blocks (median)    ≈  80M blocks
+Total logical blocks                       ≈ 250M blocks
+Total block replicas (3x)                  ≈ 750M replicas
+Replicas per DataNode                      ≈ 750K</code></pre></div><p>The key insight: a block is only as large as the data in it, so a 2 MB file occupies 2 MB on disk, not 128 MB. Small files do not waste disk; they waste <strong>NameNode memory</strong>, because each one costs the same metadata as a large file.</p>
+<h2 id="section-4">NameNode Memory Budget</h2>
+<p>The namespace and block map live entirely in NameNode RAM, so memory is the real ceiling on how many files the cluster can hold.</p>
+<table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Approx. heap cost</th>
+<th>Count</th>
+<th>Memory</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>File INode</td>
+<td>~150 bytes</td>
+<td>100M</td>
+<td>15 GB</td>
+</tr>
+<tr>
+<td>Directory INode</td>
+<td>~150 bytes</td>
+<td>10M</td>
+<td>1.5 GB</td>
+</tr>
+<tr>
+<td>Block object</td>
+<td>~150 bytes</td>
+<td>250M</td>
+<td>37.5 GB</td>
+</tr>
+<tr>
+<td>Replica location refs</td>
+<td>~16 bytes × 3</td>
+<td>250M</td>
+<td>12 GB</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td></td>
+<td></td>
+<td><strong>~66 GB</strong></td>
+</tr>
+</tbody></table>
+<p>With JVM overhead and GC headroom, plan for a 128–192 GB heap. Rule of thumb from HDFS operations: roughly <strong>1 GB of heap per million blocks</strong>. Past ~500M–1B objects, GC pauses become a reliability problem, which is the point where federation (multiple NameNodes) becomes necessary.</p>
+<h2 id="section-5">Cluster Configuration</h2>
 <ul>
-<li><strong>DataNodes</strong>: 1,000 nodes</li>
-<li><strong>Storage per Node</strong>: 10TB (10 × 1TB disks)</li>
-<li><strong>Memory per Node</strong>: 64GB RAM</li>
-<li><strong>CPU per Node</strong>: 16 cores</li>
-<li><strong>Network</strong>: 10Gbps per node</li>
+<li><strong>DataNodes</strong>: 1,000 nodes across 50 racks (20 nodes per rack)</li>
+<li><strong>Storage per Node</strong>: 10 TB (10 × 1 TB disks, JBOD, no RAID)</li>
+<li><strong>Memory per Node</strong>: 64 GB RAM (page cache for hot blocks)</li>
+<li><strong>CPU per Node</strong>: 16 cores (checksums, compression, erasure-coding math)</li>
+<li><strong>Network</strong>: 10 Gbps per node</li>
 </ul>
-<h2 id="section-2">Throughput Requirements</h2>
+<p>JBOD rather than RAID is deliberate: the file system already replicates across machines, so RAID would duplicate the redundancy and limit throughput to the slowest disk in the array.</p>
+<h2 id="section-6">Throughput Requirements</h2>
+<h3 id="section-7">Per-Node Ceilings</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Disk:    10 disks × ~150 MB/s sequential   = 1.5 GB/s per node
+Network: 10 Gbps                            ≈ 1.25 GB/s per node
+=&gt; The NIC, not the disks, is the per-node bottleneck.</code></pre></div><h3 id="section-8">Cluster-Wide Targets</h3>
 <ul>
-<li><strong>Write Throughput</strong>: 10GB/s cluster-wide</li>
-<li><strong>Read Throughput</strong>: 20GB/s cluster-wide</li>
-<li><strong>Metadata Operations</strong>: 100K ops/sec</li>
-<li><strong>Concurrent Clients</strong>: 10,000 clients</li>
-<li><strong>Per-Client Throughput</strong>: 100MB/s write, 200MB/s read</li>
+<li><strong>Write Throughput</strong>: 10 GB/s of client data</li>
+<li><strong>Read Throughput</strong>: 20 GB/s</li>
+<li><strong>Metadata Operations</strong>: 100K ops/sec (mostly <code>open</code>, <code>getBlockLocations</code>, <code>listStatus</code>)</li>
+<li><strong>Per-Client Throughput</strong>: 100 MB/s write, 200 MB/s read</li>
 </ul>
-<h2 id="section-3">Network Bandwidth</h2>
-<ul>
-<li><strong>Intra-Rack</strong>: 10Gbps</li>
-<li><strong>Inter-Rack</strong>: 1Gbps</li>
-<li><strong>Replication Traffic</strong>: 30GB/s (3x write throughput)</li>
-<li><strong>Total Bandwidth</strong>: 10Tbps cluster-wide</li>
+<h3 id="section-9">Write Amplification from Replication</h3>
+<p>Each client byte is written three times and crosses the network about twice, because the pipeline forwards it from replica 1 to replica 2 to replica 3.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Client writes:          10 GB/s
+Disk writes (3x):       30 GB/s across 1,000 nodes = 30 MB/s per node
+Network for pipeline:   ~20 GB/s of node-to-node traffic</code></pre></div><p>At 30 MB/s of writes per node, disks are far from saturated. The real constraint is cross-rack bandwidth, covered next.</p>
+<h2 id="section-10">Network Bandwidth</h2>
+<h3 id="section-11">Topology</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">                 ┌──────────── Spine / Core ────────────┐
+                 │    (aggregate ~1–2 Tbps uplink)      │
+                 └───┬─────────┬─────────┬──────────┬───┘
+                     │         │         │          │
+                 ┌───▼──┐  ┌───▼──┐  ┌───▼──┐   ┌───▼──┐
+                 │ ToR 1│  │ ToR 2│  │ ToR 3│...│ToR 50│   40 Gbps uplink each
+                 └──┬───┘  └──┬───┘  └──┬───┘   └──┬───┘
+                 20 nodes  20 nodes  20 nodes   20 nodes   10 Gbps each</code></pre></div><ul>
+<li><strong>Intra-Rack</strong>: 20 nodes × 10 Gbps = 200 Gbps of edge bandwidth per rack</li>
+<li><strong>Rack Uplink</strong>: 40 Gbps per rack, so <strong>5:1 oversubscription</strong></li>
+<li><strong>Effective Inter-Rack per Node</strong>: ~2 Gbps when all nodes talk cross-rack at once</li>
+<li><strong>Total Edge Bandwidth</strong>: 1,000 × 10 Gbps = 10 Tbps</li>
 </ul>
-<h2 id="section-4">Cost Estimation</h2>
+<p>Oversubscription is why rack-aware placement matters. With the default policy (one replica local, two on one remote rack), each written block crosses a rack boundary only once.</p>
+<h3 id="section-12">Recovery Bandwidth</h3>
+<p>When a DataNode with 10 TB fails, its ~750K replicas must be recreated from survivors. Because the replicas are scattered across all other nodes, recovery is parallel:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Data to re-replicate:  10 TB
+Source/target nodes:   ~999
+Per-node throttle:     50 MB/s (to protect foreground traffic)
+Aggregate rate:        ~50 GB/s theoretical, ~10 GB/s realistic with cross-rack limits
+Time to recover:       10 TB / 10 GB/s ≈ 17 minutes</code></pre></div><p>A full rack loss (200 TB) takes ~5–6 hours at the same rate, which is why the third replica always sits on a second rack.</p>
+<h2 id="section-13">Failure Rates at Scale</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Annual failure rate</th>
+<th>Count</th>
+<th>Expected failures</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>HDD</td>
+<td>~2–4%</td>
+<td>10,000</td>
+<td>200–400 per year (~1 per day)</td>
+</tr>
+<tr>
+<td>Server</td>
+<td>~2–5%</td>
+<td>1,000</td>
+<td>20–50 per year</td>
+</tr>
+<tr>
+<td>ToR switch</td>
+<td>~1%</td>
+<td>50</td>
+<td>~0.5 per year</td>
+</tr>
+</tbody></table>
+<p>At this size, disk failure is a daily routine. The design must treat it as normal background work, not an incident.</p>
+<h2 id="section-14">Cost Estimation</h2>
 <ul>
-<li><strong>Storage</strong>: 10PB × $20/TB = $200K/month</li>
-<li><strong>Compute</strong>: 1,000 nodes × $200 = $200K/month</li>
+<li><strong>Storage</strong>: 10 PB × $20/TB/month = $200K/month</li>
+<li><strong>Compute</strong>: 1,000 nodes × $200/month = $200K/month</li>
 <li><strong>Network</strong>: $50K/month</li>
-<li><strong>Total</strong>: $450K/month ($0.015/GB/month)</li>
+<li><strong>Total</strong>: $450K/month</li>
+<li><strong>Per usable GB</strong>: $450K / 3.3 PB ≈ <strong>$0.14/GB/month</strong> with 3x replication</li>
 </ul>
+<p>Raw cost per stored byte is ~$0.045/GB/month, but replication triples it. Moving cold data to Reed-Solomon (6,3) erasure coding (1.5x overhead) cuts that data&#39;s effective cost roughly in half. For a cluster where 60% of data is cold, that saves about $130K/month.</p>
+<h2 id="section-15">Key Constraints Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th>Limit</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>NameNode heap</td>
+<td>~500M–1B objects</td>
+<td>Federation, small-file compaction</td>
+</tr>
+<tr>
+<td>Per-node NIC</td>
+<td>1.25 GB/s</td>
+<td>More nodes, short-circuit local reads</td>
+</tr>
+<tr>
+<td>Rack uplink</td>
+<td>5:1 oversubscribed</td>
+<td>Rack-aware placement, data locality</td>
+</tr>
+<tr>
+<td>Disk failures</td>
+<td>~1/day</td>
+<td>Automatic re-replication, throttling</td>
+</tr>
+<tr>
+<td>Storage cost</td>
+<td>3x overhead</td>
+<td>Erasure coding for cold data</td>
+</tr>
+</tbody></table>
+<h2 id="section-16">Interview Talking Points</h2>
+<ul>
+<li>Lead with the NameNode memory math. It is the constraint most candidates miss.</li>
+<li>Point out that the NIC, not the disks, limits a single node.</li>
+<li>Explain why 20% headroom is needed for re-replication after failures.</li>
+<li>Show that recovery time scales inversely with cluster size because re-replication is many-to-many.</li>
+</ul>
+
+
 
       </article>
 
@@ -139,15 +371,41 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Storage Capacity</a>
-<a href="#section-1" class="toc-link ">Cluster Configuration</a>
-<a href="#section-2" class="toc-link ">Throughput Requirements</a>
-<a href="#section-3" class="toc-link ">Network Bandwidth</a>
-<a href="#section-4" class="toc-link ">Cost Estimation</a>
+        <a href="#section-0" class="toc-link ">Baseline Assumptions</a>
+<a href="#section-1" class="toc-link ">Storage Capacity</a>
+<a href="#section-2" class="toc-link toc-link--sub">Usable Capacity</a>
+<a href="#section-3" class="toc-link toc-link--sub">Files and Blocks</a>
+<a href="#section-4" class="toc-link ">NameNode Memory Budget</a>
+<a href="#section-5" class="toc-link ">Cluster Configuration</a>
+<a href="#section-6" class="toc-link ">Throughput Requirements</a>
+<a href="#section-7" class="toc-link toc-link--sub">Per-Node Ceilings</a>
+<a href="#section-8" class="toc-link toc-link--sub">Cluster-Wide Targets</a>
+<a href="#section-9" class="toc-link toc-link--sub">Write Amplification from Replication</a>
+<a href="#section-10" class="toc-link ">Network Bandwidth</a>
+<a href="#section-11" class="toc-link toc-link--sub">Topology</a>
+<a href="#section-12" class="toc-link toc-link--sub">Recovery Bandwidth</a>
+<a href="#section-13" class="toc-link ">Failure Rates at Scale</a>
+<a href="#section-14" class="toc-link ">Cost Estimation</a>
+<a href="#section-15" class="toc-link ">Key Constraints Summary</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta name="robots" content="noindex, follow">
+<meta charset="UTF-8">
+<script src="/animations/anim-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Quorum Reads and Writes (N, R, W) — Interactive</title>
+<meta name="description" content="Interactive quorum replication demo: change N, R and W and watch when reads return stale data and when R + W > N guarantees the latest value.">
+<link rel="canonical" href="https://learnsystemdesign.in/animations/quorum.html">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a; color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex; justify-content: center; align-items: center;
+  min-height: 100vh; padding: 16px;
+}
+.container {
+  max-width: 700px; width: 100%; min-height: 430px;
+  background: #1e293b; border-radius: 12px; padding: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.header { text-align: center; }
+.header h2 { font-size: 12px; color: #94a3b8; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; }
+.header h1 { font-size: 18px; color: #f1f5f9; margin-top: 2px; }
+.sliders { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; font-size: 12px; color: #94a3b8; }
+.sliders label { display: flex; align-items: center; gap: 6px; }
+.sliders input { width: 90px; accent-color: #6366f1; }
+.sliders output { color: #f1f5f9; font-weight: 700; min-width: 14px; font-variant-numeric: tabular-nums; }
+.rule {
+  text-align: center; font-size: 13px; padding: 6px 10px; border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.rule.safe { background: rgba(34,197,94,.12); color: #86efac; border: 1px solid rgba(34,197,94,.35); }
+.rule.risky { background: rgba(239,68,68,.12); color: #fca5a5; border: 1px solid rgba(239,68,68,.35); }
+.stage { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.client-row { display: flex; justify-content: center; gap: 10px; align-items: center; font-size: 12px; color: #94a3b8; min-height: 30px; }
+.op {
+  padding: 5px 12px; border-radius: 999px; font-weight: 600; font-size: 12px; color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+.op.write { background: #f59e0b; }
+.op.read { background: #22d3ee; }
+.op.result-ok { background: #22c55e; }
+.op.result-stale { background: #ef4444; color: #fff; }
+.replicas { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.replica {
+  width: 70px; padding: 8px 4px; border-radius: 10px; text-align: center;
+  background: #0f172a; border: 2px solid #334155; transition: border-color .25s, box-shadow .25s, transform .25s;
+}
+.replica .name { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: .05em; }
+.replica .ver { font-size: 18px; font-weight: 700; color: #f1f5f9; font-variant-numeric: tabular-nums; }
+.replica .lag { font-size: 9px; color: #fbbf24; min-height: 12px; }
+.replica.in-write { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.2); transform: translateY(-3px); }
+.replica.in-read { border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,.2); transform: translateY(-3px); }
+.replica.stale .ver { color: #fca5a5; }
+.stats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.stat { background: #0f172a; padding: 5px 12px; border-radius: 6px; text-align: center; }
+.stat .label { font-size: 9px; color: #64748b; text-transform: uppercase; letter-spacing: .5px; }
+.stat .value { font-size: 15px; font-weight: 700; color: #f1f5f9; font-variant-numeric: tabular-nums; }
+.stat .value.red { color: #ef4444; } .stat .value.green { color: #22c55e; }
+.legend { display: flex; justify-content: center; gap: 14px; font-size: 11px; color: #94a3b8; }
+.legend span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.legend .w::before { background: #f59e0b; } .legend .r::before { background: #22d3ee; }
+@media (prefers-reduced-motion: reduce) { .replica { transition: none; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Replication</h2>
+    <h1>Quorum Reads &amp; Writes</h1>
+  </div>
+  <div class="sliders">
+    <label>Replicas N <input type="range" id="n" min="3" max="7" value="5" aria-label="Number of replicas N"><output id="nv">5</output></label>
+    <label>Write quorum W <input type="range" id="w" min="1" max="5" value="2" aria-label="Write quorum W"><output id="wv">2</output></label>
+    <label>Read quorum R <input type="range" id="r" min="1" max="5" value="2" aria-label="Read quorum R"><output id="rv">2</output></label>
+  </div>
+  <div class="rule" id="rule"></div>
+  <div class="stage">
+    <div class="client-row" id="clientRow"></div>
+    <div class="replicas" id="replicas"></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="label">Latest version</div><div class="value" id="sLatest">v0</div></div>
+    <div class="stat"><div class="label">Reads</div><div class="value" id="sReads">0</div></div>
+    <div class="stat"><div class="label">Fresh reads</div><div class="value green" id="sFresh">0</div></div>
+    <div class="stat"><div class="label">Stale reads</div><div class="value red" id="sStale">0</div></div>
+  </div>
+  <div class="legend"><span class="w">acked the write</span><span class="r">answered the read</span></div>
+</div>
+
+<script>
+// Each step is one client operation (write, then read, alternating).
+// Replicas outside the write quorum catch up LAG steps later (async replication),
+// which is exactly the window in which a too-small read quorum can return old data.
+const LAG = 3;
+let N = 5, W = 2, R = 2;
+let s, history = [];
+
+function rng(seed) { // mulberry32: deterministic, so step back/forward replays exactly
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function pick(k, seed) {
+  const r = rng(seed), ids = [...Array(N).keys()];
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  return ids.slice(0, k).sort((a, b) => a - b);
+}
+function fresh() {
+  return { step: 0, seed: 7, latest: 0, ver: Array(N).fill(0), pending: [], reads: 0, freshReads: 0, stale: 0,
+           op: null, set: [], result: null, text: 'Press play or step forward: the client alternates writes and reads.' };
+}
+function snapshot() { history.push(JSON.stringify(s)); if (history.length > 300) history.shift(); }
+
+function step() {
+  snapshot();
+  s.step++;
+  s.seed = (Math.imul(s.seed, 1103515245) + 12345) >>> 0;
+  // async replication: deliver writes whose lag has elapsed
+  s.pending = s.pending.filter(p => {
+    if (p.at <= s.step) { if (s.ver[p.node] < p.v) s.ver[p.node] = p.v; return false; }
+    return true;
+  });
+  if (s.step % 2 === 1) {
+    const v = s.latest + 1;
+    s.latest = v; s.op = 'write'; s.set = pick(W, s.seed); s.result = null;
+    s.set.forEach(i => { s.ver[i] = v; });
+    for (let i = 0; i < N; i++) if (!s.set.includes(i)) s.pending.push({ node: i, v, at: s.step + LAG });
+    s.text = `Write v${v} succeeds once ${W} of ${N} replicas acknowledge (${s.set.map(i => 'R' + (i + 1)).join(', ')}). The others get it about ${LAG} steps later.`;
+  } else {
+    s.op = 'read'; s.set = pick(R, s.seed);
+    const got = Math.max(...s.set.map(i => s.ver[i]));
+    s.reads++;
+    const ok = got === s.latest;
+    if (ok) s.freshReads++; else s.stale++;
+    s.result = { got, ok };
+    s.text = ok
+      ? `Read asks ${R} replicas (${s.set.map(i => 'R' + (i + 1)).join(', ')}) and keeps the highest version: v${got}, the latest.`
+      : `Stale read: the ${R} replicas asked (${s.set.map(i => 'R' + (i + 1)).join(', ')}) all missed write v${s.latest}, so the client sees v${got}.`;
+  }
+  render();
+}
+
+function render() {
+  const rule = document.getElementById('rule');
+  const safe = R + W > N;
+  rule.className = 'rule ' + (safe ? 'safe' : 'risky');
+  rule.textContent = safe
+    ? `R + W = ${R + W} > N = ${N}: every read set overlaps the last write set, so reads always see the latest write.`
+    : `R + W = ${R + W} ≤ N = ${N}: a read can miss every replica that took the last write. Expect stale reads.`;
+
+  const row = document.getElementById('clientRow');
+  row.innerHTML = '';
+  if (s.op) {
+    const a = document.createElement('span');
+    a.className = 'op ' + s.op;
+    a.textContent = s.op === 'write' ? `write v${s.latest} (W=${W})` : `read (R=${R})`;
+    row.appendChild(a);
+    if (s.result) {
+      const arrow = document.createElement('span'); arrow.textContent = '→'; row.appendChild(arrow);
+      const b = document.createElement('span');
+      b.className = 'op ' + (s.result.ok ? 'result-ok' : 'result-stale');
+      b.textContent = `got v${s.result.got}` + (s.result.ok ? ' ✓' : ' (stale)');
+      row.appendChild(b);
+    }
+  } else {
+    row.textContent = 'Client';
+  }
+
+  const box = document.getElementById('replicas');
+  box.innerHTML = '';
+  for (let i = 0; i < N; i++) {
+    const d = document.createElement('div');
+    const inSet = s.set.includes(i);
+    d.className = 'replica' + (inSet ? (s.op === 'write' ? ' in-write' : ' in-read') : '') + (s.ver[i] < s.latest ? ' stale' : '');
+    const lag = s.pending.filter(p => p.node === i).length;
+    d.innerHTML = `<div class="name">R${i + 1}</div><div class="ver">v${s.ver[i]}</div><div class="lag">${lag ? 'catching up' : ''}</div>`;
+    d.setAttribute('aria-label', `Replica ${i + 1}: version ${s.ver[i]}${s.ver[i] < s.latest ? ', behind' : ''}`);
+    box.appendChild(d);
+  }
+  document.getElementById('sLatest').textContent = 'v' + s.latest;
+  document.getElementById('sReads').textContent = s.reads;
+  document.getElementById('sFresh').textContent = s.freshReads;
+  document.getElementById('sStale').textContent = s.stale;
+}
+
+function syncSliders(changed) {
+  const n = document.getElementById('n'), w = document.getElementById('w'), r = document.getElementById('r');
+  N = +n.value;
+  w.max = N; r.max = N;
+  W = Math.min(+w.value, N); R = Math.min(+r.value, N);
+  w.value = W; r.value = R;
+  document.getElementById('nv').textContent = N;
+  document.getElementById('wv').textContent = W;
+  document.getElementById('rv').textContent = R;
+  if (changed) { s = fresh(); history = []; s.text = `N=${N}, W=${W}, R=${R}. ` + (R + W > N ? 'Quorums overlap.' : 'Quorums can miss each other.'); }
+  render();
+}
+['n', 'w', 'r'].forEach(id => document.getElementById(id).addEventListener('input', () => syncSliders(true)));
+
+s = fresh();
+syncSliders(false);
+setInterval(step, 1400);
+
+window.animCaption = () => s.text;
+AnimKit.register({
+  stepped: true,
+  stepForward: step,
+  stepBack: () => { if (history.length) { s = JSON.parse(history.pop()); render(); } },
+  canStepBack: () => history.length > 0,
+  reset: () => { s = fresh(); history = []; render(); }
+});
+</script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<script id="lsd-hide-when-framed">if(window.self!==window.top){var f=document.querySelector(".lsd-legal-footer");if(f)f.style.display="none";}</script>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

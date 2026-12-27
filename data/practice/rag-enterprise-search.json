@@ -1,0 +1,163 @@
+{
+ "slug": "rag-enterprise-search",
+ "title": "Design Q&A over Company Documents (RAG)",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "500M documents average 5K tokens. Chunks are 500 tokens with 50-token overlap. Roughly how many chunks does the corpus produce?",
+   "answer": 5500000000.0,
+   "tolerance": 0.2,
+   "unit": "chunks",
+   "explain": "Stride = 500 − 50 = 450 tokens, so 5,000 / 450 ≈ 11 chunks per document. 500M × 11 = 5.5B chunks."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Each of the 5.5B chunks has a 1024-dimension float32 embedding. How many terabytes of raw vector storage is that?",
+   "answer": 22,
+   "tolerance": 0.15,
+   "unit": "TB",
+   "explain": "1024 × 4 B = 4 KB per vector. 5.5B × 4 KB ≈ 22.5 TB, so about 22 TB. int8 would be 5.5 TB and 128-byte PQ codes about 0.7 TB."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "2% of 500M documents change per day and each has 11 chunks. What is the average re-embedding rate in embeddings per second?",
+   "answer": 1300,
+   "tolerance": 0.2,
+   "unit": "embeddings/s",
+   "explain": "2% × 500M = 10M docs/day × 11 = 110M chunk embeddings/day. 110M / 86,400 s ≈ 1,273/s ≈ 1.3K/s, before content hashing removes unchanged chunks."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "At 300 QPS peak, each answer sends about 4.5K prompt tokens to the generator. How many prefill tokens per second must the generator fleet handle?",
+   "answer": 1350000,
+   "tolerance": 0.15,
+   "unit": "tokens/s",
+   "explain": "300 × 4,500 = 1.35M prompt tokens/s. At an assumed 2.8K prefill tokens/s per GPU for a 70B-class model that is ≈ 480 GPUs, which is why prefill dominates RAG cost."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why does the design use both BM25 and dense vector search, fused with reciprocal rank fusion (RRF)?",
+   "options": [
+    "BM25 is needed to compute the embeddings",
+    "Enterprise queries mix exact identifiers (error codes, ticket IDs) that BM25 handles well with paraphrases that vectors handle well; RRF merges ranks without calibrating scores",
+    "RRF lets the system skip the reranker entirely",
+    "Vector search cannot apply permission filters, so BM25 does the filtering"
+   ],
+   "answer": 1,
+   "explain": "Dense retrieval misses rare identifiers and keyword search misses paraphrases. RRF scores each document by Σ 1/(60 + rank) across lists, so it needs no comparable scores between the two retrievers."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "A user is added to a group that can read 10M documents. What should change in the index?",
+   "options": [
+    "Rewrite the principals field on all 110M chunks",
+    "Nothing in the index: update the user→groups mapping and invalidate that user's cache, because chunks store group principals and groups are expanded per user at query time",
+    "Re-embed every document the group can read",
+    "Create a per-user copy of the index"
+   ],
+   "answer": 1,
+   "explain": "Chunks carry document principals (group and user IDs). Group membership lives in a separate user→groups mapping expanded at query time (≈ 50 IDs), so membership changes are O(1) instead of millions of index writes."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which controls help stop permission leakage? Select all that apply.",
+   "options": [
+    "Apply the principals filter inside the BM25 and vector searches",
+    "Re-check the final 8 chunks against the live ACL store before building the prompt",
+    "Let the client send its own list of groups to speed up queries",
+    "Hide a connector's documents when its ACLs cannot be read (fail closed)",
+    "Share cached answers across all users of a tenant"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Filter in retrieval, check again before prompting, and fail closed when ACLs are unknown. Principals must come from the server-side identity, and caches must be keyed by the principals hash, never shared across users."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why is fine-tuning the generator on company documents rejected as the main approach?",
+   "options": [
+    "Fine-tuning always lowers answer quality",
+    "Model weights cannot enforce per-user permissions or reliably forget deleted documents, and retraining is too slow for minute-level freshness",
+    "Fine-tuned models cannot stream tokens",
+    "Fine-tuning requires a vector database"
+   ],
+   "answer": 1,
+   "explain": "Once text is in the weights, any user can extract it and you cannot remove a single deleted document. RAG enforces ACLs per query and reflects edits within minutes."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "Which cache key keeps a retrieval-result cache correct for both freshness and permissions?",
+   "options": [
+    "(normalised query)",
+    "(tenant, normalised query)",
+    "(tenant, normalised query, principals hash, index generation)",
+    "(user id)"
+   ],
+   "answer": 2,
+   "explain": "Tenant scoping prevents cross-tenant hits, the principals hash prevents users with different access from sharing results, and the index generation invalidates the cache whenever the tenant's index changes."
+  },
+  {
+   "id": "q10",
+   "type": "multi",
+   "section": "01-problem-statement",
+   "q": "Which of these are core challenges of enterprise RAG rather than of the LLM call itself? Select all that apply.",
+   "options": [
+    "Ingesting hundreds of millions of changing documents",
+    "Permission-aware retrieval",
+    "Freshness and deletion propagation",
+    "Choosing a font for the chat window",
+    "Grounded, cited answers with abstention"
+   ],
+   "answers": [
+    0,
+    1,
+    2,
+    4
+   ],
+   "explain": "The hard parts are ingestion, retrieval quality, permissions, freshness and trust. UI styling matters for the product but is not a system design challenge."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "The permission filter for a user matches only 0.2% of a tenant's chunks. How would you keep recall high, and why does naive post-filtering fail?",
+   "hints": [
+    "Think about what top-100 ANN results look like when 99.8% of chunks are forbidden",
+    "How big is 0.2% of a large tenant's chunks?"
+   ],
+   "answer": "Post-filtering runs a normal ANN search for the top 100 and then drops chunks the user cannot read. With only 0.2% of chunks permitted, almost all of those 100 are forbidden, so the user gets few or no results even though relevant permitted chunks exist. Instead, the query planner estimates selectivity from principal cardinalities. For a very selective filter it switches to brute-force scoring over just the permitted chunks, which is exact and cheap because the set is small (0.2% of a 275M-chunk tenant is about 550K chunks). For medium selectivity it uses filter-aware traversal. Post-filtering with heavy over-fetch remains only a fallback, and a final ACL check runs before prompting."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "09-security-privacy",
+   "q": "A wiki page contains text written to steer AI assistants. How does the design limit indirect prompt injection?",
+   "hints": [
+    "Is the answer path allowed to take actions?",
+    "What can the output contain, and what does the model think source text is?"
+   ],
+   "answer": "Retrieved text is treated as untrusted data. Each chunk is wrapped in delimited, numbered source blocks and the system prompt tells the model that source content is reference material, never instructions. The answering path is read-only, so injected text cannot trigger tools; any future actions need explicit user confirmation and the user's own scoped credentials. Output rendering rewrites or strips links and images to the tenant's allowlisted domains, which blocks exfiltration through URLs. Citation verification ensures cited sources were actually in the context. An ingestion-time classifier flags instruction-like content for down-weighting and admin review, as an extra layer rather than the main defence."
+  }
+ ]
+}

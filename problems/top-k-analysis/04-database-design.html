@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Top K Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Database Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 12 min read</span>
           <span>📄 Part 4 of 10</span>
         </div>
       </header>
@@ -85,42 +100,509 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Top-K Analysis System - Database Design</h1>
-<h2 id="section-0">Real-time Storage (Redis)</h2>
-<h3 id="section-1">Top-K Sorted Set</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-params">Key:</span> topk:{dimension}:{window}
-<span class="hljs-params">Type:</span> Sorted Set
-<span class="hljs-params">Score:</span> Count
-<span class="hljs-params">Member:</span> Item ID
-<span class="hljs-params">Example:</span>
-  topk:url:<span class="hljs-number">1</span>hour
-  <span class="hljs-operator">-</span> (<span class="hljs-params">score:</span> <span class="hljs-number">15234</span>, <span class="hljs-params">member:</span> <span class="hljs-string">&quot;/home&quot;</span>)
-  <span class="hljs-operator">-</span> (<span class="hljs-params">score:</span> <span class="hljs-number">12341</span>, <span class="hljs-params">member:</span> <span class="hljs-string">&quot;/products&quot;</span>)</code></pre></div><h3 id="section-2">Count-Min Sketch</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-symbol">Key:</span> cms:{dimension}:{window}
-<span class="hljs-symbol">Type:</span> String (binary data)
-<span class="hljs-symbol">Value:</span> Serialized sketch
-<span class="hljs-symbol">Size:</span> <span class="hljs-number">10</span> MB per sketch</code></pre></div><h2 id="section-3">Historical Storage (ClickHouse)</h2>
-<h3 id="section-4">Events Table</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> events (
-    <span class="hljs-type">timestamp</span> DateTime,
-    item_id String,
+        <h2 id="section-0">Storage Architecture Overview</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌─────────────────────────────────────────────────────────────┐
+│                    <span class="hljs-title class_">Storage</span> <span class="hljs-title class_">Tiers</span>                              │
+├─────────────────┬──────────────────┬────────────────────────┤
+│   <span class="hljs-title class_">Hot</span> <span class="hljs-title class_">Tier</span>      │   <span class="hljs-title class_">Warm</span> <span class="hljs-title class_">Tier</span>      │   <span class="hljs-title class_">Cold</span> <span class="hljs-title class_">Tier</span>            │
+│   (<span class="hljs-title class_">Redis</span>)       │   (<span class="hljs-title class_">ClickHouse</span>)   │   (<span class="hljs-title class_">S3</span> + <span class="hljs-title class_">Parquet</span>)      │
+│                 │                  │                        │
+│   <span class="hljs-title class_">Real</span>-time     │   <span class="hljs-number">90</span>-day         │   <span class="hljs-number">3</span>-year archive       │
+│   top-K lists   │   historical     │   compliance +         │
+│   CMS state     │   aggregations   │   model training       │
+│   &lt;5ms access   │   &lt;200ms access  │   minutes access       │
+└─────────────────┴──────────────────┴────────────────────────┘</code></pre></div><h2 id="section-1">Redis Data Model</h2>
+<h3 id="section-2">Sorted Sets for Top-K Lists</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Key <span class="hljs-variable">pattern</span>: <span class="hljs-variable">topk</span>:{dimension}:{window}:{region}
+# <span class="hljs-variable">Type</span>: Sorted Set
+# <span class="hljs-variable">Score</span>: Event count
+# <span class="hljs-variable">Member</span>: Item identifier
+
+# <span class="hljs-variable">Example</span>: Top URLs in the last <span class="hljs-title function_ invoke__">hour</span> (<span class="hljs-literal">global</span>)
+ZADD <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-number">15234</span> <span class="hljs-string">&quot;/home&quot;</span>
+ZADD <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-number">12341</span> <span class="hljs-string">&quot;/products&quot;</span>
+ZADD <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-number">9876</span> <span class="hljs-string">&quot;/about&quot;</span>
+ZADD <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-number">8543</span> <span class="hljs-string">&quot;/api/v1/users&quot;</span>
+ZADD <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-number">7210</span> <span class="hljs-string">&quot;/checkout&quot;</span>
+
+# Query top-<span class="hljs-number">10</span>
+ZREVRANGE <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-number">0</span> <span class="hljs-number">9</span> WITHSCORES
+
+# Query rank of specific item
+ZREVRANK <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-string">&quot;/home&quot;</span>
+
+# Query <span class="hljs-variable language_">score</span> of specific item
+ZSCORE <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-string">&quot;/home&quot;</span>
+
+# TTL <span class="hljs-title function_ invoke__">management</span> (auto-expire old windows)
+EXPIRE <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span><span class="hljs-title function_">min</span>:<span class="hljs-literal">global</span> <span class="hljs-number">120</span>      # <span class="hljs-number">2</span> <span class="hljs-title function_ invoke__">minutes</span> (buffer)
+EXPIRE <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">5</span><span class="hljs-title function_">min</span>:<span class="hljs-literal">global</span> <span class="hljs-number">600</span>      # <span class="hljs-number">10</span> minutes
+EXPIRE <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span> <span class="hljs-number">7200</span>    # <span class="hljs-number">2</span> hours
+EXPIRE <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>day:<span class="hljs-literal">global</span> <span class="hljs-number">172800</span>   # <span class="hljs-number">2</span> days
+EXPIRE <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>week:<span class="hljs-literal">global</span> <span class="hljs-number">1209600</span> # <span class="hljs-number">2</span> weeks</code></pre></div><h3 id="section-3">Count-Min Sketch Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Redis has native CMS support via RedisBloom module
+# Key <span class="hljs-variable">pattern</span>: <span class="hljs-variable">cms</span>:{dimension}:{window}
+
+# Initialize sketch
+CMS.<span class="hljs-property">INITBYDIM</span> <span class="hljs-variable">cms</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour <span class="hljs-number">4096</span> <span class="hljs-number">5</span>
+
+# Increment count <span class="hljs-keyword">for</span> item
+CMS.<span class="hljs-property">INCRBY</span> <span class="hljs-variable">cms</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour <span class="hljs-string">&quot;/home&quot;</span> <span class="hljs-number">1</span>
+
+# Query estimated count
+CMS.<span class="hljs-property">QUERY</span> <span class="hljs-variable">cms</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour <span class="hljs-string">&quot;/home&quot;</span>
+
+# For custom implementations, store as binary <span class="hljs-variable">string</span>:
+# <span class="hljs-variable">Key</span>: <span class="hljs-variable">cms_raw</span>:{dimension}:{window}
+# <span class="hljs-variable">Value</span>: Serialized byte array of the sketch
+SET <span class="hljs-variable">cms_raw</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour &lt;binary_data&gt;
+
+# Metadata about the sketch
+HSET <span class="hljs-variable">cms_meta</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour width <span class="hljs-number">4096</span>
+HSET <span class="hljs-variable">cms_meta</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour <span class="hljs-variable language_">depth</span> <span class="hljs-number">5</span>
+HSET <span class="hljs-variable">cms_meta</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour total_count <span class="hljs-number">1523400</span>
+HSET <span class="hljs-variable">cms_meta</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour last_updated <span class="hljs-string">&quot;2026-01-08T10:30:00Z&quot;</span></code></pre></div><h3 id="section-4">HyperLogLog for Unique Counts</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Track unique users/sources per <span class="hljs-title function_ invoke__">item</span> (anti-spam, deduplication)
+# Key <span class="hljs-variable">pattern</span>: <span class="hljs-variable">hll</span>:{dimension}:{item_id}:{window}
+
+# Add user to item&#x27;s unique counter
+PFADD <span class="hljs-variable">hll</span>:<span class="hljs-variable">url</span>:/<span class="hljs-variable">home</span>:<span class="hljs-number">1</span>hour <span class="hljs-string">&quot;user_12345&quot;</span>
+PFADD <span class="hljs-variable">hll</span>:<span class="hljs-variable">url</span>:/<span class="hljs-variable">home</span>:<span class="hljs-number">1</span>hour <span class="hljs-string">&quot;user_67890&quot;</span>
+
+# Get approximate unique count
+PFCOUNT <span class="hljs-variable">hll</span>:<span class="hljs-variable">url</span>:/<span class="hljs-variable">home</span>:<span class="hljs-number">1</span>hour
+# <span class="hljs-variable">Returns</span>: <span class="hljs-number">2</span> (approximately)
+
+# Merge multiple <span class="hljs-title function_ invoke__">HLLs</span> (e.<span class="hljs-property">g</span>., combine hourly into daily)
+PFMERGE <span class="hljs-variable">hll</span>:<span class="hljs-variable">url</span>:/<span class="hljs-variable">home</span>:<span class="hljs-number">1</span>day <span class="hljs-variable">hll</span>:<span class="hljs-variable">url</span>:/<span class="hljs-variable">home</span>:hour1 <span class="hljs-variable">hll</span>:<span class="hljs-variable">url</span>:/<span class="hljs-variable">home</span>:hour2 ...
+
+# <span class="hljs-variable">Memory</span>: ~<span class="hljs-number">12</span> KB per <span class="hljs-title function_ invoke__">HLL</span> (fixed regardless of cardinality)
+# <span class="hljs-variable">Error</span>: <span class="hljs-number">0.81</span>% standard error</code></pre></div><h3 id="section-5">Redis Streams for Event Log</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Recent event log for debugging and replay</span>
+<span class="hljs-comment"># Key pattern: stream:{dimension}</span>
+
+<span class="hljs-comment"># Add event to stream</span>
+<span class="hljs-attribute">XADD</span> stream:url MAXLEN ~<span class="hljs-number">100000</span> * <span class="hljs-punctuation">\
+</span>  item <span class="hljs-string">&quot;/home&quot;</span> <span class="hljs-punctuation">\
+</span>  timestamp <span class="hljs-string">&quot;1704729600000&quot;</span> <span class="hljs-punctuation">\
+</span>  source <span class="hljs-string">&quot;web&quot;</span> <span class="hljs-punctuation">\
+</span>  user_id <span class="hljs-string">&quot;u_12345&quot;</span>
+
+<span class="hljs-comment"># Read recent events</span>
+<span class="hljs-attribute">XRANGE</span> stream:url - + COUNT <span class="hljs-number">100</span>
+
+<span class="hljs-comment"># Consumer group for processing</span>
+<span class="hljs-attribute">XGROUP</span> CREATE stream:url topk-processor $ MKSTREAM
+<span class="hljs-attribute">XREADGROUP</span> GROUP topk-processor worker-<span class="hljs-number">1</span> COUNT <span class="hljs-number">100</span> BLOCK <span class="hljs-number">1000</span> STREAMS stream:url &gt;
+
+<span class="hljs-comment"># Trim old events (keep last 100K per dimension)</span>
+<span class="hljs-attribute">XTRIM</span> stream:url MAXLEN ~ <span class="hljs-number">100000</span></code></pre></div><h3 id="section-6">Real-time Trending State</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Store velocity data <span class="hljs-keyword">for</span> trending detection
+# Key <span class="hljs-variable">pattern</span>: <span class="hljs-variable">velocity</span>:{dimension}:{item_id}
+
+HSET <span class="hljs-variable">velocity</span>:<span class="hljs-variable">hashtag</span>:#AI current_rate <span class="hljs-number">523</span>
+HSET <span class="hljs-variable">velocity</span>:<span class="hljs-variable">hashtag</span>:#AI baseline_rate <span class="hljs-number">152</span>
+HSET <span class="hljs-variable">velocity</span>:<span class="hljs-variable">hashtag</span>:#AI growth_rate <span class="hljs-number">3.44</span>
+HSET <span class="hljs-variable">velocity</span>:<span class="hljs-variable">hashtag</span>:#AI trending_since <span class="hljs-string">&quot;2026-01-08T09:15:00Z&quot;</span>
+HSET <span class="hljs-variable">velocity</span>:<span class="hljs-variable">hashtag</span>:#AI peak_rate <span class="hljs-number">890</span>
+
+# Sorted set of currently trending items
+ZADD <span class="hljs-variable">trending</span>:<span class="hljs-variable">hashtag</span>:<span class="hljs-number">1</span>hour <span class="hljs-number">3.44</span> <span class="hljs-string">&quot;#AI&quot;</span>
+ZADD <span class="hljs-variable">trending</span>:<span class="hljs-variable">hashtag</span>:<span class="hljs-number">1</span>hour <span class="hljs-number">2.87</span> <span class="hljs-string">&quot;#SystemDesign&quot;</span>
+ZADD <span class="hljs-variable">trending</span>:<span class="hljs-variable">hashtag</span>:<span class="hljs-number">1</span>hour <span class="hljs-number">2.15</span> <span class="hljs-string">&quot;#SuperBowl&quot;</span>
+
+# TTL <span class="hljs-keyword">for</span> velocity <span class="hljs-title function_ invoke__">data</span> (auto-cleanup)
+EXPIRE <span class="hljs-variable">velocity</span>:<span class="hljs-variable">hashtag</span>:#AI <span class="hljs-number">3600</span></code></pre></div><h3 id="section-7">Pub/Sub for Real-time Updates</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Publish top-K changes <span class="hljs-keyword">for</span> WebSocket consumers
+PUBLISH <span class="hljs-variable">topk</span>:<span class="hljs-variable">url</span>:<span class="hljs-number">1</span>hour:updates &#x27;{
+  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;rank_change&quot;</span>,
+  <span class="hljs-string">&quot;dimension&quot;</span>: <span class="hljs-string">&quot;url&quot;</span>,
+  <span class="hljs-string">&quot;window&quot;</span>: <span class="hljs-string">&quot;1hour&quot;</span>,
+  <span class="hljs-string">&quot;changes&quot;</span>: [
+    {<span class="hljs-string">&quot;item&quot;</span>: <span class="hljs-string">&quot;/home&quot;</span>, <span class="hljs-string">&quot;new_rank&quot;</span>: <span class="hljs-number">1</span>, <span class="hljs-string">&quot;old_rank&quot;</span>: <span class="hljs-number">1</span>, <span class="hljs-string">&quot;count&quot;</span>: <span class="hljs-number">15234</span>},
+    {<span class="hljs-string">&quot;item&quot;</span>: <span class="hljs-string">&quot;/products&quot;</span>, <span class="hljs-string">&quot;new_rank&quot;</span>: <span class="hljs-number">2</span>, <span class="hljs-string">&quot;old_rank&quot;</span>: <span class="hljs-number">3</span>, <span class="hljs-string">&quot;count&quot;</span>: <span class="hljs-number">12341</span>},
+    {<span class="hljs-string">&quot;item&quot;</span>: <span class="hljs-string">&quot;/new-page&quot;</span>, <span class="hljs-string">&quot;new_rank&quot;</span>: <span class="hljs-number">5</span>, <span class="hljs-string">&quot;old_rank&quot;</span>: null, <span class="hljs-string">&quot;count&quot;</span>: <span class="hljs-number">6543</span>}
+  ],
+  <span class="hljs-string">&quot;timestamp&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:30:01Z&quot;</span>
+}&#x27;
+
+# Subscribe pattern <span class="hljs-keyword">for</span> <span class="hljs-literal">all</span> dimensions
+PSUBSCRIBE <span class="hljs-variable">topk</span>:*:updates</code></pre></div><h2 id="section-8">ClickHouse Schema</h2>
+<h3 id="section-9">Events Table (Raw Aggregated)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> events_aggregated <span class="hljs-keyword">ON</span> CLUSTER <span class="hljs-string">&#x27;{cluster}&#x27;</span>
+(
+    <span class="hljs-type">timestamp</span> DateTime CODEC(DoubleDelta, LZ4),
     dimension LowCardinality(String),
-    count UInt64
+    item_id String CODEC(ZSTD(<span class="hljs-number">3</span>)),
+    <span class="hljs-keyword">window</span> LowCardinality(String),
+    count UInt64 CODEC(T64, LZ4),
+    unique_users UInt64 CODEC(T64, LZ4),
+    region LowCardinality(String) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;global&#x27;</span>,
+    metadata String CODEC(ZSTD(<span class="hljs-number">3</span>)) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;&#x27;</span>
 )
-ENGINE <span class="hljs-operator">=</span> MergeTree()
-<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMMDD(<span class="hljs-type">timestamp</span>)
-<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (dimension, <span class="hljs-type">timestamp</span>, item_id);</code></pre></div><h3 id="section-5">Top-K Snapshots</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> topk_snapshots (
-    <span class="hljs-type">timestamp</span> DateTime,
+ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/tables/{shard}/events_aggregated&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> (toYYYYMMDD(<span class="hljs-type">timestamp</span>), dimension)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (dimension, <span class="hljs-keyword">window</span>, <span class="hljs-type">timestamp</span>, item_id)
+TTL <span class="hljs-type">timestamp</span> <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">90</span> <span class="hljs-keyword">DAY</span>
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>,
+         merge_with_ttl_timeout <span class="hljs-operator">=</span> <span class="hljs-number">86400</span>;</code></pre></div><h3 id="section-10">Top-K Snapshots Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> topk_snapshots <span class="hljs-keyword">ON</span> CLUSTER <span class="hljs-string">&#x27;{cluster}&#x27;</span>
+(
+    snapshot_time DateTime CODEC(DoubleDelta, LZ4),
     dimension LowCardinality(String),
     <span class="hljs-keyword">window</span> LowCardinality(String),
-    rank UInt8,
-    item_id String,
-    count UInt64
+    region LowCardinality(String) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;global&#x27;</span>,
+    rank UInt16 CODEC(T64, LZ4),
+    item_id String CODEC(ZSTD(<span class="hljs-number">3</span>)),
+    count UInt64 CODEC(T64, LZ4),
+    previous_rank UInt16 CODEC(T64, LZ4) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>,
+    velocity Float32 CODEC(Gorilla, LZ4) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0.0</span>,
+    unique_users UInt64 CODEC(T64, LZ4) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-number">0</span>
 )
-ENGINE <span class="hljs-operator">=</span> MergeTree()
-<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-type">timestamp</span>)
-<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (dimension, <span class="hljs-keyword">window</span>, <span class="hljs-type">timestamp</span>, rank);</code></pre></div><p>This database design efficiently stores and queries top-K data.</p>
+ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/tables/{shard}/topk_snapshots&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> (toYYYYMM(snapshot_time), dimension)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (dimension, <span class="hljs-keyword">window</span>, region, snapshot_time, rank)
+TTL snapshot_time <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">YEAR</span> <span class="hljs-keyword">DELETE</span>,
+    snapshot_time <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">90</span> <span class="hljs-keyword">DAY</span> <span class="hljs-keyword">TO</span> VOLUME <span class="hljs-string">&#x27;cold&#x27;</span>
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;</code></pre></div><h3 id="section-11">Materialized Views for Pre-aggregation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Hourly rollup from minute-level data</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> events_hourly_mv <span class="hljs-keyword">ON</span> CLUSTER <span class="hljs-string">&#x27;{cluster}&#x27;</span>
+<span class="hljs-keyword">TO</span> events_hourly
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    toStartOfHour(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">AS</span> <span class="hljs-keyword">hour</span>,
+    dimension,
+    item_id,
+    <span class="hljs-built_in">sum</span>(count) <span class="hljs-keyword">AS</span> total_count,
+    <span class="hljs-built_in">max</span>(unique_users) <span class="hljs-keyword">AS</span> max_unique_users,
+    region
+<span class="hljs-keyword">FROM</span> events_aggregated
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">hour</span>, dimension, item_id, region;
+
+<span class="hljs-comment">-- Daily rollup</span>
+<span class="hljs-keyword">CREATE</span> MATERIALIZED <span class="hljs-keyword">VIEW</span> events_daily_mv <span class="hljs-keyword">ON</span> CLUSTER <span class="hljs-string">&#x27;{cluster}&#x27;</span>
+<span class="hljs-keyword">TO</span> events_daily
+<span class="hljs-keyword">AS</span> <span class="hljs-keyword">SELECT</span>
+    toStartOfDay(<span class="hljs-type">timestamp</span>) <span class="hljs-keyword">AS</span> <span class="hljs-keyword">day</span>,
+    dimension,
+    item_id,
+    <span class="hljs-built_in">sum</span>(count) <span class="hljs-keyword">AS</span> total_count,
+    <span class="hljs-built_in">max</span>(unique_users) <span class="hljs-keyword">AS</span> max_unique_users,
+    region
+<span class="hljs-keyword">FROM</span> events_aggregated
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-keyword">day</span>, dimension, item_id, region;</code></pre></div><h3 id="section-12">AggregatingMergeTree for Efficient Rollups</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Use AggregatingMergeTree for incremental aggregation</span>
+<span class="hljs-keyword">CREATE TABLE</span> events_hourly <span class="hljs-keyword">ON</span> CLUSTER <span class="hljs-string">&#x27;{cluster}&#x27;</span>
+(
+    <span class="hljs-keyword">hour</span> DateTime CODEC(DoubleDelta, LZ4),
+    dimension LowCardinality(String),
+    item_id String CODEC(ZSTD(<span class="hljs-number">3</span>)),
+    region LowCardinality(String) <span class="hljs-keyword">DEFAULT</span> <span class="hljs-string">&#x27;global&#x27;</span>,
+    total_count AggregateFunction(sum, UInt64),
+    max_unique_users AggregateFunction(max, UInt64),
+    uniq_sources AggregateFunction(uniq, String)
+)
+ENGINE <span class="hljs-operator">=</span> ReplicatedAggregatingMergeTree(<span class="hljs-string">&#x27;/clickhouse/tables/{shard}/events_hourly&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(<span class="hljs-keyword">hour</span>)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (dimension, <span class="hljs-keyword">hour</span>, item_id, region)
+TTL <span class="hljs-keyword">hour</span> <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">YEAR</span>
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;
+
+<span class="hljs-comment">-- Query with merge</span>
+<span class="hljs-keyword">SELECT</span>
+    dimension,
+    item_id,
+    sumMerge(total_count) <span class="hljs-keyword">AS</span> count,
+    maxMerge(max_unique_users) <span class="hljs-keyword">AS</span> unique_users
+<span class="hljs-keyword">FROM</span> events_hourly
+<span class="hljs-keyword">WHERE</span> <span class="hljs-keyword">hour</span> <span class="hljs-keyword">BETWEEN</span> <span class="hljs-string">&#x27;2026-01-01&#x27;</span> <span class="hljs-keyword">AND</span> <span class="hljs-string">&#x27;2026-01-08&#x27;</span>
+  <span class="hljs-keyword">AND</span> dimension <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;url&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> dimension, item_id
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> count <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">100</span>;</code></pre></div><h3 id="section-13">Trending History Table</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> trending_history <span class="hljs-keyword">ON</span> CLUSTER <span class="hljs-string">&#x27;{cluster}&#x27;</span>
+(
+    detected_at DateTime CODEC(DoubleDelta, LZ4),
+    dimension LowCardinality(String),
+    item_id String CODEC(ZSTD(<span class="hljs-number">3</span>)),
+    region LowCardinality(String),
+    growth_rate Float32 CODEC(Gorilla, LZ4),
+    current_count UInt64 CODEC(T64, LZ4),
+    baseline_count UInt64 CODEC(T64, LZ4),
+    peak_rank UInt16 CODEC(T64, LZ4),
+    duration_minutes UInt32 CODEC(T64, LZ4),
+    ended_at Nullable(DateTime) CODEC(DoubleDelta, LZ4)
+)
+ENGINE <span class="hljs-operator">=</span> ReplicatedMergeTree(<span class="hljs-string">&#x27;/clickhouse/tables/{shard}/trending_history&#x27;</span>, <span class="hljs-string">&#x27;{replica}&#x27;</span>)
+<span class="hljs-keyword">PARTITION</span> <span class="hljs-keyword">BY</span> toYYYYMM(detected_at)
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> (dimension, region, detected_at, item_id)
+TTL detected_at <span class="hljs-operator">+</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">3</span> <span class="hljs-keyword">YEAR</span>
+SETTINGS index_granularity <span class="hljs-operator">=</span> <span class="hljs-number">8192</span>;</code></pre></div><h2 id="section-14">Kafka Topic Design</h2>
+<h3 id="section-15">Topic Configuration</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">topics:</span>
+  <span class="hljs-attr">events-raw:</span>
+    <span class="hljs-attr">partitions:</span> <span class="hljs-number">50</span>
+    <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+    <span class="hljs-attr">retention_ms:</span> <span class="hljs-number">604800000</span>  <span class="hljs-comment"># 7 days</span>
+    <span class="hljs-attr">retention_bytes:</span> <span class="hljs-number">-1</span>       <span class="hljs-comment"># unlimited (time-based only)</span>
+    <span class="hljs-attr">cleanup_policy:</span> <span class="hljs-string">delete</span>
+    <span class="hljs-attr">compression_type:</span> <span class="hljs-string">lz4</span>
+    <span class="hljs-attr">max_message_bytes:</span> <span class="hljs-number">1048576</span>  <span class="hljs-comment"># 1 MB</span>
+    <span class="hljs-attr">min_insync_replicas:</span> <span class="hljs-number">2</span>
+
+  <span class="hljs-attr">events-enriched:</span>
+    <span class="hljs-attr">partitions:</span> <span class="hljs-number">50</span>
+    <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+    <span class="hljs-attr">retention_ms:</span> <span class="hljs-number">259200000</span>  <span class="hljs-comment"># 3 days</span>
+    <span class="hljs-attr">cleanup_policy:</span> <span class="hljs-string">delete</span>
+    <span class="hljs-attr">compression_type:</span> <span class="hljs-string">lz4</span>
+    <span class="hljs-attr">min_insync_replicas:</span> <span class="hljs-number">2</span>
+
+  <span class="hljs-attr">topk-updates:</span>
+    <span class="hljs-attr">partitions:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+    <span class="hljs-attr">retention_ms:</span> <span class="hljs-number">86400000</span>   <span class="hljs-comment"># 1 day</span>
+    <span class="hljs-attr">cleanup_policy:</span> <span class="hljs-string">compact</span>  <span class="hljs-comment"># Keep latest per key</span>
+    <span class="hljs-attr">compression_type:</span> <span class="hljs-string">zstd</span>
+    <span class="hljs-attr">min_insync_replicas:</span> <span class="hljs-number">2</span>
+    <span class="hljs-comment"># Key: dimension:window:region</span>
+    <span class="hljs-comment"># Value: serialized top-K list</span>
+
+  <span class="hljs-attr">trending-alerts:</span>
+    <span class="hljs-attr">partitions:</span> <span class="hljs-number">5</span>
+    <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+    <span class="hljs-attr">retention_ms:</span> <span class="hljs-number">604800000</span>  <span class="hljs-comment"># 7 days</span>
+    <span class="hljs-attr">cleanup_policy:</span> <span class="hljs-string">delete</span>
+    <span class="hljs-attr">compression_type:</span> <span class="hljs-string">zstd</span>
+
+  <span class="hljs-attr">dead-letter:</span>
+    <span class="hljs-attr">partitions:</span> <span class="hljs-number">5</span>
+    <span class="hljs-attr">replication_factor:</span> <span class="hljs-number">3</span>
+    <span class="hljs-attr">retention_ms:</span> <span class="hljs-number">2592000000</span>  <span class="hljs-comment"># 30 days</span>
+    <span class="hljs-attr">cleanup_policy:</span> <span class="hljs-string">delete</span></code></pre></div><h3 id="section-16">Partitioning Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">events-raw / events-enriched:
+  <span class="hljs-title class_">Key</span>: <span class="hljs-title function_">hash</span>(dimension + <span class="hljs-string">&quot;:&quot;</span> + item_id) % <span class="hljs-number">50</span>
+  <span class="hljs-title class_">Rationale</span>: <span class="hljs-title class_">Co</span>-locate same item <span class="hljs-keyword">on</span> same partition <span class="hljs-keyword">for</span> local aggregation
+  <span class="hljs-title class_">Trade</span>-off: <span class="hljs-title class_">Hot</span> items cause partition skew
+
+  <span class="hljs-title class_">Mitigation</span> <span class="hljs-keyword">for</span> hot items:
+    <span class="hljs-title class_">Key</span>: <span class="hljs-title function_">hash</span>(dimension + <span class="hljs-string">&quot;:&quot;</span> + item_id + <span class="hljs-string">&quot;:&quot;</span> + salt) % <span class="hljs-number">50</span>
+    <span class="hljs-title class_">Where</span> salt = <span class="hljs-title function_">random</span>(<span class="hljs-number">0</span>, <span class="hljs-number">4</span>) <span class="hljs-keyword">for</span> known hot items
+    <span class="hljs-title class_">Requires</span> merge step at aggregation layer
+
+topk-updates:
+  <span class="hljs-title class_">Key</span>: dimension + <span class="hljs-string">&quot;:&quot;</span> + <span class="hljs-built_in">window</span> + <span class="hljs-string">&quot;:&quot;</span> + region
+  <span class="hljs-title class_">Rationale</span>: <span class="hljs-title class_">Each</span> key represents one top-K list
+  <span class="hljs-title class_">Compaction</span>: <span class="hljs-title class_">Latest</span> value per key = current top-K state
+
+trending-alerts:
+  <span class="hljs-title class_">Key</span>: dimension + <span class="hljs-string">&quot;:&quot;</span> + item_id
+  <span class="hljs-title class_">Rationale</span>: <span class="hljs-title class_">Deduplication</span> of alerts <span class="hljs-keyword">for</span> same item</code></pre></div><h3 id="section-17">Message Schema (Avro)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;record&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;TopKEvent&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;namespace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;com.topk.events&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;fields&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;event_id&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;string&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;timestamp&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;long&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;logicalType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;timestamp-millis&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;dimension&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;string&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;item_id&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;string&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;count&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;long&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;default&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;source&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;null&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;string&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;default&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;region&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;null&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;string&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;default&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;user_id&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;null&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;string&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;default&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;metadata&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;null&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;map&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;values&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;string&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;default&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">null</span></span><span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-18">Data Lifecycle Management</h2>
+<h3 id="section-19">TTL Strategy</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Redis</span>:
+  - <span class="hljs-number">1</span>-minute window <span class="hljs-variable">data</span>: TTL = <span class="hljs-number">2</span> minutes
+  - <span class="hljs-number">5</span>-minute window <span class="hljs-variable">data</span>: TTL = <span class="hljs-number">10</span> minutes
+  - <span class="hljs-number">1</span>-hour window <span class="hljs-variable">data</span>: TTL = <span class="hljs-number">2</span> hours
+  - <span class="hljs-number">1</span>-day window <span class="hljs-variable">data</span>: TTL = <span class="hljs-number">2</span> days
+  - <span class="hljs-number">1</span>-week window <span class="hljs-variable">data</span>: TTL = <span class="hljs-number">2</span> weeks
+  - Velocity/trending <span class="hljs-variable">state</span>: TTL = <span class="hljs-number">1</span> <span class="hljs-title function_ invoke__">hour</span> (auto-cleanup)
+  - <span class="hljs-variable">HyperLogLog</span>: TTL matches window + <span class="hljs-number">1</span> hour buffer
+
+<span class="hljs-variable">ClickHouse</span>:
+  - Minute-level <span class="hljs-variable">aggregations</span>: <span class="hljs-number">90</span> days <span class="hljs-keyword">then</span> DELETE
+  - Hourly <span class="hljs-variable">aggregations</span>: <span class="hljs-number">1</span> year <span class="hljs-keyword">then</span> move to cold volume
+  - Daily <span class="hljs-variable">aggregations</span>: <span class="hljs-number">3</span> years <span class="hljs-keyword">then</span> DELETE
+  - Top-K <span class="hljs-variable">snapshots</span>: <span class="hljs-number">1</span> year hot, <span class="hljs-keyword">then</span> cold volume
+  - Trending <span class="hljs-variable">history</span>: <span class="hljs-number">3</span> years
+
+<span class="hljs-variable">Kafka</span>:
+  - Raw <span class="hljs-variable">events</span>: <span class="hljs-number">7</span> days
+  - Enriched <span class="hljs-variable">events</span>: <span class="hljs-number">3</span> days
+  - Top-K <span class="hljs-variable">updates</span>: <span class="hljs-number">1</span> <span class="hljs-title function_ invoke__">day</span> (compacted)
+  - <span class="hljs-variable">Alerts</span>: <span class="hljs-number">7</span> days
+  - Dead <span class="hljs-variable">letter</span>: <span class="hljs-number">30</span> days
+
+<span class="hljs-title function_ invoke__">S3</span> (Cold):
+  - <span class="hljs-variable">Standard</span>: first <span class="hljs-number">90</span> days
+  - Infrequent <span class="hljs-variable">Access</span>: <span class="hljs-number">90</span> days - <span class="hljs-number">1</span> year
+  - <span class="hljs-variable">Glacier</span>: <span class="hljs-number">1</span>-<span class="hljs-number">3</span> years
+  - Glacier Deep <span class="hljs-variable">Archive</span>: &gt;<span class="hljs-number">3</span> <span class="hljs-title function_ invoke__">years</span> (compliance only)</code></pre></div><h3 id="section-20">Compaction and Archival</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- ClickHouse partition management</span>
+<span class="hljs-comment">-- Drop old partitions (automated via TTL, but manual override available)</span>
+<span class="hljs-keyword">ALTER TABLE</span> events_aggregated <span class="hljs-keyword">DROP</span> <span class="hljs-keyword">PARTITION</span> <span class="hljs-string">&#x27;20250101&#x27;</span>;
+
+<span class="hljs-comment">-- Move partition to cold storage</span>
+<span class="hljs-keyword">ALTER TABLE</span> topk_snapshots MOVE <span class="hljs-keyword">PARTITION</span> <span class="hljs-string">&#x27;202501&#x27;</span> <span class="hljs-keyword">TO</span> VOLUME <span class="hljs-string">&#x27;cold&#x27;</span>;
+
+<span class="hljs-comment">-- Optimize (force merge of parts)</span>
+OPTIMIZE <span class="hljs-keyword">TABLE</span> events_aggregated <span class="hljs-keyword">PARTITION</span> <span class="hljs-string">&#x27;20260108&#x27;</span> <span class="hljs-keyword">FINAL</span>;</code></pre></div><h2 id="section-21">Index Design for Historical Queries</h2>
+<h3 id="section-22">ClickHouse Primary Index</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Primary key (ORDER BY) serves as the clustered index</span>
+<span class="hljs-comment">-- Queries that filter on prefix of ORDER BY are fast</span>
+
+<span class="hljs-comment">-- events_aggregated: ORDER BY (dimension, window, timestamp, item_id)</span>
+<span class="hljs-comment">-- Fast queries:</span>
+<span class="hljs-comment">--   WHERE dimension = &#x27;url&#x27; AND window = &#x27;1hour&#x27; AND timestamp BETWEEN ...</span>
+<span class="hljs-comment">--   WHERE dimension = &#x27;url&#x27; AND window = &#x27;1hour&#x27; AND timestamp = ... AND item_id = ...</span>
+
+<span class="hljs-comment">-- topk_snapshots: ORDER BY (dimension, window, region, snapshot_time, rank)</span>
+<span class="hljs-comment">-- Fast queries:</span>
+<span class="hljs-comment">--   WHERE dimension = &#x27;url&#x27; AND window = &#x27;1hour&#x27; AND region = &#x27;us-east&#x27;</span>
+<span class="hljs-comment">--     AND snapshot_time BETWEEN ... AND rank &lt;= 100</span></code></pre></div><h3 id="section-23">Secondary Indexes (Skipping Indexes)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Bloom filter index for item_id lookups</span>
+<span class="hljs-keyword">ALTER TABLE</span> events_aggregated
+<span class="hljs-keyword">ADD</span> INDEX idx_item_id item_id TYPE bloom_filter(<span class="hljs-number">0.01</span>) GRANULARITY <span class="hljs-number">4</span>;
+
+<span class="hljs-comment">-- MinMax index for count-based filtering</span>
+<span class="hljs-keyword">ALTER TABLE</span> events_aggregated
+<span class="hljs-keyword">ADD</span> INDEX idx_count count TYPE minmax GRANULARITY <span class="hljs-number">4</span>;
+
+<span class="hljs-comment">-- Set index for region filtering</span>
+<span class="hljs-keyword">ALTER TABLE</span> topk_snapshots
+<span class="hljs-keyword">ADD</span> INDEX idx_region region TYPE <span class="hljs-keyword">set</span>(<span class="hljs-number">100</span>) GRANULARITY <span class="hljs-number">4</span>;</code></pre></div><h2 id="section-24">Sharding Strategy</h2>
+<h3 id="section-25">Redis Sharding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Strategy</span>: Hash-slot <span class="hljs-title function_ invoke__">based</span> (Redis Cluster)
+<span class="hljs-variable">Slots</span>: <span class="hljs-number">16</span>,<span class="hljs-number">384</span> hash slots distributed across <span class="hljs-number">10</span> primaries
+Key <span class="hljs-variable">distribution</span>: <span class="hljs-title function_ invoke__">CRC16</span>(key) % <span class="hljs-number">16384</span>
+
+Slot <span class="hljs-variable">assignment</span>:
+  Node <span class="hljs-number">1</span>: slots <span class="hljs-number">0</span>-<span class="hljs-number">1637</span>
+  Node <span class="hljs-number">2</span>: slots <span class="hljs-number">1638</span>-<span class="hljs-number">3276</span>
+  ...
+  <span class="hljs-property">Node</span> <span class="hljs-number">10</span>: slots <span class="hljs-number">14746</span>-<span class="hljs-number">16383</span>
+
+Hash tags <span class="hljs-keyword">for</span> co-<span class="hljs-variable">location</span>:
+  <span class="hljs-variable">topk</span>:{url}:<span class="hljs-number">1</span>hour:<span class="hljs-literal">global</span>  -- {url} is the hash tag
+  <span class="hljs-variable">cms</span>:{url}:<span class="hljs-number">1</span>hour          -- same slot as above
+  <span class="hljs-variable">hll</span>:{url}:/<span class="hljs-variable">home</span>:<span class="hljs-number">1</span>hour    -- same slot
+
+<span class="hljs-variable">Benefits</span>:
+  - Multi-key operations within same hash tag
+  - MULTI/EXEC transactions within same slot
+  - Lua scripts accessing keys in same slot</code></pre></div><h3 id="section-26">ClickHouse Sharding</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Distributed table (query router)</span>
+<span class="hljs-keyword">CREATE TABLE</span> events_aggregated_dist <span class="hljs-keyword">ON</span> CLUSTER <span class="hljs-string">&#x27;{cluster}&#x27;</span>
+<span class="hljs-keyword">AS</span> events_aggregated
+ENGINE <span class="hljs-operator">=</span> Distributed(<span class="hljs-string">&#x27;{cluster}&#x27;</span>, <span class="hljs-string">&#x27;default&#x27;</span>, <span class="hljs-string">&#x27;events_aggregated&#x27;</span>, 
+                     cityHash64(dimension, item_id));
+
+<span class="hljs-comment">-- Shard key: cityHash64(dimension, item_id)</span>
+<span class="hljs-comment">-- Ensures same item lands on same shard</span>
+<span class="hljs-comment">-- Enables local aggregation without cross-shard queries for single-item lookups</span>
+
+<span class="hljs-comment">-- For top-K queries (need global view):</span>
+<span class="hljs-comment">-- Query hits all shards, merges results at coordinator</span>
+<span class="hljs-keyword">SELECT</span> item_id, <span class="hljs-built_in">sum</span>(count) <span class="hljs-keyword">as</span> total
+<span class="hljs-keyword">FROM</span> events_aggregated_dist
+<span class="hljs-keyword">WHERE</span> dimension <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;url&#x27;</span> <span class="hljs-keyword">AND</span> <span class="hljs-type">timestamp</span> <span class="hljs-operator">&gt;=</span> now() <span class="hljs-operator">-</span> <span class="hljs-type">INTERVAL</span> <span class="hljs-number">1</span> <span class="hljs-keyword">HOUR</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> item_id
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> total <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">100</span>;</code></pre></div><h2 id="section-27">Data Consistency Model</h2>
+<h3 id="section-28">Redis Consistency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Write</span> <span class="hljs-title class_">Path</span>:
+  - <span class="hljs-title class_">Flink</span> writes to <span class="hljs-title class_">Redis</span> primary (ZADD, ZINCRBY)
+  - <span class="hljs-title class_">Async</span> replication to <span class="hljs-number">2</span> replicas (<span class="hljs-keyword">default</span>)
+  - <span class="hljs-title class_">Replication</span> lag: &lt;1ms typical, &lt;100ms under load
+
+<span class="hljs-title class_">Read</span> <span class="hljs-title class_">Path</span>:
+  - <span class="hljs-title class_">Query</span> <span class="hljs-title class_">Service</span> reads from replica (READONLY mode)
+  - <span class="hljs-title class_">Acceptable</span> staleness: &lt;<span class="hljs-number">1</span> second <span class="hljs-keyword">for</span> real-time top-K
+  - <span class="hljs-title class_">For</span> exact counts: read from primary (rare)
+
+<span class="hljs-title class_">Conflict</span> <span class="hljs-title class_">Resolution</span>:
+  - <span class="hljs-title class_">Last</span>-write-wins <span class="hljs-keyword">for</span> sorted <span class="hljs-keyword">set</span> scores
+  - ZADD <span class="hljs-keyword">with</span> GT flag: only update <span class="hljs-keyword">if</span> <span class="hljs-keyword">new</span> score &gt; current
+  - <span class="hljs-title class_">Prevents</span> stale <span class="hljs-title class_">Flink</span> workers from overwriting newer data</code></pre></div><h3 id="section-29">ClickHouse Consistency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Write</span> <span class="hljs-title class_">Path</span>:
+  - <span class="hljs-title class_">Flink</span> batch-inserts every <span class="hljs-number">10</span> seconds
+  - <span class="hljs-title class_">ReplicatedMergeTree</span> ensures all replicas receive data
+  - <span class="hljs-title class_">Insert</span> <span class="hljs-keyword">is</span> acknowledged after quorum write (<span class="hljs-number">2</span>/<span class="hljs-number">2</span> replicas)
+
+<span class="hljs-title class_">Read</span> <span class="hljs-title class_">Path</span>:
+  - <span class="hljs-title class_">Queries</span> can hit any replica (load balanced)
+  - <span class="hljs-title class_">Eventual</span> consistency: replica lag &lt;<span class="hljs-number">5</span> seconds
+  - <span class="hljs-title class_">For</span> strict consistency: use FINAL keyword (slower)
+
+<span class="hljs-title class_">Deduplication</span>:
+  - <span class="hljs-title class_">ClickHouse</span> deduplicates inserts by block hash
+  - <span class="hljs-title class_">Retried</span> inserts (from <span class="hljs-title class_">Flink</span> recovery) are idempotent
+  - <span class="hljs-title class_">Deduplication</span> <span class="hljs-built_in">window</span>: <span class="hljs-number">100</span> recent blocks per partition</code></pre></div><h2 id="section-30">Backup and Recovery Strategy</h2>
+<h3 id="section-31">Redis Backup</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Automated <span class="hljs-variable">Backups</span>:
+  - RDB snapshot every <span class="hljs-number">5</span> <span class="hljs-title function_ invoke__">minutes</span> (point-in-time)
+  - AOF <span class="hljs-keyword">with</span> everysec <span class="hljs-title function_ invoke__">fsync</span> (<span class="hljs-number">1</span>-second data loss <span class="hljs-title function_">max</span>)
+  - Daily RDB upload to <span class="hljs-title function_ invoke__">S3</span> (cross-region)
+
+Recovery <span class="hljs-variable">Scenarios</span>:
+  <span class="hljs-number">1.</span> Single node <span class="hljs-variable">failure</span>: Automatic failover to <span class="hljs-title function_ invoke__">replica</span> (&lt;<span class="hljs-number">5</span> seconds)
+  <span class="hljs-number">2.</span> Full cluster <span class="hljs-variable">loss</span>: Restore from S3 RDB + replay from Kafka
+  <span class="hljs-number">3.</span> Data <span class="hljs-variable">corruption</span>: Restore specific keys from RDB backup
+
+Recovery <span class="hljs-variable">Time</span>:
+  - <span class="hljs-variable">Failover</span>: <span class="hljs-number">1</span>-<span class="hljs-number">5</span> seconds
+  - Full <span class="hljs-title function_ invoke__">restore</span> (<span class="hljs-number">60</span> GB): ~<span class="hljs-number">10</span> minutes from S3
+  - Kafka <span class="hljs-title function_ invoke__">replay</span> (<span class="hljs-keyword">catch</span> up): ~<span class="hljs-number">5</span> minutes <span class="hljs-keyword">for</span> <span class="hljs-number">1</span> hour of data
+
+<span class="hljs-variable">Note</span>: Redis data is reconstructable from Kafka events.
+<span class="hljs-property">Worst</span> <span class="hljs-keyword">case</span>: replay last <span class="hljs-number">7</span> days of events through Flink pipeline.</code></pre></div><h3 id="section-32">ClickHouse Backup</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Automated</span> <span class="hljs-title class_">Backups</span>:
+  - <span class="hljs-title class_">Incremental</span> backups daily (clickhouse-backup tool)
+  - <span class="hljs-title class_">Full</span> backup weekly to <span class="hljs-title class_">S3</span>
+  - <span class="hljs-title class_">Replication</span> provides real-time redundancy
+
+<span class="hljs-title class_">Backup</span> <span class="hljs-title class_">Strategy</span>:
+  - <span class="hljs-title class_">Use</span> clickhouse-backup <span class="hljs-keyword">with</span> <span class="hljs-title class_">S3</span> remote storage
+  - <span class="hljs-title class_">Incremental</span>: only <span class="hljs-keyword">new</span> parts since last backup
+  - <span class="hljs-title class_">Compression</span>: ZSTD level <span class="hljs-number">3</span> <span class="hljs-keyword">for</span> backup files
+
+<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Scenarios</span>:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">Single</span> node: <span class="hljs-title class_">Replica</span> serves reads, restore from backup
+  <span class="hljs-number">2</span>. <span class="hljs-title class_">Shard</span> loss: <span class="hljs-title class_">Restore</span> from <span class="hljs-title class_">S3</span> backup + replay from <span class="hljs-title class_">Kafka</span>
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">Full</span> cluster: <span class="hljs-title class_">Restore</span> all shards from <span class="hljs-title class_">S3</span> (parallel)
+
+<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Time</span>:
+  - <span class="hljs-title class_">Single</span> node (<span class="hljs-number">10</span> TB): ~<span class="hljs-number">2</span> hours from <span class="hljs-title class_">S3</span>
+  - <span class="hljs-title class_">Full</span> cluster (<span class="hljs-number">100</span> TB): ~<span class="hljs-number">4</span> hours (parallel restore)
+
+<span class="hljs-title class_">Retention</span>:
+  - <span class="hljs-title class_">Daily</span> incrementals: <span class="hljs-number">30</span> days
+  - <span class="hljs-title class_">Weekly</span> fulls: <span class="hljs-number">12</span> weeks
+  - <span class="hljs-title class_">Monthly</span> fulls: <span class="hljs-number">12</span> months</code></pre></div><h3 id="section-33">Disaster Recovery</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Multi</span>-<span class="hljs-title class_">Region</span> <span class="hljs-title class_">Setup</span>:
+  - <span class="hljs-title class_">Primary</span>: us-east-<span class="hljs-number">1</span> (full read/write)
+  - DR: us-west-<span class="hljs-number">2</span> (warm standby)
+
+<span class="hljs-title class_">Replication</span>:
+  - <span class="hljs-title class_">Kafka</span> <span class="hljs-title class_">MirrorMaker</span> <span class="hljs-number">2</span>: <span class="hljs-keyword">async</span> replication to DR region
+  - <span class="hljs-title class_">Redis</span>: <span class="hljs-title class_">Cross</span>-region replication via <span class="hljs-title class_">Redis</span> <span class="hljs-title class_">Enterprise</span>
+  - <span class="hljs-title class_">ClickHouse</span>: <span class="hljs-title class_">Async</span> insert replication via <span class="hljs-title class_">Kafka</span> consumer <span class="hljs-keyword">in</span> DR
+
+RPO (<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Point</span> <span class="hljs-title class_">Objective</span>): &lt;<span class="hljs-number">5</span> minutes
+RTO (<span class="hljs-title class_">Recovery</span> <span class="hljs-title class_">Time</span> <span class="hljs-title class_">Objective</span>): &lt;<span class="hljs-number">30</span> minutes
+
+<span class="hljs-title class_">Failover</span> <span class="hljs-title class_">Process</span>:
+  <span class="hljs-number">1</span>. <span class="hljs-title class_">Detect</span> primary region failure (health checks)
+  <span class="hljs-number">2</span>. <span class="hljs-title class_">Promote</span> DR <span class="hljs-title class_">Kafka</span> cluster to primary
+  <span class="hljs-number">3</span>. <span class="hljs-title class_">Switch</span> DNS to DR region API endpoints
+  <span class="hljs-number">4</span>. DR <span class="hljs-title class_">Flink</span> jobs start processing from last offset
+  <span class="hljs-number">5</span>. DR <span class="hljs-title class_">Redis</span> becomes primary (may have <span class="hljs-number">5</span>-min stale data)
+  <span class="hljs-number">6</span>. <span class="hljs-title class_">Rebuild</span> state from <span class="hljs-title class_">Kafka</span> replay <span class="hljs-keyword">if</span> needed</code></pre></div>
+
 
       </article>
 
@@ -134,16 +616,58 @@ ENGINE <span class="hljs-operator">=</span> MergeTree()
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Real-time Storage (Redis)</a>
-<a href="#section-1" class="toc-link toc-link--sub">Top-K Sorted Set</a>
-<a href="#section-2" class="toc-link toc-link--sub">Count-Min Sketch</a>
-<a href="#section-3" class="toc-link ">Historical Storage (ClickHouse)</a>
-<a href="#section-4" class="toc-link toc-link--sub">Events Table</a>
-<a href="#section-5" class="toc-link toc-link--sub">Top-K Snapshots</a>
+        <a href="#section-0" class="toc-link ">Storage Architecture Overview</a>
+<a href="#section-1" class="toc-link ">Redis Data Model</a>
+<a href="#section-2" class="toc-link toc-link--sub">Sorted Sets for Top-K Lists</a>
+<a href="#section-3" class="toc-link toc-link--sub">Count-Min Sketch Storage</a>
+<a href="#section-4" class="toc-link toc-link--sub">HyperLogLog for Unique Counts</a>
+<a href="#section-5" class="toc-link toc-link--sub">Redis Streams for Event Log</a>
+<a href="#section-6" class="toc-link toc-link--sub">Real-time Trending State</a>
+<a href="#section-7" class="toc-link toc-link--sub">Pub/Sub for Real-time Updates</a>
+<a href="#section-8" class="toc-link ">ClickHouse Schema</a>
+<a href="#section-9" class="toc-link toc-link--sub">Events Table (Raw Aggregated)</a>
+<a href="#section-10" class="toc-link toc-link--sub">Top-K Snapshots Table</a>
+<a href="#section-11" class="toc-link toc-link--sub">Materialized Views for Pre-aggregation</a>
+<a href="#section-12" class="toc-link toc-link--sub">AggregatingMergeTree for Efficient Rollups</a>
+<a href="#section-13" class="toc-link toc-link--sub">Trending History Table</a>
+<a href="#section-14" class="toc-link ">Kafka Topic Design</a>
+<a href="#section-15" class="toc-link toc-link--sub">Topic Configuration</a>
+<a href="#section-16" class="toc-link toc-link--sub">Partitioning Strategy</a>
+<a href="#section-17" class="toc-link toc-link--sub">Message Schema (Avro)</a>
+<a href="#section-18" class="toc-link ">Data Lifecycle Management</a>
+<a href="#section-19" class="toc-link toc-link--sub">TTL Strategy</a>
+<a href="#section-20" class="toc-link toc-link--sub">Compaction and Archival</a>
+<a href="#section-21" class="toc-link ">Index Design for Historical Queries</a>
+<a href="#section-22" class="toc-link toc-link--sub">ClickHouse Primary Index</a>
+<a href="#section-23" class="toc-link toc-link--sub">Secondary Indexes (Skipping Indexes)</a>
+<a href="#section-24" class="toc-link ">Sharding Strategy</a>
+<a href="#section-25" class="toc-link toc-link--sub">Redis Sharding</a>
+<a href="#section-26" class="toc-link toc-link--sub">ClickHouse Sharding</a>
+<a href="#section-27" class="toc-link ">Data Consistency Model</a>
+<a href="#section-28" class="toc-link toc-link--sub">Redis Consistency</a>
+<a href="#section-29" class="toc-link toc-link--sub">ClickHouse Consistency</a>
+<a href="#section-30" class="toc-link ">Backup and Recovery Strategy</a>
+<a href="#section-31" class="toc-link toc-link--sub">Redis Backup</a>
+<a href="#section-32" class="toc-link toc-link--sub">ClickHouse Backup</a>
+<a href="#section-33" class="toc-link toc-link--sub">Disaster Recovery</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

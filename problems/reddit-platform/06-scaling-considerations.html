@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Reddit Platform</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,69 +100,211 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Reddit - Scaling Considerations</h1>
-<h2 id="section-0">Horizontal Scaling</h2>
+        <p>The numbers that shape scaling: 50M DAU, 430M MAU (mostly logged-out readers), <del>23K page views/s at peak, ~17K votes/s at peak, and a long tail of 3M subreddits with a handful of extremely hot threads at any moment. Reads dominate (</del>100:1), votes dominate writes (~96%), and hotspots come from individual threads, not from average load.</p>
+<h2 id="section-0">Where the Load Goes</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Peak load</th>
+<th>Main technique</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Logged-out page views</td>
+<td>Majority of ~23K/s</td>
+<td>CDN caching (30-60 s)</td>
+</tr>
+<tr>
+<td>Logged-in listings</td>
+<td>Several thousand/s</td>
+<td>Redis sorted sets + object cache</td>
+</tr>
+<tr>
+<td>Comment threads</td>
+<td>Thousands/s, concentrated on a few posts</td>
+<td>Cached comment trees</td>
+</tr>
+<tr>
+<td>Votes</td>
+<td>~17K/s</td>
+<td>Async pipeline, batched counters</td>
+</tr>
+<tr>
+<td>Comments and posts</td>
+<td>~700/s and ~70/s</td>
+<td>Direct writes to sharded PostgreSQL</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Hundreds/s</td>
+<td>Elasticsearch, eventually consistent</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Horizontal Scaling</h2>
+<h3 id="section-2">Stateless services</h3>
+<p>API, listing, post, comment and vote services are stateless and autoscale on CPU and latency. Sessions are validated with tokens; any instance can serve any request.</p>
+<h3 id="section-3">Database tier</h3>
 <ul>
-<li><strong>Application Servers</strong>: 5,000 stateless servers</li>
-<li><strong>Database Sharding</strong>: 500 shards by subreddit_id</li>
-<li><strong>Read Replicas</strong>: 5 replicas per shard</li>
-<li><strong>Auto-scaling</strong>: Based on CPU/memory</li>
+<li><strong>PostgreSQL</strong> sharded by ID into many logical shards mapped to fewer physical hosts; moving a logical shard moves load without resharding.</li>
+<li><strong>Read replicas</strong> per shard serve listings rebuilds, profile pages and deep pagination; the primary handles writes.</li>
+<li><strong>Votes</strong> live in a separate sharded key-value store, so ~17K/s of tiny writes never compete with posts and comments.</li>
 </ul>
-<h2 id="section-1">Caching Strategy</h2>
+<h3 id="section-4">Cache tier</h3>
 <ul>
-<li><strong>Hot Posts</strong>: Redis (1 hour TTL, 90% hit rate)</li>
-<li><strong>Comment Trees</strong>: Redis (30 min TTL)</li>
-<li><strong>Vote Counts</strong>: Redis (5 min TTL)</li>
-<li><strong>Subreddit Info</strong>: Redis (1 day TTL)</li>
+<li><strong>Redis cluster</strong> for listings and comment trees, sharded by key.</li>
+<li><strong>Memcached</strong> for objects (posts, comments, users, subreddit settings), with multi-get batching so a 25-post listing hydrates in one or two round trips.</li>
 </ul>
-<h2 id="section-2">Ranking Algorithms</h2>
-<h3 id="section-3">Hot Algorithm</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">hot</span>(<span class="hljs-params">ups, downs, date</span>):
-    score = ups - downs
-    order = log10(<span class="hljs-built_in">max</span>(<span class="hljs-built_in">abs</span>(score), <span class="hljs-number">1</span>))
-    sign = <span class="hljs-number">1</span> <span class="hljs-keyword">if</span> score &gt; <span class="hljs-number">0</span> <span class="hljs-keyword">else</span> -<span class="hljs-number">1</span> <span class="hljs-keyword">if</span> score &lt; <span class="hljs-number">0</span> <span class="hljs-keyword">else</span> <span class="hljs-number">0</span>
-    seconds = date - <span class="hljs-number">1134028003</span>
-    <span class="hljs-keyword">return</span> <span class="hljs-built_in">round</span>(sign * order + seconds / <span class="hljs-number">45000</span>, <span class="hljs-number">7</span>)</code></pre></div><h3 id="section-4">Best Algorithm (Wilson Score)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-keyword">def</span> <span class="hljs-title function_">confidence</span>(<span class="hljs-params">ups, downs</span>):
-    n = ups + downs
-    <span class="hljs-keyword">if</span> n == <span class="hljs-number">0</span>:
-        <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>
-    z = <span class="hljs-number">1.96</span>  <span class="hljs-comment"># 95% confidence</span>
-    phat = ups / n
-    <span class="hljs-keyword">return</span> (phat + z*z/(<span class="hljs-number">2</span>*n) - z * sqrt((phat*(<span class="hljs-number">1</span>-phat)+z*z/(<span class="hljs-number">4</span>*n))/n))/(<span class="hljs-number">1</span>+z*z/n)</code></pre></div><h2 id="section-5">Vote Counting</h2>
+<h2 id="section-5">Scaling the Vote Pipeline</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">POST /vote  ─► upsert (user_id, thing_id) → dir     (idempotent, ~1 ms)
+            └► Kafka &quot;votes&quot; (partitioned by thing_id)
+                       │
+              vote consumers (one partition = one thread of updates per thing)
+                       │  batch deltas per thing every ~1 s
+                       ▼
+              score:{thing} += Δ   →  score_changed events → ranking workers</code></pre></div><ul>
+<li><strong>Batching:</strong> 500 votes on a viral post in one second become a single <code>score += 48</code> update, so the hottest posts cost little.</li>
+<li><strong>Ordering:</strong> partitioning by <code>thing_id</code> serializes updates to one thing, removing lock contention.</li>
+<li><strong>Lag tolerance:</strong> scores and rankings can trail votes by a few seconds; the user&#39;s own vote shows instantly on their client.</li>
+<li><strong>Scaling:</strong> add partitions and consumers; vote ingestion scales linearly.</li>
+</ul>
+<h2 id="section-6">Hot Threads and Viral Posts</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Effect</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A thread gets 20K comments in an hour</td>
+<td>One comment shard and one tree key are hammered</td>
+<td>Cached tree per (post, sort), incremental updates, read replicas for the shard</td>
+</tr>
+<tr>
+<td>Thousands of readers request a tree right after it expires</td>
+<td>Rebuild storm</td>
+<td>Request coalescing: one rebuild, others wait or get the stale copy</td>
+</tr>
+<tr>
+<td>A post hits the front page</td>
+<td>Millions of reads</td>
+<td>CDN for logged-out views; post object replicated across cache servers (hot-key replication)</td>
+</tr>
+<tr>
+<td>Live events (AMAs, sports threads)</td>
+<td>Very high comment rate</td>
+<td>Rate-limited comment ingestion per thread, &quot;sort by new&quot; streaming via polling, truncated trees</td>
+</tr>
+</tbody></table>
+<h2 id="section-7">Listings at Scale</h2>
 <ul>
-<li><strong>Eventual Consistency</strong>: Vote counts updated asynchronously</li>
-<li><strong>Batch Updates</strong>: Aggregate votes every 5 seconds</li>
-<li><strong>Cache Invalidation</strong>: Invalidate on vote</li>
-<li><strong>Anti-Cheating</strong>: Rate limiting, vote fuzzing</li>
+<li>Each subreddit keeps only the <strong>top 1,000</strong> entries per sort, so listing memory is bounded: ~3M subreddits × a few sorts × 1,000 entries is mostly empty for small communities, and small subreddits&#39; listings are built lazily on first view.</li>
+<li><strong>Hot score updates</strong> are cheap: the hot formula&#39;s time component is linear, so only vote changes require updates; age is handled by the formula itself.</li>
+<li><strong>Home feeds</strong> are a pull-time k-way merge of the user&#39;s subscribed subreddits&#39; hot listings, cached per user for a few minutes. Users follow a bounded number of subreddits, so the merge cost is bounded.</li>
+<li><strong>r/popular and r/all</strong> are global sorted sets rebuilt every minute from the tops of large subreddits and shared by everyone.</li>
 </ul>
-<h2 id="section-6">Comment Threading</h2>
+<h2 id="section-8">Read Path Latency Budget (logged-in listing)</h2>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gateway + auth</td>
+<td>~5 ms</td>
+</tr>
+<tr>
+<td><code>ZREVRANGE</code> 25 IDs from Redis</td>
+<td>~1 ms</td>
+</tr>
+<tr>
+<td>Multi-get 25 posts from Memcached</td>
+<td>~2 ms</td>
+</tr>
+<tr>
+<td>Multi-get user&#39;s votes for 25 IDs</td>
+<td>~3 ms</td>
+</tr>
+<tr>
+<td>Render JSON</td>
+<td>~5 ms</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td>~20-100 ms (target &lt; 1 s p95)</td>
+</tr>
+</tbody></table>
+<h2 id="section-9">Media</h2>
 <ul>
-<li><strong>Nested Storage</strong>: parent_comment_id for hierarchy</li>
-<li><strong>Depth Limit</strong>: Max 10 levels deep</li>
-<li><strong>Load More</strong>: Pagination for large threads</li>
-<li><strong>Caching</strong>: Cache entire comment trees</li>
+<li>Uploads go directly to object storage via pre-signed URLs; workers create thumbnails and transcode video asynchronously.</li>
+<li>All media is served by the CDN; the origin sees only misses.</li>
+<li>Image and video bytes dwarf text, so media cost scales separately from the rest of the platform.</li>
 </ul>
-<h2 id="section-7">Performance Optimization</h2>
+<h2 id="section-10">Search Scaling</h2>
 <ul>
-<li><strong>Database Indexes</strong>: Composite indexes on (subreddit_id, score)</li>
-<li><strong>Query Optimization</strong>: Limit result sets, use covering indexes</li>
-<li><strong>CDN</strong>: Serve static content from CDN</li>
-<li><strong>Lazy Loading</strong>: Load comments on demand</li>
+<li>Elasticsearch fed from Kafka; indexing lag of seconds is acceptable.</li>
+<li>Subreddit-scoped searches route to the shards holding that subreddit, reducing fan-out.</li>
+<li>Popular queries are cached for a minute.</li>
 </ul>
-<h2 id="section-8">Auto-Scaling</h2>
+<h2 id="section-11">Auto-Scaling and Traffic Spikes</h2>
 <ul>
-<li><strong>Triggers</strong>: CPU &gt;70%, Memory &gt;80%, Queue depth &gt;1000</li>
-<li><strong>Policies</strong>: Target tracking at 60% CPU</li>
-<li><strong>Scheduled</strong>: Scale for peak hours (6-11 PM)</li>
+<li><strong>Triggers:</strong> CPU and p99 latency for services; Kafka consumer lag for vote and comment consumers; Redis memory for caches.</li>
+<li><strong>Spikes are event-driven</strong> (sports finals, launches, news). Scheduled pre-scaling for known events; fast scale-out (minutes) for surprises.</li>
+<li><strong>Graceful degradation</strong> when overloaded:<ul>
+<li>Serve stale listings and trees longer.</li>
+<li>Disable expensive sorts (controversial, top-all-time) temporarily.</li>
+<li>Truncate comment trees more aggressively.</li>
+<li>Put the site in read-only mode for a hot thread rather than failing everything.</li>
 </ul>
-<h2 id="section-9">Monitoring</h2>
+</li>
+</ul>
+<h2 id="section-12">Monitoring</h2>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Listing load p95</td>
+<td>&lt; 1 s (typically ~100 ms)</td>
+</tr>
+<tr>
+<td>Comment tree load p95</td>
+<td>&lt; 500 ms for the first 200 comments</td>
+</tr>
+<tr>
+<td>Vote acknowledgement p99</td>
+<td>&lt; 100 ms</td>
+</tr>
+<tr>
+<td>Vote-to-score lag</td>
+<td>&lt; 10 s</td>
+</tr>
+<tr>
+<td>CDN hit rate (logged-out)</td>
+<td>&gt; 80%</td>
+</tr>
+<tr>
+<td>Cache hit rate (objects)</td>
+<td>&gt; 95%</td>
+</tr>
+</tbody></table>
+<h2 id="section-13">Interview Talking Points</h2>
 <ul>
-<li><strong>Metrics</strong>: Response time, error rate, cache hit rate</li>
-<li><strong>Alerting</strong>: Critical &gt;5% error rate, Warning &gt;1%</li>
-<li><strong>Dashboards</strong>: Real-time system health</li>
+<li>Most traffic is logged-out and cacheable at the CDN; that is the single biggest scaling lever.</li>
+<li>Votes are ~96% of writes: idempotent upserts plus a Kafka pipeline that batches deltas per post.</li>
+<li>Hotspots are individual threads; cache comment trees, coalesce rebuilds and replicate hot keys.</li>
+<li>Bound listings to the top 1,000 per sort and build home feeds by pull-time merge.</li>
+<li>Degrade gracefully under spikes: stale caches, disabled sorts, truncated trees.</li>
 </ul>
-<p>This scaling strategy ensures Reddit can handle millions of communities and billions of votes.</p>
+
+
 
       </article>
 
@@ -161,20 +318,38 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
-<a href="#section-1" class="toc-link ">Caching Strategy</a>
-<a href="#section-2" class="toc-link ">Ranking Algorithms</a>
-<a href="#section-3" class="toc-link toc-link--sub">Hot Algorithm</a>
-<a href="#section-4" class="toc-link toc-link--sub">Best Algorithm (Wilson Score)</a>
-<a href="#section-5" class="toc-link ">Vote Counting</a>
-<a href="#section-6" class="toc-link ">Comment Threading</a>
-<a href="#section-7" class="toc-link ">Performance Optimization</a>
-<a href="#section-8" class="toc-link ">Auto-Scaling</a>
-<a href="#section-9" class="toc-link ">Monitoring</a>
+        <a href="#section-0" class="toc-link ">Where the Load Goes</a>
+<a href="#section-1" class="toc-link ">Horizontal Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Stateless services</a>
+<a href="#section-3" class="toc-link toc-link--sub">Database tier</a>
+<a href="#section-4" class="toc-link toc-link--sub">Cache tier</a>
+<a href="#section-5" class="toc-link ">Scaling the Vote Pipeline</a>
+<a href="#section-6" class="toc-link ">Hot Threads and Viral Posts</a>
+<a href="#section-7" class="toc-link ">Listings at Scale</a>
+<a href="#section-8" class="toc-link ">Read Path Latency Budget (logged-in listing)</a>
+<a href="#section-9" class="toc-link ">Media</a>
+<a href="#section-10" class="toc-link ">Search Scaling</a>
+<a href="#section-11" class="toc-link ">Auto-Scaling and Traffic Spikes</a>
+<a href="#section-12" class="toc-link ">Monitoring</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

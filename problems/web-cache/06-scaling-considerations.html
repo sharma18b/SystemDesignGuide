@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Cache</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,115 +100,236 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Cache - Scaling Considerations</h1>
-<h2 id="section-0">Horizontal Scaling</h2>
-<h3 id="section-1">Adding Cache Nodes</h3>
+        <p>The design targets 100B requests per day (~1.16M/s average, 3.5M/s peak) with a 90% hit rate, served by a cluster of ~100 cache nodes, each with ~128-160 GB of RAM and several TB of NVMe SSD. Scaling a cache is different from scaling a database: losing a node does not lose data, but it does send that node&#39;s traffic to the origin, so <strong>hit rate is the quantity being protected</strong>.</p>
+<h2 id="section-0">Capacity Math</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Peak load:          3.5M req/s
+Per node:           ~50-100K req/s from RAM (kernel bypass or event-driven proxies),
+                    lower for SSD hits and TLS-heavy traffic
+Nodes needed:       3.5M / ~50K ≈ 70 → run ~100 for headroom and failures
+Working set:        hot data ~300 TB (30 days) of ~1 PB compressed total
+RAM tier:           100 × 128 GB ≈ 12.8 TB → hottest objects only
+SSD tier:           100 × 3-10 TB ≈ 0.3-1 PB → most of the hot working set
+Origin load:        10% misses × 3.5M ≈ 350K req/s at peak</code></pre></div><p>The last line is the most important: every percentage point of hit rate is ~35K requests/s at the origin during peak.</p>
+<h2 id="section-1">Horizontal Scaling</h2>
+<h3 id="section-2">Consistent hashing across nodes</h3>
 <ul>
-<li>Add nodes to handle increased traffic</li>
-<li>Consistent hashing for request distribution</li>
-<li>No data migration needed (stateless)</li>
-<li>Gradual traffic shift to new nodes</li>
-<li>Time to add node: &lt;5 minutes</li>
+<li>Each URL&#39;s cache key maps to a node by consistent hashing (with ~100-200 virtual nodes per physical node), so each object is stored once in the cluster rather than on every node.</li>
+<li><strong>Adding a node</strong> moves only ~1/N of keys (about 1% when going from 100 to 101 nodes). Those keys miss once on the new node and refill.</li>
+<li><strong>Removing a node</strong> spreads its keys over the others; the cluster&#39;s hit rate dips briefly.</li>
 </ul>
-<h3 id="section-2">Load Balancing Strategies</h3>
+<h3 id="section-3">Avoiding cold-start misses</h3>
 <ul>
-<li>Geographic routing (GeoDNS)</li>
-<li>Round-robin with health checks</li>
-<li>Least connections</li>
-<li>Weighted distribution</li>
-<li>Sticky sessions for cache affinity</li>
+<li>Add capacity during off-peak hours.</li>
+<li><strong>Warm new nodes</strong>: for keys moving to a new node, fetch from the old owner (peer fill) rather than the origin for a transition period.</li>
+<li>Ramp traffic to new nodes gradually (weights on the hash ring).</li>
 </ul>
-<h2 id="section-3">Cache Hit Rate Optimization</h2>
-<h3 id="section-4">Improving Hit Rate</h3>
-<ol>
-<li><strong>Increase Cache Size</strong>: More storage = higher hit rate</li>
-<li><strong>Optimize TTL</strong>: Longer TTL = more hits (trade-off: freshness)</li>
-<li><strong>Cache Warming</strong>: Pre-populate popular content</li>
-<li><strong>Request Coalescing</strong>: Reduce duplicate origin requests</li>
-<li><strong>Compression</strong>: Store more content in same space</li>
-</ol>
-<h3 id="section-5">Hit Rate by Content Type</h3>
+<h3 id="section-4">Load balancing in front of the nodes</h3>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Pros</th>
+<th>Cons</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Random/round-robin to any node, node forwards to the key owner</td>
+<td>Simple LB; any node can answer</td>
+<td>Extra hop for most requests</td>
+</tr>
+<tr>
+<td><strong>Consistent-hash routing at the L7 load balancer (chosen)</strong></td>
+<td>One hop; maximizes hit rate</td>
+<td>LB must know cache keys and ring membership</td>
+</tr>
+<tr>
+<td>Two-tier: edge nodes cache hottest objects locally, then hash to owners</td>
+<td>Hot objects served without a hop</td>
+<td>More memory duplication</td>
+</tr>
+</tbody></table>
+<h2 id="section-5">Hot Keys</h2>
+<p>A few objects (a homepage, a viral image) can receive 100K+ requests/s, more than one node can serve.</p>
 <ul>
-<li>Static assets: 95%+ (long TTL)</li>
-<li>HTML pages: 85%+ (moderate TTL)</li>
-<li>API responses: 70%+ (short TTL)</li>
-<li>Personalized content: 50%+ (user-specific caching)</li>
+<li><strong>Detect</strong> hot keys with per-node counters (top-K sketches) updated every second.</li>
+<li><strong>Replicate</strong> hot keys to several nodes (or to every node&#39;s local L1) and spread requests randomly among replicas.</li>
+<li><strong>Client-side or edge caching</strong> with short TTLs absorbs repeated requests before they reach the cluster.</li>
 </ul>
-<h2 id="section-6">Performance Optimization</h2>
-<h3 id="section-7">Latency Reduction</h3>
+<h2 id="section-6">Hit-Rate Optimization</h2>
+<table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Typical effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Normalize cache keys (drop tracking parameters, sort query strings)</td>
+<td>+2-10 points</td>
+</tr>
+<tr>
+<td>Longer TTLs with event-based purge for content that changes rarely</td>
+<td>+5-15 points</td>
+</tr>
+<tr>
+<td><code>stale-while-revalidate</code></td>
+<td>Removes latency spikes on expiry; slight hit-rate gain</td>
+</tr>
+<tr>
+<td>Larger SSD tier for the long tail</td>
+<td>+1-5 points, diminishing returns</td>
+</tr>
+<tr>
+<td>Admission policy (do not cache one-hit wonders on first request)</td>
+<td>Protects the cache from churn, raises byte hit rate</td>
+</tr>
+<tr>
+<td>Separate pools for large objects (video, downloads)</td>
+<td>Prevents large objects from evicting many small hot ones</td>
+</tr>
+</tbody></table>
+<h3 id="section-7">Hit rate by content type</h3>
+<table>
+<thead>
+<tr>
+<th>Content</th>
+<th>Share of requests</th>
+<th>Typical hit rate</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Static assets (versioned)</td>
+<td>60%</td>
+<td>98%+</td>
+</tr>
+<tr>
+<td>HTML pages</td>
+<td>20%</td>
+<td>70-90%</td>
+</tr>
+<tr>
+<td>API responses</td>
+<td>15%</td>
+<td>30-70% (short TTLs, personalization)</td>
+</tr>
+<tr>
+<td>Video segments</td>
+<td>5%</td>
+<td>95%+ (popular), lower for the tail</td>
+</tr>
+</tbody></table>
+<h2 id="section-8">Performance Optimization</h2>
+<h3 id="section-9">Latency</h3>
 <ul>
-<li>Multi-tier caching (memory + SSD)</li>
-<li>Compression (gzip, brotli)</li>
-<li>Connection pooling to origin</li>
-<li>HTTP/2 and HTTP/3 support</li>
-<li>Edge deployment (closer to users)</li>
+<li>RAM hits &lt; 1 ms; SSD hits &lt; 5 ms; misses = origin latency plus one round trip.</li>
+<li>Keep the index of all cached objects (key → location in RAM or on SSD) in memory: ~100 bytes per entry × tens of millions of objects per node ≈ a few GB.</li>
+<li>Use connection pooling and keep-alive to origins so misses do not pay TCP and TLS setup.</li>
 </ul>
-<h3 id="section-8">Throughput Improvement</h3>
+<h3 id="section-10">Throughput</h3>
 <ul>
-<li>Parallel request processing</li>
-<li>Async I/O operations</li>
-<li>Zero-copy data transfer</li>
-<li>Efficient serialization</li>
-<li>Batch operations</li>
+<li>Event-driven proxies with one worker per core and no shared locks on the hot path.</li>
+<li>Zero-copy sends (<code>sendfile</code>) for SSD-backed objects.</li>
+<li>Compress once and cache compressed variants (Brotli and gzip) instead of compressing per request.</li>
 </ul>
-<h2 id="section-9">Storage Scaling</h2>
-<h3 id="section-10">Tiered Storage</h3>
-<ul>
-<li>Hot tier (NVMe): &lt;1ms, expensive</li>
-<li>Warm tier (SSD): &lt;5ms, moderate cost</li>
-<li>Cold tier (HDD): &lt;50ms, cheap</li>
-<li>Archive (S3): &lt;100ms, very cheap</li>
-</ul>
-<h3 id="section-11">Storage Optimization</h3>
-<ul>
-<li>Compression (3-5x space savings)</li>
-<li>Deduplication for identical content</li>
-<li>Automatic tier migration</li>
-<li>Cleanup of expired content</li>
-<li>Efficient metadata storage</li>
+<h2 id="section-11">Storage Tiering</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Request ─► RAM (L1, ~128 GB/node, LRU/segmented LRU)
+              │ miss
+              ▼
+           SSD (L2, 3-10 TB/node, larger objects and the warm tail)
+              │ miss
+              ▼
+           Peer node or regional parent cache (optional L3)
+              │ miss
+              ▼
+           Origin</code></pre></div><ul>
+<li>Promote objects from SSD to RAM on repeated hits; demote by recency.</li>
+<li>Write to SSD in large sequential segments (log-structured) to reduce write amplification and wear.</li>
 </ul>
 <h2 id="section-12">Geographic Distribution</h2>
-<h3 id="section-13">Multi-Region Deployment</h3>
 <ul>
-<li>Deploy cache nodes in multiple regions</li>
-<li>Route users to nearest node</li>
-<li>Reduce cross-region latency</li>
-<li>Improve availability</li>
-<li>Comply with data residency</li>
+<li>Deploy clusters per region (US, EU, Asia, others), matching the 40/30/20/10% traffic split.</li>
+<li>Each region has its own ring; regions do not share cache contents, but a <strong>parent tier</strong> (one regional shield in front of the origin) collapses misses from all regions.</li>
+<li>Purges and configuration changes are broadcast to every region with acknowledgement tracking.</li>
 </ul>
-<h3 id="section-14">Cross-Region Coordination</h3>
+<h2 id="section-13">Cache Stampede Prevention</h2>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>How it works</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Request coalescing</td>
+<td>One origin fetch per key; concurrent requests wait for it</td>
+</tr>
+<tr>
+<td><code>stale-while-revalidate</code></td>
+<td>Serve stale immediately, refresh in the background</td>
+</tr>
+<tr>
+<td>Probabilistic early expiration</td>
+<td>Refresh slightly before expiry with increasing probability</td>
+</tr>
+<tr>
+<td>TTL jitter</td>
+<td>Randomize TTLs (±10%) so related objects do not expire together</td>
+</tr>
+<tr>
+<td>Origin concurrency limits</td>
+<td>Cap concurrent requests per origin; queue or serve stale beyond it</td>
+</tr>
+</tbody></table>
+<h2 id="section-14">Failure Handling at Scale</h2>
 <ul>
-<li>Invalidation propagation (&lt;1s)</li>
-<li>Configuration synchronization</li>
-<li>Monitoring aggregation</li>
-<li>Failover between regions</li>
+<li><strong>Single node loss:</strong> ~1% of keys miss and are refetched; origin load rises briefly. Health checks remove the node from the ring within seconds.</li>
+<li><strong>Several nodes at once (rack loss):</strong> misses rise sharply; origin concurrency limits and stale serving protect the origin while the ring rebalances.</li>
+<li><strong>Origin outage:</strong> serve stale under <code>stale-if-error</code>; return errors only for objects never cached.</li>
 </ul>
-<h2 id="section-15">Cache Stampede Prevention</h2>
-<h3 id="section-16">Strategies</h3>
-<ol>
-<li><strong>Request Coalescing</strong>: Single origin fetch for duplicate requests</li>
-<li><strong>Stale-While-Revalidate</strong>: Serve stale, refresh async</li>
-<li><strong>Probabilistic Early Expiration</strong>: Refresh before TTL</li>
-<li><strong>Cache Locking</strong>: First request fetches, others wait</li>
-</ol>
-<h2 id="section-17">Monitoring and Alerting</h2>
-<h3 id="section-18">Key Metrics</h3>
+<h2 id="section-15">Monitoring and Alerting</h2>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Alert when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Request hit ratio</td>
+<td>Drops more than 5 points in 10 minutes</td>
+</tr>
+<tr>
+<td>Byte hit ratio</td>
+<td>Drops more than 5 points</td>
+</tr>
+<tr>
+<td>Origin request rate</td>
+<td>Exceeds origin capacity threshold</td>
+</tr>
+<tr>
+<td>p99 latency</td>
+<td>&gt; 20 ms for hits</td>
+</tr>
+<tr>
+<td>Eviction rate</td>
+<td>Sudden increase (working set outgrew memory)</td>
+</tr>
+<tr>
+<td>Per-node load imbalance</td>
+<td>Any node &gt; 2x average (hot key or ring issue)</td>
+</tr>
+</tbody></table>
+<h2 id="section-16">Interview Talking Points</h2>
 <ul>
-<li>Hit rate, miss rate</li>
-<li>Latency (P50, P95, P99)</li>
-<li>Throughput (requests/sec)</li>
-<li>Error rate</li>
-<li>Resource utilization</li>
+<li>Size from peak: 3.5M req/s, ~50K req/s per node → ~70 nodes, run ~100.</li>
+<li>Consistent hashing stores each object once; adding a node moves ~1/N of keys.</li>
+<li>Protect hit rate during scaling with peer fill and gradual ramp-up.</li>
+<li>Handle hot keys by replicating them and spreading requests.</li>
+<li>Tier RAM and SSD; separate large objects; normalize keys and use admission policies.</li>
+<li>Prevent stampedes with coalescing, stale-while-revalidate and TTL jitter.</li>
 </ul>
-<h3 id="section-19">Alerts</h3>
-<ul>
-<li>Hit rate &lt; 85%</li>
-<li>P99 latency &gt; 10ms</li>
-<li>Error rate &gt; 1%</li>
-<li>Disk usage &gt; 90%</li>
-<li>Origin errors &gt; 5%</li>
-</ul>
-<p>This scaling guide ensures the web cache can handle growth while maintaining performance and reliability.</p>
+
+
 
       </article>
 
@@ -207,30 +343,41 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
-<a href="#section-1" class="toc-link toc-link--sub">Adding Cache Nodes</a>
-<a href="#section-2" class="toc-link toc-link--sub">Load Balancing Strategies</a>
-<a href="#section-3" class="toc-link ">Cache Hit Rate Optimization</a>
-<a href="#section-4" class="toc-link toc-link--sub">Improving Hit Rate</a>
-<a href="#section-5" class="toc-link toc-link--sub">Hit Rate by Content Type</a>
-<a href="#section-6" class="toc-link ">Performance Optimization</a>
-<a href="#section-7" class="toc-link toc-link--sub">Latency Reduction</a>
-<a href="#section-8" class="toc-link toc-link--sub">Throughput Improvement</a>
-<a href="#section-9" class="toc-link ">Storage Scaling</a>
-<a href="#section-10" class="toc-link toc-link--sub">Tiered Storage</a>
-<a href="#section-11" class="toc-link toc-link--sub">Storage Optimization</a>
+        <a href="#section-0" class="toc-link ">Capacity Math</a>
+<a href="#section-1" class="toc-link ">Horizontal Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Consistent hashing across nodes</a>
+<a href="#section-3" class="toc-link toc-link--sub">Avoiding cold-start misses</a>
+<a href="#section-4" class="toc-link toc-link--sub">Load balancing in front of the nodes</a>
+<a href="#section-5" class="toc-link ">Hot Keys</a>
+<a href="#section-6" class="toc-link ">Hit-Rate Optimization</a>
+<a href="#section-7" class="toc-link toc-link--sub">Hit rate by content type</a>
+<a href="#section-8" class="toc-link ">Performance Optimization</a>
+<a href="#section-9" class="toc-link toc-link--sub">Latency</a>
+<a href="#section-10" class="toc-link toc-link--sub">Throughput</a>
+<a href="#section-11" class="toc-link ">Storage Tiering</a>
 <a href="#section-12" class="toc-link ">Geographic Distribution</a>
-<a href="#section-13" class="toc-link toc-link--sub">Multi-Region Deployment</a>
-<a href="#section-14" class="toc-link toc-link--sub">Cross-Region Coordination</a>
-<a href="#section-15" class="toc-link ">Cache Stampede Prevention</a>
-<a href="#section-16" class="toc-link toc-link--sub">Strategies</a>
-<a href="#section-17" class="toc-link ">Monitoring and Alerting</a>
-<a href="#section-18" class="toc-link toc-link--sub">Key Metrics</a>
-<a href="#section-19" class="toc-link toc-link--sub">Alerts</a>
+<a href="#section-13" class="toc-link ">Cache Stampede Prevention</a>
+<a href="#section-14" class="toc-link ">Failure Handling at Scale</a>
+<a href="#section-15" class="toc-link ">Monitoring and Alerting</a>
+<a href="#section-16" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

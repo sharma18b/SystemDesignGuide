@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Load Balancer</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Problem Statement</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 1 of 10</span>
         </div>
       </header>
@@ -85,71 +100,170 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Load Balancer - Problem Statement</h1>
-<h2 id="section-0">Overview</h2>
-<p>Design a load balancing system that distributes incoming network traffic across multiple backend servers to ensure high availability, reliability, and optimal resource utilization. The system should support various load balancing algorithms, health checking, auto-scaling integration, and handle millions of requests per second.</p>
-<h2 id="section-1">Functional Requirements</h2>
-<h3 id="section-2">Traffic Distribution</h3>
+        <h2 id="section-0">Overview</h2>
+<p>Design a load balancing system that distributes incoming network traffic across many backend servers so that a service stays available, fast and evenly utilized, even when individual servers, racks or whole availability zones fail. Think of the system behind AWS Elastic Load Balancing, Google&#39;s Maglev and GFE, or an Envoy/HAProxy fleet run by a platform team.</p>
+<p>The design must cover both layers that real deployments use:</p>
 <ul>
-<li><strong>Load Balancing Algorithms</strong>: Round-robin, least connections, weighted, IP hash, least response time</li>
-<li><strong>Session Persistence</strong>: Sticky sessions for stateful applications</li>
-<li><strong>Traffic Splitting</strong>: A/B testing, canary deployments, blue-green deployments</li>
-<li><strong>Geographic Routing</strong>: Route based on client location</li>
-<li><strong>Protocol Support</strong>: HTTP/HTTPS, TCP, UDP, WebSocket</li>
+<li><strong>Layer 4 (transport):</strong> forwards TCP/UDP packets based on IP addresses and ports, without looking inside them.</li>
+<li><strong>Layer 7 (application):</strong> terminates TLS, understands HTTP, and routes individual requests by host, path or header.</li>
 </ul>
-<h3 id="section-3">Health Checking</h3>
+<h2 id="section-1">Who Uses It</h2>
+<table>
+<thead>
+<tr>
+<th>User</th>
+<th>What they need</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>End users (indirectly)</td>
+<td>Low latency, no errors when servers fail or deploy</td>
+</tr>
+<tr>
+<td>Service owners</td>
+<td>Register backend pools, define routing rules, run canaries</td>
+</tr>
+<tr>
+<td>Platform/SRE team</td>
+<td>Health visibility, safe configuration rollout, DDoS resilience</td>
+</tr>
+<tr>
+<td>Security team</td>
+<td>TLS policy, certificate management, rate limiting, WAF hooks</td>
+</tr>
+</tbody></table>
+<h2 id="section-2">Functional Requirements</h2>
+<h3 id="section-3">Traffic distribution</h3>
 <ul>
-<li><strong>Active Health Checks</strong>: Periodic probes to backend servers</li>
-<li><strong>Passive Health Checks</strong>: Monitor actual traffic for failures</li>
-<li><strong>Custom Health Endpoints</strong>: Configurable health check URLs</li>
-<li><strong>Failure Detection</strong>: Automatic detection of unhealthy servers</li>
-<li><strong>Automatic Recovery</strong>: Re-add servers when healthy</li>
+<li><strong>Algorithms:</strong> round-robin, weighted round-robin, least connections, least response time, consistent hashing (IP or header), power of two random choices.</li>
+<li><strong>Session persistence:</strong> sticky sessions by cookie or consistent hashing for stateful applications.</li>
+<li><strong>Traffic splitting:</strong> weighted routing for canary, blue-green and A/B deployments (for example, 1% to a new version).</li>
+<li><strong>Content-based routing:</strong> by host name, path prefix, header, method or query parameter.</li>
+<li><strong>Geographic and latency-based routing</strong> across regions (usually combined with DNS or anycast).</li>
+<li><strong>Protocols:</strong> HTTP/1.1, HTTP/2, HTTP/3 (QUIC), gRPC, WebSocket, raw TCP and UDP.</li>
 </ul>
-<h3 id="section-4">SSL/TLS Termination</h3>
+<h3 id="section-4">Health checking</h3>
 <ul>
-<li><strong>HTTPS Support</strong>: Terminate SSL/TLS at load balancer</li>
-<li><strong>Certificate Management</strong>: Automatic certificate renewal</li>
-<li><strong>SNI Support</strong>: Multiple certificates per load balancer</li>
-<li><strong>HTTP/2 and HTTP/3</strong>: Modern protocol support</li>
+<li><strong>Active checks:</strong> periodic probes (TCP connect, HTTP <code>GET /healthz</code>, gRPC health) with configurable interval, timeout and thresholds.</li>
+<li><strong>Passive checks (outlier detection):</strong> eject a backend that returns too many 5xx responses or times out on real traffic.</li>
+<li><strong>Automatic recovery:</strong> re-add a backend after consecutive successful checks, with slow start (gradually increasing its share of traffic).</li>
 </ul>
-<h3 id="section-5">Advanced Features</h3>
+<h3 id="section-5">TLS</h3>
 <ul>
-<li><strong>Rate Limiting</strong>: Limit requests per client</li>
-<li><strong>DDoS Protection</strong>: Mitigate attacks</li>
-<li><strong>Request Routing</strong>: Path-based, host-based routing</li>
-<li><strong>Connection Draining</strong>: Graceful server removal</li>
-<li><strong>Auto-Scaling Integration</strong>: Add/remove servers dynamically</li>
+<li>Terminate TLS 1.2/1.3 at the load balancer, with SNI to serve many certificates on one IP.</li>
+<li>Automatic certificate issuance and renewal; optional re-encryption to backends (mutual TLS).</li>
 </ul>
-<h2 id="section-6">Non-Functional Requirements</h2>
-<h3 id="section-7">Performance</h3>
+<h3 id="section-6">Operational features</h3>
 <ul>
-<li><strong>Throughput</strong>: 1M+ requests per second</li>
-<li><strong>Latency</strong>: &lt;1ms overhead</li>
-<li><strong>Concurrent Connections</strong>: 100K+ per load balancer</li>
-<li><strong>New Connections</strong>: 10K/sec per load balancer</li>
+<li><strong>Connection draining:</strong> stop sending new requests to a backend being removed while letting in-flight requests finish.</li>
+<li><strong>Retries and timeouts</strong> with budgets, so retries cannot amplify an outage.</li>
+<li><strong>Rate limiting</strong> per client, API key or route.</li>
+<li><strong>Auto-scaling integration:</strong> backends join and leave pools automatically via service discovery.</li>
+<li><strong>Observability:</strong> per-backend latency, error rates, active connections and access logs.</li>
 </ul>
-<h3 id="section-8">Scalability</h3>
+<h2 id="section-7">Non-Functional Requirements</h2>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Throughput</td>
+<td>1.16M requests/s average, 3.5M/s peak</td>
+</tr>
+<tr>
+<td>Connections</td>
+<td>10M concurrent (25M peak), 100K new connections/s</td>
+</tr>
+<tr>
+<td>Added latency</td>
+<td>&lt; 1 ms at p50, &lt; 5 ms at p99 for L7</td>
+</tr>
+<tr>
+<td>Availability</td>
+<td>99.99% (about 52 minutes of downtime per year)</td>
+</tr>
+<tr>
+<td>Failover</td>
+<td>Unhealthy backend removed within 5-10 seconds; load balancer node failure invisible to clients within 5 seconds</td>
+</tr>
+<tr>
+<td>Distribution</td>
+<td>Less than 5% load variance across healthy backends</td>
+</tr>
+<tr>
+<td>Backends</td>
+<td>10,000 servers in 50 pools, largest pool 2,000 servers</td>
+</tr>
+<tr>
+<td>Configuration</td>
+<td>Changes applied fleet-wide within 10 seconds, with safe rollback</td>
+</tr>
+</tbody></table>
+<h2 id="section-8">Back-of-the-Envelope Summary</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Requests:      100B/day → 1.16M/s average, 3.5M/s peak
+Inbound:       ~62.5 GB/s average (mixed 2 KB / 10 KB / 1 MB requests)
+Outbound:      ~308 GB/s average, ~925 GB/s peak
+L7 capacity:   ~15K TLS requests/s per node at 60% utilization → ~235 nodes at peak
+L4 capacity:   ~35M packets/s at peak → a handful of nodes; ~20 per region for DDoS headroom
+TLS:           100K handshakes/s × 1-2 ms CPU → 100-200 cores for handshakes alone</code></pre></div><p>Responses are about 5x larger than requests, which is why the L4 tier uses direct server return: response bytes bypass it.</p>
+<h2 id="section-9">Key Challenges</h2>
+<ol>
+<li><strong>The load balancer must not be a single point of failure.</strong> It needs its own redundancy: anycast or ECMP across many nodes, so losing one node shifts its traffic without clients noticing.</li>
+<li><strong>Even distribution with changing membership.</strong> Backends come and go constantly with autoscaling and deploys; consistent hashing must keep most connections on the same backend when membership changes.</li>
+<li><strong>Health detection that is fast but not flappy.</strong> Too sensitive and a GC pause ejects a healthy server; too slow and users see errors for 30 seconds.</li>
+<li><strong>Retries without retry storms.</strong> Retrying failed requests improves availability, but during an outage it can multiply load. Retry budgets (for example, at most 10% extra traffic) are required.</li>
+<li><strong>Configuration safety.</strong> A bad routing rule pushed to every node at once can take down every service behind it, so configuration rollout must be staged and validated.</li>
+<li><strong>TLS cost.</strong> Handshakes are CPU-heavy; session resumption and connection reuse decide how many nodes you need.</li>
+</ol>
+<h2 id="section-10">Scope</h2>
+<p><strong>In scope:</strong> L4 and L7 load balancing within a region, health checking, TLS termination, routing rules, the control plane that distributes configuration, and failover between regions.</p>
+<p><strong>Out of scope (mention briefly):</strong> full DNS service design, CDN caching, the WAF rule engine and DDoS scrubbing centers (we integrate with them), and service mesh sidecars (an alternative placement discussed in trade-offs).</p>
+<h2 id="section-11">Success Metrics</h2>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Availability</td>
+<td>≥ 99.99%</td>
+</tr>
+<tr>
+<td>p99 added latency</td>
+<td>&lt; 5 ms</td>
+</tr>
+<tr>
+<td>Load variance across backends</td>
+<td>&lt; 5%</td>
+</tr>
+<tr>
+<td>Health-check false positives</td>
+<td>&lt; 0.1%</td>
+</tr>
+<tr>
+<td>Time to remove a failed backend</td>
+<td>&lt; 10 s</td>
+</tr>
+<tr>
+<td>Configuration rollout time</td>
+<td>&lt; 10 s, with automatic rollback on error spikes</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Interview Talking Points</h2>
 <ul>
-<li><strong>Horizontal Scaling</strong>: Multiple load balancer instances</li>
-<li><strong>Backend Scaling</strong>: Support 1000+ backend servers</li>
-<li><strong>Geographic Distribution</strong>: Deploy globally</li>
+<li>Clarify L4 vs L7 early, and propose both: an L4 tier spreading packets to an elastic L7 tier.</li>
+<li>Anchor on numbers: 3.5M req/s peak, 100K new connections/s, ~235 L7 nodes, TLS handshakes as a major CPU cost.</li>
+<li>Make the load balancer itself redundant with anycast/ECMP and consistent hashing.</li>
+<li>Combine active health checks with passive outlier detection and slow start.</li>
+<li>Call out retry budgets, connection draining and staged configuration rollout as reliability features, not extras.</li>
 </ul>
-<h3 id="section-9">Reliability</h3>
-<ul>
-<li><strong>Availability</strong>: 99.99% uptime</li>
-<li><strong>Failover</strong>: Automatic failover between load balancers</li>
-<li><strong>No Single Point of Failure</strong>: Redundant load balancers</li>
-<li><strong>Graceful Degradation</strong>: Continue with reduced capacity</li>
-</ul>
-<h2 id="section-10">Success Metrics</h2>
-<ul>
-<li><strong>Availability</strong>: 99.99%+</li>
-<li><strong>Latency Overhead</strong>: &lt;1ms</li>
-<li><strong>Even Distribution</strong>: &lt;5% variance across backends</li>
-<li><strong>Health Check Accuracy</strong>: 99.9%+</li>
-<li><strong>Failover Time</strong>: &lt;5 seconds</li>
-</ul>
-<p>This problem statement establishes the foundation for designing a production-grade load balancing system.</p>
+
+
 
       </article>
 
@@ -164,20 +278,36 @@
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Overview</a>
-<a href="#section-1" class="toc-link ">Functional Requirements</a>
-<a href="#section-2" class="toc-link toc-link--sub">Traffic Distribution</a>
-<a href="#section-3" class="toc-link toc-link--sub">Health Checking</a>
-<a href="#section-4" class="toc-link toc-link--sub">SSL/TLS Termination</a>
-<a href="#section-5" class="toc-link toc-link--sub">Advanced Features</a>
-<a href="#section-6" class="toc-link ">Non-Functional Requirements</a>
-<a href="#section-7" class="toc-link toc-link--sub">Performance</a>
-<a href="#section-8" class="toc-link toc-link--sub">Scalability</a>
-<a href="#section-9" class="toc-link toc-link--sub">Reliability</a>
-<a href="#section-10" class="toc-link ">Success Metrics</a>
+<a href="#section-1" class="toc-link ">Who Uses It</a>
+<a href="#section-2" class="toc-link ">Functional Requirements</a>
+<a href="#section-3" class="toc-link toc-link--sub">Traffic distribution</a>
+<a href="#section-4" class="toc-link toc-link--sub">Health checking</a>
+<a href="#section-5" class="toc-link toc-link--sub">TLS</a>
+<a href="#section-6" class="toc-link toc-link--sub">Operational features</a>
+<a href="#section-7" class="toc-link ">Non-Functional Requirements</a>
+<a href="#section-8" class="toc-link ">Back-of-the-Envelope Summary</a>
+<a href="#section-9" class="toc-link ">Key Challenges</a>
+<a href="#section-10" class="toc-link ">Scope</a>
+<a href="#section-11" class="toc-link ">Success Metrics</a>
+<a href="#section-12" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

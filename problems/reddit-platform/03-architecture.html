@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Reddit Platform</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -87,8 +102,7 @@
       <div class="gen-animation-embed"><iframe src="/animations/fan-out.html" title="Interactive: Feed Distribution & Fan-out" loading="lazy" sandbox="allow-scripts" scrolling="no"></iframe></div>
 
       <article class="gen-article markdown-content">
-        <h1>Design Reddit - System Architecture</h1>
-<h2 id="section-0">High-Level Architecture</h2>
+        <h2 id="section-0">High-Level Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 480" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
   <!-- Clients -->
   <rect x="250" y="10" width="220" height="40" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
@@ -139,73 +153,222 @@
   <text x="425" y="442" text-anchor="middle" fill="#e2e8f0" font-size="9">🗄️ Cassandra</text>
   <rect x="505" y="425" width="130" height="25" rx="5" fill="#1e293b" stroke="#334155" stroke-width="1"/>
   <text x="570" y="442" text-anchor="middle" fill="#e2e8f0" font-size="9">🔍 Elasticsearch</text>
-</svg><div class="arch-diagram-caption">Reddit Platform — Service-Oriented Architecture</div></div><h2 id="section-1">Core Services</h2>
+</svg><div class="arch-diagram-caption">Reddit Platform — Service-Oriented Architecture</div></div><p>The design follows from the numbers in the problem statement:</p>
+<ul>
+<li><strong>Reads dominate (100:1)</strong>, so the main job is keeping precomputed listings and comment trees in cache.</li>
+<li><strong>Votes are the hottest write path</strong> (≈5,800/s average, bursty on viral posts), so they are queued and applied asynchronously.</li>
+<li><strong>Content volume is modest</strong> (~22 TB of text over 5 years), so the relational store fits on a moderate number of shards; media lives in object storage behind the CDN.</li>
+</ul>
+<h2 id="section-1">Core Services</h2>
 <h3 id="section-2">1. Post Service</h3>
 <ul>
-<li>Create, read, update, delete posts</li>
-<li>Store in PostgreSQL (partitioned by subreddit)</li>
-<li>Cache hot posts in Redis</li>
-<li>Publish events to Kafka</li>
+<li>Create, edit and soft-delete posts; validate against subreddit settings (allowed post types, flair requirements, restricted posting).</li>
+<li>Stores posts in PostgreSQL, sharded by <code>post_id</code>, with a secondary <code>(subreddit_id, created_at)</code> index for the &quot;new&quot; listing.</li>
+<li>Renders markdown to sanitized HTML at write time.</li>
+<li>Publishes <code>post_created</code>, <code>post_edited</code>, <code>post_removed</code> events to Kafka.</li>
+<li>Media posts reference objects uploaded directly to object storage via pre-signed URLs; a media worker generates thumbnails and transcodes video.</li>
 </ul>
 <h3 id="section-3">2. Comment Service</h3>
 <ul>
-<li>Threaded comment storage</li>
-<li>Nested comment retrieval</li>
-<li>Comment tree caching</li>
-<li>Real-time comment updates</li>
+<li>Stores comments with <code>post_id</code>, <code>parent_id</code>, <code>depth</code> and a <strong>materialized path</strong> (for example <code>a1.a2.b7</code>) so a subtree can be fetched with a prefix scan.</li>
+<li>Builds and caches the <strong>comment tree per (post, sort)</strong>. A viral thread with 20K comments is assembled once, cached, and then served to every reader.</li>
+<li>When a new comment arrives, the cached tree is updated incrementally (insert into the parent&#39;s children) rather than rebuilt.</li>
+<li>Truncates trees by count and depth for responses; &quot;load more&quot; requests fetch the remaining branches.</li>
 </ul>
 <h3 id="section-4">3. Vote Service</h3>
-<ul>
-<li>Handle upvotes/downvotes</li>
-<li>Update karma scores</li>
-<li>Prevent vote manipulation</li>
-<li>Cache vote counts</li>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client ──► Vote API ──► write user vote record <span class="hljs-punctuation">(</span>user_id, thing_id<span class="hljs-punctuation">)</span> → value
+                    └─► Kafka <span class="hljs-string">&quot;votes&quot;</span> topic <span class="hljs-punctuation">(</span>partitioned by thing_id<span class="hljs-punctuation">)</span>
+                                 │
+                                 ▼
+                         Vote consumers
+                         ├─ apply delta to score counters <span class="hljs-punctuation">(</span>batched<span class="hljs-punctuation">)</span>
+                         ├─ anti-manipulation checks <span class="hljs-punctuation">(</span>vote rings, bots<span class="hljs-punctuation">)</span>
+                         └─ emit <span class="hljs-string">&quot;score_changed&quot;</span> for ranking workers</code></pre></div><ul>
+<li>The per-user vote record is the source of truth for &quot;did I already vote&quot; and is what makes votes idempotent.</li>
+<li>Partitioning the queue by <code>thing_id</code> serializes updates to a single post, avoiding lock contention, and lets consumers <strong>batch</strong> deltas: 500 votes in a second on a viral post become one <code>score += 480</code> write.</li>
+<li>Votes flagged as suspicious are recorded but excluded from the score.</li>
+<li>Karma updates for authors are derived from the same stream, also asynchronously.</li>
 </ul>
-<h3 id="section-5">4. Ranking Service</h3>
+<h3 id="section-5">4. Ranking and Listing Service</h3>
+<p>Precomputes sorted listings and stores them in Redis as sorted sets keyed by subreddit and sort:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">listing</span>:r/<span class="hljs-variable">programming</span>:hot      → <span class="hljs-title function_ invoke__">ZSET</span> (post_id → hot <span class="hljs-variable language_">score</span>), top <span class="hljs-number">1</span>,<span class="hljs-number">000</span>
+<span class="hljs-variable">listing</span>:r/<span class="hljs-variable">programming</span>:<span class="hljs-keyword">new</span>      → <span class="hljs-title function_ invoke__">ZSET</span> (post_id → created_at)
+<span class="hljs-variable">listing</span>:r/<span class="hljs-variable">programming</span>:<span class="hljs-variable">top</span>:week → <span class="hljs-title function_ invoke__">ZSET</span> (post_id → <span class="hljs-variable language_">score</span>)</code></pre></div><p>Ranking formulas:</p>
 <ul>
-<li>Hot algorithm: <code>score = (ups - downs) / (age + 2)^1.5</code></li>
-<li>Best algorithm: Wilson confidence interval</li>
-<li>Controversial: <code>(ups + downs)^(min(ups,downs)/(ups+downs))</code></li>
-<li>Cache rankings (5 min TTL)</li>
+<li><strong>Hot</strong>: <code>sign(s) · log10(max(|s|, 1)) + (created_epoch − C) / 45000</code>, where <code>s = ups − downs</code>. The log means the first 10 votes count as much as the next 90, and every 12.5 hours of age costs the equivalent of a 10× score difference. Because hot depends only on score and creation time, a post&#39;s hot value only changes when it receives votes — no periodic re-scoring of everything.</li>
+<li><strong>Best (comments)</strong>: lower bound of the Wilson score confidence interval on the upvote ratio; a comment with 10 up / 1 down ranks above one with 40 up / 20 down.</li>
+<li><strong>Controversial</strong>: high total votes with a ratio near 50/50, e.g. <code>(ups + downs) ^ (min(ups, downs) / max(ups, downs))</code>.</li>
+<li><strong>Rising</strong>: vote velocity over a short window relative to the subreddit&#39;s normal activity.</li>
 </ul>
-<h3 id="section-6">5. Subreddit Service</h3>
+<p>Ranking workers consume <code>score_changed</code> events and update the sorted set entry (<code>ZADD</code>). Listing reads become <code>ZREVRANGE</code> plus a batch fetch of post metadata from cache.</p>
+<h3 id="section-6">5. Feed Assembly</h3>
 <ul>
-<li>Create and manage subreddits</li>
-<li>Moderator permissions</li>
-<li>Subreddit settings</li>
-<li>Community rules</li>
+<li><strong>Subreddit feed</strong>: read the precomputed sorted set; hydrate from the post cache.</li>
+<li><strong>Home feed</strong>: for a user with 50 subscriptions, take the top ~N of each subreddit&#39;s hot listing and merge with a k-way merge (pull model). Results are cached per user for a few minutes.</li>
+<li><strong>Popular / all</strong>: a global sorted set built from the top of large subreddits, filtered by region and content settings; shared by everyone and served heavily from cache and CDN.</li>
 </ul>
-<h3 id="section-7">6. Search Service</h3>
+<p>Pull instead of fan-out-on-write works here because the number of subreddits a user follows is bounded, while a large subreddit has tens of millions of subscribers — fanning out each post to all of them would be wasteful.</p>
+<h3 id="section-7">6. Subreddit Service</h3>
 <ul>
-<li>Elasticsearch for full-text search</li>
-<li>Index posts and comments</li>
-<li>Autocomplete suggestions</li>
-<li>Faceted search</li>
+<li>Community metadata, rules, flairs, wiki pages and sidebar.</li>
+<li>Moderator roles and permissions; ban and approved-user lists.</li>
+<li>Settings consulted on every write (restricted posting, minimum account age, allowed domains), so they are cached aggressively with explicit invalidation on change.</li>
 </ul>
-<h2 id="section-8">Technology Stack</h2>
+<h3 id="section-8">7. Moderation and Anti-Spam</h3>
 <ul>
-<li><strong>Backend</strong>: Python (Flask/Django)</li>
-<li><strong>Database</strong>: PostgreSQL (posts, comments, users)</li>
-<li><strong>Cache</strong>: Redis (rankings, hot data)</li>
-<li><strong>Search</strong>: Elasticsearch</li>
-<li><strong>Queue</strong>: Kafka (events)</li>
-<li><strong>CDN</strong>: CloudFront (media)</li>
+<li><strong>Automated rules engine</strong> (AutoModerator-style): subreddit-defined rules in YAML evaluated synchronously on submission (keyword, domain, account-age and karma checks) with actions remove, filter to mod queue, or flair.</li>
+<li><strong>Site-wide ML spam classifiers</strong> run asynchronously on the Kafka stream; they can remove content seconds after posting.</li>
+<li><strong>Mod queue</strong> aggregates reports, filtered items and spam-flagged content per subreddit.</li>
+<li><strong>Mod log</strong> records every action for transparency.</li>
 </ul>
-<h2 id="section-9">Data Flow</h2>
-<h3 id="section-10">Post Creation</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> User submits post
-<span class="hljs-bullet">2.</span> Post Service validates
-<span class="hljs-bullet">3.</span> Store in PostgreSQL
-<span class="hljs-bullet">4.</span> Publish to Kafka
-<span class="hljs-bullet">5.</span> Update subreddit stats
-<span class="hljs-bullet">6.</span> Invalidate cache
-<span class="hljs-bullet">7.</span> Index in Elasticsearch</code></pre></div><h3 id="section-11">Feed Generation</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> User requests subreddit feed
-<span class="hljs-bullet">2.</span> Check Redis cache
-<span class="hljs-bullet">3.</span> If miss: Query PostgreSQL
-<span class="hljs-bullet">4.</span> Apply ranking algorithm
-<span class="hljs-bullet">5.</span> Cache result (5 min TTL)
-<span class="hljs-bullet">6.</span> Return to client</code></pre></div><p>This architecture provides scalability for Reddit&#39;s community-driven platform.</p>
+<h3 id="section-9">8. Search Service</h3>
+<ul>
+<li>Elasticsearch indexes posts (title, body, subreddit, flair) and subreddit names, fed by Kafka.</li>
+<li>Indexing lag of seconds is acceptable; search is not on the posting critical path.</li>
+<li>Subreddit-scoped searches route by subreddit to reduce fan-out across shards.</li>
+</ul>
+<h2 id="section-10">Data Flows</h2>
+<h3 id="section-11">Post Creation</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> Client → API <span class="hljs-title function_ invoke__">Gateway</span> (auth, rate limit)
+<span class="hljs-number">2.</span> Post Service loads cached subreddit settings <span class="hljs-keyword">and</span> runs synchronous rules
+<span class="hljs-number">3.</span> Insert into <span class="hljs-title function_ invoke__">PostgreSQL</span> (primary shard); store rendered HTML
+<span class="hljs-number">4.</span> Publish post_created to Kafka
+<span class="hljs-number">5.</span> Return <span class="hljs-number">201</span> <span class="hljs-keyword">with</span> <span class="hljs-title function_ invoke__">permalink</span> (status = published | pending_review)
+Async <span class="hljs-variable">consumers</span>:
+   - <span class="hljs-variable">Listing</span>: add to <span class="hljs-variable">listing</span>:r/<span class="hljs-variable">sub</span>:<span class="hljs-keyword">new</span> <span class="hljs-keyword">and</span> hot
+   - Search <span class="hljs-variable">indexer</span>: index document
+   - Spam <span class="hljs-variable">classifier</span>: <span class="hljs-variable language_">score</span>, possibly remove
+   - <span class="hljs-variable">Notifications</span>: notify followers of the author, <span class="hljs-keyword">if</span> any</code></pre></div><h3 id="section-12">Viewing a Subreddit</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> <span class="hljs-keyword">Logged</span>-<span class="hljs-keyword">out</span> request → CDN <span class="hljs-keyword">cache</span> (<span class="hljs-number">30</span>–<span class="hljs-number">60</span> s TTL) → <span class="hljs-keyword">return</span>
+<span class="hljs-number">2.</span> <span class="hljs-keyword">Logged</span>-<span class="hljs-keyword">in</span> request → Listing Service
+<span class="hljs-number">3.</span> ZREVRANGE listing:r/sub:hot  → <span class="hljs-number">25</span> post IDs
+<span class="hljs-number">4.</span> Multi-<span class="hljs-keyword">get</span> post metadata <span class="hljs-keyword">from</span> Memcached (miss → PostgreSQL <span class="hljs-keyword">replica</span>)
+<span class="hljs-number">5.</span> Multi-<span class="hljs-keyword">get</span> the <span class="hljs-keyword">user</span><span class="hljs-string">&#x27;s votes/saved state for those 25 IDs
+6. Merge and return (&lt;1 s target; typically ~100 ms)</span></code></pre></div><h3 id="section-13">Voting</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1.</span> POST /vote → <span class="hljs-title function_ invoke__">write</span> (user, thing) → dir; publish to Kafka; <span class="hljs-keyword">return</span> <span class="hljs-number">200</span> (&lt;<span class="hljs-number">100</span> ms)
+<span class="hljs-number">2.</span> Vote consumer batches deltas per thing_id, updates <span class="hljs-variable language_">score</span>
+<span class="hljs-number">3.</span> Ranking worker recomputes hot <span class="hljs-keyword">and</span> updates sorted sets
+<span class="hljs-number">4.</span> Listing caches reflect the <span class="hljs-keyword">new</span> order within seconds</code></pre></div><h2 id="section-14">Storage Summary</h2>
+<table>
+<thead>
+<tr>
+<th>Data</th>
+<th>Store</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Posts, subreddits, users, mod data</td>
+<td>PostgreSQL, sharded, with read replicas</td>
+<td>Strong consistency for writes</td>
+</tr>
+<tr>
+<td>Comments</td>
+<td>PostgreSQL sharded by <code>post_id</code> (or Cassandra at higher scale)</td>
+<td>All comments of a thread on one shard</td>
+</tr>
+<tr>
+<td>User votes</td>
+<td>Sharded key-value store keyed by (user_id, thing_id)</td>
+<td>Billions of rows, simple access</td>
+</tr>
+<tr>
+<td>Listings, comment trees, hot data</td>
+<td>Redis / Memcached</td>
+<td>Precomputed, rebuildable</td>
+</tr>
+<tr>
+<td>Media</td>
+<td>Object storage + CDN</td>
+<td>Thumbnails generated asynchronously</td>
+</tr>
+<tr>
+<td>Events</td>
+<td>Kafka</td>
+<td>Decouples writes from derived views</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Elasticsearch</td>
+<td>Eventually consistent</td>
+</tr>
+</tbody></table>
+<h2 id="section-15">Technology Stack</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Choice</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Services</td>
+<td>Python and Go microservices</td>
+</tr>
+<tr>
+<td>Relational store</td>
+<td>PostgreSQL with sharding and read replicas</td>
+</tr>
+<tr>
+<td>Cache</td>
+<td>Redis (sorted sets for listings), Memcached (object cache)</td>
+</tr>
+<tr>
+<td>Event bus</td>
+<td>Kafka</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Elasticsearch</td>
+</tr>
+<tr>
+<td>Media</td>
+<td>Object storage + CDN</td>
+</tr>
+<tr>
+<td>Async jobs</td>
+<td>Kafka consumers / job queue workers</td>
+</tr>
+</tbody></table>
+<h2 id="section-16">Failure Handling</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Redis listing cache lost</td>
+<td>Rebuild from PostgreSQL index on <code>(subreddit_id, created_at)</code> plus scores; serve &quot;new&quot; sort meanwhile</td>
+</tr>
+<tr>
+<td>Vote consumers lag</td>
+<td>Votes are durable in Kafka; scores catch up, rankings briefly stale</td>
+</tr>
+<tr>
+<td>PostgreSQL primary failover</td>
+<td>Writes fail fast for seconds; reads continue from replicas and cache</td>
+</tr>
+<tr>
+<td>Viral thread</td>
+<td>Comment tree served from cache; request coalescing prevents rebuild storms</td>
+</tr>
+<tr>
+<td>Search cluster down</td>
+<td>Search degraded; core browsing unaffected</td>
+</tr>
+</tbody></table>
+<h2 id="section-17">Interview Talking Points</h2>
+<ul>
+<li>Read-heavy: precompute listings (Redis sorted sets) and comment trees; hydrate from object caches.</li>
+<li>Votes go through a queue partitioned by <code>thing_id</code> with batched score updates.</li>
+<li>Hot ranking depends only on score and creation time, so it is recomputed only on votes.</li>
+<li>Home feed is a pull/merge of per-subreddit listings, not fan-out on write.</li>
+<li>Kafka decouples the write path from search, spam detection and notifications.</li>
+</ul>
+
+
 
       </article>
 
@@ -224,17 +387,37 @@
 <a href="#section-2" class="toc-link toc-link--sub">1. Post Service</a>
 <a href="#section-3" class="toc-link toc-link--sub">2. Comment Service</a>
 <a href="#section-4" class="toc-link toc-link--sub">3. Vote Service</a>
-<a href="#section-5" class="toc-link toc-link--sub">4. Ranking Service</a>
-<a href="#section-6" class="toc-link toc-link--sub">5. Subreddit Service</a>
-<a href="#section-7" class="toc-link toc-link--sub">6. Search Service</a>
-<a href="#section-8" class="toc-link ">Technology Stack</a>
-<a href="#section-9" class="toc-link ">Data Flow</a>
-<a href="#section-10" class="toc-link toc-link--sub">Post Creation</a>
-<a href="#section-11" class="toc-link toc-link--sub">Feed Generation</a>
+<a href="#section-5" class="toc-link toc-link--sub">4. Ranking and Listing Service</a>
+<a href="#section-6" class="toc-link toc-link--sub">5. Feed Assembly</a>
+<a href="#section-7" class="toc-link toc-link--sub">6. Subreddit Service</a>
+<a href="#section-8" class="toc-link toc-link--sub">7. Moderation and Anti-Spam</a>
+<a href="#section-9" class="toc-link toc-link--sub">8. Search Service</a>
+<a href="#section-10" class="toc-link ">Data Flows</a>
+<a href="#section-11" class="toc-link toc-link--sub">Post Creation</a>
+<a href="#section-12" class="toc-link toc-link--sub">Viewing a Subreddit</a>
+<a href="#section-13" class="toc-link toc-link--sub">Voting</a>
+<a href="#section-14" class="toc-link ">Storage Summary</a>
+<a href="#section-15" class="toc-link ">Technology Stack</a>
+<a href="#section-16" class="toc-link ">Failure Handling</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

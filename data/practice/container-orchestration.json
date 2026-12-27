@@ -1,0 +1,147 @@
+{
+ "slug": "container-orchestration",
+ "title": "Design a Container Orchestration Platform",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "A cluster has 5,000 nodes with the default limit of 110 pods per node. What is the theoretical pod capacity?",
+   "answer": 550000,
+   "tolerance": 0.1,
+   "unit": "pods",
+   "explain": "5,000 × 110 = 550,000 pods. In practice the control plane is the limit: Kubernetes officially supports about 150,000 pods per cluster because etcd and the API server become the bottleneck first."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "10,000 Services each have about 10 backing pods. How many endpoints must be tracked and distributed to every node's proxy?",
+   "answer": 100000,
+   "tolerance": 0.1,
+   "unit": "endpoints",
+   "explain": "10,000 × 10 = 100,000 endpoints. Every pod change updates endpoints, so the design uses EndpointSlices to send small deltas instead of the whole list to every node."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "About 5 nodes fail per hour, each running about 110 pods. How many pods per hour must be rescheduled?",
+   "answer": 550,
+   "tolerance": 0.25,
+   "unit": "pods/hour",
+   "explain": "5 × 110 = 550 pods/hour, a modest load for a scheduler that can place about 1,000 pods per second. The harder part is detecting node failure quickly but without false positives."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does the scheduler choose a node for a pod?",
+   "options": [
+    "It picks a random node",
+    "It filters out nodes that cannot run the pod (resources, taints, affinity), then scores the remaining nodes and picks the best",
+    "It asks every node to bid",
+    "It always picks the least recently used node"
+   ],
+   "answer": 1,
+   "explain": "Filtering applies hard constraints and scoring applies preferences, such as spreading and image locality. For very large clusters, the scheduler scores only a sample of feasible nodes to stay fast."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What do controllers (like the Deployment controller) do?",
+   "options": [
+    "Run containers directly",
+    "Continuously compare desired state stored in the API with actual state and take actions to close the gap (reconciliation)",
+    "Store cluster data",
+    "Route network traffic"
+   ],
+   "answer": 1,
+   "explain": "Controllers are level-triggered loops: if a pod dies or an action fails, the next reconciliation notices the difference and fixes it. That makes the system self-healing and tolerant of missed events."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Which control plane component holds the cluster's durable state?",
+   "options": [
+    "The scheduler",
+    "etcd, a Raft-replicated key-value store; the API servers are stateless in front of it",
+    "Each kubelet",
+    "The container registry"
+   ],
+   "answer": 1,
+   "explain": "Because only etcd is stateful, API servers can be scaled horizontally and replaced freely. etcd's write throughput is therefore one of the main scaling limits."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "A pod's container is running, but the application is still loading a 2 GB cache and cannot serve requests yet. Which probe stops traffic from being sent to it?",
+   "options": [
+    "Liveness probe",
+    "Readiness probe",
+    "Startup probe for the image pull",
+    "No probe is needed"
+   ],
+   "answer": 1,
+   "explain": "A failing readiness probe removes the pod from Service endpoints without restarting it. A failing liveness probe restarts the container, which is the wrong action for a slow but healthy start."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "etcd is becoming the bottleneck in a large cluster. Which steps help? Select all that apply.",
+   "options": [
+    "Serve list and watch requests from the API server's watch cache instead of etcd",
+    "Move high-churn Event objects to a separate etcd cluster",
+    "Regularly compact and defragment etcd",
+    "Add more etcd members to increase write throughput"
+   ],
+   "answers": [
+    0,
+    1,
+    2
+   ],
+   "explain": "Reducing reads and writes to the main etcd helps most. Adding members increases fault tolerance but makes writes slower, because each write needs agreement from a larger quorum."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why is etcd typically run as 3 or 5 members rather than 7 or more?",
+   "options": [
+    "More members are not supported",
+    "Each write must be replicated to a majority, so more members add latency and network load while 3 or 5 already tolerate 1 or 2 failures",
+    "Fewer members store more data",
+    "Odd numbers are faster"
+   ],
+   "answer": 1,
+   "explain": "Five members tolerate two failures, which is enough for nearly all clusters. Larger clusters trade write performance for fault tolerance you rarely need."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "You roll out a new version of a 50-replica service. How do you avoid an outage if the new version is broken?",
+   "hints": [
+    "Look at maxSurge and maxUnavailable",
+    "How does Kubernetes know a new pod is healthy?",
+    "What protects the service during node maintenance?"
+   ],
+   "answer": "Use a rolling update with conservative settings, for example maxSurge 25% and maxUnavailable 0, so new pods are added before old ones are removed and capacity never drops. Readiness probes gate progress: a new pod only receives traffic, and the rollout only continues, once it reports ready. Set minReadySeconds so a pod must stay ready for a while before it counts, and a progress deadline so a stuck rollout is marked failed. For risky changes, use a canary: send a small percentage of traffic to the new version and watch error rate and latency before continuing, with automatic rollback via kubectl rollout undo or a progressive delivery controller. A PodDisruptionBudget limits how many replicas voluntary disruptions, such as node drains, can take down at once."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "A company outgrows one 5,000-node cluster. Would you make the cluster bigger or run many clusters? Explain the trade-offs.",
+   "hints": [
+    "Where does one cluster hit its limits?",
+    "What becomes harder with many clusters?"
+   ],
+   "answer": "Making one cluster bigger runs into control plane limits: etcd write throughput, the API server's watch fan-out, and scheduling latency. A single cluster is also a single blast radius, since a bad configuration or etcd problem affects everything. Running many clusters, for example per region, environment or business unit, keeps each one within tested limits and isolates failures, upgrades and noisy tenants. The cost is operational complexity: you need fleet management to provision and upgrade clusters, consistent policy and RBAC across clusters, multi-cluster service discovery and load balancing, and tooling such as GitOps to deploy one application to several clusters. Most large organizations choose many medium-sized clusters, with a platform layer that hides the boundaries from application teams where possible."
+  }
+ ]
+}

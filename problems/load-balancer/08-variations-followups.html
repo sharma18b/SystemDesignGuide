@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Load Balancer</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 9 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,66 +100,236 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Load Balancer - Variations and Follow-ups</h1>
-<h2 id="section-0">Variations</h2>
-<h3 id="section-1">1. Layer 4 (TCP) Load Balancer</h3>
+        <h2 id="section-0">Variations</h2>
+<h3 id="section-1">1. Layer 4 (TCP/UDP) Load Balancer</h3>
+<p>Routes on the 5-tuple (source IP, source port, destination IP, destination port, protocol) without looking at payloads.</p>
 <ul>
-<li>Operates at transport layer</li>
-<li>Faster (no HTTP parsing)</li>
-<li>Protocol-agnostic</li>
-<li>Lower latency</li>
+<li><strong>Faster and cheaper per request</strong>: no HTTP parsing and no TLS termination; a single node can handle millions of packets per second, and kernel-bypass or eBPF/XDP implementations go much further.</li>
+<li><strong>Protocol-agnostic</strong>: works for databases, MQTT, gRPC over TCP, game traffic over UDP.</li>
+<li><strong>Two forwarding modes</strong>:<ul>
+<li><em>NAT / proxy mode</em>: the LB terminates or rewrites connections; return traffic flows back through it.</li>
+<li><em>Direct Server Return (DSR)</em>: the LB rewrites only the destination MAC (or encapsulates the packet) and the backend replies directly to the client. Since responses are usually much larger than requests, the LB handles only a small fraction of the bytes.</li>
 </ul>
-<h3 id="section-2">2. Layer 7 (HTTP) Load Balancer</h3>
+</li>
+<li><strong>Limitations</strong>: cannot route by URL, header or cookie; health checks are limited to TCP connect unless you add L7 probes.</li>
+</ul>
+<h3 id="section-2">2. Layer 7 (HTTP/gRPC) Load Balancer</h3>
+<p>Terminates the client connection and makes routing decisions on application data.</p>
 <ul>
-<li>Operates at application layer</li>
-<li>Content-based routing</li>
-<li>SSL termination</li>
-<li>Request modification</li>
+<li><strong>Content-based routing</strong>: <code>/api/*</code> to one pool, <code>/static/*</code> to another; route on host header, cookie, or gRPC method.</li>
+<li><strong>TLS termination</strong> and certificate management at the LB, with optional re-encryption to backends (mTLS).</li>
+<li><strong>Request-level balancing</strong>: with HTTP/2 and gRPC, many requests share one long-lived connection. An L4 balancer pins all of them to one backend; an L7 balancer distributes <strong>individual requests</strong> across backends, which matters a lot for gRPC.</li>
+<li><strong>Features</strong>: retries, timeouts, header rewriting, compression, WAF, rate limiting, canary weights.</li>
+<li><strong>Cost</strong>: more CPU per request, buffering, and the LB becomes a place where application bugs (header size limits, timeout mismatches) surface.</li>
 </ul>
-<h3 id="section-3">3. Global Load Balancer</h3>
+<h3 id="section-3">3. Global Server Load Balancing (GSLB)</h3>
+<p>Distributes traffic across regions or data centers.</p>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>How It Works</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GeoDNS / latency-based DNS</td>
+<td>DNS answers with the closest healthy region</td>
+<td>Simple; failover limited by DNS TTL and resolver caching</td>
+</tr>
+<tr>
+<td>Anycast</td>
+<td>Same IP advertised from many locations via BGP; routing picks the nearest</td>
+<td>Fast failover, absorbs DDoS; connection disruption on route changes</td>
+</tr>
+<tr>
+<td>Anycast front door + L7</td>
+<td>Anycast to edge proxies, which forward to the chosen region</td>
+<td>Best control; most complex</td>
+</tr>
+</tbody></table>
+<p>GSLB is about <strong>disaster recovery and latency</strong>; it is layered on top of regional L4/L7 load balancers.</p>
+<h3 id="section-4">4. Client-Side Load Balancing / Service Mesh</h3>
+<p>Instead of a central LB, each client (or its sidecar proxy) knows the backend list from service discovery and picks one per request.</p>
 <ul>
-<li>Geographic routing</li>
-<li>Multi-region failover</li>
-<li>Latency-based routing</li>
-<li>Disaster recovery</li>
+<li>Removes a network hop and a central bottleneck.</li>
+<li>Enables smarter algorithms using local latency data (for example, power of two choices with in-flight request counts).</li>
+<li>Used for east-west (service-to-service) traffic in microservice systems via gRPC client load balancing or sidecars such as Envoy.</li>
+<li>Trade-off: logic lives in every client, so you need a control plane to push configuration consistently.</li>
 </ul>
-<h2 id="section-4">Follow-up Questions</h2>
-<h3 id="section-5">Q: How do you handle session persistence?</h3>
+<h3 id="section-5">5. Internal vs Internet-Facing</h3>
+<ul>
+<li><strong>Internet-facing</strong>: DDoS protection, TLS, WAF, bot rules, public certificates.</li>
+<li><strong>Internal</strong>: private addressing, mTLS between services, tighter timeouts, much higher connection churn.</li>
+</ul>
+<h2 id="section-6">Algorithm Comparison</h2>
+<table>
+<thead>
+<tr>
+<th>Algorithm</th>
+<th>Best For</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Round robin</td>
+<td>Homogeneous backends, uniform requests</td>
+<td>Ignores load; slow requests pile up</td>
+</tr>
+<tr>
+<td>Weighted round robin</td>
+<td>Mixed instance sizes, canaries</td>
+<td>Static weights drift from reality</td>
+</tr>
+<tr>
+<td>Least connections</td>
+<td>Long-lived or variable-length connections</td>
+<td>Needs shared state across LB nodes to be exact</td>
+</tr>
+<tr>
+<td>Least response time / EWMA latency</td>
+<td>Heterogeneous performance</td>
+<td>Can herd onto a node that just became fast</td>
+</tr>
+<tr>
+<td>Power of two choices</td>
+<td>Large fleets, distributed LBs</td>
+<td>Slightly worse than global least-loaded, but no global state</td>
+</tr>
+<tr>
+<td>IP hash / consistent hashing</td>
+<td>Cache affinity, stateful backends</td>
+<td>Hot keys; uneven load without bounded loads</td>
+</tr>
+<tr>
+<td>Maglev hashing</td>
+<td>Stateless L4 LBs with stable mapping</td>
+<td>More complex table construction</td>
+</tr>
+</tbody></table>
+<p><strong>Power of two choices</strong> is a strong default answer: pick two random backends and send to the less loaded one. It avoids the herding problem of &quot;always pick the least loaded&quot; when many LB nodes act on stale data, and it gives near-optimal balance.</p>
+<h2 id="section-7">Follow-up Questions</h2>
+<h3 id="section-8">Q: How do you handle session persistence (sticky sessions)?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Cookie-based (insert cookie with server ID)</li>
-<li>IP-based (hash client IP)</li>
-<li>Header-based (custom header)</li>
-<li>TTL for session timeout</li>
+<li><strong>Cookie-based</strong>: the LB inserts a cookie identifying the backend (or an opaque token mapped to it). Most reliable for browsers.</li>
+<li><strong>Source-IP hashing</strong>: works for non-HTTP traffic, but breaks with NAT (many users share one IP) and mobile networks (one user changes IPs).</li>
+<li><strong>Header or token based</strong>: route on a session ID or user ID header with consistent hashing.</li>
+<li><strong>Expiration</strong>: stickiness TTL so that load eventually rebalances.</li>
+<li><strong>Better answer</strong>: avoid needing stickiness by moving session state to a shared store (Redis) or into signed tokens. Stickiness hurts autoscaling and makes a backend failure log out its users.</li>
 </ul>
-<h3 id="section-6">Q: How do you detect unhealthy backends?</h3>
+<h3 id="section-9">Q: How do you detect unhealthy backends?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Active health checks (periodic probes)</li>
-<li>Passive health checks (monitor traffic)</li>
-<li>Mark unhealthy after N failures</li>
-<li>Remove from pool</li>
-<li>Re-add when healthy</li>
+<li><strong>Active checks</strong>: probe <code>/healthz</code> every 5–10 s; mark unhealthy after N consecutive failures (e.g. 3) and healthy after M successes (e.g. 2) to avoid flapping.</li>
+<li><strong>Passive checks (outlier detection)</strong>: watch real traffic; eject a backend that returns a burst of 5xx errors or times out, for an increasing ejection period.</li>
+<li><strong>Shallow vs deep health checks</strong>: a deep check that tests the database can mark <em>every</em> backend unhealthy when the database blips, taking down the whole service. Health checks should usually test only the instance itself.</li>
+<li><strong>Fail open</strong>: if all backends appear unhealthy, keep sending traffic to all of them rather than serving nothing — the health check itself is likely what is broken.</li>
+<li><strong>Panic threshold</strong>: if more than ~50% of the pool is ejected, stop ejecting.</li>
 </ul>
-<h3 id="section-7">Q: How do you handle backend server updates?</h3>
+<h3 id="section-10">Q: How do you deploy backends without dropping requests?</h3>
+<p><strong>Answer:</strong></p>
+<ol>
+<li>Mark the instance as draining: stop sending <strong>new</strong> connections or requests.</li>
+<li>Let in-flight requests finish (draining timeout, e.g. 30–300 s depending on request duration).</li>
+<li>For HTTP/2 and gRPC, send <code>GOAWAY</code> so clients open new connections elsewhere.</li>
+<li>Terminate the instance; register the new version.</li>
+<li>Health check must pass before new traffic arrives, plus an optional <strong>slow start</strong> that ramps traffic over 30–60 s so cold caches and JIT warm-up don&#39;t cause latency spikes.</li>
+</ol>
+<h3 id="section-11">Q: How do you scale the load balancer itself?</h3>
+<p><strong>Answer:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">             Anycast VIP / DNS
+                    │
+        ┌───────────┼───────────┐
+        ▼           ▼           ▼
+     L4 <span class="hljs-keyword">node</span>     <span class="hljs-title">L4</span> <span class="hljs-keyword">node</span>     <span class="hljs-title">L4</span> <span class="hljs-keyword">node</span>       <span class="hljs-title">(ECMP</span> spreads flows across nodes)
+        │           │           │
+        └─── consistent hash on <span class="hljs-number">5</span>-tuple ───┐
+                                           ▼
+                        L7 proxy fleet (horizontally scaled)
+                                           │
+                                       Backends</code></pre></div><ul>
+<li>Routers use <strong>ECMP</strong> to spread flows across many L4 nodes sharing the same VIP.</li>
+<li>L4 nodes use <strong>consistent hashing</strong> (e.g. Maglev) on the 5-tuple so that every node maps a flow to the same backend; if one L4 node dies, its flows are re-hashed to other nodes but still reach the same backend, so most connections survive.</li>
+<li>L7 proxies are stateless and scale horizontally behind the L4 layer.</li>
+</ul>
+<h3 id="section-12">Q: How do you prevent overload and cascading failures?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Connection draining</li>
-<li>Stop new connections</li>
-<li>Wait for existing to complete</li>
-<li>Timeout after N minutes</li>
-<li>Graceful shutdown</li>
+<li><strong>Rate limiting</strong> per client or API key at the edge (token bucket).</li>
+<li><strong>Connection and concurrency limits</strong> per backend; queue briefly, then reject with 503 rather than letting latency grow without bound.</li>
+<li><strong>Load shedding by priority</strong>: drop low-priority traffic (prefetch, analytics) first.</li>
+<li><strong>Retry budgets</strong>: cap retries to a percentage of traffic (e.g. 10%) to avoid retry storms that multiply load during an incident.</li>
+<li><strong>Circuit breaking</strong> on failing backends.</li>
+<li><strong>Autoscaling</strong> on request rate or CPU, recognizing that scaling takes minutes while shedding works in milliseconds.</li>
 </ul>
-<h3 id="section-8">Q: How do you prevent overload?</h3>
+<h3 id="section-13">Q: How does a load balancer handle WebSockets and long-lived connections?</h3>
 <p><strong>Answer:</strong></p>
 <ul>
-<li>Rate limiting per client</li>
-<li>Connection limits</li>
-<li>Queue requests</li>
-<li>Reject excess traffic</li>
-<li>Auto-scaling</li>
+<li>Connections last hours, so algorithms based on new connections adapt slowly; new backends receive little traffic until clients reconnect.</li>
+<li>Use least-connections for placement, and plan for <strong>gradual rebalancing</strong> (servers ask a fraction of clients to reconnect).</li>
+<li>Draining must be long or must actively close connections with a reconnect hint; clients need jittered reconnection to avoid a thundering herd after a deploy.</li>
 </ul>
-<p>This guide covers variations and deep-dive questions for load balancer interviews.</p>
+<h3 id="section-14">Q: How is TLS handled at scale?</h3>
+<p><strong>Answer:</strong></p>
+<ul>
+<li>Terminate at the L7 layer; use session resumption and TLS 1.3 to cut handshake cost.</li>
+<li>Keep private keys in hardware security modules or a keyless signing service so edge machines never store them.</li>
+<li>Re-encrypt to backends with mTLS for zero-trust internal networks.</li>
+<li>Automate certificate issuance and rotation; a forgotten expiring certificate is a classic outage.</li>
+</ul>
+<h3 id="section-15">Q: What happens if a whole availability zone fails?</h3>
+<p><strong>Answer:</strong></p>
+<ul>
+<li>Run LB nodes and backends in every zone; enable <strong>cross-zone balancing</strong> so traffic spreads evenly even if zone capacities differ.</li>
+<li>Size each zone so the remaining zones can absorb the load (N+1 zones).</li>
+<li>Health checks remove the failed zone&#39;s backends; DNS or anycast removes its LB nodes.</li>
+</ul>
+<h2 id="section-16">Common Pitfalls</h2>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Consequence</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>LB idle timeout shorter than backend keep-alive</td>
+<td>Intermittent 502s</td>
+<td>Backend keep-alive &gt; LB idle timeout</td>
+</tr>
+<tr>
+<td>Deep health checks on shared dependencies</td>
+<td>Whole fleet marked down</td>
+<td>Shallow checks + passive outlier detection</td>
+</tr>
+<tr>
+<td>Unbounded retries at multiple layers</td>
+<td>Retry storms</td>
+<td>Retry budgets, retry at one layer only</td>
+</tr>
+<tr>
+<td>L4 balancing of gRPC</td>
+<td>One backend gets all requests on a connection</td>
+<td>L7 or client-side request balancing</td>
+</tr>
+<tr>
+<td>Sticky sessions everywhere</td>
+<td>Uneven load, painful deploys</td>
+<td>Externalize session state</td>
+</tr>
+</tbody></table>
+<h2 id="section-17">Interview Talking Points</h2>
+<ul>
+<li>Explain L4 vs L7 and when each fits; mention DSR for bandwidth-heavy responses.</li>
+<li>Choose algorithms by workload; power of two choices is a strong default.</li>
+<li>Health checking needs hysteresis, outlier detection and a fail-open rule.</li>
+<li>Scale the LB tier itself with anycast/ECMP plus consistent hashing.</li>
+<li>Protect backends with concurrency limits, load shedding and retry budgets.</li>
+</ul>
+
+
 
       </article>
 
@@ -159,18 +344,41 @@
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Variations</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Layer 4 (TCP) Load Balancer</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Layer 7 (HTTP) Load Balancer</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Global Load Balancer</a>
-<a href="#section-4" class="toc-link ">Follow-up Questions</a>
-<a href="#section-5" class="toc-link toc-link--sub">Q: How do you handle session persistence?</a>
-<a href="#section-6" class="toc-link toc-link--sub">Q: How do you detect unhealthy backends?</a>
-<a href="#section-7" class="toc-link toc-link--sub">Q: How do you handle backend server updates?</a>
-<a href="#section-8" class="toc-link toc-link--sub">Q: How do you prevent overload?</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. Layer 4 (TCP/UDP) Load Balancer</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Layer 7 (HTTP/gRPC) Load Balancer</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. Global Server Load Balancing (GSLB)</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Client-Side Load Balancing / Service Mesh</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Internal vs Internet-Facing</a>
+<a href="#section-6" class="toc-link ">Algorithm Comparison</a>
+<a href="#section-7" class="toc-link ">Follow-up Questions</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q: How do you handle session persistence (sticky sessions)?</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q: How do you detect unhealthy backends?</a>
+<a href="#section-10" class="toc-link toc-link--sub">Q: How do you deploy backends without dropping requests?</a>
+<a href="#section-11" class="toc-link toc-link--sub">Q: How do you scale the load balancer itself?</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q: How do you prevent overload and cascading failures?</a>
+<a href="#section-13" class="toc-link toc-link--sub">Q: How does a load balancer handle WebSockets and long-lived connections?</a>
+<a href="#section-14" class="toc-link toc-link--sub">Q: How is TLS handled at scale?</a>
+<a href="#section-15" class="toc-link toc-link--sub">Q: What happens if a whole availability zone fails?</a>
+<a href="#section-16" class="toc-link ">Common Pitfalls</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

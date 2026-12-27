@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Log Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 9 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,76 +100,243 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Log Analysis System - Variations and Follow-ups</h1>
+        <p>Interviewers rarely stop at the base design. Once the pipeline (agents → Kafka → processors → Elasticsearch → query layer) is on the board, they change one requirement and watch how the design adapts. This page covers the most common variations, the follow-up questions that come with them, and the edge cases that separate a working system from a production-grade one.</p>
+<p>All numbers below reuse the base design: ~1.16M logs/sec average, ~3M logs/sec peak, 50 TB/day raw (10 TB/day compressed), 7 days on SSD, 90 days searchable, 7 years in cold storage.</p>
 <h2 id="section-0">Common Variations</h2>
 <h3 id="section-1">1. Security Information and Event Management (SIEM)</h3>
+<p>The goal changes from &quot;find the error&quot; to &quot;find the attacker.&quot; That moves three things:</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Base log system</th>
+<th>SIEM variant</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Primary query</td>
+<td>Ad-hoc full-text search</td>
+<td>Correlation rules over time windows</td>
+</tr>
+<tr>
+<td>Latency target</td>
+<td>Search in &lt;2s</td>
+<td>Detection in &lt;60s from event</td>
+</tr>
+<tr>
+<td>Retention</td>
+<td>90 days searchable</td>
+<td>1+ year searchable (incident look-back)</td>
+</tr>
+<tr>
+<td>Data model</td>
+<td>Free-form fields</td>
+<td>Normalized schema (ECS / OCSF)</td>
+</tr>
+<tr>
+<td>Loss tolerance</td>
+<td>Rare loss acceptable</td>
+<td>Loss is a compliance finding</td>
+</tr>
+</tbody></table>
+<p><strong>Design changes:</strong></p>
 <ul>
-<li>Security-focused log analysis</li>
-<li>Threat detection</li>
-<li>Compliance reporting</li>
-<li>Incident response</li>
+<li>Add a <strong>normalization stage</strong> that maps firewall, auth, DNS and endpoint logs into one schema, so a rule like &quot;5 failed logins followed by a success from a new country&quot; works across sources.</li>
+<li>Run <strong>streaming detection in Flink</strong> keyed by <code>user_id</code> or <code>src_ip</code>, with session windows. Don&#39;t run detection as periodic Elasticsearch queries; at 1M logs/sec, polling misses short bursts and hammers the cluster.</li>
+<li>Enrich at ingest with <strong>threat intel</strong> (IP reputation, known-bad hashes) from a local cache refreshed every few minutes.</li>
+<li>Write detections to a separate <strong>alerts index</strong> with case-management state (open, triaged, closed).</li>
 </ul>
-<h3 id="section-2">2. Application Performance Monitoring (APM)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Agents → Kafka(raw) → Normalizer → Kafka(normalized) ─┬─→ ES indexer (search)
+                                                       └─→ Flink rules engine → alerts → SOAR / pager</code></pre></div><h3 id="section-2">2. Application Performance Monitoring (APM)</h3>
+<p>Logs become one of three correlated signals alongside traces and metrics.</p>
 <ul>
-<li>Application logs with traces</li>
-<li>Performance metrics</li>
-<li>Error tracking</li>
-<li>User session tracking</li>
+<li><strong>Join key</strong>: every log line carries <code>trace_id</code> and <code>span_id</code> (injected by the OpenTelemetry SDK). The UI pivots from a slow trace to the logs of exactly that request.</li>
+<li><strong>Storage split</strong>: traces go to a trace store (tail-sampled at ~1–5%), metrics to a TSDB, logs to Elasticsearch. Don&#39;t put all three in one store.</li>
+<li><strong>Sampling coherence</strong>: if a trace is kept, keep its logs. A sampling decision made at the edge and propagated in headers avoids &quot;trace exists, logs missing.&quot;</li>
 </ul>
 <h3 id="section-3">3. Audit Logging</h3>
+<p>Compliance (SOX, HIPAA, PCI DSS) changes the priorities from search speed to integrity.</p>
 <ul>
-<li>Compliance-focused</li>
-<li>Immutable logs</li>
-<li>Long retention (7+ years)</li>
-<li>Access controls</li>
+<li><strong>Immutability</strong>: write to object storage with object lock (WORM) in compliance mode; even administrators cannot delete before the retention date.</li>
+<li><strong>Tamper evidence</strong>: hash-chain each batch (<code>hash_n = H(batch_n || hash_{n-1})</code>) and periodically anchor the head hash in a separate system.</li>
+<li><strong>Zero loss</strong>: producers use <code>acks=all</code>, <code>min.insync.replicas=2</code>, and the agent spools to local disk if Kafka is unreachable.</li>
+<li><strong>Access to audit logs is itself audited</strong>, and readers cannot be writers.</li>
+<li>Volume is usually small (thousands/sec), so cost is dominated by 7+ years of retention, not ingest.</li>
 </ul>
-<h3 id="section-4">4. IoT Log Analysis</h3>
+<h3 id="section-4">4. IoT and Edge Log Analysis</h3>
+<p>Millions of devices on constrained, intermittent links.</p>
 <ul>
-<li>High volume sensor data</li>
-<li>Time-series focus</li>
-<li>Edge processing</li>
-<li>Bandwidth optimization</li>
+<li><strong>Edge aggregation</strong>: gateways batch, deduplicate and compress (zstd) before upload, often sending only WARN+ and counters for INFO.</li>
+<li><strong>Store-and-forward</strong>: devices buffer for hours offline, so the pipeline must accept events whose timestamps are far in the past. Route anything older than the hot window straight to warm indices.</li>
+<li><strong>Bandwidth over CPU</strong>: a 10:1 compression ratio on the uplink matters more than indexing speed.</li>
+<li><strong>Schema drift</strong>: firmware versions emit different fields, so version the schema and keep a mapping per firmware line.</li>
 </ul>
-<h2 id="section-5">Follow-up Questions</h2>
-<p><strong>Q: How do you handle log spikes?</strong>
-A: Kafka buffering, backpressure, rate limiting, auto-scaling, sampling during spikes.</p>
-<p><strong>Q: How do you ensure no log loss?</strong>
-A: At-least-once delivery, Kafka retention, acknowledgments, dead letter queue, monitoring.</p>
-<p><strong>Q: How do you handle unstructured logs?</strong>
-A: Grok patterns, regex parsing, ML-based parsing, fallback to raw storage.</p>
-<p><strong>Q: How do you optimize search performance?</strong>
-A: Index optimization, query caching, shard allocation, field data caching, doc values.</p>
-<p><strong>Q: How do you handle PII in logs?</strong>
-A: Redaction at ingestion, field-level encryption, access controls, audit logging.</p>
-<p><strong>Q: How do you correlate logs across services?</strong>
-A: Trace IDs, correlation IDs, distributed tracing integration, log enrichment.</p>
-<p><strong>Q: How do you reduce storage costs?</strong>
-A: Compression, tiered storage, lifecycle policies, sampling, field exclusion.</p>
-<p><strong>Q: How do you handle multi-tenancy?</strong>
-A: Index per tenant, field-level security, separate clusters, resource quotas.</p>
-<h2 id="section-6">Edge Cases</h2>
-<h3 id="section-7">Log Storms</h3>
+<h3 id="section-5">5. Multi-Tenant Logging SaaS</h3>
+<p>A Datadog/Loggly-style product where tenants pay for volume.</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Isolation</th>
+<th>Cost efficiency</th>
+<th>When to use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Shared index, <code>tenant_id</code> field + document-level security</td>
+<td>Low</td>
+<td>High</td>
+<td>Thousands of small tenants</td>
+</tr>
+<tr>
+<td>Index per tenant</td>
+<td>Medium</td>
+<td>Medium (shard overhead)</td>
+<td>Hundreds of mid-size tenants</td>
+</tr>
+<tr>
+<td>Dedicated cluster</td>
+<td>High</td>
+<td>Low</td>
+<td>Large or regulated tenants</td>
+</tr>
+</tbody></table>
+<p>Most real systems mix all three: small tenants share, big tenants get their own indices, regulated tenants get their own clusters. Per-tenant <strong>ingest quotas</strong> enforced at the gateway stop one noisy tenant from filling Kafka for everyone.</p>
+<h2 id="section-6">Follow-up Questions</h2>
+<h3 id="section-7">Q: How do you handle log spikes, e.g. a 10x burst during an incident?</h3>
+<p>Absorb, then shed, in that order:</p>
+<ol>
+<li><strong>Kafka absorbs</strong>. 72 hours of retention means indexers can fall behind for hours without loss. Alert on consumer lag, not on CPU.</li>
+<li><strong>Autoscale processors</strong> on lag. They are stateless, so this takes minutes.</li>
+<li><strong>Shed low-value data</strong> if lag keeps growing: drop DEBUG, sample INFO at 10%, never drop ERROR or audit events. Make this a pre-built, tested switch.</li>
+<li><strong>Per-source rate limits</strong> at the agent or gateway, so one service in a crash loop can&#39;t starve the rest.</li>
+</ol>
+<p>The key point: during an incident the logs are most valuable, so shedding must be selective, not random.</p>
+<h3 id="section-8">Q: How do you guarantee no log loss?</h3>
+<p>There is no single fix; each hop needs its own guarantee:</p>
+<table>
+<thead>
+<tr>
+<th>Hop</th>
+<th>Mechanism</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>App → agent</td>
+<td>Agent tails files; the file is the buffer. Track offsets in a registry file.</td>
+</tr>
+<tr>
+<td>Agent → Kafka</td>
+<td><code>acks=all</code>, retries, local disk spool on failure</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>Replication factor 3, <code>min.insync.replicas=2</code>, no unclean leader election</td>
+</tr>
+<tr>
+<td>Kafka → indexer</td>
+<td>Commit offsets only after a successful bulk response</td>
+</tr>
+<tr>
+<td>Indexer → ES</td>
+<td>Retry 429s with backoff; send permanent failures to a dead-letter topic</td>
+</tr>
+</tbody></table>
+<p>This gives at-least-once delivery. Duplicates are handled by giving each event a deterministic <code>_id</code> (hash of source, file, offset), so a retry overwrites instead of duplicating.</p>
+<h3 id="section-9">Q: How do you handle unstructured logs?</h3>
 <ul>
-<li>Application logging too much</li>
-<li>Infinite loops</li>
-<li>Error cascades</li>
-<li><strong>Handling</strong>: Rate limiting, circuit breakers, sampling, alerts</li>
+<li>Encourage <strong>structured JSON logging</strong> at the source; that&#39;s the cheapest fix.</li>
+<li>For legacy formats, use a <strong>parser library</strong> (Grok patterns) selected by source type, not by trial-and-error against every pattern.</li>
+<li>Use <strong>template mining</strong> (Drain-style algorithms) to cluster lines like <code>Connection to 10.0.0.5 timed out after 30s</code> into <code>Connection to &lt;IP&gt; timed out after &lt;NUM&gt;s</code>. That enables &quot;count by template&quot; analytics.</li>
+<li>When parsing fails, <strong>never drop</strong>: index the raw <code>message</code> with a <code>_parse_failure</code> tag and count failures per source.</li>
 </ul>
-<h3 id="section-8">Parsing Failures</h3>
+<h3 id="section-10">Q: How do you make searches fast over 90 days of data?</h3>
 <ul>
-<li>Malformed logs</li>
-<li>Schema changes</li>
-<li>Encoding issues</li>
-<li><strong>Handling</strong>: Fallback parsing, raw storage, monitoring, alerts</li>
+<li><strong>Time-based indices</strong> (daily or rollover at 50 GB per shard) so a query for &quot;last 1 hour&quot; touches one index, not 90.</li>
+<li><strong>Index only what is searched</strong>. Map high-cardinality fields like <code>request_id</code> as <code>keyword</code> without norms, and disable indexing on payload blobs.</li>
+<li><strong>Hot/warm tiers</strong>: 7 days on NVMe serves ~90% of queries; older data on HDD is slower but acceptable.</li>
+<li><strong>Force-merge</strong> read-only indices to 1 segment per shard.</li>
+<li><strong>Query guardrails</strong>: reject leading wildcards and cap the time range for regex queries.</li>
+<li><strong>Cache</strong> aggregation results for dashboards that refresh every 30s.</li>
 </ul>
-<h3 id="section-9">Clock Skew</h3>
+<h3 id="section-11">Q: How do you handle PII?</h3>
+<p>Redact as early as possible, ideally in the agent, before data crosses a network boundary. Use pattern detectors for emails, card numbers (Luhn-checked) and tokens, plus field allowlists for known-sensitive keys. Where the raw value is needed for debugging, replace it with a keyed hash (HMAC), so engineers can still correlate events. Field-level security in Elasticsearch hides the remaining sensitive fields from most roles.</p>
+<h3 id="section-12">Q: How do you correlate logs across microservices?</h3>
+<p>Propagate a <code>trace_id</code> through every hop (W3C <code>traceparent</code> header), and have the logging library add it to every line automatically. Index it as a <code>keyword</code> field. The query becomes a term lookup across all services&#39; indices for one ID, which takes milliseconds.</p>
+<h3 id="section-13">Q: How do you reduce storage cost by 50%?</h3>
+<table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Typical saving</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Drop DEBUG in production, sample INFO from chatty services</td>
+<td>20–40%</td>
+<td>Less detail for rare bugs</td>
+</tr>
+<tr>
+<td>Move days 8–90 from SSD to HDD</td>
+<td>30–50% of hot-tier cost</td>
+<td>Slower old searches</td>
+</tr>
+<tr>
+<td>Disable <code>_source</code> duplication or use synthetic source</td>
+<td>20–40% of disk</td>
+<td>Some reindex limitations</td>
+</tr>
+<tr>
+<td>Cold tier as Parquet on object storage</td>
+<td>80–90% vs. indexed</td>
+<td>Minutes-latency queries</td>
+</tr>
+<tr>
+<td>Fewer replicas on warm (1 instead of 2)</td>
+<td>33% of warm</td>
+<td>Snapshots required for durability</td>
+</tr>
+</tbody></table>
+<h2 id="section-14">Edge Cases</h2>
+<h3 id="section-15">Log Storms</h3>
+<p>A service in a crash loop emits 500K lines/sec of the same stack trace.</p>
 <ul>
-<li>Incorrect timestamps</li>
-<li>Out-of-order logs</li>
-<li>Time zone issues</li>
-<li><strong>Handling</strong>: Server-side timestamps, NTP sync, timestamp validation</li>
+<li><strong>Detect</strong>: per-source rate spikes that exceed a baseline by 10x.</li>
+<li><strong>Mitigate</strong>: agent-level rate limit per source, plus deduplication: collapse identical lines into one event with <code>repeat_count=48213</code>.</li>
+<li><strong>Protect neighbors</strong>: per-tenant Kafka quotas; the storm fills its own budget only.</li>
 </ul>
-<p>These variations demonstrate comprehensive understanding of log analysis systems.</p>
+<h3 id="section-16">Parsing Failures After a Deploy</h3>
+<p>A team changes their log format and 100% of their lines fail to parse.</p>
+<ul>
+<li>Raw lines are still indexed, so nothing is lost.</li>
+<li>Alert when a source&#39;s parse-failure rate jumps from ~0% to &gt;5%.</li>
+<li>Support versioned parser configs, so the fix is a config push, not a redeploy.</li>
+</ul>
+<h3 id="section-17">Clock Skew and Out-of-Order Events</h3>
+<ul>
+<li>Store <strong>both</strong> the event timestamp from the log and an ingest timestamp from the pipeline.</li>
+<li>Reject or flag event timestamps more than 24 hours in the future.</li>
+<li>Sort by event time in the UI, but use ingest time for &quot;live tail&quot; to avoid lines appearing in the past.</li>
+</ul>
+<h3 id="section-18">Mapping Explosions</h3>
+<p>A service logs arbitrary JSON keys, e.g. user IDs as field names, creating 100K fields and crashing the cluster&#39;s state management.</p>
+<ul>
+<li>Set <code>index.mapping.total_fields.limit</code> (e.g. 2,000).</li>
+<li>Use <code>flattened</code> field types for unknown nested objects.</li>
+<li>Reject or quarantine sources that keep adding new fields.</li>
+</ul>
+<h2 id="section-19">Interview Talking Points</h2>
+<ul>
+<li>Map each variation to the requirement it changes: SIEM changes detection latency, audit changes integrity, IoT changes connectivity, SaaS changes isolation.</li>
+<li>&quot;Kafka is the shock absorber&quot; is the core answer to spikes, loss and replay.</li>
+<li>At-least-once delivery plus deterministic document IDs gives effectively-once indexing.</li>
+<li>Shed load selectively by severity; incident logs are the most valuable.</li>
+<li>Redact PII at the agent, not after indexing.</li>
+<li>Hot/warm/cold tiering and sampling are the main cost levers; quantify them.</li>
+</ul>
+
+
 
       </article>
 
@@ -172,16 +354,40 @@ A: Index per tenant, field-level security, separate clusters, resource quotas.</
 <a href="#section-1" class="toc-link toc-link--sub">1. Security Information and Event Management (SIEM)</a>
 <a href="#section-2" class="toc-link toc-link--sub">2. Application Performance Monitoring (APM)</a>
 <a href="#section-3" class="toc-link toc-link--sub">3. Audit Logging</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. IoT Log Analysis</a>
-<a href="#section-5" class="toc-link ">Follow-up Questions</a>
-<a href="#section-6" class="toc-link ">Edge Cases</a>
-<a href="#section-7" class="toc-link toc-link--sub">Log Storms</a>
-<a href="#section-8" class="toc-link toc-link--sub">Parsing Failures</a>
-<a href="#section-9" class="toc-link toc-link--sub">Clock Skew</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. IoT and Edge Log Analysis</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Multi-Tenant Logging SaaS</a>
+<a href="#section-6" class="toc-link ">Follow-up Questions</a>
+<a href="#section-7" class="toc-link toc-link--sub">Q: How do you handle log spikes, e.g. a 10x burst during an incident?</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q: How do you guarantee no log loss?</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q: How do you handle unstructured logs?</a>
+<a href="#section-10" class="toc-link toc-link--sub">Q: How do you make searches fast over 90 days of data?</a>
+<a href="#section-11" class="toc-link toc-link--sub">Q: How do you handle PII?</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q: How do you correlate logs across microservices?</a>
+<a href="#section-13" class="toc-link toc-link--sub">Q: How do you reduce storage cost by 50%?</a>
+<a href="#section-14" class="toc-link ">Edge Cases</a>
+<a href="#section-15" class="toc-link toc-link--sub">Log Storms</a>
+<a href="#section-16" class="toc-link toc-link--sub">Parsing Failures After a Deploy</a>
+<a href="#section-17" class="toc-link toc-link--sub">Clock Skew and Out-of-Order Events</a>
+<a href="#section-18" class="toc-link toc-link--sub">Mapping Explosions</a>
+<a href="#section-19" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

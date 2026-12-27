@@ -1,0 +1,166 @@
+{
+ "slug": "llm-gateway",
+ "title": "Design an LLM Gateway",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "At peak the gateway handles 2,000 requests/s, each with 1,500 input tokens on average. How many input tokens per second pass through it at peak?",
+   "answer": 3000000,
+   "tolerance": 0.1,
+   "unit": "input tokens/s",
+   "explain": "2,000 × 1,500 = 3,000,000 input tokens/s. Output at 300 tokens per request is 0.6M tokens/s."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Average traffic is 600 req/s for a 30-day month, with 1,500 input and 300 output tokens per request. At illustrative prices of $3 per 1M input and $12 per 1M output tokens, what is the monthly spend in millions of dollars?",
+   "answer": 12.6,
+   "tolerance": 0.15,
+   "unit": "$M per month",
+   "explain": "600 × 2,592,000 s ≈ 1.56B requests. Input: 1.56B × 1,500 ≈ 2.33T tokens × $3/1M ≈ $7.0M. Output: 1.56B × 300 ≈ 0.47T × $12/1M ≈ $5.6M. Total ≈ $12.6M per month."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "A streamed response lasts about 7 seconds (0.8 s to first token plus 300 tokens at 50 tokens/s). At 2,000 req/s, roughly how many requests are in flight at once?",
+   "answer": 14000,
+   "tolerance": 0.15,
+   "unit": "concurrent requests",
+   "explain": "Little's law: 2,000/s × 7 s ≈ 14,000 concurrent streams, each holding a client and an upstream connection."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Output tokens are unknown until a response finishes. Which rate-limiting approach prevents a burst of parallel long requests from overspending a team's budget?",
+   "options": [
+    "Count requests per minute only",
+    "Meter usage after each response and block once the total exceeds the limit",
+    "Reserve estimated input + output tokens and cost before the call, then settle with actual usage after",
+    "Let providers enforce limits and forward their 429s"
+   ],
+   "answer": 2,
+   "explain": "Post-hoc metering lets many in-flight requests overshoot before anything is counted. Reserve-then-settle bounds spend up front and stays accurate over time; reservations have TTLs so crashes don't leak quota."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "When is it safe for the gateway to retry a failed request on another deployment?",
+   "options": [
+    "At any point, even after half the answer has streamed",
+    "Only before the first token has been sent to the client, within the deadline and retry budget",
+    "Never; retries always make outages worse",
+    "Only for requests larger than 10,000 tokens"
+   ],
+   "answer": 1,
+   "explain": "After streaming starts the client already has partial output, so a mid-stream failure becomes an error event. Before the first token, one or two fallbacks with a retry budget and circuit breakers improve availability without retry storms."
+  },
+  {
+   "id": "q6",
+   "type": "multi",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Which statements about prompt (prefix) caching vs semantic caching are true? Select all that apply.",
+   "options": [
+    "Prompt caching reuses computed state for an identical prefix; the answer is still generated fresh",
+    "Semantic caching can return a confidently wrong answer for a similar but different question",
+    "Semantic caching is safe for agent traffic because each step is similar",
+    "Semantic cache entries must be namespaced per team, app and prompt version",
+    "Prompt caching benefits from routing repeated prefixes to the same deployment"
+   ],
+   "answers": [
+    0,
+    1,
+    3,
+    4
+   ],
+   "explain": "Prompt caching is exact and always on where available. Semantic caching is approximate, opt-in, namespaced and evaluated per app, and unsafe for agents and personalised or tool-using requests, which depend on live state."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "A request is labelled data_class=confidential. Where in the request path should the data-class rule be enforced?",
+   "options": [
+    "After the provider responds, by checking the output",
+    "In the router, as one weighted factor among latency and cost",
+    "In the policy engine, before routing, restricting eligible deployments and denying by default",
+    "Only in the logging pipeline"
+   ],
+   "answer": 2,
+   "explain": "Policy runs before routing so the router can only choose among approved deployments (self-hosted or zero-retention). It must never be a soft preference that latency or cost could override."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "One large team's token-bucket counter becomes a hot key in the counter store. What's a good fix?",
+   "options": [
+    "Remove rate limits for that team",
+    "Give each gateway instance a local lease of a slice of the team's per-minute tokens and refresh it as it runs low",
+    "Move the counter to the relational config database",
+    "Make every request wait for a global lock"
+   ],
+   "answer": 1,
+   "explain": "Leases turn thousands of central operations into a few refreshes per second, with bounded overshoot (at most one lease per instance). Per-key limits stay strict and team-wide limits stay approximately enforced."
+  },
+  {
+   "id": "q9",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which practices protect provider credentials and prompt data in the gateway? Select all that apply.",
+   "options": [
+    "Keep provider keys only in a secrets manager and in gateway memory",
+    "Give each app a scoped, revocable gateway key, or use workload identity",
+    "Copy provider keys into every app's environment variables for redundancy",
+    "Restrict egress to an allowlist of approved provider endpoints",
+    "Store prompt logs only when opted in, already redacted, with retention by data class"
+   ],
+   "answers": [
+    0,
+    1,
+    3,
+    4
+   ],
+   "explain": "Centralised key custody, scoped app keys, an egress allowlist and opt-in redacted logs mean even a compromised component has limited reach. Spreading provider keys across apps is exactly what the gateway removes."
+  },
+  {
+   "id": "q10",
+   "type": "numeric",
+   "section": "07-tradeoffs-alternatives",
+   "q": "The bill is $12.6M/month. If 60% of requests can move to a model that's 10× cheaper per token, what is the new monthly spend in millions of dollars?",
+   "answer": 5.8,
+   "tolerance": 0.1,
+   "unit": "$M per month",
+   "explain": "0.4 × $12.6M + 0.6 × ($12.6M ÷ 10) = $5.04M + $0.76M ≈ $5.8M, a saving of about 54%, if evals show quality holds for that traffic."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "The Redis-like counter store becomes unavailable for several minutes. Describe how the gateway should behave, and why.",
+   "hints": [
+    "Which matters more for most internal apps: availability or a few dollars of overshoot?",
+    "What can each gateway instance enforce on its own?",
+    "Which checks must never be skipped?"
+   ],
+   "answer": "By default the gateway should fail open with conservative local limits rather than stopping all AI traffic. Each instance switches to per-key local token buckets, sized as a fraction of the key's limit divided by the number of instances, for a bounded period. Usage events still flow to Kafka (or a local disk spool if Kafka is also affected), so true spend is reconciled afterwards and the per-minute stream processor can push block flags to over-budget teams. Teams that configured hard spend caps fail closed instead and receive clear errors. Data-class policy and auth are evaluated from in-memory config, so they're always enforced, regardless of the counter store. The choice of fail open or fail closed is an explicit per-team policy, and the outage, fallback mode and any overshoot are visible on dashboards and alerts."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "Summarise in a few sentences what makes an LLM gateway different from a classic API gateway.",
+   "hints": [
+    "What is the unit of limits and cost?",
+    "When is the cost of a request known?",
+    "How long does a response last, and what about data destinations?"
+   ],
+   "answer": "A classic API gateway limits and routes requests, and most requests cost about the same. An LLM gateway's unit is tokens and dollars, and one request can cost a thousand times another. The output size, and therefore cost, is only known after the response, so limits need reserve-then-settle accounting rather than simple counters. Responses stream for seconds, so the gateway must pass chunks through without buffering, can only fall back before the first token, and has to cancel upstream when clients disconnect. Routing is also a cost and quality decision across providers and models, with health scores and provider rate limits as inputs. Finally, prompts may contain sensitive data, so a data-class policy decides which providers are allowed before routing, which makes the gateway a security and governance control, not just a proxy."
+  }
+ ]
+}

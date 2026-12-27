@@ -1,0 +1,148 @@
+{
+ "slug": "task-scheduler",
+ "title": "Design a Distributed Task Scheduler",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The scheduler stores 100 million active tasks at about 1.3 KB each. How much storage do task definitions need?",
+   "answer": 130,
+   "tolerance": 0.25,
+   "unit": "GB",
+   "explain": "100,000,000 × 1.3 KB = 130,000,000 KB ≈ 130 GB. This comfortably fits in a sharded PostgreSQL cluster, with hot (soon-due) tasks cached in Redis."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "About 1 million new schedules are created per day. What is the average creation rate?",
+   "answer": 12,
+   "tolerance": 0.25,
+   "unit": "tasks/sec",
+   "explain": "1,000,000 / 86,400 s ≈ 11.6, about 12 new tasks per second. Creation is cheap; the hard load is the execution side at up to 10,000 tasks/second at peak."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "06-scaling-considerations",
+   "q": "At the 10,000 tasks/second peak, each execution produces about 10 KB of results and logs. What write bandwidth does that need?",
+   "answer": 100,
+   "tolerance": 0.25,
+   "unit": "MB/s",
+   "explain": "10,000 × 10 KB = 100,000 KB/s ≈ 100 MB/s, which is why execution results go to a separate store with a retention policy rather than the main tasks table."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why does the scheduler use a hierarchical time wheel to track millions of upcoming timers?",
+   "options": [
+    "It makes timers more accurate than a clock",
+    "Inserting and expiring a timer is O(1) instead of O(log n) for a heap",
+    "It removes the need for persistent storage",
+    "It sorts tasks by priority automatically"
+   ],
+   "answer": 1,
+   "explain": "A time wheel buckets timers by slot, so scheduling and firing are constant-time operations. A min-heap needs O(log n) per insert and pop, which adds up with millions of timers. Persistence is still needed for durability."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why does the design elect a single leader (via Raft) for each scheduler shard?",
+   "options": [
+    "Leaders are faster than followers",
+    "So that each due task is dispatched by exactly one node, preventing double execution",
+    "Because PostgreSQL requires it",
+    "To make worker nodes stateless"
+   ],
+   "answer": 1,
+   "explain": "If several nodes scanned the same shard and dispatched due tasks independently, tasks would run more than once. A single leader per shard owns dispatch, and Raft elects a new one quickly if the leader fails."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Several worker processes poll PostgreSQL for due tasks. Which query pattern lets them claim tasks concurrently without blocking each other or claiming the same task?",
+   "options": [
+    "SELECT ... then UPDATE in a separate transaction",
+    "SELECT ... FOR UPDATE SKIP LOCKED inside the claiming transaction",
+    "LOCK TABLE tasks IN EXCLUSIVE MODE",
+    "Read uncommitted isolation"
+   ],
+   "answer": 1,
+   "explain": "FOR UPDATE locks the selected rows, and SKIP LOCKED makes other workers skip rows already locked instead of waiting, so each worker claims a different batch. A separate SELECT then UPDATE has a race, and a table lock serializes everyone."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "03-architecture",
+   "q": "A worker crashes halfway through a task. Which mechanisms make recovery safe? Select all that apply.",
+   "options": [
+    "A lease or visibility timeout so the task is re-dispatched if the worker stops heartbeating",
+    "An idempotency key so a re-run does not repeat side effects",
+    "Assume the task finished because it started",
+    "A fencing token so a slow, old worker cannot overwrite the result of the new attempt"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Exactly-once execution is not achievable in general, so the system delivers at-least-once (via leases) and makes repeats harmless (via idempotency keys). Fencing tokens stop a paused worker that wakes up late from committing stale results."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "What does the cron expression \"0 */6 * * *\" mean?",
+   "options": [
+    "Every 6 minutes",
+    "At minute 0 of every 6th hour (00:00, 06:00, 12:00, 18:00)",
+    "At 06:00 every day",
+    "Every 6 days at midnight"
+   ],
+   "answer": 1,
+   "explain": "The fields are minute, hour, day of month, month and day of week. \"0\" in the minute field and \"*/6\" in the hour field means minute 0 of hours 0, 6, 12 and 18."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "The scheduler was down for 3 hours. A job scheduled every 15 minutes missed 12 runs. What is the usual default \"misfire\" policy for an idempotent periodic job?",
+   "options": [
+    "Run all 12 missed executions immediately",
+    "Run once now to catch up, then continue on schedule",
+    "Never run it again until an operator intervenes",
+    "Run it 12 times in parallel"
+   ],
+   "answer": 1,
+   "explain": "For most periodic jobs, such as \"sync data\" or \"send report\", running once covers the missed work, while 12 back-to-back runs would overload downstream systems. Jobs that truly need every interval (for example per-hour billing) should declare a \"run all missed\" policy explicitly."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "Thousands of customers schedule cron jobs at exactly 00:00 UTC, causing a huge spike every midnight. How do you handle it?",
+   "hints": [
+    "Does every job really need to start at exactly 00:00?",
+    "Think about priorities and capacity",
+    "What can you change in the product?"
+   ],
+   "answer": "Start by measuring the spike: how many jobs fire in the first second and how long they run. Then smooth it. For jobs that do not need exact timing, add deterministic jitter, for example a hash of the job ID mapped to a 0–10 minute window, so each job runs at a stable but spread-out time. Keep priority queues so high-priority and SLA-bound jobs are dispatched first, while low-priority jobs wait in the queue rather than all hitting workers at once. Autoscale workers on a schedule just before midnight, since the spike is predictable. Pre-load the next minute's due tasks into the time wheel ahead of time so the database is not scanned at the busiest moment. On the product side, encourage \"run daily at any time\" schedules and show customers when their job actually ran."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "Customers want task B to run only after tasks A1, A2 and A3 have all succeeded. How do you add DAG dependencies?",
+   "hints": [
+    "How do you store edges?",
+    "Who decides when B is ready?",
+    "What happens when A2 fails?"
+   ],
+   "answer": "Store dependencies as edges in a task_dependencies table (task_id, depends_on_id) and validate on creation that the graph has no cycles. Give each dependent task a counter of unfinished parents. When a parent succeeds, decrement the counter for each child in the same transaction that records the success; when the counter reaches zero, enqueue the child. This avoids polling the whole graph. Define failure behavior explicitly: if A2 fails after its retries, mark B as \"upstream failed\" and skip it, or let the user configure \"run anyway\". Run each DAG execution with its own run ID so a rerun of yesterday's graph does not interfere with today's. Expose the DAG state in the API so users can see which node is blocking, and allow rerunning a failed node and its descendants."
+  }
+ ]
+}

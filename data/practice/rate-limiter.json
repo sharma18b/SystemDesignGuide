@@ -1,0 +1,165 @@
+{
+ "slug": "rate-limiter",
+ "title": "Design a Rate Limiter",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "An API should allow short bursts of up to 100 requests but enforce an average of 10 requests/second. Which algorithm fits most naturally?",
+   "options": [
+    "Fixed window counter",
+    "Token bucket",
+    "Sliding window log",
+    "Leaky bucket with a fixed-rate output queue"
+   ],
+   "answer": 1,
+   "explain": "A token bucket refills at 10 tokens/s up to a capacity of 100, so idle clients can burst up to the capacity while the long-run rate stays at the refill rate. A leaky bucket smooths output to a constant rate and does not allow bursts."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "With a fixed window limit of 100 requests per minute, what is the worst-case number of requests a client can get through in about 2 seconds around a window boundary?",
+   "options": [
+    "100",
+    "150",
+    "200",
+    "400"
+   ],
+   "answer": 2,
+   "explain": "The client sends 100 requests at 0:59 (end of window 1) and 100 more at 1:00 (start of window 2). Both windows are within limit, so 200 requests pass in ~2 seconds. This boundary burst is the main weakness that sliding window counters fix."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The system handles about 250 billion requests per day. What is the average request rate?",
+   "answer": 2900000,
+   "tolerance": 0.2,
+   "unit": "requests/sec",
+   "explain": "250,000,000,000 / 86,400 s ≈ 2.9 million requests/second, which matches the ~3M/s average on the scale page (with a 10M/s global peak)."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "You keep 10 million active counters at roughly 100 bytes each. How much memory do the counters need?",
+   "answer": 1,
+   "tolerance": 0.25,
+   "unit": "GB",
+   "explain": "10,000,000 × 100 bytes = 1,000,000,000 bytes ≈ 1 GB. Counters are cheap; per-user sliding window logs are what blow up memory (10M users × 10 KB = 100 GB)."
+  },
+  {
+   "id": "q5",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "If you used sliding window logs instead (about 10 KB of timestamps per user) for 10 million users, how much memory would you need?",
+   "answer": 100,
+   "tolerance": 0.25,
+   "unit": "GB",
+   "explain": "10,000,000 × 10 KB = 100,000,000 KB ≈ 100 GB, about 100x more than counters. This is why the sliding window counter (two buckets plus a weighted estimate) is usually preferred at scale."
+  },
+  {
+   "id": "q6",
+   "type": "multi",
+   "section": "03-architecture",
+   "q": "The recommended hybrid design keeps local counters on each gateway and synchronizes them with a central Redis cluster. Which benefits does this give? Select all that apply.",
+   "options": [
+    "Most decisions are made without a network hop",
+    "Exact global accuracy on every single request",
+    "Much lower load on the central Redis cluster",
+    "The gateway can keep enforcing approximate limits if Redis is briefly unreachable"
+   ],
+   "answers": [
+    0,
+    2,
+    3
+   ],
+   "explain": "Local counters remove the per-request round trip and shed load from Redis, and they give a fallback when Redis is down. The cost is accuracy: between syncs, nodes can collectively over-admit slightly, which is why the requirement is 99%+ accuracy rather than 100%."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "What should the API return when a client is throttled?",
+   "options": [
+    "403 Forbidden with WWW-Authenticate",
+    "429 Too Many Requests with a Retry-After header",
+    "503 Service Unavailable with no headers",
+    "400 Bad Request with an error body"
+   ],
+   "answer": 1,
+   "explain": "429 is the standard status for rate limiting. Retry-After (plus X-RateLimit-Limit/Remaining/Reset headers) tells well-behaved clients when to come back, which reduces retry storms."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Several gateways update the same Redis token bucket concurrently. How do you make \"read tokens, refill, decrement, write back\" atomic?",
+   "options": [
+    "Separate GET and SET commands from the gateway",
+    "Run the whole check-and-update as a Redis Lua script",
+    "Publish the decrement on a Redis Pub/Sub channel",
+    "Use a client-side mutex in each gateway"
+   ],
+   "answer": 1,
+   "explain": "Redis executes a Lua script atomically, so the refill calculation and decrement cannot interleave with another gateway. Separate GET/SET has a race, Pub/Sub is not a storage operation, and a per-process mutex does nothing across machines."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Redis becomes unavailable for 30 seconds. What is the usual failure policy?",
+   "options": [
+    "Fail closed everywhere: reject all requests until Redis recovers",
+    "Fail open for general API traffic, but keep strict local limits on sensitive endpoints such as login",
+    "Fail open everywhere, including login and payment endpoints",
+    "Queue all requests until Redis recovers"
+   ],
+   "answer": 1,
+   "explain": "Rejecting all traffic turns a limiter outage into a full API outage, so most systems fail open with local approximate limits. Endpoints where abuse is costly (login brute force, OTP, payments) fall back to conservative local limits rather than no limits."
+  },
+  {
+   "id": "q10",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Attackers rotate IP addresses and spread requests across many free API keys. Which defenses help? Select all that apply.",
+   "options": [
+    "Apply limits on several keys at once (IP, user, API key, device)",
+    "Trust the X-Forwarded-For header from any client",
+    "Apply stricter limits on authentication and signup endpoints",
+    "Rely on clients to throttle themselves"
+   ],
+   "answers": [
+    0,
+    2
+   ],
+   "explain": "Layered keys make rotation of any single identifier less effective, and sensitive endpoints deserve tighter limits. X-Forwarded-For must only be trusted when set by your own proxies, and client-side throttling is not a control at all."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "A customer has a global limit of 10,000 requests/minute per API key, but their traffic arrives in 5 regions. How would you enforce it with under 5 ms of added latency?",
+   "hints": [
+    "A cross-region round trip costs far more than 5 ms",
+    "Think about splitting the quota and rebalancing it",
+    "How accurate does the limit really need to be?"
+   ],
+   "answer": "Avoid a synchronous cross-region check, since one round trip alone exceeds the latency budget. Instead, give each region a share of the quota and enforce it locally with a regional Redis cluster and the sliding window counter. Start with a static split, then rebalance shares every few seconds based on observed usage: a background job reads each region's consumption and moves unused allowance to the regions that need it. Accept a small amount of over-admission during rebalancing, which fits a 99% accuracy target. For customers with very uneven traffic, route the key's limit decisions to a home region asynchronously and only use the regional budget as a buffer. Say explicitly that exact global limits require coordination, and that the business usually prefers low latency over perfect accuracy."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "The interviewer asks you to choose between a token bucket and a sliding window counter for a public developer API. How do you answer?",
+   "hints": [
+    "What traffic shape do developers expect?",
+    "Compare memory and accuracy",
+    "What do you tell clients in the response headers?"
+   ],
+   "answer": "Start from the product requirement. If developers expect to burst, for example syncing data after being offline, the token bucket is a good fit: it allows bursts up to the bucket capacity while holding the average rate, uses two numbers per key, and is easy to explain in headers. If the requirement is \"no more than N requests in any rolling minute\", the sliding window counter is better: it removes the fixed-window boundary burst, also needs only two counters per key, and its estimate is accurate within a few percent. Both are cheap enough for millions of keys, unlike the sliding window log. I would pick the token bucket for most public APIs, document the capacity and refill rate, return 429 with Retry-After, and mention that the algorithm can vary per tier without changing the architecture."
+  }
+ ]
+}

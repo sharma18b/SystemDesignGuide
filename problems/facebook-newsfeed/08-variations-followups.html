@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Facebook Newsfeed</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,108 +100,148 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Facebook Newsfeed - Variations and Follow-up Questions</h1>
+        <p>The base design: hybrid fan-out into per-user feed lists of post IDs, multi-stage ranking over ~1,500 candidates, batched hydration from caches, 2B DAU and ~1.16M feed loads per second. Each variation below says what changes and what stays the same.</p>
 <h2 id="section-0">Common Variations</h2>
-<h3 id="section-1">1. Add Facebook Stories</h3>
-<p><strong>Requirements</strong>: 24-hour ephemeral content at top of feed
-<strong>Changes</strong>: Story service, 24h TTL, separate storage, CDN caching</p>
-<h3 id="section-2">2. Add Facebook Live</h3>
-<p><strong>Requirements</strong>: Live video streaming in feed
-<strong>Changes</strong>: RTMP ingestion, HLS/DASH streaming, real-time comments</p>
-<h3 id="section-3">3. Add Facebook Watch</h3>
-<p><strong>Requirements</strong>: Long-form video platform
-<strong>Changes</strong>: Video recommendation engine, watch history, subscriptions</p>
-<h3 id="section-4">4. Add Facebook Marketplace</h3>
-<p><strong>Requirements</strong>: Buy/sell platform integrated in feed
-<strong>Changes</strong>: Product catalog, search, messaging, payments</p>
-<h3 id="section-5">5. Add Facebook Groups Feed</h3>
-<p><strong>Requirements</strong>: Separate feed for group content
-<strong>Changes</strong>: Group-specific ranking, moderation, notifications</p>
+<h3 id="section-1">1. Add Stories</h3>
+<p><strong>Requirements:</strong> 24-hour ephemeral photo/video posts shown in a tray at the top of the feed.</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Feed posts</th>
+<th>Stories</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lifetime</td>
+<td>Permanent</td>
+<td>24 hours</td>
+</tr>
+<tr>
+<td>Ordering</td>
+<td>Ranked posts</td>
+<td>Ranked authors, chronological within an author</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Cassandra, long-term</td>
+<td>Separate store with 24 h TTL; media tiered to cold storage, then deleted</td>
+</tr>
+<tr>
+<td>Fan-out</td>
+<td>Hybrid</td>
+<td>Pull: the tray asks &quot;which of my ~200 friends have active stories?&quot;</td>
+</tr>
+<tr>
+<td>Extra state</td>
+<td>Reactions, comments</td>
+<td>&quot;Seen&quot; markers per viewer per story</td>
+</tr>
+</tbody></table>
+<p>The tray query is served from a per-user cache of friends with active stories, updated when a friend posts. Seen markers are write-heavy (every view), so they go to a key-value store keyed by <code>(viewer, author)</code>.</p>
+<h3 id="section-2">2. Add Live Video</h3>
+<p><strong>Requirements:</strong> broadcasters stream live; viewers watch with a few seconds of delay and comment in real time.</p>
+<ul>
+<li><strong>Ingest:</strong> RTMP/SRT to regional ingest servers, transcoded into several bitrates, packaged as low-latency HLS/DASH segments of 1-2 s, served via CDN.</li>
+<li><strong>Feed integration:</strong> a &quot;live now&quot; post is fanned out like a normal post but boosted by ranking while live; followers can also get a notification.</li>
+<li><strong>Comments:</strong> a pub/sub channel per live video. Popular broadcasts (1M+ viewers) sample comments per viewer so each client receives a readable stream (~20 comments per second), rather than every comment.</li>
+<li><strong>After the broadcast:</strong> the recording becomes a normal video post.</li>
+</ul>
+<h3 id="section-3">3. Add a Video Tab (Watch)</h3>
+<ul>
+<li>Recommendations come from interest signals (watch time, topics), not just the social graph, so candidate generation uses embedding-based retrieval over a video catalog.</li>
+<li>Ranking optimizes watch time and satisfaction surveys rather than likes.</li>
+<li>Reuses media storage, transcoding and CDN.</li>
+</ul>
+<h3 id="section-4">4. Add Marketplace</h3>
+<ul>
+<li>Separate listing service and search index (location, category, price filters).</li>
+<li>Feed shows a few listings as suggested content, ranked by predicted interest and distance.</li>
+<li>Messaging between buyer and seller reuses the messenger backend; payments are a separate, strongly consistent service.</li>
+</ul>
+<h3 id="section-5">5. Add a Groups Feed</h3>
+<ul>
+<li>Group posts are fanned out to members like friend posts, but large groups (100K+ members) use the pull path, just like celebrities.</li>
+<li>Each group has its own moderation queue, admin tools and membership privacy (public, private, secret). A secret group&#39;s posts must never appear to non-members, which is checked at hydration time.</li>
+</ul>
 <h2 id="section-6">Follow-up Questions</h2>
 <h3 id="section-7">Q1: &quot;How do you handle viral posts?&quot;</h3>
-<p><strong>Answer</strong>:</p>
 <ul>
-<li>Detect: Monitor engagement velocity (&gt;100K reactions/min)</li>
-<li>Cache: Increase TTL (5 min → 1 hour)</li>
-<li>Scale: Add read replicas, CDN pre-warming</li>
-<li>Rate limit: Prevent write overload</li>
+<li><strong>Detect:</strong> engagement velocity (for example, &gt;100K reactions per minute) flags a post as hot.</li>
+<li><strong>Reads:</strong> replicate the post&#39;s cache entry across many cache servers and spread requests randomly; clients cache the post and counts briefly.</li>
+<li><strong>Writes:</strong> shard its counters (64 sub-counters) and flush aggregates every few seconds.</li>
+<li><strong>Comments:</strong> serve a ranked &quot;top comments&quot; first page from cache; paginate the rest.</li>
+<li><strong>Ranking:</strong> cap how much virality boosts a post, and route sudden viral misinformation to integrity review.</li>
 </ul>
-<h3 id="section-8">Q2: &quot;How does the ML ranking model work?&quot;</h3>
-<p><strong>Answer</strong>:</p>
+<h3 id="section-8">Q2: &quot;How does ranking work?&quot;</h3>
 <ul>
-<li>Features: User-post affinity, engagement history, content type</li>
-<li>Model: Gradient Boosted Decision Trees (GBDT)</li>
-<li>Training: Offline on historical data (daily)</li>
-<li>Serving: Real-time feature computation</li>
-<li>Prediction: Engagement probability (0-1)</li>
-<li>Ranking: Sort by predicted engagement</li>
+<li><strong>Stages:</strong> candidate generation (<del>1,500) → lightweight first pass (500) → deep model (</del>50) → final pass with diversity and integrity rules (page of 20).</li>
+<li><strong>Predictions:</strong> probability of like, comment, share, hide and report, combined into one value score with tuned weights.</li>
+<li><strong>Features:</strong> author affinity (how often you interact), post type, age, engagement so far, your past behavior with similar content.</li>
+<li><strong>Training:</strong> continuously on recent impression logs; new models are evaluated offline, then in A/B tests.</li>
 </ul>
-<h3 id="section-9">Q3: &quot;How do you handle privacy settings?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<ul>
-<li>Privacy levels: Public, Friends, Friends of Friends, Custom</li>
-<li>Check: Verify privacy before serving post</li>
-<li>Filter: Remove posts user can&#39;t see</li>
-<li>Cache: Cache privacy checks</li>
-<li>Update: Propagate privacy changes asynchronously</li>
-</ul>
+<h3 id="section-9">Q3: &quot;How are privacy settings enforced?&quot;</h3>
+<p>Privacy is checked <strong>at hydration time against the current setting</strong>, not only at fan-out:</p>
+<ol>
+<li>Fan-out writes post IDs into candidate feeds.</li>
+<li>When the viewer loads the feed, each post&#39;s audience (public, friends, list, custom) is evaluated against the viewer, using cached friend and list memberships.</li>
+<li>Posts the viewer is not allowed to see are dropped before ranking.</li>
+</ol>
+<p>This makes privacy changes, blocks and unfriends take effect on the very next feed load, even though feed rows are eventually consistent.</p>
 <h3 id="section-10">Q4: &quot;How do you prevent spam?&quot;</h3>
-<p><strong>Answer</strong>:</p>
 <ul>
-<li>Rate limiting: Max 100 posts per hour</li>
-<li>ML detection: Spam classifier (0-1 score)</li>
-<li>Content analysis: Duplicate detection, link checking</li>
-<li>User reports: Queue for human review</li>
-<li>Actions: Shadow ban, rate limit, suspend</li>
+<li>Rate limits per account and per device (for example, a burst limit on posts and friend requests).</li>
+<li>Classifiers on text, links and images at post time; known-bad links blocked using a reputation service.</li>
+<li>Behavioral signals: new accounts posting identical content to many groups are throttled.</li>
+<li>Ranking demotion for borderline content; removal and account action for clear violations.</li>
 </ul>
 <h3 id="section-11">Q5: &quot;How do you handle deleted posts?&quot;</h3>
-<p><strong>Answer</strong>:</p>
 <ul>
-<li>Soft delete: Mark as deleted, keep data</li>
-<li>Propagation: Remove from feeds asynchronously</li>
-<li>Tombstone: Show &quot;post deleted&quot; placeholder</li>
-<li>Cleanup: Background job removes after 30 days</li>
-<li>CDN: Invalidate cached content</li>
+<li>Mark the post deleted (tombstone) in the post store and invalidate its cache entry.</li>
+<li>Hydration skips tombstoned posts, so the post disappears from every feed immediately without touching millions of feed rows.</li>
+<li>Feed rows expire via TTL; media is purged and CDN caches invalidated; the record is fully erased within 30 days.</li>
 </ul>
-<h3 id="section-12">Q6: &quot;How do you implement reactions (like, love, etc.)?&quot;</h3>
-<p><strong>Answer</strong>:</p>
+<h3 id="section-12">Q6: &quot;How do reactions work?&quot;</h3>
 <ul>
-<li>Store: reaction_type in reactions table</li>
-<li>Count: Aggregate by type</li>
-<li>Update: Eventually consistent counts</li>
-<li>Cache: Cache reaction counts</li>
-<li>Real-time: WebSocket for live updates</li>
+<li>Write <code>(post_id, user_id) → reaction_type</code> so a user has at most one reaction and can change it.</li>
+<li>Counters per type are updated asynchronously (sharded for hot posts).</li>
+<li>Clients update optimistically, so the reaction appears instantly even if the counter lags a few seconds.</li>
 </ul>
-<h3 id="section-13">Q7: &quot;How do you handle A/B testing?&quot;</h3>
-<p><strong>Answer</strong>:</p>
+<h3 id="section-13">Q7: &quot;How do you run A/B tests on the feed?&quot;</h3>
 <ul>
-<li>Experiment platform: Custom A/B testing framework</li>
-<li>User bucketing: Consistent hashing by user_id</li>
-<li>Metrics: Track engagement, retention, revenue</li>
-<li>Analysis: Statistical significance testing</li>
-<li>Rollout: Gradual rollout based on results</li>
+<li>Assign users to experiments by hashing <code>user_id</code> with the experiment ID, so assignment is stable and independent across experiments.</li>
+<li>Track both short-term metrics (time spent, reactions) and long-term ones (retention, hides, survey satisfaction); feed changes can raise engagement while hurting satisfaction.</li>
+<li>Roll out gradually: 1% → 5% → 50% → 100%, with automatic rollback on guardrail metrics such as crash rate or report rate.</li>
 </ul>
-<h3 id="section-14">Q8: &quot;How do you ensure GDPR compliance?&quot;</h3>
-<p><strong>Answer</strong>:</p>
+<h3 id="section-14">Q8: &quot;How do you support data export and deletion requests?&quot;</h3>
 <ul>
-<li>Data export: Provide all user data in JSON</li>
-<li>Data deletion: Delete account and all data</li>
-<li>Consent: Explicit consent for data collection</li>
-<li>Portability: Export in machine-readable format</li>
-<li>Audit: Log all data access</li>
+<li><strong>Export:</strong> a batch job collects the user&#39;s posts, media, comments, reactions and profile data into a downloadable archive.</li>
+<li><strong>Deletion:</strong> account deactivated immediately; data deleted across stores within 30 days; backups age out on rotation.</li>
+<li><strong>Access logging:</strong> internal access to user data is audited.</li>
 </ul>
 <h2 id="section-15">Edge Cases</h2>
-<h3 id="section-16">1. User Posts Then Immediately Deletes</h3>
-<p><strong>Solution</strong>: Lazy deletion, tombstone markers, eventual consistency</p>
-<h3 id="section-17">2. User Changes Privacy After Sharing</h3>
-<p><strong>Solution</strong>: Background job propagates changes, eventual consistency</p>
-<h3 id="section-18">3. Celebrity Posts to 100M Friends</h3>
-<p><strong>Solution</strong>: Skip fan-out, pull-based feed, aggressive caching</p>
-<h3 id="section-19">4. Network Partition Between Regions</h3>
-<p><strong>Solution</strong>: Multi-region active-active, conflict resolution</p>
-<h3 id="section-20">5. User Unfriends After Seeing Post</h3>
-<p><strong>Solution</strong>: Lazy removal from feed, eventual consistency</p>
-<p>This guide covers common variations and follow-up questions for Facebook newsfeed design.</p>
+<h3 id="section-16">1. User posts, then immediately deletes</h3>
+<p>Fan-out may still be running. The tombstone check at hydration hides it everywhere at once; fan-out workers also check the tombstone before writing remaining batches.</p>
+<h3 id="section-17">2. User changes privacy after sharing</h3>
+<p>Hydration-time checks use the new setting, so the post disappears from viewers who are no longer allowed. Copies shared by others reference the original post, so the original&#39;s audience still applies.</p>
+<h3 id="section-18">3. Celebrity posts to 150M followers</h3>
+<p>No fan-out. The post goes into the author&#39;s recent-posts list, cached once; followers merge it at read time. A notification fan-out, if any, is rate-limited and spread over minutes.</p>
+<h3 id="section-19">4. Network partition between regions</h3>
+<p>Each region keeps serving reads from local replicas. Writes for users homed in the cut-off region are queued or rejected briefly; posts created elsewhere replicate when the link returns. Privacy and block changes are strongly consistent on the user&#39;s home shard, so a partition can delay them but not apply them inconsistently.</p>
+<h3 id="section-20">5. User unfriends after seeing a post</h3>
+<p>Hydration-time privacy checks remove friends-only posts from that viewer&#39;s next feed load. Content already rendered on the device stays until refresh, which is accepted behavior.</p>
+<h3 id="section-21">6. A user follows 5,000 accounts</h3>
+<p>Candidate generation is capped (for example, recent posts from the top ~1,000 authors by affinity), so feed latency stays bounded regardless of how many accounts someone follows.</p>
+<h2 id="section-22">Interview Talking Points</h2>
+<ul>
+<li>Map each variation onto the base design: Stories (TTL + pull), Live (ingest + CDN + sampled comments), Groups (large groups pulled like celebrities).</li>
+<li>Enforce privacy at hydration time so changes apply on the next load.</li>
+<li>Handle deletes and viral posts with tombstones, hot-key replication and sharded counters.</li>
+<li>Explain the ranking funnel and what the model predicts.</li>
+<li>Run feed experiments with stable hashing, long-term guardrail metrics and gradual rollout.</li>
+</ul>
+
+
 
       </article>
 
@@ -201,30 +256,46 @@
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Common Variations</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Add Facebook Stories</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Add Facebook Live</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Add Facebook Watch</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Add Facebook Marketplace</a>
-<a href="#section-5" class="toc-link toc-link--sub">5. Add Facebook Groups Feed</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. Add Stories</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Add Live Video</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. Add a Video Tab (Watch)</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Add Marketplace</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Add a Groups Feed</a>
 <a href="#section-6" class="toc-link ">Follow-up Questions</a>
 <a href="#section-7" class="toc-link toc-link--sub">Q1: &quot;How do you handle viral posts?&quot;</a>
-<a href="#section-8" class="toc-link toc-link--sub">Q2: &quot;How does the ML ranking model work?&quot;</a>
-<a href="#section-9" class="toc-link toc-link--sub">Q3: &quot;How do you handle privacy settings?&quot;</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q2: &quot;How does ranking work?&quot;</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q3: &quot;How are privacy settings enforced?&quot;</a>
 <a href="#section-10" class="toc-link toc-link--sub">Q4: &quot;How do you prevent spam?&quot;</a>
 <a href="#section-11" class="toc-link toc-link--sub">Q5: &quot;How do you handle deleted posts?&quot;</a>
-<a href="#section-12" class="toc-link toc-link--sub">Q6: &quot;How do you implement reactions (like, love, etc.)?&quot;</a>
-<a href="#section-13" class="toc-link toc-link--sub">Q7: &quot;How do you handle A/B testing?&quot;</a>
-<a href="#section-14" class="toc-link toc-link--sub">Q8: &quot;How do you ensure GDPR compliance?&quot;</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q6: &quot;How do reactions work?&quot;</a>
+<a href="#section-13" class="toc-link toc-link--sub">Q7: &quot;How do you run A/B tests on the feed?&quot;</a>
+<a href="#section-14" class="toc-link toc-link--sub">Q8: &quot;How do you support data export and deletion requests?&quot;</a>
 <a href="#section-15" class="toc-link ">Edge Cases</a>
-<a href="#section-16" class="toc-link toc-link--sub">1. User Posts Then Immediately Deletes</a>
-<a href="#section-17" class="toc-link toc-link--sub">2. User Changes Privacy After Sharing</a>
-<a href="#section-18" class="toc-link toc-link--sub">3. Celebrity Posts to 100M Friends</a>
-<a href="#section-19" class="toc-link toc-link--sub">4. Network Partition Between Regions</a>
-<a href="#section-20" class="toc-link toc-link--sub">5. User Unfriends After Seeing Post</a>
+<a href="#section-16" class="toc-link toc-link--sub">1. User posts, then immediately deletes</a>
+<a href="#section-17" class="toc-link toc-link--sub">2. User changes privacy after sharing</a>
+<a href="#section-18" class="toc-link toc-link--sub">3. Celebrity posts to 150M followers</a>
+<a href="#section-19" class="toc-link toc-link--sub">4. Network partition between regions</a>
+<a href="#section-20" class="toc-link toc-link--sub">5. User unfriends after seeing a post</a>
+<a href="#section-21" class="toc-link toc-link--sub">6. A user follows 5,000 accounts</a>
+<a href="#section-22" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

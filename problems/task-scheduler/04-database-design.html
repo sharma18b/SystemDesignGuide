@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Task Scheduler</span>
     </div>
@@ -85,8 +100,7 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Task Scheduler - Database Design</h1>
-<h2 id="section-0">PostgreSQL Schema</h2>
+        <h2 id="section-0">PostgreSQL Schema</h2>
 <h3 id="section-1">Tasks Table</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-keyword">CREATE TABLE</span> tasks (
     task_id UUID <span class="hljs-keyword">PRIMARY KEY</span> <span class="hljs-keyword">DEFAULT</span> gen_random_uuid(),
@@ -234,20 +248,20 @@ RETURNING task_id;
 <span class="hljs-comment">-- Cleanup expired locks</span>
 <span class="hljs-keyword">DELETE</span> <span class="hljs-keyword">FROM</span> task_locks <span class="hljs-keyword">WHERE</span> expires_at <span class="hljs-operator">&lt;</span> NOW();</code></pre></div><h2 id="section-6">Redis Data Structures</h2>
 <h3 id="section-7">Task Queue (Priority Queues)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># High priority queue</span>
-<span class="hljs-attribute">ZADD</span> task_queue:high {timestamp} {task_id}
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-meta"># High priority queue</span>
+ZADD task_queue:<span class="hljs-type">high</span> {timestamp} {task_id}
 
-<span class="hljs-comment"># Medium priority queue</span>
-<span class="hljs-attribute">ZADD</span> task_queue:medium {timestamp} {task_id}
+<span class="hljs-meta"># Medium priority queue</span>
+ZADD task_queue:<span class="hljs-type">medium</span> {timestamp} {task_id}
 
-<span class="hljs-comment"># Low priority queue</span>
-<span class="hljs-attribute">ZADD</span> task_queue:low {timestamp} {task_id}
+<span class="hljs-meta"># Low priority queue</span>
+ZADD task_queue:<span class="hljs-type">low</span> {timestamp} {task_id}
 
-<span class="hljs-comment"># Pop tasks ready for execution</span>
-<span class="hljs-attribute">ZRANGEBYSCORE</span> task_queue:high <span class="hljs-number">0</span> {current_timestamp} LIMIT <span class="hljs-number">0</span> <span class="hljs-number">100</span>
+<span class="hljs-meta"># Pop tasks ready for execution</span>
+ZRANGEBYSCORE task_queue:<span class="hljs-type">high</span> <span class="hljs-number">0</span> {current_timestamp} LIMIT <span class="hljs-number">0</span> <span class="hljs-number">100</span>
 
-<span class="hljs-comment"># Remove executed task</span>
-<span class="hljs-attribute">ZREM</span> task_queue:high {task_id}</code></pre></div><h3 id="section-8">Task Locks (Distributed Locking)</h3>
+<span class="hljs-meta"># Remove executed task</span>
+ZREM task_queue:<span class="hljs-type">high</span> {task_id}</code></pre></div><h3 id="section-8">Task Locks (Distributed Locking)</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Acquire lock with expiration
 SET task:lock:{task_id} {worker_id} NX EX <span class="hljs-number">300</span>
 
@@ -277,28 +291,28 @@ EVAL <span class="hljs-comment">&quot;</span>
     <span class="hljs-keyword">return</span> <span class="hljs-number">0</span>
   end
 <span class="hljs-comment">&quot; 1 task:lock:task-123 worker-1 300</span></code></pre></div><h3 id="section-9">Worker Registry</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Register worker with heartbeat</span>
-<span class="hljs-attribute">HSET</span> worker:{worker_id} status active capacity <span class="hljs-number">10</span> current_load <span class="hljs-number">0</span>
-<span class="hljs-attribute">EXPIRE</span> worker:{worker_id} <span class="hljs-number">60</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Register worker <span class="hljs-keyword">with</span> heartbeat
+HSET <span class="hljs-variable">worker</span>:{worker_id} status active capacity <span class="hljs-number">10</span> current_load <span class="hljs-number">0</span>
+EXPIRE <span class="hljs-variable">worker</span>:{worker_id} <span class="hljs-number">60</span>
 
-<span class="hljs-comment"># Update heartbeat</span>
-<span class="hljs-attribute">EXPIRE</span> worker:{worker_id} <span class="hljs-number">60</span>
+# Update heartbeat
+EXPIRE <span class="hljs-variable">worker</span>:{worker_id} <span class="hljs-number">60</span>
 
-<span class="hljs-comment"># Get all active workers</span>
-<span class="hljs-attribute">KEYS</span> worker:*
+# Get <span class="hljs-literal">all</span> active workers
+KEYS <span class="hljs-variable">worker</span>:*
 
-<span class="hljs-comment"># Worker capacity tracking</span>
-<span class="hljs-attribute">HINCRBY</span> worker:{worker_id} current_load <span class="hljs-number">1</span>
-<span class="hljs-attribute">HINCRBY</span> worker:{worker_id} current_load -<span class="hljs-number">1</span></code></pre></div><h3 id="section-10">Task Cache (Hot Tasks)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># Cache task details</span>
-HSET task:<span class="hljs-keyword">cache:{task_id} </span>payload {<span class="hljs-keyword">json} </span><span class="hljs-keyword">schedule </span>{cron} priority high
-EXPIRE task:<span class="hljs-keyword">cache:{task_id} </span><span class="hljs-number">3600</span>
+# Worker capacity tracking
+HINCRBY <span class="hljs-variable">worker</span>:{worker_id} current_load <span class="hljs-number">1</span>
+HINCRBY <span class="hljs-variable">worker</span>:{worker_id} current_load -<span class="hljs-number">1</span></code></pre></div><h3 id="section-10">Task Cache (Hot Tasks)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># Cache task details
+HSET <span class="hljs-variable">task</span>:<span class="hljs-variable">cache</span>:{task_id} payload {json} schedule {cron} priority high
+EXPIRE <span class="hljs-variable">task</span>:<span class="hljs-variable">cache</span>:{task_id} <span class="hljs-number">3600</span>
 
-<span class="hljs-comment"># Get cached task</span>
-HGETALL task:<span class="hljs-keyword">cache:{task_id}
-</span>
-<span class="hljs-comment"># Invalidate cache</span>
-DEL task:<span class="hljs-keyword">cache:{task_id}</span></code></pre></div><h2 id="section-11">Time-Series Data (InfluxDB)</h2>
+# Get cached task
+HGETALL <span class="hljs-variable">task</span>:<span class="hljs-variable">cache</span>:{task_id}
+
+# Invalidate cache
+DEL <span class="hljs-variable">task</span>:<span class="hljs-variable">cache</span>:{task_id}</code></pre></div><h2 id="section-11">Time-Series Data (InfluxDB)</h2>
 <h3 id="section-12">Task Execution Metrics</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-influxdb"># <span class="hljs-keyword">Write</span> execution metrics
 task_execution,task_id=task<span class="hljs-number">-123</span>,worker_id=worker<span class="hljs-number">-1</span>,status=success duration=<span class="hljs-number">5000</span>,retry_count=<span class="hljs-number">0</span> <span class="hljs-number">1704708000000000000</span>
@@ -361,7 +375,7 @@ task_execution,task_id=task<span class="hljs-number">-123</span>,worker_id=worke
 aws s3 cp <span class="hljs-operator">/</span>tmp<span class="hljs-operator">/</span>executions_2023.csv.gz s3:<span class="hljs-operator">/</span><span class="hljs-operator">/</span>task<span class="hljs-operator">-</span>scheduler<span class="hljs-operator">-</span>archive<span class="hljs-operator">/</span><span class="hljs-number">2023</span><span class="hljs-operator">/</span></code></pre></div><h2 id="section-17">Backup and Recovery</h2>
 <h3 id="section-18">Backup Strategy</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-bash"><span class="hljs-comment"># Daily full backup</span>
-pg_dump -Fc task_scheduler &gt; backup_$(<span class="hljs-built_in">date</span> +%Y%m%d).dump
+pg_dump <span class="hljs-attr">-Fc</span> task_scheduler &gt; backup_$(<span class="hljs-built_in">date</span> +%Y%m%d).dump
 
 <span class="hljs-comment"># Continuous archiving (WAL)</span>
 archive_mode = on
@@ -370,18 +384,18 @@ archive_command = <span class="hljs-string">&#x27;aws s3 cp %p s3://backups/wal/
 <span class="hljs-comment"># Point-in-time recovery</span>
 restore_command = <span class="hljs-string">&#x27;aws s3 cp s3://backups/wal/%f %p&#x27;</span>
 recovery_target_time = <span class="hljs-string">&#x27;2024-01-08 10:00:00&#x27;</span></code></pre></div><h3 id="section-19">Redis Persistence</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"><span class="hljs-comment"># RDB snapshots</span>
-<span class="hljs-attribute">save</span> <span class="hljs-number">900</span> <span class="hljs-number">1</span>      # After <span class="hljs-number">900</span> sec if at least <span class="hljs-number">1</span> key changed
-<span class="hljs-attribute">save</span> <span class="hljs-number">300</span> <span class="hljs-number">10</span>     # After <span class="hljs-number">300</span> sec if at least <span class="hljs-number">10</span> keys changed
-<span class="hljs-attribute">save</span> <span class="hljs-number">60</span> <span class="hljs-number">10000</span>   # After <span class="hljs-number">60</span> sec if at least <span class="hljs-number">10000</span> keys changed
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-redis"># RDB snapshots
+save <span class="hljs-number">900</span> <span class="hljs-number">1</span>      # After <span class="hljs-number">900</span> sec <span class="hljs-keyword">if</span> at least <span class="hljs-number">1</span> key changed
+save <span class="hljs-number">300</span> <span class="hljs-number">10</span>     # After <span class="hljs-number">300</span> sec <span class="hljs-keyword">if</span> at least <span class="hljs-number">10</span> keys changed
+save <span class="hljs-number">60</span> <span class="hljs-number">10000</span>   # After <span class="hljs-number">60</span> sec <span class="hljs-keyword">if</span> at least <span class="hljs-number">10000</span> keys changed
 
-<span class="hljs-comment"># AOF (Append Only File)</span>
-<span class="hljs-attribute">appendonly</span> yes
-<span class="hljs-attribute">appendfsync</span> everysec
+# <span class="hljs-title function_ invoke__">AOF</span> (Append Only File)
+appendonly yes
+appendfsync everysec
 
-<span class="hljs-comment"># Backup to S3</span>
-<span class="hljs-attribute">redis</span>-cli --rdb /tmp/dump.rdb
-<span class="hljs-attribute">aws</span> s3 cp /tmp/dump.rdb s3://backups/redis/$(date +%Y%m%d)/</code></pre></div><p>This database design provides efficient storage, fast queries, and reliable data management for distributed task scheduling at scale.</p>
+# Backup to S3
+redis-cli --rdb /tmp/dump.<span class="hljs-property">rdb</span>
+aws s3 cp /tmp/dump.<span class="hljs-property">rdb</span> <span class="hljs-variable">s3</span>:<span class="hljs-comment">//backups/redis/$(date +%Y%m%d)/</span></code></pre></div>
 
       </article>
 
@@ -420,5 +434,19 @@ recovery_target_time = <span class="hljs-string">&#x27;2024-01-08 10:00:00&#x27;
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -1,0 +1,136 @@
+{
+  "slug": "fundamentals-llm-inference-and-gpus",
+  "title": "LLM Inference & GPU Economics",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "mcq",
+      "section": "",
+      "q": "Why is LLM decode usually memory-bandwidth bound?",
+      "options": [
+        "Each step must read all model weights (and the KV cache) to produce one token per sequence",
+        "Decode uses more FLOPs per token than prefill",
+        "Tokenizers run on the GPU",
+        "Network latency dominates"
+      ],
+      "answer": 0,
+      "explain": "Every decode step streams the weights from HBM; batching shares that read across sequences, which is why batching improves throughput."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "",
+      "q": "What problem does paged attention solve?",
+      "options": [
+        "Slow tokenization",
+        "KV cache fragmentation from reserving contiguous memory for maximum length",
+        "Cross-region replication",
+        "Model quantization accuracy"
+      ],
+      "answer": 1,
+      "explain": "KV is allocated in small blocks via a block table, so waste is under one block per sequence and more sequences fit in the batch."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "",
+      "q": "Continuous batching differs from static batching because...",
+      "options": [
+        "It waits for a full batch before starting",
+        "The batch is re-formed every decode step, so finished sequences leave and new ones join",
+        "It only works on CPUs",
+        "It disables streaming"
+      ],
+      "answer": 1,
+      "explain": "Re-forming the batch per step removes idle slots left by short requests waiting for long ones."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "",
+      "q": "Where is tensor parallelism usually applied for a 70B model?",
+      "options": [
+        "Across regions",
+        "Inside one node with fast GPU interconnects",
+        "Only on CPUs",
+        "Between the client and gateway"
+      ],
+      "answer": 1,
+      "explain": "TP needs an all-reduce every layer, so it is kept within the node; throughput scales with replicas across nodes."
+    },
+    {
+      "id": "q5",
+      "type": "mcq",
+      "section": "",
+      "q": "Speculative decoding gives the biggest speedups when...",
+      "options": [
+        "Batch sizes are very large",
+        "Acceptance rates are high and batches are small, leaving spare compute",
+        "The draft model is larger than the target",
+        "Prompts are very long"
+      ],
+      "answer": 1,
+      "explain": "At small batches the GPU has idle compute to verify several draft tokens per pass; predictable text raises acceptance."
+    },
+    {
+      "id": "q6",
+      "type": "multi",
+      "section": "",
+      "q": "Which of these reduce KV-cache memory per token or per sequence?",
+      "options": [
+        "Grouped-query attention in the model",
+        "FP8 KV cache",
+        "Prefix sharing between requests",
+        "Raising temperature"
+      ],
+      "answers": [
+        0,
+        1,
+        2
+      ],
+      "explain": "GQA reduces KV heads, FP8 halves bytes, and prefix sharing stores common blocks once. Temperature has no effect on memory."
+    },
+    {
+      "id": "q7",
+      "type": "numeric",
+      "section": "",
+      "q": "KV bytes per token = 2 × layers × KV heads × head_dim × bytes. For 80 layers, 8 KV heads, head_dim 128 at 2 bytes, how many KB per token (1 KB = 1,024 bytes)?",
+      "answer": 320,
+      "tolerance": 0.05,
+      "unit": "KB per token",
+      "explain": "2 × 80 × 8 × 128 × 2 = 327,680 bytes ÷ 1,024 = 320 KB."
+    },
+    {
+      "id": "q8",
+      "type": "numeric",
+      "section": "",
+      "q": "Assume 8 GPUs at $2.50/hour serve 10,000 output tokens/s at full utilisation. What is the cost per 1M output tokens in dollars?",
+      "answer": 0.56,
+      "tolerance": 0.05,
+      "unit": "USD per 1M tokens",
+      "explain": "(8 × 2.50) ÷ (10,000 × 3,600) × 1,000,000 = 20 ÷ 36,000,000 × 1e6 ≈ $0.56. At 40% utilisation it is ≈ $1.39."
+    },
+    {
+      "id": "q9",
+      "type": "open",
+      "section": "",
+      "q": "Your LLM service has bad p99 inter-token latency whenever long prompts arrive. Diagnose and fix it.",
+      "hints": [
+        "Think about what a long prefill does to sequences already decoding in the batch",
+        "Consider chunked prefill, scheduling and disaggregation"
+      ],
+      "answer": "A long prompt prefill occupies the GPU for hundreds of milliseconds, and every sequence decoding in the same batch waits, so their time per token spikes. First confirm with traces that spikes line up with large prefills. Then enable chunked prefill so long prompts are split into chunks interleaved with decode steps, trading a little TTFT for the long request against smooth streaming for everyone else. Add admission control and priority so interactive traffic is not starved by batch jobs, and cap prompt length per plan. At larger scale, disaggregate prefill and decode onto separate pools with their own SLOs and transfer the KV cache over fast networking. Prefix caching also removes repeated prefill for shared system prompts."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "",
+      "q": "How would you autoscale an LLM serving fleet, and why does the usual CPU-based approach fail?",
+      "hints": [
+        "Consider cold-start time for loading 140 GB of weights",
+        "Which signals reflect real load: queue depth, KV utilisation, latency"
+      ],
+      "answer": "CPU utilisation says little about GPU serving load, and GPU utilisation alone does not show queueing or memory pressure. Scale on queue depth, KV-cache utilisation and measured TTFT and time-per-token against SLOs. Cold starts are slow: provisioning nodes, pulling and loading roughly 140 GB of weights and warming up can take minutes, so reactive scaling arrives too late for spikes. Keep warm pools sized for expected bursts, cache weights locally or on fast shared storage, and pre-scale on predictable daily patterns. Use priority tiers so batch and eval jobs fill troughs and are preempted at peaks, keeping utilisation high. Scale down slowly to avoid thrashing, and always keep headroom for a node failure."
+    }
+  ]
+}

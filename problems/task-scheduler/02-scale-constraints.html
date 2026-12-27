@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Task Scheduler</span>
     </div>
@@ -85,15 +100,14 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Task Scheduler - Scale and Constraints</h1>
-<h2 id="section-0">Traffic Scale Analysis</h2>
+        <h2 id="section-0">Traffic Scale Analysis</h2>
 <h3 id="section-1">Task Volume</h3>
 <ul>
 <li><strong>Total Scheduled Tasks</strong>: 100 million active tasks</li>
 <li><strong>New Tasks per Day</strong>: 1 million new schedules</li>
-<li><strong>Task Executions per Day</strong>: 10 million executions</li>
+<li><strong>Task Executions per Day</strong>: ~260 million executions (3,000/s average × 86,400 s)</li>
 <li><strong>Peak Executions</strong>: 10,000 tasks per second</li>
-<li><strong>Average Executions</strong>: 3,000 tasks per second</li>
+<li><strong>Average Executions</strong>: 3,000 tasks per second (peak is ~3.3x average, driven by top-of-the-hour cron bursts)</li>
 <li><strong>Concurrent Running Tasks</strong>: 100,000 at peak</li>
 </ul>
 <h3 id="section-2">Task Distribution</h3>
@@ -107,226 +121,226 @@
 </ul>
 <h2 id="section-3">Storage Requirements</h2>
 <h3 id="section-4">Task Metadata Storage</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Task</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Task ID: 16 bytes (UUID)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Schedule: 100 bytes (cron expression, timezone)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Payload: 1 KB average (task data)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Metadata: 200 bytes (status, timestamps, retries)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total per task: ~1.3 KB</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-variable">Task</span>:
+- Task <span class="hljs-variable">ID</span>: <span class="hljs-number">16</span> <span class="hljs-title function_ invoke__">bytes</span> (UUID)
+- <span class="hljs-variable">Schedule</span>: <span class="hljs-number">100</span> <span class="hljs-title function_ invoke__">bytes</span> (cron expression, timezone)
+- <span class="hljs-variable">Payload</span>: <span class="hljs-number">1</span> KB <span class="hljs-title function_ invoke__">average</span> (task data)
+- <span class="hljs-variable">Metadata</span>: <span class="hljs-number">200</span> <span class="hljs-title function_ invoke__">bytes</span> (status, timestamps, retries)
+- Total per <span class="hljs-variable">task</span>: ~<span class="hljs-number">1.3</span> KB
 
-<span class="hljs-attribute">Total Tasks</span><span class="hljs-punctuation">:</span> <span class="hljs-string">100M × 1.3 KB = 130 GB</span>
+Total <span class="hljs-variable">Tasks</span>: <span class="hljs-number">100</span>M × <span class="hljs-number">1.3</span> KB = <span class="hljs-number">130</span> GB
 
-<span class="hljs-attribute">With indexes (2x)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">260 GB</span>
-<span class="hljs-attribute">With replication (3x)</span><span class="hljs-punctuation">:</span> <span class="hljs-string">780 GB</span></code></pre></div><h3 id="section-5">Execution History Storage</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-params">Execution:</span>
-<span class="hljs-operator">-</span> Execution <span class="hljs-params">ID:</span> <span class="hljs-number">16</span> bytes
-<span class="hljs-operator">-</span> Task <span class="hljs-params">ID:</span> <span class="hljs-number">16</span> bytes
-<span class="hljs-operator">-</span> Start<span class="hljs-symbol">/End</span> <span class="hljs-params">time:</span> <span class="hljs-number">16</span> bytes
-<span class="hljs-operator">-</span> <span class="hljs-params">Status:</span> <span class="hljs-number">1</span> byte
-<span class="hljs-operator">-</span> <span class="hljs-params">Duration:</span> <span class="hljs-number">8</span> bytes
-<span class="hljs-operator">-</span> <span class="hljs-params">Logs:</span> <span class="hljs-number">10</span> KB average
-<span class="hljs-operator">-</span> Total per <span class="hljs-params">execution:</span> ~<span class="hljs-number">10</span> KB
+With <span class="hljs-title function_ invoke__">indexes</span> (<span class="hljs-number">2</span><span class="hljs-variable language_">x</span>): <span class="hljs-number">260</span> GB
+With <span class="hljs-title function_ invoke__">replication</span> (<span class="hljs-number">3</span><span class="hljs-variable language_">x</span>): <span class="hljs-number">780</span> GB</code></pre></div><h3 id="section-5">Execution History Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-variable">Execution</span>:
+- Execution <span class="hljs-variable">ID</span>: <span class="hljs-number">16</span> bytes
+- Task <span class="hljs-variable">ID</span>: <span class="hljs-number">16</span> bytes
+- Start/End <span class="hljs-variable">time</span>: <span class="hljs-number">16</span> bytes
+- <span class="hljs-variable">Status</span>: <span class="hljs-number">1</span> byte
+- <span class="hljs-variable">Duration</span>: <span class="hljs-number">8</span> bytes
+- <span class="hljs-variable">Logs</span>: <span class="hljs-number">10</span> KB average
+- Total per <span class="hljs-variable">execution</span>: ~<span class="hljs-number">10</span> KB
 
-Daily <span class="hljs-params">Executions:</span> <span class="hljs-number">10</span>M × <span class="hljs-number">10</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">100</span> GB<span class="hljs-symbol">/day</span>
-<span class="hljs-params">Monthly:</span> <span class="hljs-number">3</span> TB
-With compression (<span class="hljs-number">10</span>:<span class="hljs-number">1</span>): <span class="hljs-number">300</span> GB<span class="hljs-symbol">/month</span>
-Retention (<span class="hljs-number">90</span> days): <span class="hljs-number">900</span> GB</code></pre></div><h3 id="section-6">Worker State Storage</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Worker</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Worker ID: 16 bytes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Heartbeat: 8 bytes (timestamp)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Capacity: 4 bytes</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Current tasks: 100 bytes (list of task IDs)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total per worker: ~128 bytes</span>
+Daily <span class="hljs-variable">Executions</span>: <span class="hljs-number">260</span>M × <span class="hljs-number">10</span> KB = <span class="hljs-number">2.6</span> TB/day
+<span class="hljs-variable">Monthly</span>: ~<span class="hljs-number">78</span> TB raw
+With <span class="hljs-title function_ invoke__">compression</span> (<span class="hljs-number">10</span>:<span class="hljs-number">1</span>): ~<span class="hljs-number">7.8</span> TB/month
+<span class="hljs-title function_ invoke__">Retention</span> (<span class="hljs-number">90</span> days, compressed): ~<span class="hljs-number">23</span> TB</code></pre></div><h3 id="section-6">Worker State Storage</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-variable">Worker</span>:
+- Worker <span class="hljs-variable">ID</span>: <span class="hljs-number">16</span> bytes
+- <span class="hljs-variable">Heartbeat</span>: <span class="hljs-number">8</span> <span class="hljs-title function_ invoke__">bytes</span> (timestamp)
+- <span class="hljs-variable">Capacity</span>: <span class="hljs-number">4</span> bytes
+- Current <span class="hljs-variable">tasks</span>: <span class="hljs-number">100</span> <span class="hljs-title function_ invoke__">bytes</span> (list of task IDs)
+- Total per <span class="hljs-variable">worker</span>: ~<span class="hljs-number">128</span> bytes
 
-<span class="hljs-attribute">Total Workers</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10,000 × 128 bytes = 1.28 MB</span>
+Total <span class="hljs-variable">Workers</span>: <span class="hljs-number">10</span>,<span class="hljs-number">000</span> × <span class="hljs-number">128</span> bytes = <span class="hljs-number">1.28</span> MB
 Negligible storage</code></pre></div><h2 id="section-7">Network Bandwidth</h2>
 <h3 id="section-8">Inbound Traffic (Task Scheduling)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Task <span class="hljs-params">Scheduling:</span>
-<span class="hljs-operator">-</span> <span class="hljs-number">1</span>M tasks<span class="hljs-symbol">/day</span> ÷ <span class="hljs-number">86400</span>s <span class="hljs-operator">=</span> <span class="hljs-number">12</span> tasks<span class="hljs-symbol">/s</span> average
-<span class="hljs-operator">-</span> <span class="hljs-params">Peak:</span> <span class="hljs-number">120</span> tasks<span class="hljs-symbol">/s</span> (<span class="hljs-number">10</span>x average)
-<span class="hljs-operator">-</span> <span class="hljs-params">Payload:</span> <span class="hljs-number">1.3</span> KB per task
-<span class="hljs-operator">-</span> <span class="hljs-params">Total:</span> <span class="hljs-number">120</span> × <span class="hljs-number">1.3</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">156</span> KB<span class="hljs-symbol">/s</span> peak</code></pre></div><h3 id="section-9">Outbound Traffic (Task Execution)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Task Distribution to <span class="hljs-params">Workers:</span>
-<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K tasks<span class="hljs-symbol">/s</span> × <span class="hljs-number">1.3</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">13</span> MB<span class="hljs-symbol">/s</span>
-<span class="hljs-operator">-</span> Execution <span class="hljs-params">results:</span> <span class="hljs-number">10</span>K tasks<span class="hljs-symbol">/s</span> × <span class="hljs-number">10</span> KB <span class="hljs-operator">=</span> <span class="hljs-number">100</span> MB<span class="hljs-symbol">/s</span>
-<span class="hljs-operator">-</span> Total <span class="hljs-params">outbound:</span> ~<span class="hljs-number">113</span> MB<span class="hljs-symbol">/s</span> peak</code></pre></div><h3 id="section-10">Internal Traffic (Coordination)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Worker <span class="hljs-params">Heartbeats:</span>
-<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K workers × <span class="hljs-number">100</span> bytes × <span class="hljs-number">1</span><span class="hljs-symbol">/second</span> <span class="hljs-operator">=</span> <span class="hljs-number">1</span> MB<span class="hljs-symbol">/s</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Task <span class="hljs-variable">Scheduling</span>:
+- <span class="hljs-number">1</span>M tasks/day ÷ <span class="hljs-number">86400</span>s = <span class="hljs-number">12</span> tasks/s average
+- <span class="hljs-variable">Peak</span>: <span class="hljs-number">120</span> tasks/<span class="hljs-title function_ invoke__">s</span> (<span class="hljs-number">10</span><span class="hljs-variable language_">x</span> average)
+- <span class="hljs-variable">Payload</span>: <span class="hljs-number">1.3</span> KB per task
+- <span class="hljs-variable">Total</span>: <span class="hljs-number">120</span> × <span class="hljs-number">1.3</span> KB = <span class="hljs-number">156</span> KB/s peak</code></pre></div><h3 id="section-9">Outbound Traffic (Task Execution)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Task Distribution to <span class="hljs-variable">Workers</span>:
+- <span class="hljs-number">10</span>K tasks/s × <span class="hljs-number">1.3</span> KB = <span class="hljs-number">13</span> MB/s
+- Execution <span class="hljs-variable">results</span>: <span class="hljs-number">10</span>K tasks/s × <span class="hljs-number">10</span> KB = <span class="hljs-number">100</span> MB/s
+- Total <span class="hljs-variable">outbound</span>: ~<span class="hljs-number">113</span> MB/s peak</code></pre></div><h3 id="section-10">Internal Traffic (Coordination)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Worker <span class="hljs-variable">Heartbeats</span>:
+- <span class="hljs-number">10</span>K workers × <span class="hljs-number">100</span> bytes × <span class="hljs-number">1</span>/second = <span class="hljs-number">1</span> MB/s
 
-Task Status <span class="hljs-params">Updates:</span>
-<span class="hljs-operator">-</span> <span class="hljs-number">10</span>K tasks<span class="hljs-symbol">/s</span> × <span class="hljs-number">200</span> bytes <span class="hljs-operator">=</span> <span class="hljs-number">2</span> MB<span class="hljs-symbol">/s</span>
+Task Status <span class="hljs-variable">Updates</span>:
+- <span class="hljs-number">10</span>K tasks/s × <span class="hljs-number">200</span> bytes = <span class="hljs-number">2</span> MB/s
 
-Leader <span class="hljs-params">Election:</span>
-<span class="hljs-operator">-</span> Negligible (<span class="hljs-operator">&lt;</span><span class="hljs-number">1</span> MB<span class="hljs-operator">/</span>s)
+Leader <span class="hljs-variable">Election</span>:
+- <span class="hljs-title function_ invoke__">Negligible</span> (&lt;<span class="hljs-number">1</span> MB/s)
 
-Total <span class="hljs-params">Internal:</span> ~<span class="hljs-number">3</span> MB<span class="hljs-operator">/</span>s</code></pre></div><h2 id="section-11">Compute Requirements</h2>
+Total <span class="hljs-variable">Internal</span>: ~<span class="hljs-number">3</span> MB/s</code></pre></div><h2 id="section-11">Compute Requirements</h2>
 <h3 id="section-12">Scheduler Service</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per Scheduler Instance:
-- Task scanning: 2 CPU cores
-- Task matching: 2 CPU cores
-- Task distribution: 1 CPU core
-- Coordination: 1 CPU core
-- Total: 6 CPU cores per<span class="hljs-built_in"> instance
-</span>
-Cluster: 10 instances × 6 cores = 60 CPU cores</code></pre></div><h3 id="section-13">Worker Nodes</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Worker</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Task execution: 4 CPU cores</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Communication: 0.5 CPU cores</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Monitoring: 0.5 CPU cores</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 5 CPU cores per worker</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per Scheduler <span class="hljs-variable">Instance</span>:
+- Task <span class="hljs-variable">scanning</span>: <span class="hljs-number">2</span> CPU cores
+- Task <span class="hljs-variable">matching</span>: <span class="hljs-number">2</span> CPU cores
+- Task <span class="hljs-variable">distribution</span>: <span class="hljs-number">1</span> CPU core
+- <span class="hljs-variable">Coordination</span>: <span class="hljs-number">1</span> CPU core
+- <span class="hljs-variable">Total</span>: <span class="hljs-number">6</span> CPU cores per instance
 
-<span class="hljs-attribute">Cluster</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10,000 workers × 5 cores = 50,000 CPU cores</span></code></pre></div><h3 id="section-14">Coordinator Service</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per Coordinator:
-- Leader election:<span class="hljs-number"> 1 </span>CPU core
-- State management:<span class="hljs-number"> 2 </span>CPU cores
-- Health monitoring:<span class="hljs-number"> 1 </span>CPU core
-- Total:<span class="hljs-number"> 4 </span>CPU cores
+<span class="hljs-variable">Cluster</span>: <span class="hljs-number">10</span> instances × <span class="hljs-number">6</span> cores = <span class="hljs-number">60</span> CPU cores</code></pre></div><h3 id="section-13">Worker Nodes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-variable">Worker</span>:
+- Task <span class="hljs-variable">execution</span>: <span class="hljs-number">4</span> CPU cores
+- <span class="hljs-variable">Communication</span>: <span class="hljs-number">0.5</span> CPU cores
+- <span class="hljs-variable">Monitoring</span>: <span class="hljs-number">0.5</span> CPU cores
+- <span class="hljs-variable">Total</span>: <span class="hljs-number">5</span> CPU cores per worker
 
-Cluster:<span class="hljs-number"> 3 </span>coordinators ×<span class="hljs-number"> 4 </span>cores =<span class="hljs-number"> 12 </span>CPU cores</code></pre></div><h2 id="section-15">Memory Requirements</h2>
+<span class="hljs-variable">Cluster</span>: <span class="hljs-number">10</span>,<span class="hljs-number">000</span> workers × <span class="hljs-number">5</span> cores = <span class="hljs-number">50</span>,<span class="hljs-number">000</span> CPU cores</code></pre></div><h3 id="section-14">Coordinator Service</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-variable">Coordinator</span>:
+- Leader <span class="hljs-variable">election</span>: <span class="hljs-number">1</span> CPU core
+- State <span class="hljs-variable">management</span>: <span class="hljs-number">2</span> CPU cores
+- Health <span class="hljs-variable">monitoring</span>: <span class="hljs-number">1</span> CPU core
+- <span class="hljs-variable">Total</span>: <span class="hljs-number">4</span> CPU cores
+
+<span class="hljs-variable">Cluster</span>: <span class="hljs-number">3</span> coordinators × <span class="hljs-number">4</span> cores = <span class="hljs-number">12</span> CPU cores</code></pre></div><h2 id="section-15">Memory Requirements</h2>
 <h3 id="section-16">Scheduler Service</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per Instance:
-- Task queue: 10 GB (upcoming tasks)
-- Task cache: 5 GB (hot tasks)
-- Worker registry: 100 MB
-- Application: 2 GB
-- Total: ~17 GB per<span class="hljs-built_in"> instance
-</span>
-Cluster: 10 instances × 17 GB = 170 GB</code></pre></div><h3 id="section-17">Worker Nodes</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Per Worker</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Task execution: 2 GB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Task queue: 500 MB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Application: 500 MB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~3 GB per worker</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-variable">Instance</span>:
+- Task <span class="hljs-variable">queue</span>: <span class="hljs-number">10</span> <span class="hljs-title function_ invoke__">GB</span> (upcoming tasks)
+- Task <span class="hljs-variable">cache</span>: <span class="hljs-number">5</span> <span class="hljs-title function_ invoke__">GB</span> (hot tasks)
+- Worker <span class="hljs-variable">registry</span>: <span class="hljs-number">100</span> MB
+- <span class="hljs-variable">Application</span>: <span class="hljs-number">2</span> GB
+- <span class="hljs-variable">Total</span>: ~<span class="hljs-number">17</span> GB per instance
 
-<span class="hljs-attribute">Cluster</span><span class="hljs-punctuation">:</span> <span class="hljs-string">10,000 workers × 3 GB = 30 TB</span></code></pre></div><h3 id="section-18">Database</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Task Database</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Active data: 260 GB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Indexes: 260 GB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Buffer pool: 100 GB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~620 GB</span>
+<span class="hljs-variable">Cluster</span>: <span class="hljs-number">10</span> instances × <span class="hljs-number">17</span> GB = <span class="hljs-number">170</span> GB</code></pre></div><h3 id="section-17">Worker Nodes</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Per <span class="hljs-variable">Worker</span>:
+- Task <span class="hljs-variable">execution</span>: <span class="hljs-number">2</span> GB
+- Task <span class="hljs-variable">queue</span>: <span class="hljs-number">500</span> MB
+- <span class="hljs-variable">Application</span>: <span class="hljs-number">500</span> MB
+- <span class="hljs-variable">Total</span>: ~<span class="hljs-number">3</span> GB per worker
 
-<span class="hljs-attribute">Execution History</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Recent data: 900 GB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Indexes: 300 GB</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total: ~1.2 TB</span></code></pre></div><h2 id="section-19">Latency Constraints</h2>
+<span class="hljs-variable">Cluster</span>: <span class="hljs-number">10</span>,<span class="hljs-number">000</span> workers × <span class="hljs-number">3</span> GB = <span class="hljs-number">30</span> TB</code></pre></div><h3 id="section-18">Database</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Task <span class="hljs-variable">Database</span>:
+- Active <span class="hljs-variable">data</span>: <span class="hljs-number">260</span> GB
+- <span class="hljs-variable">Indexes</span>: <span class="hljs-number">260</span> GB
+- Buffer <span class="hljs-variable">pool</span>: <span class="hljs-number">100</span> GB
+- <span class="hljs-variable">Total</span>: ~<span class="hljs-number">620</span> GB
+
+Execution <span class="hljs-variable">History</span>:
+- Recent <span class="hljs-title function_ invoke__">data</span> (<span class="hljs-number">90</span> days, compressed): ~<span class="hljs-number">23</span> TB
+- <span class="hljs-variable">Indexes</span>: ~<span class="hljs-number">2</span> TB
+- <span class="hljs-variable">Total</span>: ~<span class="hljs-number">25</span> <span class="hljs-title function_ invoke__">TB</span> (cold history beyond <span class="hljs-number">90</span> days moves to object storage)</code></pre></div><h2 id="section-19">Latency Constraints</h2>
 <h3 id="section-20">Scheduling Latency Breakdown</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Client</span> → API Gateway: <span class="hljs-number">10</span>ms
-<span class="hljs-attribute">API</span> Gateway → Scheduler: <span class="hljs-number">5</span>ms
-<span class="hljs-attribute">Scheduler</span> Processing: <span class="hljs-number">20</span>ms
-<span class="hljs-attribute">Database</span> Write: <span class="hljs-number">30</span>ms
-<span class="hljs-attribute">Response</span>: <span class="hljs-number">10</span>ms
-<span class="hljs-attribute">Total</span>: <span class="hljs-number">75</span>ms (P50), <span class="hljs-number">150</span>ms (P99)</code></pre></div><h3 id="section-21">Execution Latency Breakdown</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Scheduled</span> Time Reached: <span class="hljs-number">0</span>ms
-<span class="hljs-attribute">Scheduler</span> Detects: <span class="hljs-number">100</span>ms (scan interval)
-<span class="hljs-attribute">Task</span> Queued: <span class="hljs-number">10</span>ms
-<span class="hljs-attribute">Worker</span> Picks Up: <span class="hljs-number">50</span>ms (poll interval)
-<span class="hljs-attribute">Task</span> Starts: <span class="hljs-number">100</span>ms (worker processing)
-<span class="hljs-attribute">Total</span>: <span class="hljs-number">260</span>ms (P50), <span class="hljs-number">1000</span>ms (P99)</code></pre></div><h3 id="section-22">Query Latency</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Task Status Query</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Cache hit: 5ms</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Database query: 50ms</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 5-50ms</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client → API <span class="hljs-variable">Gateway</span>: <span class="hljs-number">10</span>ms
+API Gateway → <span class="hljs-variable">Scheduler</span>: <span class="hljs-number">5</span>ms
+Scheduler <span class="hljs-variable">Processing</span>: <span class="hljs-number">20</span>ms
+Database <span class="hljs-variable">Write</span>: <span class="hljs-number">30</span>ms
+<span class="hljs-variable">Response</span>: <span class="hljs-number">10</span>ms
+<span class="hljs-variable">Total</span>: <span class="hljs-number">75</span><span class="hljs-title function_ invoke__">ms</span> (P50), <span class="hljs-number">150</span><span class="hljs-title function_ invoke__">ms</span> (P99)</code></pre></div><h3 id="section-21">Execution Latency Breakdown</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Scheduled Time <span class="hljs-variable">Reached</span>: <span class="hljs-number">0</span>ms
+Scheduler <span class="hljs-variable">Detects</span>: <span class="hljs-number">100</span><span class="hljs-title function_ invoke__">ms</span> (scan interval)
+Task <span class="hljs-variable">Queued</span>: <span class="hljs-number">10</span>ms
+Worker Picks <span class="hljs-variable">Up</span>: <span class="hljs-number">50</span><span class="hljs-title function_ invoke__">ms</span> (poll interval)
+Task <span class="hljs-variable">Starts</span>: <span class="hljs-number">100</span><span class="hljs-title function_ invoke__">ms</span> (worker processing)
+<span class="hljs-variable">Total</span>: <span class="hljs-number">260</span><span class="hljs-title function_ invoke__">ms</span> (P50), <span class="hljs-number">1000</span><span class="hljs-title function_ invoke__">ms</span> (P99)</code></pre></div><h3 id="section-22">Query Latency</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Task Status <span class="hljs-variable">Query</span>:
+- Cache <span class="hljs-variable">hit</span>: <span class="hljs-number">5</span>ms
+- Database <span class="hljs-variable">query</span>: <span class="hljs-number">50</span>ms
+- <span class="hljs-variable">Total</span>: <span class="hljs-number">5</span>-<span class="hljs-number">50</span>ms
 
-<span class="hljs-attribute">Task History Query</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Database query: 100ms</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Aggregation: 50ms</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Total: 150ms</span></code></pre></div><h2 id="section-23">Timing Precision</h2>
+Task History <span class="hljs-variable">Query</span>:
+- Database <span class="hljs-variable">query</span>: <span class="hljs-number">100</span>ms
+- <span class="hljs-variable">Aggregation</span>: <span class="hljs-number">50</span>ms
+- <span class="hljs-variable">Total</span>: <span class="hljs-number">150</span>ms</code></pre></div><h2 id="section-23">Timing Precision</h2>
 <h3 id="section-24">Clock Synchronization</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">NTP Synchronization</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Sync interval: 60 seconds</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Accuracy: ±10ms typical</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Max drift: ±100ms before resync</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">NTP <span class="hljs-title class_">Synchronization</span>:
+- <span class="hljs-title class_">Sync</span> interval: <span class="hljs-number">60</span> seconds
+- <span class="hljs-title class_">Accuracy</span>: ±10ms typical
+- <span class="hljs-title class_">Max</span> drift: ±100ms before resync
 
-<span class="hljs-attribute">Clock Skew Handling</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Monitor skew across servers</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Alert if skew &gt;1 second</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Reject tasks if skew &gt;5 seconds</span></code></pre></div><h3 id="section-25">Scheduling Precision</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Precision Tiers</span><span class="hljs-punctuation">:
-</span>
-<span class="hljs-attribute">High Precision (±100ms)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10% of tasks</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 100ms</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Higher resource usage</span>
+<span class="hljs-title class_">Clock</span> <span class="hljs-title class_">Skew</span> <span class="hljs-title class_">Handling</span>:
+- <span class="hljs-title class_">Monitor</span> skew across servers
+- <span class="hljs-title class_">Alert</span> <span class="hljs-keyword">if</span> skew &gt;<span class="hljs-number">1</span> second
+- <span class="hljs-title class_">Reject</span> tasks <span class="hljs-keyword">if</span> skew &gt;<span class="hljs-number">5</span> seconds</code></pre></div><h3 id="section-25">Scheduling Precision</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Precision</span> <span class="hljs-title class_">Tiers</span>:
 
-<span class="hljs-attribute">Normal Precision (±1s)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">80% of tasks</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 1 second</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Standard resource usage</span>
+<span class="hljs-title class_">High</span> <span class="hljs-title class_">Precision</span> (±100ms):
+- <span class="hljs-number">10</span>% of tasks
+- <span class="hljs-title class_">Scan</span> every 100ms
+- <span class="hljs-title class_">Higher</span> resource usage
 
-<span class="hljs-attribute">Low Precision (±10s)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">10% of tasks</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Scan every 10 seconds</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Lower resource usage</span></code></pre></div><h2 id="section-26">Failure Scenarios</h2>
+<span class="hljs-title class_">Normal</span> <span class="hljs-title class_">Precision</span> (±1s):
+- <span class="hljs-number">80</span>% of tasks
+- <span class="hljs-title class_">Scan</span> every <span class="hljs-number">1</span> second
+- <span class="hljs-title class_">Standard</span> resource usage
+
+<span class="hljs-title class_">Low</span> <span class="hljs-title class_">Precision</span> (±10s):
+- <span class="hljs-number">10</span>% of tasks
+- <span class="hljs-title class_">Scan</span> every <span class="hljs-number">10</span> seconds
+- <span class="hljs-title class_">Lower</span> resource usage</code></pre></div><h2 id="section-26">Failure Scenarios</h2>
 <h3 id="section-27">Scheduler Failures</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attr">Single Scheduler Failure:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Impact:</span> <span class="hljs-number">10</span><span class="hljs-string">%</span> <span class="hljs-string">capacity</span> <span class="hljs-string">loss</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Recovery:</span> <span class="hljs-string">&lt;10</span> <span class="hljs-string">seconds</span> <span class="hljs-string">(failover)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Data loss:</span> <span class="hljs-number">0</span> <span class="hljs-string">(replicated</span> <span class="hljs-string">state)</span>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Single Scheduler <span class="hljs-variable">Failure</span>:
+- <span class="hljs-variable">Impact</span>: <span class="hljs-number">10</span>% capacity loss
+- <span class="hljs-variable">Recovery</span>: &lt;<span class="hljs-number">10</span> <span class="hljs-title function_ invoke__">seconds</span> (failover)
+- Data <span class="hljs-variable">loss</span>: <span class="hljs-number">0</span> (replicated state)
 
-<span class="hljs-attr">All Schedulers Failure:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Impact:</span> <span class="hljs-literal">No</span> <span class="hljs-string">new</span> <span class="hljs-string">task</span> <span class="hljs-string">executions</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Recovery:</span> <span class="hljs-string">&lt;30</span> <span class="hljs-string">seconds</span> <span class="hljs-string">(restart)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-attr">Data loss:</span> <span class="hljs-number">0</span> <span class="hljs-string">(persistent</span> <span class="hljs-string">storage)</span></code></pre></div><h3 id="section-28">Worker Failures</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Single Worker Failure</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: 0.01% capacity loss</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: Immediate (task reassignment)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: In-flight tasks (retry)</span>
+All Schedulers <span class="hljs-variable">Failure</span>:
+- <span class="hljs-variable">Impact</span>: No <span class="hljs-keyword">new</span> task executions
+- <span class="hljs-variable">Recovery</span>: &lt;<span class="hljs-number">30</span> <span class="hljs-title function_ invoke__">seconds</span> (restart)
+- Data <span class="hljs-variable">loss</span>: <span class="hljs-number">0</span> (<span class="hljs-variable language_">persistent</span> storage)</code></pre></div><h3 id="section-28">Worker Failures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Single Worker <span class="hljs-variable">Failure</span>:
+- <span class="hljs-variable">Impact</span>: <span class="hljs-number">0.01</span>% capacity loss
+- <span class="hljs-variable">Recovery</span>: <span class="hljs-title function_ invoke__">Immediate</span> (task reassignment)
+- Data <span class="hljs-variable">loss</span>: In-flight <span class="hljs-title function_ invoke__">tasks</span> (retry)
 
-<span class="hljs-attribute">Mass Worker Failure (10%)</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: 10% capacity loss</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: &lt;5 minutes (auto-scaling)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: In-flight tasks (retry)</span></code></pre></div><h3 id="section-29">Database Failures</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Primary Database Failure</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: Read-only mode</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: &lt;30 seconds (replica promotion)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: &lt;1 second of writes</span>
+Mass Worker <span class="hljs-title function_ invoke__">Failure</span> (<span class="hljs-number">10</span>%):
+- <span class="hljs-variable">Impact</span>: <span class="hljs-number">10</span>% capacity loss
+- <span class="hljs-variable">Recovery</span>: &lt;<span class="hljs-number">5</span> <span class="hljs-title function_ invoke__">minutes</span> (auto-scaling)
+- Data <span class="hljs-variable">loss</span>: In-flight <span class="hljs-title function_ invoke__">tasks</span> (retry)</code></pre></div><h3 id="section-29">Database Failures</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Primary Database <span class="hljs-variable">Failure</span>:
+- <span class="hljs-variable">Impact</span>: Read-only mode
+- <span class="hljs-variable">Recovery</span>: &lt;<span class="hljs-number">30</span> <span class="hljs-title function_ invoke__">seconds</span> (replica promotion)
+- Data <span class="hljs-variable">loss</span>: &lt;<span class="hljs-number">1</span> second of writes
 
-<span class="hljs-attribute">Complete Database Failure</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Impact: System halt</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Recovery: &lt;15 minutes (restore from backup)</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Data loss: &lt;1 minute (WAL replay)</span></code></pre></div><h2 id="section-30">Cost Analysis</h2>
+Complete Database <span class="hljs-variable">Failure</span>:
+- <span class="hljs-variable">Impact</span>: System halt
+- <span class="hljs-variable">Recovery</span>: &lt;<span class="hljs-number">15</span> <span class="hljs-title function_ invoke__">minutes</span> (restore from backup)
+- Data <span class="hljs-variable">loss</span>: &lt;<span class="hljs-number">1</span> <span class="hljs-title function_ invoke__">minute</span> (WAL replay)</code></pre></div><h2 id="section-30">Cost Analysis</h2>
 <h3 id="section-31">Infrastructure Costs (Monthly)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Schedulers:
-- 10 instances × <span class="hljs-variable">$200</span> = <span class="hljs-variable">$2</span>,000
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Schedulers</span>:
+- <span class="hljs-number">10</span> instances × <span class="hljs-number">$200</span> = <span class="hljs-number">$2</span>,<span class="hljs-number">000</span>
 
-Workers:
-- 10,000 instances × <span class="hljs-variable">$100</span> = <span class="hljs-variable">$1</span>,000,000
+<span class="hljs-variable">Workers</span>:
+- <span class="hljs-number">10</span>,<span class="hljs-number">000</span> instances × <span class="hljs-number">$100</span> = <span class="hljs-number">$1</span>,<span class="hljs-number">000</span>,<span class="hljs-number">000</span>
 
-Coordinators:
-- 3 instances × <span class="hljs-variable">$200</span> = <span class="hljs-variable">$600</span>
+<span class="hljs-variable">Coordinators</span>:
+- <span class="hljs-number">3</span> instances × <span class="hljs-number">$200</span> = <span class="hljs-number">$600</span>
 
-Database:
-- 2 TB storage × <span class="hljs-variable">$0</span>.10/GB = <span class="hljs-variable">$200</span>
-- Compute: <span class="hljs-variable">$5</span>,000
+<span class="hljs-variable">Database</span>:
+- <span class="hljs-number">26</span> TB storage × <span class="hljs-number">$0</span>.<span class="hljs-number">10</span>/GB = <span class="hljs-number">$2</span>,<span class="hljs-number">600</span>
+- <span class="hljs-variable">Compute</span>: <span class="hljs-number">$5</span>,<span class="hljs-number">000</span>
 
-Load Balancers:
-- 5 × <span class="hljs-variable">$50</span> = <span class="hljs-variable">$250</span>
+Load <span class="hljs-variable">Balancers</span>:
+- <span class="hljs-number">5</span> × <span class="hljs-number">$50</span> = <span class="hljs-number">$250</span>
 
-Total Infrastructure: ~<span class="hljs-variable">$1</span>,008,000/month</code></pre></div><h3 id="section-32">Operational Costs (Monthly)</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Engineering</span>: $<span class="hljs-number">50</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Monitoring</span>: $<span class="hljs-number">5</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Support</span>: $<span class="hljs-number">10</span>,<span class="hljs-number">000</span>
-<span class="hljs-attribute">Total</span> Operational: $<span class="hljs-number">65</span>,<span class="hljs-number">000</span>
+Total <span class="hljs-variable">Infrastructure</span>: ~<span class="hljs-number">$1</span>,<span class="hljs-number">010</span>,<span class="hljs-number">000</span>/month</code></pre></div><h3 id="section-32">Operational Costs (Monthly)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Engineering</span>: <span class="hljs-number">$50</span>,<span class="hljs-number">000</span>
+<span class="hljs-variable">Monitoring</span>: <span class="hljs-number">$5</span>,<span class="hljs-number">000</span>
+<span class="hljs-variable">Support</span>: <span class="hljs-number">$10</span>,<span class="hljs-number">000</span>
+Total <span class="hljs-variable">Operational</span>: <span class="hljs-number">$65</span>,<span class="hljs-number">000</span>
 
-<span class="hljs-attribute">Total</span> Monthly Cost: $<span class="hljs-number">1</span>,<span class="hljs-number">073</span>,<span class="hljs-number">000</span></code></pre></div><h3 id="section-33">Cost Per Task</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Monthly</span> Executions: <span class="hljs-number">10</span>M × <span class="hljs-number">30</span> = <span class="hljs-number">300</span>M tasks
-<span class="hljs-attribute">Cost</span> per task: $<span class="hljs-number">1</span>,<span class="hljs-number">073</span>,<span class="hljs-number">000</span> ÷ <span class="hljs-number">300</span>M = $<span class="hljs-number">0</span>.<span class="hljs-number">0036</span>
-<span class="hljs-attribute">Cost</span> per <span class="hljs-number">1000</span> tasks: $<span class="hljs-number">3</span>.<span class="hljs-number">60</span></code></pre></div><h2 id="section-34">Scaling Strategies</h2>
+Total Monthly <span class="hljs-variable">Cost</span>: ~<span class="hljs-number">$1</span>,<span class="hljs-number">075</span>,<span class="hljs-number">000</span></code></pre></div><h3 id="section-33">Cost Per Task</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Monthly <span class="hljs-variable">Executions</span>: <span class="hljs-number">260</span>M × <span class="hljs-number">30</span> = <span class="hljs-number">7.8</span>B tasks
+Cost per <span class="hljs-variable">task</span>: <span class="hljs-number">$1</span>,<span class="hljs-number">075</span>,<span class="hljs-number">000</span> ÷ <span class="hljs-number">7.8</span>B ≈ <span class="hljs-number">$0</span>.<span class="hljs-number">00014</span>
+Cost per <span class="hljs-number">1000</span> <span class="hljs-variable">tasks</span>: ≈ <span class="hljs-number">$0</span>.<span class="hljs-number">14</span></code></pre></div><h2 id="section-34">Scaling Strategies</h2>
 <h3 id="section-35">Horizontal Scaling</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-keyword">Add </span><span class="hljs-keyword">Schedulers:
-</span>- Linear <span class="hljs-keyword">scaling </span>up to <span class="hljs-number">100</span> <span class="hljs-keyword">instances
-</span>- Partition tasks <span class="hljs-keyword">by </span>hash
-- No coordination overhead
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Add</span> <span class="hljs-title class_">Schedulers</span>:
+- <span class="hljs-title class_">Linear</span> scaling up to <span class="hljs-number">100</span> instances
+- <span class="hljs-title class_">Partition</span> tasks by hash
+- <span class="hljs-title class_">No</span> coordination overhead
 
-<span class="hljs-keyword">Add </span>Workers:
-- Linear <span class="hljs-keyword">scaling </span>up to <span class="hljs-number">100</span>,<span class="hljs-number">000</span> workers
-- Auto-<span class="hljs-keyword">scaling </span><span class="hljs-keyword">based </span>on queue depth
-- Elastic capacity
+<span class="hljs-title class_">Add</span> <span class="hljs-title class_">Workers</span>:
+- <span class="hljs-title class_">Linear</span> scaling up to <span class="hljs-number">100</span>,<span class="hljs-number">000</span> workers
+- <span class="hljs-title class_">Auto</span>-scaling based <span class="hljs-keyword">on</span> queue depth
+- <span class="hljs-title class_">Elastic</span> capacity
 
-<span class="hljs-keyword">Add </span>Database <span class="hljs-keyword">Shards:
-</span>- <span class="hljs-keyword">Shard </span><span class="hljs-keyword">by </span>task ID
-- <span class="hljs-number">10</span> <span class="hljs-keyword">shards </span>→ <span class="hljs-number">100</span> <span class="hljs-keyword">shards
-</span>- Linear <span class="hljs-keyword">scaling</span></code></pre></div><h3 id="section-36">Vertical Scaling</h3>
+<span class="hljs-title class_">Add</span> <span class="hljs-title class_">Database</span> <span class="hljs-title class_">Shards</span>:
+- <span class="hljs-title class_">Shard</span> by task ID
+- <span class="hljs-number">10</span> shards → <span class="hljs-number">100</span> shards
+- <span class="hljs-title class_">Linear</span> scaling</code></pre></div><h3 id="section-36">Vertical Scaling</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Larger Schedulers:
 - Up to 32 cores, 128 GB RAM
 - 10x capacity per<span class="hljs-built_in"> instance
@@ -337,25 +351,25 @@ Larger Workers:
 - Run more concurrent tasks
 - Better resource utilization</code></pre></div><h2 id="section-37">Bottleneck Analysis</h2>
 <h3 id="section-38">Primary Bottlenecks</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-bullet">1.</span> Database Write Throughput:
-<span class="hljs-bullet">   -</span> 10K writes/second limit
-<span class="hljs-bullet">   -</span> Mitigation: Batch writes, sharding
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. <span class="hljs-title class_">Database</span> <span class="hljs-title class_">Write</span> <span class="hljs-title class_">Throughput</span>:
+   - 10K writes/second limit
+   - <span class="hljs-title class_">Mitigation</span>: <span class="hljs-title class_">Batch</span> writes, sharding
 
-<span class="hljs-bullet">2.</span> Task Scanning:
-<span class="hljs-bullet">   -</span> O(n) scan of upcoming tasks
-<span class="hljs-bullet">   -</span> Mitigation: Time-based indexing, partitioning
+<span class="hljs-number">2</span>. <span class="hljs-title class_">Task</span> <span class="hljs-title class_">Scanning</span>:
+   - O(n) scan of upcoming tasks
+   - <span class="hljs-title class_">Mitigation</span>: <span class="hljs-title class_">Time</span>-based indexing, partitioning
 
-<span class="hljs-bullet">3.</span> Worker Communication:
-<span class="hljs-bullet">   -</span> Network latency to workers
-<span class="hljs-bullet">   -</span> Mitigation: Regional deployment, batching
+<span class="hljs-number">3</span>. <span class="hljs-title class_">Worker</span> <span class="hljs-title class_">Communication</span>:
+   - <span class="hljs-title class_">Network</span> latency to workers
+   - <span class="hljs-title class_">Mitigation</span>: <span class="hljs-title class_">Regional</span> deployment, batching
 
-<span class="hljs-bullet">4.</span> Clock Synchronization:
-<span class="hljs-bullet">   -</span> Drift causes timing issues
-<span class="hljs-bullet">   -</span> Mitigation: NTP, monitoring, tolerance
+<span class="hljs-number">4</span>. <span class="hljs-title class_">Clock</span> <span class="hljs-title class_">Synchronization</span>:
+   - <span class="hljs-title class_">Drift</span> causes timing issues
+   - <span class="hljs-title class_">Mitigation</span>: NTP, monitoring, tolerance
 
-<span class="hljs-bullet">5.</span> Coordination Overhead:
-<span class="hljs-bullet">   -</span> Leader election, state sync
-<span class="hljs-bullet">   -</span> Mitigation: Raft, efficient protocols</code></pre></div><p>This scale analysis provides the foundation for designing a task scheduler that handles millions of tasks while maintaining precise timing and reliability.</p>
+<span class="hljs-number">5</span>. <span class="hljs-title class_">Coordination</span> <span class="hljs-title class_">Overhead</span>:
+   - <span class="hljs-title class_">Leader</span> election, state <span class="hljs-keyword">sync</span>
+   - <span class="hljs-title class_">Mitigation</span>: <span class="hljs-title class_">Raft</span>, efficient protocols</code></pre></div>
 
       </article>
 
@@ -413,5 +427,19 @@ Larger Workers:
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

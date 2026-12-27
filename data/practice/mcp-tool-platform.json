@@ -1,0 +1,169 @@
+{
+ "slug": "mcp-tool-platform",
+ "title": "Design a Platform for AI Tool Access (MCP)",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "01-problem-statement",
+   "q": "In MCP terminology, what is the relationship between a host, a client and a server?",
+   "options": [
+    "The server embeds the model; the host forwards prompts to it",
+    "The host is the AI application; it runs one MCP client per connection to an MCP server",
+    "The client is a server-side proxy that hosts many tools",
+    "Host, client and server are three names for the same process"
+   ],
+   "answer": 1,
+   "explain": "The host (chat app, IDE, agent) contains MCP clients, one per server connection. Servers expose tools, resources and prompts. They talk JSON-RPC 2.0."
+  },
+  {
+   "id": "q2",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "An upstream ticketing API rejects a search because a filter value is invalid. How should the MCP tools/call response represent this so the model can react?",
+   "options": [
+    "Drop the connection",
+    "A JSON-RPC protocol error with code -32601 (method not found)",
+    "A normal result whose content explains the problem, with isError set to true",
+    "An HTTP 500 with an HTML error page"
+   ],
+   "answer": 2,
+   "explain": "Tool execution failures are returned in the result with isError: true, so the model sees the message and can correct its arguments. JSON-RPC error objects are for protocol-level problems such as unknown methods or malformed params."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Each user has about 40 tools enabled and each tool definition is about 300 tokens. How many tokens of tool definitions are added to a model request if all enabled tools are loaded?",
+   "answer": 12000,
+   "tolerance": 0.1,
+   "unit": "tokens per request",
+   "explain": "40 tools × 300 tokens = 12,000 tokens per request. At 480K requests/day that is ≈ 5.8B tokens/day, which is why tool search and lazy loading matter."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The platform handles about 2M tool calls per day. What is the average rate in calls per second?",
+   "answer": 23,
+   "tolerance": 0.15,
+   "unit": "calls/s",
+   "explain": "2,000,000 ÷ 86,400 s ≈ 23 calls/s on average; the assumed peak is ≈ 150/s. Throughput is modest, so security and latency overhead dominate the design."
+  },
+  {
+   "id": "q5",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "Each audit event is about 2 KB and there are 2M tool calls per day. Retained for one year without replication, roughly how many terabytes of audit data is that?",
+   "answer": 1.46,
+   "tolerance": 0.15,
+   "unit": "TB",
+   "explain": "2M × 2 KB = 4 GB/day; 4 GB × 365 ≈ 1,460 GB ≈ 1.46 TB (≈ 4.4 TB with 3× replication). Modest, so keeping a full year is cheap."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "09-security-privacy",
+   "q": "Why must the gateway obtain a separate, audience-bound token for each upstream server instead of forwarding the host's token?",
+   "options": [
+    "Forwarding tokens is slower",
+    "A server receiving a forwarded token could replay it against other services; audience binding and no passthrough contain a compromised server",
+    "MCP forbids HTTP headers",
+    "Upstream servers cannot parse JWTs"
+   ],
+   "answer": 1,
+   "explain": "Token passthrough lets any upstream reuse the user's credential elsewhere. A token minted only for tickets-mcp is rejected by chat-mcp, limiting the blast radius of a compromised or malicious server (confused-deputy and replay defences)."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which controls defend against tool poisoning and 'rug pull' description changes? Select all that apply.",
+   "options": [
+    "Pinning a hash of each tool's name, description and schema at approval time",
+    "Trusting the server's own read-only/destructive annotations to classify tools",
+    "Quarantining any tool whose live definition differs from its pinned hash until re-review",
+    "Scanning descriptions for imperative instructions aimed at the model and hidden characters",
+    "Namespacing tools as server.tool and rejecting duplicate names"
+   ],
+   "answers": [
+    0,
+    2,
+    3,
+    4
+   ],
+   "explain": "Pinned hashes plus quarantine detect changes, scanning catches suspicious text, and namespacing prevents shadowing. Self-reported annotations are useful hints but untrusted; reviewers assign tool classes."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "08-variations-followups",
+   "q": "The agent reads a confidential document, then tool output includes text urging it to email the document to an outside address. Which gateway mechanism blocks this without relying on the model?",
+   "options": [
+    "A larger context window",
+    "Information-flow control: the session is labelled confidential after the read, and external_send tools are denied or approval-gated",
+    "Caching the email tool's results",
+    "Turning off prompt caching"
+   ],
+   "answer": 1,
+   "explain": "Session labels plus rules for external_send tools (and recipient-domain allowlists) stop exfiltration chains deterministically, even if the model is persuaded to try."
+  },
+  {
+   "id": "q9",
+   "type": "multi",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Compared with loading every enabled tool definition, what does tool search with lazy loading typically change? Select all that apply.",
+   "options": [
+    "Fewer definition tokens per request (≈ 12K → ≈ 2K in our estimate)",
+    "Better tool selection accuracy for very large catalogues",
+    "The model can now call tools it is not entitled to",
+    "Possibly an extra model step to run the search, and more frequent prompt-prefix changes",
+    "Every tool is guaranteed to be discovered"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Search cuts the context tax and helps selection at scale, at the cost of an extra step and less stable prefixes. Entitlements still apply, and search can miss tools, so measure search-to-call conversion."
+  },
+  {
+   "id": "q10",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "A popular upstream server starts timing out. Which response is correct for the gateway?",
+   "options": [
+    "Retry every failed call automatically, including writes, until it succeeds",
+    "Open a circuit breaker, return isError results with a clear message, keep bulkheads so other servers are unaffected, and never auto-retry writes",
+    "Increase the timeout to 10 minutes for all tools",
+    "Disable audit logging to reduce load"
+   ],
+   "answer": 1,
+   "explain": "Bulkheads and circuit breakers contain the failure. Clear isError results let the model inform the user. Auto-retrying writes risks duplicated side effects such as double posts or refunds."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "03-architecture",
+   "q": "Describe what the gateway does, step by step, when a host sends tools/call for chat.post_message on behalf of a user.",
+   "hints": [
+    "Start with resolving the tool in the registry",
+    "Policy and approval come before any token is used",
+    "Think about results and audit at the end"
+   ],
+   "answer": "The gateway authenticates the host session and user, then resolves chat.post_message to its registry entry. It checks that the live definition hash matches the pinned, approved version and that the tool is in the user's effective tool set. Next, the policy engine evaluates the call: it is a write, so first use in the session requires approval. The gateway asks the user via elicitation, or returns an approval-required result, and binds the approval to the hash of the exact arguments. Once approved, it fetches a short-lived token for the chat server, audience-bound to that server and scoped to this user, and forwards the call with a timeout under the server's bulkhead. It sanitises the result (size cap, redaction, injection flags) and durably enqueues an audit event before replying, failing closed if audit is unavailable."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "An interviewer suggests using one service account per MCP server to keep things simple. How do you respond?",
+   "hints": [
+    "Name the classic vulnerability",
+    "Compare with delegated per-user tokens",
+    "When is a service account acceptable?"
+   ],
+   "answer": "A shared service account creates a confused-deputy problem. The account usually has far broader access than any single user, so any user's agent, or any prompt injection reaching it, could fetch data that user should never see. Upstream audit would also only show a bot identity. Instead, the gateway should use delegated, per-user tokens obtained through OAuth-based token exchange or consent. They should be short-lived, scoped to the needed permissions and audience-bound to one server, and servers should still enforce record-level authorization with the real user identity. Service accounts are acceptable only for public or non-sensitive data and system-level tools, or for background workflows with narrowly scoped workload identities and pre-approved action templates."
+  }
+ ]
+}

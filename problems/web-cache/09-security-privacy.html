@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Cache</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,89 +100,192 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Cache - Security and Privacy</h1>
-<h2 id="section-0">Authentication and Authorization</h2>
-<h3 id="section-1">API Authentication</h3>
-<ul>
-<li>API keys for cache management</li>
-<li>OAuth 2.0 for admin access</li>
-<li>mTLS for inter-node communication</li>
-<li>Role-based access control (RBAC)</li>
+        <h2 id="section-0">Why a Cache Is a Security Boundary</h2>
+<p>A shared web cache sits between millions of users and the origin and stores responses that one user&#39;s request produced so that <em>other</em> users can receive them. That makes two failure classes uniquely dangerous:</p>
+<table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>What Goes Wrong</th>
+<th>Blast Radius</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Data leakage</strong></td>
+<td>A private response (account page, API with a token) is cached and served to someone else</td>
+<td>Every user who requests that key</td>
+</tr>
+<tr>
+<td><strong>Cache poisoning</strong></td>
+<td>An attacker gets a malicious response stored under a legitimate key</td>
+<td>Every user until the entry expires or is purged</td>
+</tr>
+<tr>
+<td><strong>Cache deception</strong></td>
+<td>An attacker tricks the cache into storing a victim&#39;s private page under a &quot;static-looking&quot; URL</td>
+<td>The victim&#39;s data exposed to the attacker</td>
+</tr>
+<tr>
+<td><strong>Control plane abuse</strong></td>
+<td>Unauthorized purge or configuration changes</td>
+<td>Origin overload, site-wide outage</td>
+</tr>
+<tr>
+<td><strong>Denial of service</strong></td>
+<td>Cache-busting floods, slow requests</td>
+<td>Origin overwhelmed</td>
+</tr>
+</tbody></table>
+<p>Most cache security work is about getting the <strong>cache key</strong> and <strong>cacheability decision</strong> exactly right.</p>
+<h2 id="section-1">Cacheability Rules (Preventing Leakage)</h2>
+<h3 id="section-2">Default-Deny for Personalized Content</h3>
+<p>A response is stored in a shared cache only if all of the following are true:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">cacheable =
+    <span class="hljs-keyword">method</span> <span class="hljs-title function_">in</span> <span class="hljs-comment">{GET, HEAD}</span>
+    <span class="hljs-title function_">AND</span> <span class="hljs-title function_">status</span> <span class="hljs-title function_">in</span> <span class="hljs-comment">{200, 203, 204, 206, 300, 301, 404, 410}</span>
+    <span class="hljs-title function_">AND</span> <span class="hljs-title function_">NOT</span> <span class="hljs-title function_">Cache</span>-<span class="hljs-title function_">Control</span> <span class="hljs-title function_">contains</span> <span class="hljs-comment">{private, no-store}</span>
+    <span class="hljs-title function_">AND</span> <span class="hljs-params">(request <span class="hljs-keyword">has</span> no Authorization header <span class="hljs-keyword">OR</span> response explicitly <span class="hljs-keyword">has</span> <span class="hljs-string">&quot;public&quot;</span> / <span class="hljs-string">&quot;s-maxage&quot;</span>)</span>
+    <span class="hljs-title function_">AND</span> <span class="hljs-title function_">NOT</span> <span class="hljs-title function_">response</span> <span class="hljs-title function_">has</span> <span class="hljs-title function_">Set</span>-<span class="hljs-title function_">Cookie</span>            # <span class="hljs-title function_">unless</span> <span class="hljs-title function_">the</span> <span class="hljs-title function_">rule</span> <span class="hljs-title function_">strips</span> <span class="hljs-title function_">it</span> <span class="hljs-title function_">explicitly</span>
+    <span class="hljs-title function_">AND</span> <span class="hljs-title function_">route</span> <span class="hljs-title function_">matches</span> <span class="hljs-title function_">a</span> <span class="hljs-title function_">cacheable</span> <span class="hljs-title function_">path</span> <span class="hljs-title function_">rule</span></code></pre></div><ul>
+<li><strong><code>Cache-Control: private</code></strong> — the browser may cache it, a shared cache must not.</li>
+<li><strong><code>no-store</code></strong> — no cache anywhere, used for account pages, payment flows and API responses containing personal data.</li>
+<li><strong><code>Set-Cookie</code> in a response</strong> is a strong signal of per-user state; caching it would hand one user&#39;s session cookie to the next visitor. Either refuse to cache or strip the header deliberately for known-safe assets.</li>
+<li><strong>Authorization header</strong>: per HTTP semantics, responses to authenticated requests are not stored in shared caches unless the origin explicitly opts in.</li>
 </ul>
-<h3 id="section-2">Cache Access Control</h3>
+<h3 id="section-3">Vary Correctly</h3>
+<p><code>Vary: Accept-Encoding</code> is fine. <code>Vary: Cookie</code> effectively makes every user a separate cache entry (near-zero hit rate). The usual fix is to <strong>normalize</strong> the request at the edge — for example extract only a <code>logged_in=true|false</code> flag or a language preference into the cache key and strip the rest of the cookie before forwarding.</p>
+<h3 id="section-4">Logout and Session Changes</h3>
+<p>Shared caches never hold personalized pages, so logout requires no purge there. Browsers may still hold private copies; sensitive pages should use <code>no-store</code> and logout responses can send <code>Clear-Site-Data: &quot;cache&quot;, &quot;cookies&quot;</code>.</p>
+<h2 id="section-5">Cache Poisoning Prevention</h2>
+<p>Poisoning happens when an <strong>unkeyed input</strong> (a header or parameter that is <em>not</em> part of the cache key) changes the response.</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Attacker</span>:  GET /home   X-<span class="hljs-title class_">Forwarded</span>-<span class="hljs-title class_">Host</span>: evil.example
+<span class="hljs-title class_">Origin</span>:    builds absolute <span class="hljs-title class_">URLs</span> from X-<span class="hljs-title class_">Forwarded</span>-<span class="hljs-title class_">Host</span> → &lt;script src=<span class="hljs-string">&quot;https://evil.example/app.js&quot;</span>&gt;
+<span class="hljs-title class_">Cache</span>:     stores response under key <span class="hljs-string">&quot;/home&quot;</span> (header not <span class="hljs-keyword">in</span> key)
+<span class="hljs-title class_">Victims</span>:   GET /home → receive the poisoned page</code></pre></div><p>Defenses:</p>
 <ul>
-<li>Public vs private caching</li>
-<li>Cache-Control: private (no shared cache)</li>
-<li>Authorization header handling</li>
-<li>Cookie-based access control</li>
+<li><strong>Strip or overwrite</strong> forwarding headers (<code>X-Forwarded-Host</code>, <code>X-Original-URL</code>, <code>X-Forwarded-Proto</code>) at the cache before sending to origin; set them from trusted values only.</li>
+<li><strong>Key on every input that affects the response</strong>, or remove that input from the request. The rule is: <em>if it is not in the key, the origin must not see it</em>.</li>
+<li><strong>Normalize keys</strong> — lowercase host, decode/re-encode paths consistently, sort query parameters, drop tracking parameters — so that differently encoded URLs cannot map to different responses in unexpected ways.</li>
+<li><strong>Limit key and header sizes</strong> to reject oversized inputs used to trigger origin errors.</li>
+<li><strong>Don&#39;t cache errors by default</strong>, or cache them only briefly (e.g. 5–10 s). An attacker who can induce a 400 or 500 via an unkeyed header would otherwise cache an error page for everyone (&quot;cache-poisoned denial of service&quot;).</li>
+<li><strong>Validate origin responses</strong>: reject responses with abnormal sizes or content types for a route.</li>
 </ul>
-<h2 id="section-3">Data Encryption</h2>
-<h3 id="section-4">Encryption in Transit</h3>
+<h2 id="section-6">Web Cache Deception</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Victim</span> (logged <span class="hljs-keyword">in</span>) <span class="hljs-keyword">is</span> lured to:  https:<span class="hljs-comment">//site.example/account/settings/nonexistent.css</span>
+<span class="hljs-title class_">Origin</span> ignores the suffix and returns the account page <span class="hljs-keyword">with</span> personal data
+<span class="hljs-title class_">Cache</span> sees <span class="hljs-string">&quot;.css&quot;</span> → treats <span class="hljs-keyword">as</span> <span class="hljs-keyword">static</span> → caches it publicly
+<span class="hljs-title class_">Attacker</span> requests the same URL → receives victim<span class="hljs-string">&#x27;s account page</span></code></pre></div><p>Defenses:</p>
 <ul>
-<li>TLS 1.3 for all connections</li>
-<li>HTTPS termination at cache</li>
-<li>Certificate management</li>
-<li>Perfect forward secrecy</li>
+<li>Decide cacheability from <strong>origin response headers and content type</strong>, not from the URL extension alone.</li>
+<li>Require the response <code>Content-Type</code> to match the extension rule (a <code>.css</code> rule only caches <code>text/css</code>).</li>
+<li>Origins should return 404 for unknown path suffixes rather than routing loosely.</li>
+<li>Mark all authenticated routes <code>Cache-Control: no-store, private</code> at the origin as a second line of defense.</li>
 </ul>
-<h3 id="section-5">Encryption at Rest</h3>
+<h2 id="section-7">Control Plane Security</h2>
+<p>The management API can purge the entire cache (instantly multiplying origin load) or change routing rules, so it is protected more strictly than the data plane.</p>
 <ul>
-<li>Encrypted disk storage</li>
-<li>Key management (KMS)</li>
-<li>Encrypted backups</li>
-<li>Secure key rotation</li>
+<li><strong>Authentication</strong>: OAuth 2.0 / OIDC for humans, scoped API tokens for automation; tokens restricted to specific zones or hostnames.</li>
+<li><strong>RBAC</strong>: separate roles for viewing stats, purging single URLs, purging everything and editing configuration.</li>
+<li><strong>Rate limits on purge</strong>: &quot;purge all&quot; requires elevated permission and is rate limited; tag and URL purges have per-tenant quotas.</li>
+<li><strong>Audit logging</strong>: every config change and purge is logged with actor, timestamp and diff; configuration is versioned with one-click rollback.</li>
+<li><strong>mTLS</strong> between cache nodes and the control plane; nodes accept configuration only when it is signed.</li>
+<li><strong>Multi-tenancy</strong>: each tenant&#39;s keys are namespaced by tenant ID, so one tenant can never read or purge another tenant&#39;s objects.</li>
 </ul>
-<h2 id="section-6">Cache Security</h2>
-<h3 id="section-7">Cache Poisoning Prevention</h3>
+<h2 id="section-8">Encryption</h2>
+<h3 id="section-9">In Transit</h3>
 <ul>
-<li>Validate origin responses</li>
-<li>Sanitize cache keys</li>
-<li>Limit cache key length</li>
-<li>Ignore suspicious headers</li>
-<li>Rate limit cache writes</li>
+<li>TLS 1.3 to clients with HSTS; OCSP stapling; automated certificate issuance and rotation.</li>
+<li><strong>TLS to origin</strong> (re-encryption) with certificate validation — terminating TLS at the cache and then sending plaintext across the internet defeats the purpose.</li>
+<li>Private keys stored in an HSM or a keyless signing service, so a compromised edge server does not leak keys.</li>
 </ul>
-<h3 id="section-8">DDoS Protection</h3>
+<h3 id="section-10">At Rest</h3>
 <ul>
-<li>Rate limiting per IP</li>
-<li>Connection limits</li>
-<li>Request size limits</li>
-<li>Slow request protection</li>
-<li>Geographic blocking</li>
+<li>Cached objects on disk are encrypted (per-volume or per-tenant keys from a KMS), which matters when disks are replaced or decommissioned.</li>
+<li>Memory-only caching for sensitive tenants where disk persistence is not acceptable.</li>
 </ul>
-<h2 id="section-9">Privacy Considerations</h2>
-<h3 id="section-10">Sensitive Data Handling</h3>
+<h2 id="section-11">Denial-of-Service Protection</h2>
+<table>
+<thead>
+<tr>
+<th>Attack</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cache-busting (<code>/?r=random</code>) floods that force misses</td>
+<td>Normalize/ignore unknown query parameters; rate limit misses per client</td>
+</tr>
+<tr>
+<td>Request floods</td>
+<td>Per-IP / per-ASN rate limits, connection limits</td>
+</tr>
+<tr>
+<td>Slowloris (slow headers/bodies)</td>
+<td>Header and body read timeouts, minimum transfer rates</td>
+</tr>
+<tr>
+<td>Large range requests (overlapping ranges)</td>
+<td>Limit number of ranges per request</td>
+</tr>
+<tr>
+<td>Stampede on expiry</td>
+<td>Request coalescing; <code>stale-while-revalidate</code></td>
+</tr>
+</tbody></table>
+<p><strong>Request coalescing</strong> is also a security control: it guarantees that even a flood of misses for one key produces a single origin request.</p>
+<h2 id="section-12">Privacy Considerations</h2>
+<h3 id="section-13">Logging</h3>
+<p>Access logs contain IP addresses, URLs (which can include tokens or email addresses in query strings) and user agents.</p>
 <ul>
-<li>Never cache sensitive data</li>
-<li>Respect Cache-Control: private</li>
-<li>Clear cache on logout</li>
-<li>Secure cookie handling</li>
-<li>PII detection and filtering</li>
+<li>Redact known sensitive query parameters (<code>token</code>, <code>email</code>, <code>session</code>) before logs are written.</li>
+<li>Truncate or hash IPs for analytics; keep full IPs only in short-retention security logs (for example 7–30 days).</li>
+<li>Restrict log access by role and audit access.</li>
 </ul>
-<h3 id="section-11">Compliance</h3>
+<h3 id="section-14">Data Residency</h3>
+<p>Some tenants require that content and logs for EU users stay in the EU. Support region-restricted caching (only PoPs in allowed regions store the object) and regional log pipelines.</p>
+<h3 id="section-15">Right to Erasure</h3>
+<p>If personal content was ever cached (for example a public profile photo the user later deleted), deletion workflows must call the purge API by URL or tag. Purge-by-tag (e.g. <code>user-123</code>) makes this tractable.</p>
+<h2 id="section-16">Compliance Checklist</h2>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GDPR / data minimization</td>
+<td>No personal data in shared cache; redacted logs; retention limits</td>
+</tr>
+<tr>
+<td>PCI DSS</td>
+<td>Payment pages bypass the cache entirely (<code>no-store</code>)</td>
+</tr>
+<tr>
+<td>SOC 2</td>
+<td>Audit logs for configuration, RBAC, change management</td>
+</tr>
+<tr>
+<td>Data residency</td>
+<td>Region-restricted storage and logging</td>
+</tr>
+</tbody></table>
+<h2 id="section-17">Monitoring and Incident Response</h2>
 <ul>
-<li>GDPR compliance (data residency)</li>
-<li>Right to erasure (cache purging)</li>
-<li>Audit logging</li>
-<li>Data retention policies</li>
-<li>Privacy by design</li>
+<li>Alert on anomalies: sudden hit-rate drops (possible cache busting), spikes of <code>Set-Cookie</code> responses being cached, unusual response sizes for a key, purge-all events.</li>
+<li><strong>Canary checks</strong>: synthetic requests with two different test accounts verify that one account never receives another&#39;s page.</li>
+<li>Incident playbook for a suspected leak or poisoning: identify affected keys → purge by key/tag → add a bypass rule for the route → fix origin headers → review logs to determine who received the bad response → notify if personal data was exposed.</li>
 </ul>
-<h2 id="section-12">Security Best Practices</h2>
-<h3 id="section-13">Cache Configuration</h3>
+<h2 id="section-18">Interview Talking Points</h2>
 <ul>
-<li>Disable caching for sensitive URLs</li>
-<li>Set appropriate TTLs</li>
-<li>Use secure cache keys</li>
-<li>Enable compression</li>
-<li>Monitor for anomalies</li>
+<li>The cache key is the security boundary: every response-affecting input must be keyed or stripped.</li>
+<li>Default-deny caching of authenticated responses and responses with <code>Set-Cookie</code>.</li>
+<li>Explain cache poisoning and cache deception with a concrete example each.</li>
+<li>Protect the purge/config API with RBAC, rate limits and audit logs.</li>
+<li>Request coalescing and short error caching protect the origin from DoS.</li>
 </ul>
-<h3 id="section-14">Incident Response</h3>
-<ul>
-<li>Rapid cache purging</li>
-<li>Incident logging</li>
-<li>Automated alerts</li>
-<li>Rollback procedures</li>
-<li>Post-incident analysis</li>
-</ul>
-<p>This security guide ensures the web cache protects data and maintains user privacy.</p>
+
+
 
       </article>
 
@@ -181,25 +299,43 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Authentication and Authorization</a>
-<a href="#section-1" class="toc-link toc-link--sub">API Authentication</a>
-<a href="#section-2" class="toc-link toc-link--sub">Cache Access Control</a>
-<a href="#section-3" class="toc-link ">Data Encryption</a>
-<a href="#section-4" class="toc-link toc-link--sub">Encryption in Transit</a>
-<a href="#section-5" class="toc-link toc-link--sub">Encryption at Rest</a>
-<a href="#section-6" class="toc-link ">Cache Security</a>
-<a href="#section-7" class="toc-link toc-link--sub">Cache Poisoning Prevention</a>
-<a href="#section-8" class="toc-link toc-link--sub">DDoS Protection</a>
-<a href="#section-9" class="toc-link ">Privacy Considerations</a>
-<a href="#section-10" class="toc-link toc-link--sub">Sensitive Data Handling</a>
-<a href="#section-11" class="toc-link toc-link--sub">Compliance</a>
-<a href="#section-12" class="toc-link ">Security Best Practices</a>
-<a href="#section-13" class="toc-link toc-link--sub">Cache Configuration</a>
-<a href="#section-14" class="toc-link toc-link--sub">Incident Response</a>
+        <a href="#section-0" class="toc-link ">Why a Cache Is a Security Boundary</a>
+<a href="#section-1" class="toc-link ">Cacheability Rules (Preventing Leakage)</a>
+<a href="#section-2" class="toc-link toc-link--sub">Default-Deny for Personalized Content</a>
+<a href="#section-3" class="toc-link toc-link--sub">Vary Correctly</a>
+<a href="#section-4" class="toc-link toc-link--sub">Logout and Session Changes</a>
+<a href="#section-5" class="toc-link ">Cache Poisoning Prevention</a>
+<a href="#section-6" class="toc-link ">Web Cache Deception</a>
+<a href="#section-7" class="toc-link ">Control Plane Security</a>
+<a href="#section-8" class="toc-link ">Encryption</a>
+<a href="#section-9" class="toc-link toc-link--sub">In Transit</a>
+<a href="#section-10" class="toc-link toc-link--sub">At Rest</a>
+<a href="#section-11" class="toc-link ">Denial-of-Service Protection</a>
+<a href="#section-12" class="toc-link ">Privacy Considerations</a>
+<a href="#section-13" class="toc-link toc-link--sub">Logging</a>
+<a href="#section-14" class="toc-link toc-link--sub">Data Residency</a>
+<a href="#section-15" class="toc-link toc-link--sub">Right to Erasure</a>
+<a href="#section-16" class="toc-link ">Compliance Checklist</a>
+<a href="#section-17" class="toc-link ">Monitoring and Incident Response</a>
+<a href="#section-18" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

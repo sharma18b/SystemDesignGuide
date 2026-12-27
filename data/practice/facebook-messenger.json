@@ -1,0 +1,153 @@
+{
+  "slug": "facebook-messenger",
+  "title": "Design Facebook Messenger",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "Messenger handles about 100 billion messages per day. What is the average message rate per second?",
+      "answer": 1157000,
+      "tolerance": 0.2,
+      "unit": "messages/sec",
+      "explain": "100B / 86,400 s ≈ 1.16M messages/sec on average; global events push peaks to ~4M/sec."
+    },
+    {
+      "id": "q2",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "100M WebSocket connections are open at peak and each gateway server holds ~100K connections. How many gateway servers are needed (before headroom)?",
+      "answer": 1000,
+      "tolerance": 0.2,
+      "unit": "servers",
+      "explain": "100M / 100K = 1,000 servers. Provision 30–50% headroom for failover and deploys, so ~1,300–1,500. Memory, not CPU, is usually the limit: ~8KB × 100K ≈ 800 MB of connection state per server."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "Why do chat systems use persistent WebSocket (or MQTT) connections?",
+      "options": [
+        "They are easier to cache",
+        "The server can push messages instantly with low overhead instead of clients polling repeatedly",
+        "HTTP cannot carry text",
+        "WebSockets encrypt data automatically"
+      ],
+      "answer": 1,
+      "explain": "A long-lived bidirectional connection allows server push with tiny per-message overhead. Polling wastes requests and adds latency."
+    },
+    {
+      "id": "q4",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "A message arrives for a user connected to gateway server #417. How does the router know where to send it?",
+      "options": [
+        "It broadcasts to every gateway",
+        "A session registry (for example Redis) maps user_id → gateway/connection, updated on connect and disconnect",
+        "The client polls all servers",
+        "DNS"
+      ],
+      "answer": 1,
+      "explain": "The router looks up the recipient's active sessions (one per device) and forwards to the right gateways. If none exist, it queues the message and sends a push notification."
+    },
+    {
+      "id": "q5",
+      "type": "mcq",
+      "section": "04-database-design",
+      "q": "What is a good primary key layout for messages in Cassandra?",
+      "options": [
+        "Partition by message_id only",
+        "Partition by conversation_id (optionally bucketed by time), clustered by a time-ordered message ID",
+        "Partition by sender country",
+        "One partition for all messages"
+      ],
+      "answer": 1,
+      "explain": "Reads are \"latest N messages in a conversation\", so partitioning by conversation and clustering by time-ordered ID gives single-partition range scans. Time buckets keep very active chats from creating huge partitions."
+    },
+    {
+      "id": "q6",
+      "type": "multi",
+      "section": "07-tradeoffs-alternatives",
+      "q": "How do you guarantee messages are not lost and not shown twice? Select all that apply.",
+      "options": [
+        "Client-generated message IDs for idempotent sends",
+        "Persist before acknowledging to the sender",
+        "Fire-and-forget delivery with no acknowledgments",
+        "Per-device delivery acknowledgments and resend from the last acknowledged sequence on reconnect"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "At-least-once delivery plus idempotency gives effectively-once behavior. Persisting before the ack means a crash never loses an acknowledged message; sequence numbers allow gap-fill on reconnect."
+    },
+    {
+      "id": "q7",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "Which ordering guarantee is usually sufficient for chat?",
+      "options": [
+        "Global total order across all conversations",
+        "Per-conversation order, using a server-assigned sequence or time-ordered ID",
+        "No ordering at all",
+        "Order by message length"
+      ],
+      "answer": 1,
+      "explain": "Users only perceive order within a conversation. Per-conversation sequencing avoids expensive global coordination."
+    },
+    {
+      "id": "q8",
+      "type": "mcq",
+      "section": "06-scaling-considerations",
+      "q": "How should presence (\"online\", \"last seen\") updates be handled at scale?",
+      "options": [
+        "Write every heartbeat to the primary database",
+        "Keep presence in an in-memory store with TTL heartbeats and fan out changes only to interested, online contacts, throttled",
+        "Broadcast to all users",
+        "Compute presence on demand by pinging devices"
+      ],
+      "answer": 1,
+      "explain": "Presence is high-churn and low-value per update. TTL-based in-memory state with throttled, targeted fan-out avoids flooding the system."
+    },
+    {
+      "id": "q9",
+      "type": "multi",
+      "section": "09-security-privacy",
+      "q": "Which statements about end-to-end encryption (for example the Signal protocol) are true? Select all that apply.",
+      "options": [
+        "Servers relay ciphertext and cannot read message content",
+        "Server-side full-text search of message content becomes impossible",
+        "Keys are exchanged and ratcheted per session, giving forward secrecy",
+        "The server must store every user's private key"
+      ],
+      "answers": [
+        0,
+        1,
+        2
+      ],
+      "explain": "With E2EE, private keys stay on devices; servers see only ciphertext and metadata, so content search moves to the client."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "How would you design group chats of up to 1,000 members so that one message does not overload the system?",
+      "hints": [
+        "Store once vs deliver many times.",
+        "Who is online right now?"
+      ],
+      "answer": "Store the message once in the group conversation partition. Fan out delivery, not storage: look up the members' active sessions and push only to online devices, in batches through a queue so that a large group does not block other traffic. Offline members get the message when they sync from their last read sequence, plus a throttled push notification.\n\nFor very large groups, switch to pull, where clients fetch new messages when they open the chat, and aggregate read receipts and typing indicators instead of sending them per member."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "10-interview-tips",
+      "q": "Walk through what happens end to end when Alice sends Bob a message while Bob is offline.",
+      "hints": [
+        "Cover client, gateway, router, storage and notification."
+      ],
+      "answer": "Alice's client sends the message with a client-generated ID over its WebSocket. The gateway forwards it to the chat service, which assigns a per-conversation sequence number, persists it to Cassandra and acknowledges Alice (one tick). The router looks up Bob's sessions, finds none, and sends a push notification through APNs or FCM.\n\nWhen Bob reconnects, his client syncs messages after his last acknowledged sequence; the server sends delivery receipts back to Alice (two ticks), and read receipts follow when Bob opens the chat."
+    }
+  ]
+}

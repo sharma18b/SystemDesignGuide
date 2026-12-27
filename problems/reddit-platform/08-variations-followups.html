@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Reddit Platform</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,111 +100,88 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Design Reddit - Variations and Follow-up Questions</h1>
+        <p>The base design: posts and comments in sharded PostgreSQL, votes as idempotent per-user records feeding a Kafka pipeline that batches score updates, precomputed Redis listings per subreddit and sort, cached comment trees, pull-based home feeds, and the CDN serving logged-out readers.</p>
 <h2 id="section-0">Common Variations</h2>
-<h3 id="section-1">1. Add Reddit Chat</h3>
-<p><strong>Requirements</strong>: Real-time messaging between users
-<strong>Changes</strong>: WebSocket service, message storage, presence system</p>
-<h3 id="section-2">2. Add Reddit Live</h3>
-<p><strong>Requirements</strong>: Live event threads with real-time updates
-<strong>Changes</strong>: WebSocket for live updates, higher write throughput</p>
-<h3 id="section-3">3. Add Reddit Awards</h3>
-<p><strong>Requirements</strong>: Give awards to posts/comments
-<strong>Changes</strong>: Award system, payment processing, award display</p>
-<h3 id="section-4">4. Add Reddit Video</h3>
-<p><strong>Requirements</strong>: Native video hosting
-<strong>Changes</strong>: Video transcoding, CDN, adaptive streaming</p>
+<h3 id="section-1">1. Add Chat</h3>
+<ul>
+<li>One-to-one and group chat plus subreddit chat channels.</li>
+<li>Persistent WebSocket connections through a connection gateway; messages stored in a write-optimized store partitioned by channel and time.</li>
+<li>Delivery: online members receive pushes; offline members get push notifications and read history on reconnect.</li>
+<li>Moderation hooks: the same AutoModerator-style rules and spam classifiers apply to channel messages, plus per-channel slow mode.</li>
+</ul>
+<h3 id="section-2">2. Add Live Threads (Reddit Live)</h3>
+<ul>
+<li>A live thread is an append-only stream of short updates by approved contributors.</li>
+<li>Readers get new updates over WebSockets or server-sent events; logged-out readers poll a CDN-cached JSON feed every few seconds.</li>
+<li>Very large audiences (sports finals, breaking news) are served by fanning out through a pub/sub tier, with the CDN absorbing anonymous polling.</li>
+</ul>
+<h3 id="section-3">3. Add Awards</h3>
+<ul>
+<li>Users buy coins (a payments flow outside the core platform) and spend them to give awards.</li>
+<li>Award grants are strongly consistent ledger transactions: debit the giver&#39;s balance, credit any recipient benefit, and record the award on the post.</li>
+<li>Award counts on posts are displayed from a cached aggregate updated asynchronously, like votes.</li>
+</ul>
+<h3 id="section-4">4. Add Native Video</h3>
+<ul>
+<li>Upload to object storage with resumable uploads; transcode into an HLS ladder; serve from the CDN.</li>
+<li>Autoplay in listings uses short, muted previews and the lowest rendition to save bandwidth.</li>
+<li>Video posts need extra moderation checks (fingerprinting for known illegal content, policy classifiers).</li>
+</ul>
 <h2 id="section-5">Follow-up Questions</h2>
 <h3 id="section-6">Q1: &quot;How does the Hot algorithm work?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python">Hot Score = log10(<span class="hljs-built_in">max</span>(|score|, <span class="hljs-number">1</span>)) × sign(score) + (age_seconds / <span class="hljs-number">45000</span>)
-
-Components:
-- score = upvotes - downvotes
-- log10: Diminishing returns <span class="hljs-keyword">for</span> votes
-- age_seconds: Time decay (older posts rank lower)
-- <span class="hljs-number">45000</span>: ~<span class="hljs-number">12.5</span> hours to decay one rank
-
-This balances popularity <span class="hljs-keyword">with</span> recency.</code></pre></div><h3 id="section-7">Q2: &quot;How do you handle vote manipulation?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<ul>
-<li>Rate limiting: Max 1000 votes per hour</li>
-<li>Vote fuzzing: Add random noise to counts</li>
-<li>Shadow banning: Hide manipulated votes</li>
-<li>ML detection: Identify bot patterns</li>
-<li>IP tracking: Detect multiple accounts</li>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">s     = ups − downs
+order = log10(max(|s|, 1))
+sign  = 1 if s &gt; 0, −1 if s &lt; 0, else 0
+hot   = sign × order + (created_epoch_seconds − 1134028003) / 45000</code></pre></div><ul>
+<li>The log means the first 10 net votes count as much as the next 90, so early votes matter most.</li>
+<li>Every 45,000 seconds (12.5 hours) of age is worth one order of magnitude of votes, so a post needs 10x the score to rank equally 12.5 hours later.</li>
+<li>The time term grows forever, so newer posts naturally outrank old ones without any periodic recomputation; only vote changes trigger updates.</li>
 </ul>
-<h3 id="section-8">Q3: &quot;How do you implement threaded comments?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-sql"><span class="hljs-comment">-- Nested set model</span>
-<span class="hljs-keyword">CREATE TABLE</span> comments (
-    comment_id <span class="hljs-type">BIGINT</span> <span class="hljs-keyword">PRIMARY KEY</span>,
-    post_id <span class="hljs-type">BIGINT</span>,
-    parent_comment_id <span class="hljs-type">BIGINT</span>,
-    depth <span class="hljs-type">INT</span>,
-    path <span class="hljs-type">VARCHAR</span>(<span class="hljs-number">255</span>),  <span class="hljs-comment">-- e.g., &quot;1.2.5&quot;</span>
-    content TEXT
-);
-
-<span class="hljs-comment">-- Query all children:</span>
-<span class="hljs-keyword">SELECT</span> <span class="hljs-operator">*</span> <span class="hljs-keyword">FROM</span> comments 
-<span class="hljs-keyword">WHERE</span> post_id <span class="hljs-operator">=</span> ? <span class="hljs-keyword">AND</span> path <span class="hljs-keyword">LIKE</span> <span class="hljs-string">&#x27;1.2.%&#x27;</span>
-<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> path;</code></pre></div><h3 id="section-9">Q4: &quot;How do you handle controversial posts?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Controversial Score <span class="hljs-operator">=</span> (upvotes <span class="hljs-operator">+</span> downvotes)<span class="hljs-operator">^</span>(<span class="hljs-built_in">min</span>(ups,downs)<span class="hljs-operator">/</span>(ups<span class="hljs-operator">+</span>downs))
-
-High score <span class="hljs-keyword">when</span>:
-<span class="hljs-operator">-</span> Many total votes
-<span class="hljs-operator">-</span> <span class="hljs-keyword">Similar</span> up<span class="hljs-operator">/</span>down ratio (<span class="hljs-number">50</span><span class="hljs-operator">/</span><span class="hljs-number">50</span> <span class="hljs-keyword">is</span> most controversial)
-
-Use <span class="hljs-keyword">case</span>: <span class="hljs-keyword">Show</span> posts <span class="hljs-keyword">with</span> heated debate</code></pre></div><h3 id="section-10">Q5: &quot;How do you implement AutoModerator?&quot;</h3>
-<p><strong>Answer</strong>:</p>
+<h3 id="section-7">Q2: &quot;How do you handle vote manipulation?&quot;</h3>
 <ul>
-<li>Rule engine: If-then rules defined by mods</li>
-<li>Triggers: Post/comment creation, user actions</li>
-<li>Actions: Remove, approve, report, ban</li>
-<li>Filters: Regex, keyword lists, karma thresholds</li>
-<li>Queue: Async processing via Kafka</li>
+<li><strong>Signals:</strong> many votes from new accounts, shared IPs or devices, accounts that always vote together, sudden vote bursts from outside the subreddit (brigading), voting patterns of bots.</li>
+<li><strong>Actions:</strong> suspicious votes are recorded but excluded from scores; repeated offenders&#39; votes are silently ignored; linked accounts are banned.</li>
+<li><strong>Vote fuzzing:</strong> displayed counts are slightly randomized so manipulators cannot easily test whether their votes counted.</li>
 </ul>
-<h3 id="section-11">Q6: &quot;How do you handle subreddit bans?&quot;</h3>
-<p><strong>Answer</strong>:</p>
+<h3 id="section-8">Q3: &quot;How are threaded comments stored and loaded?&quot;</h3>
+<p>Materialized paths in PostgreSQL, sharded by <code>post_id</code>. The service builds the tree for each (post, sort), caches the top ~200 comments with depth limits, and serves &quot;load more&quot; for collapsed branches by fetching subtrees with a path prefix scan. New comments are inserted into the cached tree incrementally.</p>
+<h3 id="section-9">Q4: &quot;How do you rank comments?&quot;</h3>
+<p>&quot;Best&quot; uses the lower bound of the Wilson score interval on the upvote ratio. It answers &quot;given these votes, what is the lowest plausible true upvote ratio?&quot;, so a comment with 10 up / 1 down ranks above one with 40 up / 20 down, and a new comment with 1 up is not placed above established ones.</p>
+<h3 id="section-10">Q5: &quot;How does AutoModerator work?&quot;</h3>
 <ul>
-<li>Store: banned_users table per subreddit</li>
-<li>Check: Before allowing post/comment</li>
-<li>Cache: Cache ban list in Redis</li>
-<li>Propagate: Remove existing content</li>
-<li>Appeal: Mod mail system for appeals</li>
+<li>Moderators write rules in YAML: conditions (keywords, domains, account age, karma, flair, regex on titles) and actions (remove, filter to mod queue, flair, comment, report).</li>
+<li>Rules are compiled per subreddit and cached; evaluated synchronously at submission (adds a few milliseconds) so obvious violations never appear.</li>
+<li>Heavier checks (ML spam classifiers, image hashing) run asynchronously and can remove content seconds after posting.</li>
 </ul>
-<h3 id="section-12">Q7: &quot;How do you implement karma?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Post Karma = Sum of (upvotes - downvotes) on use<span class="hljs-string">r&#x27;s posts
-Comment Karma = Sum of (upvotes - downvotes) on user&#x27;</span>s comments
-
-Calculation:
-- Async aggregation job (hourly)
-- Cache <span class="hljs-keyword">in</span> Redis
-- Display on user profile</code></pre></div><h3 id="section-13">Q8: &quot;How do you prevent spam?&quot;</h3>
-<p><strong>Answer</strong>:</p>
-<ul>
-<li>Rate limiting: 10 posts per hour</li>
-<li>Karma threshold: Min karma to post</li>
-<li>Account age: Min 7 days old</li>
-<li>ML detection: Spam classifier</li>
-<li>Shadow banning: Hide spam posts</li>
-<li>Community reports: User reporting</li>
-</ul>
+<h3 id="section-11">Q6: &quot;How do subreddit bans work?&quot;</h3>
+<p>Bans are stored per (subreddit, user) with an optional expiry and checked on every post, comment and vote in that subreddit, using a cached ban set per subreddit. Banned users can still read public content. Ban evasion with alternate accounts is detected using device and account-linking signals.</p>
+<h3 id="section-12">Q7: &quot;How is karma computed?&quot;</h3>
+<p>Karma is derived from the same vote stream: consumers add each applied vote delta to the author&#39;s post or comment karma, asynchronously and with the same manipulation filtering. It is not an exact sum of all votes (votes on deleted or very old content and filtered votes may not count), which is acceptable because karma is a reputation signal, not a balance.</p>
+<h3 id="section-13">Q8: &quot;How do you prevent spam?&quot;</h3>
+<p>Rate limits that scale with account age and karma, AutoModerator rules per subreddit, domain reputation for link posts, site-wide classifiers on the post stream, shadow-removal for confirmed spammers (their content is hidden from others without notification), and user reports feeding mod queues.</p>
 <h2 id="section-14">Edge Cases</h2>
-<h3 id="section-15">1. Deeply Nested Comments (&gt;10 levels)</h3>
-<p><strong>Solution</strong>: Limit depth to 10, show &quot;continue thread&quot; link</p>
-<h3 id="section-16">2. Viral Post with 100K Comments</h3>
-<p><strong>Solution</strong>: Pagination, lazy loading, cache comment trees</p>
-<h3 id="section-17">3. Vote Brigading</h3>
-<p><strong>Solution</strong>: Rate limiting, vote fuzzing, shadow banning</p>
-<h3 id="section-18">4. Subreddit with 50M Subscribers</h3>
-<p><strong>Solution</strong>: Sharding, caching, separate infrastructure</p>
-<h3 id="section-19">5. User Deletes Highly Upvoted Post</h3>
-<p><strong>Solution</strong>: Soft delete, show [deleted], keep in rankings temporarily</p>
-<p>This guide covers common variations and follow-up questions for Reddit design.</p>
+<h3 id="section-15">1. Deeply nested comments (more than 10 levels)</h3>
+<p>Responses cap depth (for example, 10) and show a &quot;continue this thread&quot; link, which loads the subtree rooted at that comment as a new tree. Materialized paths make this a prefix scan.</p>
+<h3 id="section-16">2. Viral post with 100K comments</h3>
+<p>The tree is never sent in full. The cached top of the tree (first ~200 comments by the chosen sort) is served to everyone; branches load on demand. Comment ingestion for the thread is rate-limited if needed, and the comment shard gets extra read replicas. Sorting by &quot;new&quot; uses a separate recent-comments list rather than rebuilding the tree.</p>
+<h3 id="section-17">3. Vote brigading from another community</h3>
+<p>Detect a spike of votes from users arriving via a link from another subreddit, discount those votes, and alert moderators. Cross-community links can be shown in &quot;no participation&quot; mode that discourages voting.</p>
+<h3 id="section-18">4. A subreddit with 50M subscribers</h3>
+<p>Nothing special on writes: posts are not fanned out. Its listings are read very heavily, so the sorted sets and hot posts are replicated across cache nodes, and its logged-out pages are cached at the CDN.</p>
+<h3 id="section-19">5. A user deletes a highly upvoted post</h3>
+<p>The post&#39;s body and author are cleared immediately and the post is removed from listings; the score record stays for consistency of karma history. Comments remain visible under a &quot;[deleted]&quot; header. CDN copies of the thread are purged.</p>
+<h3 id="section-20">6. A moderator removes a post that is already on r/popular</h3>
+<p>The removal invalidates the post object cache, removes it from every listing that contains it (via the removal event), and purges the CDN thread URL. Logged-in users see it disappear on the next load; cached anonymous pages within the CDN TTL.</p>
+<h2 id="section-21">Interview Talking Points</h2>
+<ul>
+<li>Hot = log of net votes + linear time term; only votes trigger updates.</li>
+<li>Fight manipulation with signals, silent vote exclusion and fuzzed counts.</li>
+<li>Comments use materialized paths, cached trees and on-demand branches; Wilson score for &quot;Best&quot;.</li>
+<li>AutoModerator runs synchronously at submission; ML classifiers run asynchronously.</li>
+<li>Huge subreddits are a read problem (cache replication, CDN), not a write problem, because feeds are pulled.</li>
+</ul>
+
+
 
       </article>
 
@@ -204,29 +196,45 @@ Calculation:
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Common Variations</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Add Reddit Chat</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. Add Reddit Live</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Add Reddit Awards</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Add Reddit Video</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. Add Chat</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Add Live Threads (Reddit Live)</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. Add Awards</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Add Native Video</a>
 <a href="#section-5" class="toc-link ">Follow-up Questions</a>
 <a href="#section-6" class="toc-link toc-link--sub">Q1: &quot;How does the Hot algorithm work?&quot;</a>
 <a href="#section-7" class="toc-link toc-link--sub">Q2: &quot;How do you handle vote manipulation?&quot;</a>
-<a href="#section-8" class="toc-link toc-link--sub">Q3: &quot;How do you implement threaded comments?&quot;</a>
-<a href="#section-9" class="toc-link toc-link--sub">Q4: &quot;How do you handle controversial posts?&quot;</a>
-<a href="#section-10" class="toc-link toc-link--sub">Q5: &quot;How do you implement AutoModerator?&quot;</a>
-<a href="#section-11" class="toc-link toc-link--sub">Q6: &quot;How do you handle subreddit bans?&quot;</a>
-<a href="#section-12" class="toc-link toc-link--sub">Q7: &quot;How do you implement karma?&quot;</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q3: &quot;How are threaded comments stored and loaded?&quot;</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q4: &quot;How do you rank comments?&quot;</a>
+<a href="#section-10" class="toc-link toc-link--sub">Q5: &quot;How does AutoModerator work?&quot;</a>
+<a href="#section-11" class="toc-link toc-link--sub">Q6: &quot;How do subreddit bans work?&quot;</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q7: &quot;How is karma computed?&quot;</a>
 <a href="#section-13" class="toc-link toc-link--sub">Q8: &quot;How do you prevent spam?&quot;</a>
 <a href="#section-14" class="toc-link ">Edge Cases</a>
-<a href="#section-15" class="toc-link toc-link--sub">1. Deeply Nested Comments (&gt;10 levels)</a>
-<a href="#section-16" class="toc-link toc-link--sub">2. Viral Post with 100K Comments</a>
-<a href="#section-17" class="toc-link toc-link--sub">3. Vote Brigading</a>
-<a href="#section-18" class="toc-link toc-link--sub">4. Subreddit with 50M Subscribers</a>
-<a href="#section-19" class="toc-link toc-link--sub">5. User Deletes Highly Upvoted Post</a>
+<a href="#section-15" class="toc-link toc-link--sub">1. Deeply nested comments (more than 10 levels)</a>
+<a href="#section-16" class="toc-link toc-link--sub">2. Viral post with 100K comments</a>
+<a href="#section-17" class="toc-link toc-link--sub">3. Vote brigading from another community</a>
+<a href="#section-18" class="toc-link toc-link--sub">4. A subreddit with 50M subscribers</a>
+<a href="#section-19" class="toc-link toc-link--sub">5. A user deletes a highly upvoted post</a>
+<a href="#section-20" class="toc-link toc-link--sub">6. A moderator removes a post that is already on r/popular</a>
+<a href="#section-21" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

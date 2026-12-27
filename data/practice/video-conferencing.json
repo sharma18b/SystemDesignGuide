@@ -1,0 +1,166 @@
+{
+ "slug": "video-conferencing",
+ "title": "Design Video Conferencing (Zoom)",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why do most large video-conferencing systems use an SFU (Selective Forwarding Unit)?",
+   "options": [
+    "SFUs decode and mix all streams into one",
+    "Each participant uploads once and the SFU forwards selected streams without transcoding, which scales far better than mesh P2P and is cheaper than an MCU",
+    "SFUs avoid encryption",
+    "SFUs only support audio"
+   ],
+   "answer": 1,
+   "explain": "Mesh P2P needs N−1 uploads per participant; an MCU mixes video (CPU-heavy). An SFU just routes packets and can pick simulcast layers per receiver."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "In a 6-person mesh (P2P) call, each participant sends 1.5 Mbps to each other participant. What upload bandwidth does each participant need?",
+   "answer": 7.5,
+   "tolerance": 0.1,
+   "unit": "Mbps",
+   "explain": "Each sends to 5 peers: 5 × 1.5 = 7.5 Mbps upload. With an SFU, each uploads once (1.5 Mbps, or a few simulcast layers)."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What is simulcast?",
+   "options": [
+    "Recording to multiple clouds",
+    "The sender encodes several resolutions or bitrates at once, and the SFU forwards the appropriate layer to each receiver based on their bandwidth and layout",
+    "Broadcasting to TV",
+    "Sending audio twice"
+   ],
+   "answer": 1,
+   "explain": "Simulcast (or SVC) lets the SFU adapt per receiver without transcoding, for example sending a thumbnail layer for gallery tiles and high resolution for the active speaker."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What does the signaling service do in WebRTC?",
+   "options": [
+    "Carries the media packets",
+    "Exchanges session descriptions (SDP) and ICE candidates so peers or SFUs can establish the media connection",
+    "Encodes video",
+    "Stores recordings"
+   ],
+   "answer": 1,
+   "explain": "Signaling (often over WebSocket) negotiates codecs and network paths; media then flows over SRTP/UDP to the SFU."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "Why are TURN servers needed?",
+   "options": [
+    "To transcode video",
+    "To relay media when NAT or firewalls block direct UDP paths, which affects a meaningful share of corporate users",
+    "To store chat",
+    "To speed up DNS"
+   ],
+   "answer": 1,
+   "explain": "STUN discovers public addresses; when direct paths fail, TURN relays traffic (often over TCP/TLS 443) at bandwidth cost."
+  },
+  {
+   "id": "q6",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "How do you scale a meeting with 1,000 participants? Select all that apply.",
+   "options": [
+    "Cascade SFUs across servers or regions, with each SFU forwarding streams to the others",
+    "Forward video only for active speakers and visible tiles",
+    "Send every participant's HD stream to everyone",
+    "Use audio-level detection to choose active speakers"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Large meetings rely on cascading and on selective forwarding of only what each client displays. Sending everything to everyone does not scale."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why does real-time media use UDP rather than TCP?",
+   "options": [
+    "UDP is encrypted",
+    "Retransmitting late packets is useless for live media; UDP avoids head-of-line blocking, and codecs conceal small losses",
+    "TCP cannot carry video",
+    "Browsers forbid TCP"
+   ],
+   "answer": 1,
+   "explain": "Latency matters more than perfect delivery. RTP over UDP with FEC, NACK and jitter buffers handles loss gracefully."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Where should live meeting state (participants, mute state, active SFU) live?",
+   "options": [
+    "A data warehouse",
+    "An in-memory store such as Redis with TTLs, with durable records (meetings, recordings) in PostgreSQL",
+    "Only on clients",
+    "Object storage"
+   ],
+   "answer": 1,
+   "explain": "Live state is short-lived and changes rapidly; durable business data belongs in a relational store."
+  },
+  {
+   "id": "q9",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which controls protect meetings? Select all that apply.",
+   "options": [
+    "Waiting rooms and meeting passcodes",
+    "DTLS-SRTP encryption of media in transit",
+    "Predictable sequential meeting IDs with no passcode",
+    "Host controls to remove or mute participants"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "Unauthorized joining (\"zoombombing\") is countered by unguessable IDs, passcodes, waiting rooms and host controls; media is encrypted with DTLS-SRTP, optionally end to end."
+  },
+  {
+   "id": "q10",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "An SFU forwards 2 Mbps to each of 20 participants in a meeting. If one server can forward 10 Gbps, how many such meetings fit on one server (ignoring overhead)?",
+   "answer": 250,
+   "tolerance": 0.15,
+   "unit": "meetings",
+   "explain": "Per meeting: 20 × 2 Mbps = 40 Mbps of egress. 10,000 Mbps / 40 ≈ 250 meetings. In practice, plan for ~50–60% utilization."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "How would you design cloud recording without hurting live call quality?",
+   "hints": [
+    "Who receives the streams for recording?"
+   ],
+   "answer": "Add a recording bot that joins the meeting as a hidden participant on the SFU and receives the needed streams, such as the active speaker and screen share, so senders upload nothing extra. The bot writes the raw RTP or media to local disk or object storage. A separate asynchronous pipeline composites the layout, transcodes to MP4/HLS and generates transcripts, then notifies the host.\n\nThis isolates CPU-heavy compositing from the real-time path, so recording failures never affect the live call."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "What are the key latency budgets in a video call and how does your design meet them?",
+   "hints": [
+    "Mouth-to-ear target is around 150–300 ms."
+   ],
+   "answer": "Aim for under ~150 ms one way (and under ~300 ms as an upper bound). Spend it as follows: capture and encode (~20–40 ms), network to the nearest SFU (~20–50 ms using geo-routing to regional SFUs), SFU forwarding (~1–5 ms, with no transcoding), network to the receiver, jitter buffer (~20–60 ms, adaptive) and decode or render.\n\nThe design meets the budget with regional SFUs close to users, UDP transport, simulcast so senders never re-encode per receiver, and congestion control (GCC) that lowers bitrate before latency builds up."
+  }
+ ]
+}

@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Cache</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Variations & Follow-ups</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 8 of 10</span>
         </div>
       </header>
@@ -85,147 +100,118 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Cache - Variations and Follow-up Questions</h1>
+        <p>The base design: a read-through HTTP cache cluster of ~100 nodes (RAM + SSD tiers), consistent hashing so each object lives on one node, ~1.16M requests/s (3.5M/s peak), a 90%+ hit rate, tag-based purges and stale serving to protect the origin.</p>
 <h2 id="section-0">Common Variations</h2>
-<h3 id="section-1">1. CDN (Content Delivery Network)</h3>
-<p><strong>Key Differences:</strong></p>
-<ul>
-<li>Global edge locations (100+ POPs)</li>
-<li>GeoDNS routing to nearest edge</li>
-<li>Origin shield for protection</li>
-<li>DDoS mitigation</li>
-<li>SSL/TLS termination at edge</li>
-</ul>
-<p><strong>Additional Features:</strong></p>
-<ul>
-<li>Image optimization</li>
-<li>Video streaming</li>
-<li>Real-time purging</li>
-<li>Analytics and reporting</li>
-<li>WAF (Web Application Firewall)</li>
-</ul>
+<h3 id="section-1">1. A Global CDN</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Regional web cache</th>
+<th>CDN</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Footprint</td>
+<td>A few regions</td>
+<td>200-300 PoPs worldwide</td>
+</tr>
+<tr>
+<td>Routing</td>
+<td>Load balancer + consistent hashing</td>
+<td>Anycast/GeoDNS to the nearest PoP, then hashing inside the PoP</td>
+</tr>
+<tr>
+<td>Hierarchy</td>
+<td>Cache → origin</td>
+<td>Edge → regional shield → origin</td>
+</tr>
+<tr>
+<td>Extra concerns</td>
+<td>—</td>
+<td>DDoS absorption, TLS for millions of customer domains, multi-tenant isolation</td>
+</tr>
+</tbody></table>
+<p>The same node design works; the additions are global routing, a shield tier and a much larger control plane for purges and configuration.</p>
 <h3 id="section-2">2. API Gateway Cache</h3>
-<p><strong>Key Differences:</strong></p>
 <ul>
-<li>Cache API responses (JSON/XML)</li>
-<li>Shorter TTLs (seconds to minutes)</li>
-<li>Cache key includes auth tokens</li>
-<li>Rate limiting integration</li>
-<li>Request/response transformation</li>
-</ul>
-<p><strong>Challenges:</strong></p>
-<ul>
-<li>Personalized responses</li>
-<li>Authentication handling</li>
-<li>Cache invalidation on data changes</li>
-<li>Versioning support</li>
+<li>Caches JSON responses for seconds to minutes.</li>
+<li><strong>Cache keys must include anything that changes the response</strong>: path, selected query parameters, <code>Accept-Language</code>, and the tenant or API version; for user-specific responses, either do not cache or include a user ID (which usually makes the hit rate too low to be worthwhile).</li>
+<li>Better pattern: split responses into a shared, cacheable part (product details) and a personalized part (price for this user, cart) fetched separately.</li>
 </ul>
 <h3 id="section-3">3. Browser Cache</h3>
-<p><strong>Key Differences:</strong></p>
 <ul>
-<li>Client-side caching</li>
-<li>Limited storage (50-100MB)</li>
-<li>Cache-Control headers</li>
-<li>Service Workers for offline</li>
-<li>IndexedDB for structured data</li>
-</ul>
-<p><strong>Considerations:</strong></p>
-<ul>
-<li>Privacy (no sensitive data)</li>
-<li>Storage limits</li>
-<li>Cache eviction by browser</li>
-<li>HTTPS requirement for Service Workers</li>
+<li>The cache closest to the user, controlled entirely by response headers.</li>
+<li>Long <code>max-age</code> plus versioned URLs for static assets (<code>Cache-Control: public, max-age=31536000, immutable</code>).</li>
+<li>Short or no caching for HTML, so users pick up new asset versions.</li>
+<li>Service workers can implement offline caching strategies (cache-first for assets, network-first for pages).</li>
 </ul>
 <h3 id="section-4">4. Database Query Cache</h3>
-<p><strong>Key Differences:</strong></p>
 <ul>
-<li>Cache query results</li>
-<li>Invalidate on data changes</li>
-<li>Cache key = query + parameters</li>
-<li>Shorter TTLs (seconds)</li>
-<li>Integration with ORM</li>
+<li>Cache-aside in Redis or Memcached: <code>get(key) → miss → query DB → set(key, result, ttl)</code>.</li>
+<li>Keys derived from the query and parameters; invalidation on writes to the underlying tables (often by tagging cache entries with the entity IDs they depend on).</li>
+<li>Risks: stale reads right after writes, and thundering herds on popular keys; the same mitigations apply (leases, coalescing, jittered TTLs).</li>
 </ul>
-<p><strong>Challenges:</strong></p>
+<h3 id="section-5">5. Forward (Corporate) Proxy Cache</h3>
+<p>Caches content for many users inside one network. Mostly obsolete for HTTPS traffic unless the proxy decrypts TLS (with managed certificates on devices); still used for software updates and large shared downloads.</p>
+<h2 id="section-6">Follow-up Questions</h2>
+<h3 id="section-7">Q: &quot;How do you prevent a cache stampede?&quot;</h3>
 <ul>
-<li>Complex invalidation logic</li>
-<li>Join query caching</li>
-<li>Transaction handling</li>
-<li>Consistency guarantees</li>
+<li><strong>Request coalescing:</strong> only one request per key goes to the origin; others wait for its result.</li>
+<li><strong>Serve stale while revalidating:</strong> expired content is returned immediately and refreshed in the background.</li>
+<li><strong>Probabilistic early refresh:</strong> popular keys are refreshed slightly before expiry.</li>
+<li><strong>TTL jitter:</strong> randomize expiry so related objects do not expire together.</li>
+<li><strong>Origin concurrency limits:</strong> beyond a threshold, serve stale or queue rather than forward.</li>
 </ul>
-<h2 id="section-5">Interview Follow-up Questions</h2>
-<h3 id="section-6">Q: How do you handle cache stampede?</h3>
-<p><strong>Answer:</strong></p>
-<ol>
-<li>Request coalescing (single origin fetch)</li>
-<li>Stale-while-revalidate (serve stale, refresh async)</li>
-<li>Probabilistic early expiration</li>
-<li>Cache locking mechanism</li>
-</ol>
-<h3 id="section-7">Q: How do you invalidate cache across multiple nodes?</h3>
-<p><strong>Answer:</strong></p>
-<ol>
-<li>Pub/sub for invalidation events</li>
-<li>Broadcast to all nodes</li>
-<li>Eventual consistency (&lt;1s)</li>
-<li>Retry failed invalidations</li>
-<li>Audit log for tracking</li>
-</ol>
-<h3 id="section-8">Q: How do you handle personalized content?</h3>
-<p><strong>Answer:</strong></p>
-<ol>
-<li>Include user ID in cache key</li>
-<li>Cache common parts, personalize on edge</li>
-<li>ESI (Edge Side Includes) for fragments</li>
-<li>Vary header for different versions</li>
-<li>Short TTL for personalized content</li>
-</ol>
-<h3 id="section-9">Q: What happens when origin is down?</h3>
-<p><strong>Answer:</strong></p>
-<ol>
-<li>Serve stale content (stale-if-error)</li>
-<li>Extended TTL during outage</li>
-<li>Circuit breaker to stop origin requests</li>
-<li>Fallback to backup origin</li>
-<li>Error page if no stale content</li>
-</ol>
-<h3 id="section-10">Q: How do you measure cache effectiveness?</h3>
-<p><strong>Answer:</strong></p>
-<ol>
-<li>Hit rate (hits / total requests)</li>
-<li>Byte hit rate (bytes served from cache)</li>
-<li>Origin offload percentage</li>
-<li>Latency improvement</li>
-<li>Cost savings</li>
-</ol>
-<h3 id="section-11">Q: How do you handle cache poisoning?</h3>
-<p><strong>Answer:</strong></p>
-<ol>
-<li>Validate origin responses</li>
-<li>Sanitize cache keys</li>
-<li>Limit cache key length</li>
-<li>Ignore suspicious headers</li>
-<li>Rate limit cache writes</li>
-<li>Monitor for anomalies</li>
-</ol>
-<h3 id="section-12">Q: How do you optimize for mobile clients?</h3>
-<p><strong>Answer:</strong></p>
-<ol>
-<li>Adaptive compression (lower quality)</li>
-<li>Image resizing and optimization</li>
-<li>Smaller cache entries</li>
-<li>Longer TTLs (limited bandwidth)</li>
-<li>Service Workers for offline</li>
-</ol>
-<h3 id="section-13">Q: How do you handle large files (videos)?</h3>
-<p><strong>Answer:</strong></p>
-<ol>
-<li>Range request support</li>
-<li>Chunked transfer encoding</li>
-<li>Progressive caching</li>
-<li>Separate storage tier</li>
-<li>Streaming optimization</li>
-</ol>
-<p>This guide covers common variations and helps prepare for deep-dive questions in interviews.</p>
+<h3 id="section-8">Q: &quot;How do you invalidate across 100 nodes quickly?&quot;</h3>
+<p>The control plane writes each purge to a durable log and broadcasts it to all nodes over persistent connections. Each node invalidates matching keys in its in-memory index (tags map to keys through a reverse index), acknowledges, and the purge completes when all nodes have acknowledged. Nodes that were offline replay purges from their last acknowledged position before serving traffic. Typical completion: 1-5 seconds.</p>
+<h3 id="section-9">Q: &quot;How do you handle personalized content?&quot;</h3>
+<ul>
+<li>Do not cache responses that depend on cookies or authorization, unless the key includes the user (rarely worthwhile).</li>
+<li><strong>Edge-side includes / fragment caching:</strong> cache the page shell and fill personalized fragments separately.</li>
+<li>Move personalization to the client: cache the shared page, then fetch a small personalized JSON.</li>
+<li>Use <code>Vary</code> sparingly and normalize the varied headers.</li>
+</ul>
+<h3 id="section-10">Q: &quot;What happens when the origin is down?&quot;</h3>
+<p>Cached and stale content keeps being served under <code>stale-if-error</code>. Requests for uncached objects fail after the timeout, but coalescing ensures only one request per key waits on the origin. When the origin returns, background revalidation refreshes content gradually rather than all at once.</p>
+<h3 id="section-11">Q: &quot;How do you measure effectiveness?&quot;</h3>
+<ul>
+<li><strong>Request hit ratio</strong> (share of requests served from cache) and <strong>byte hit ratio</strong> (share of bytes), reported separately.</li>
+<li><strong>Origin offload:</strong> requests and bandwidth the origin no longer sees.</li>
+<li><strong>Latency</strong> for hits and misses, and the miss penalty.</li>
+<li><strong>Top miss URLs:</strong> usually reveal cache-key problems (tracking parameters, cookies) that are easy to fix.</li>
+</ul>
+<h3 id="section-12">Q: &quot;How do you protect against cache poisoning?&quot;</h3>
+<p>Cache poisoning happens when an attacker makes the cache store a malicious response that other users then receive, usually via an unkeyed input (a header such as <code>X-Forwarded-Host</code> that changes the response but is not in the cache key).</p>
+<ul>
+<li>Include every input that influences the response in the key, or strip it before forwarding.</li>
+<li>Normalize <code>Host</code> and reject unexpected hosts.</li>
+<li>Do not cache error responses for long, and never cache responses that set cookies.</li>
+</ul>
+<h3 id="section-13">Q: &quot;How do you optimize for mobile clients?&quot;</h3>
+<p>Serve smaller images (device-aware resizing, WebP/AVIF), enable HTTP/2 or HTTP/3 to reduce connection setup on lossy networks, compress text aggressively, and keep cache keys limited to a few device classes rather than raw <code>User-Agent</code> strings.</p>
+<h3 id="section-14">Q: &quot;How do you handle very large files and video?&quot;</h3>
+<p>Store large objects in fixed-size chunks (for example, 1-2 MB), cache chunks independently and serve range requests from them. Keep large objects in a separate SSD-backed pool so they cannot evict many small hot objects from RAM. For video, prefetch the next segment when one is requested.</p>
+<h2 id="section-15">Edge Cases</h2>
+<h3 id="section-16">1. A purge arrives while the object is being fetched</h3>
+<p>The in-flight fetch could store the pre-purge version after the purge completes. Purges carry a timestamp or version; the node discards any fetch that started before the purge for that key.</p>
+<h3 id="section-17">2. The same URL returns different content per region or language</h3>
+<p>Add the deciding factor to the cache key (normalized country or language), or use separate URLs per locale, which is simpler to cache and debug.</p>
+<h3 id="section-18">3. A popular object is evicted at peak</h3>
+<p>Eviction policies with frequency awareness avoid this; if it happens, coalescing turns the refill into a single origin request.</p>
+<h3 id="section-19">4. A node returns corrupted content from SSD</h3>
+<p>Store checksums with objects and verify on read; on mismatch, delete and refetch.</p>
+<h2 id="section-20">Interview Talking Points</h2>
+<ul>
+<li>Map variations to the base: CDN adds global routing and a shield; API caches need careful keys; query caches use cache-aside.</li>
+<li>Stampede prevention = coalescing + stale-while-revalidate + jitter + origin limits.</li>
+<li>Purge by broadcasting through a durable log with acknowledgements and replay.</li>
+<li>Avoid caching personalized responses; split shared and personal parts.</li>
+<li>Prevent cache poisoning by keying or stripping every input that affects the response.</li>
+<li>Chunk large files and isolate them from the hot RAM tier.</li>
+</ul>
+
+
 
       </article>
 
@@ -240,23 +226,44 @@
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Common Variations</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. CDN (Content Delivery Network)</a>
+<a href="#section-1" class="toc-link toc-link--sub">1. A Global CDN</a>
 <a href="#section-2" class="toc-link toc-link--sub">2. API Gateway Cache</a>
 <a href="#section-3" class="toc-link toc-link--sub">3. Browser Cache</a>
 <a href="#section-4" class="toc-link toc-link--sub">4. Database Query Cache</a>
-<a href="#section-5" class="toc-link ">Interview Follow-up Questions</a>
-<a href="#section-6" class="toc-link toc-link--sub">Q: How do you handle cache stampede?</a>
-<a href="#section-7" class="toc-link toc-link--sub">Q: How do you invalidate cache across multiple nodes?</a>
-<a href="#section-8" class="toc-link toc-link--sub">Q: How do you handle personalized content?</a>
-<a href="#section-9" class="toc-link toc-link--sub">Q: What happens when origin is down?</a>
-<a href="#section-10" class="toc-link toc-link--sub">Q: How do you measure cache effectiveness?</a>
-<a href="#section-11" class="toc-link toc-link--sub">Q: How do you handle cache poisoning?</a>
-<a href="#section-12" class="toc-link toc-link--sub">Q: How do you optimize for mobile clients?</a>
-<a href="#section-13" class="toc-link toc-link--sub">Q: How do you handle large files (videos)?</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Forward (Corporate) Proxy Cache</a>
+<a href="#section-6" class="toc-link ">Follow-up Questions</a>
+<a href="#section-7" class="toc-link toc-link--sub">Q: &quot;How do you prevent a cache stampede?&quot;</a>
+<a href="#section-8" class="toc-link toc-link--sub">Q: &quot;How do you invalidate across 100 nodes quickly?&quot;</a>
+<a href="#section-9" class="toc-link toc-link--sub">Q: &quot;How do you handle personalized content?&quot;</a>
+<a href="#section-10" class="toc-link toc-link--sub">Q: &quot;What happens when the origin is down?&quot;</a>
+<a href="#section-11" class="toc-link toc-link--sub">Q: &quot;How do you measure effectiveness?&quot;</a>
+<a href="#section-12" class="toc-link toc-link--sub">Q: &quot;How do you protect against cache poisoning?&quot;</a>
+<a href="#section-13" class="toc-link toc-link--sub">Q: &quot;How do you optimize for mobile clients?&quot;</a>
+<a href="#section-14" class="toc-link toc-link--sub">Q: &quot;How do you handle very large files and video?&quot;</a>
+<a href="#section-15" class="toc-link ">Edge Cases</a>
+<a href="#section-16" class="toc-link toc-link--sub">1. A purge arrives while the object is being fetched</a>
+<a href="#section-17" class="toc-link toc-link--sub">2. The same URL returns different content per region or language</a>
+<a href="#section-18" class="toc-link toc-link--sub">3. A popular object is evicted at peak</a>
+<a href="#section-19" class="toc-link toc-link--sub">4. A node returns corrupted content from SSD</a>
+<a href="#section-20" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

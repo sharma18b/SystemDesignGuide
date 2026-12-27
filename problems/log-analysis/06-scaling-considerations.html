@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Log Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,89 +100,211 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Log Analysis System - Scaling Considerations</h1>
-<h2 id="section-0">Horizontal Scaling</h2>
-<h3 id="section-1">Ingestion Scaling</h3>
+        <h2 id="section-0">The Scaling Problem in One Sentence</h2>
+<p>Write volume grows linearly with fleet size, while search value is concentrated in a tiny, recent slice of data. Scaling a log platform is mostly about <strong>making writes cheap, keeping the cluster small enough to stay stable, and spending query resources only where users look</strong>.</p>
+<h2 id="section-1">Ingestion Scaling</h2>
+<h3 id="section-2">Agents</h3>
 <ul>
-<li>Multiple Kafka partitions (1000+)</li>
-<li>Logstash pipeline workers</li>
-<li>Auto-scaling based on lag</li>
-<li>Load balancing</li>
+<li>Batch at the agent (for example 1 second or 1 MB) and compress with zstd or gzip. That cuts request count by about 1000x and bandwidth by about 5x compared with sending each line.</li>
+<li>Limit the agent&#39;s CPU and memory with cgroup limits, so a log storm in one application cannot starve the host.</li>
+<li>Sample or drop at the source: DEBUG logs in production, health-check access logs, and duplicate lines in tight loops (<code>&quot;Retrying...&quot;</code> repeated thousands of times per second). Agent-side deduplication can emit <code>&quot;message repeated 4,812 times&quot;</code> instead.</li>
 </ul>
-<h3 id="section-2">Storage Scaling</h3>
+<h3 id="section-3">Gateway and Kafka</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Ingress</span>:          ~<span class="hljs-number">0.6</span> GB/s compressed average, <span class="hljs-number">1.5</span> GB/s peak
+<span class="hljs-variable">Partitions</span>:       logs-raw <span class="hljs-number">1</span>,<span class="hljs-number">200</span>, logs-parsed <span class="hljs-number">1</span>,<span class="hljs-number">200</span>
+Per <span class="hljs-variable">partition</span>:    ~<span class="hljs-number">1</span> MB/s average
+Consumer <span class="hljs-variable">groups</span>:  indexers, archiver, stream-alerting, live-tail</code></pre></div><ul>
+<li>Partition key <code>tenant + service</code> keeps a service&#39;s logs ordered within a partition and lets large tenants spread across many partitions. Very large services add a random salt suffix so they do not overload one partition.</li>
+<li>Kafka is sized for <strong>72 hours of retention at peak</strong>, which covers a full weekend outage of the indexing tier plus replay.</li>
+<li>Autoscaling is driven by <strong>consumer lag in seconds</strong>, not by CPU. Lag is the metric that directly measures time-to-searchable.</li>
+</ul>
+<h2 id="section-4">Indexing Scaling</h2>
+<h3 id="section-5">Bulk Indexing</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Recommended</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Bulk request size</td>
+<td>5–15 MB</td>
+<td>Smaller wastes overhead; larger causes memory pressure</td>
+</tr>
+<tr>
+<td>Concurrent bulk requests per node</td>
+<td>≈ number of write threads</td>
+<td>Avoids rejected writes (<code>429 es_rejected_execution_exception</code>)</td>
+</tr>
+<tr>
+<td><code>refresh_interval</code></td>
+<td>5–30 s</td>
+<td>Each refresh creates a segment; 1 s refresh greatly increases merge cost</td>
+</tr>
+<tr>
+<td>Replicas on hot tier</td>
+<td>1</td>
+<td>Plus Kafka replay as the second line of durability</td>
+</tr>
+<tr>
+<td>Translog durability</td>
+<td><code>async</code> with 5 s sync</td>
+<td>Acceptable because Kafka can replay the window</td>
+</tr>
+<tr>
+<td>Document IDs</td>
+<td>Auto-generated</td>
+<td>Custom IDs force a lookup per write to check for an existing document</td>
+</tr>
+</tbody></table>
+<p>For deduplication, idempotent writes can use a deterministic ID (hash of source, offset and timestamp), at the cost of about 10–20% indexing throughput. Many platforms accept rare duplicates instead and rely on agent offsets plus Kafka idempotent producers.</p>
+<h3 id="section-6">Shards and Cluster Size</h3>
+<p>Shard count, not data volume, is usually what makes a log cluster unstable:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Bad</span>:  <span class="hljs-number">10</span>,<span class="hljs-number">000</span> tenants × daily index × <span class="hljs-number">5</span> shards × <span class="hljs-number">90</span> days = <span class="hljs-number">4.5</span>M shards
+<span class="hljs-variable">Good</span>: tenants grouped into ~<span class="hljs-number">200</span> shared data streams + dedicated streams
+      <span class="hljs-keyword">for</span> the top <span class="hljs-number">50</span> tenants, rollover at <span class="hljs-number">50</span> GB/shard   → ~<span class="hljs-number">60</span>K shards</code></pre></div><ul>
+<li><strong>Group small tenants</strong> into shared indexes with a <code>tenant</code> field and filtered aliases. Give large tenants dedicated data streams.</li>
+<li><strong>Roll over by size</strong> so shards stay at 30–50 GB regardless of daily volume.</li>
+<li>Past a certain point, <strong>split into multiple clusters</strong> (cells), for example by region or tenant group, each with ~100–300 data nodes. A thin federation layer routes queries to the right cell. This bounds the blast radius and keeps cluster-state updates fast.</li>
+</ul>
+<h3 id="section-7">Hot Tier Write Hot Spots</h3>
+<p>When one service suddenly logs 10x more:</p>
+<ol>
+<li>Per-tenant quotas at the gateway cap the impact.</li>
+<li>The index for that tenant rolls over early (by size), and the new index gets more primary shards.</li>
+<li>Shard allocation awareness spreads the new shards across nodes and availability zones.</li>
+</ol>
+<h2 id="section-8">Query Scaling</h2>
+<h3 id="section-9">Reduce the Data Touched</h3>
 <ul>
-<li>Elasticsearch sharding</li>
-<li>Add data nodes for capacity</li>
-<li>Replication for availability</li>
-<li>Index lifecycle management</li>
+<li><strong>Time-based index pruning</strong>: the coordinator only queries backing indexes whose time range overlaps the query.</li>
+<li><strong>Index sorting by timestamp</strong>: &quot;latest 100 matches&quot; can terminate early on each shard.</li>
+<li><strong>Filter context</strong>: field filters (<code>level</code>, <code>service</code>) skip scoring and use the node query cache.</li>
+<li><strong>Pre-filter by tenant</strong>: tenant-scoped aliases mean a query never reaches other tenants&#39; shards.</li>
 </ul>
-<h3 id="section-3">Query Scaling</h3>
+<h3 id="section-10">Protect the Cluster</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">search.<span class="hljs-property">max_buckets</span>:                    <span class="hljs-number">65</span>,<span class="hljs-number">536</span>
+indices.<span class="hljs-property">breaker</span>.<span class="hljs-property">request</span>.<span class="hljs-property">limit</span>:         <span class="hljs-number">40</span>% of heap
+Query <span class="hljs-variable">timeout</span>:                         <span class="hljs-number">30</span> s, <span class="hljs-keyword">return</span> partial results
+Per-user <span class="hljs-variable">concurrency</span>:                  <span class="hljs-number">5</span> concurrent searches
+Max synchronous time <span class="hljs-variable">range</span>:            <span class="hljs-number">7</span> days</code></pre></div><ul>
+<li><strong>Separate coordinating nodes</strong> for heavy dashboard aggregations versus interactive search.</li>
+<li><strong>Admission control</strong>: when the search thread pool queue is full, the query service rejects low-priority requests (scheduled reports) before interactive ones.</li>
+<li><strong>Result caching</strong>: dashboards with relative ranges (&quot;last 1h&quot;) are cached for 30–60 seconds, aligned to time buckets so many users share the same entry.</li>
+</ul>
+<h3 id="section-11">Move Work Out of the Index</h3>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Better home</th>
+<th>Benefit</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Threshold alerts (count of ERRORs per minute)</td>
+<td>Stream processor on <code>logs-parsed</code></td>
+<td>Removes ~800 queries/s of polling</td>
+</tr>
+<tr>
+<td>&quot;Requests per status code&quot; dashboards</td>
+<td>Log-to-metric conversion into a time-series DB</td>
+<td>Milliseconds instead of seconds; 1000x cheaper</td>
+</tr>
+<tr>
+<td>Long-range investigations</td>
+<td>Async jobs on the Parquet archive with Trino/Spark</td>
+<td>No load on the interactive cluster</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Storage Scaling</h2>
+<h3 id="section-13">Tier Transitions</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Day</span> <span class="hljs-number">0</span>–<span class="hljs-number">7</span>     Hot     NVMe   writable, <span class="hljs-number">1</span> replica          ~<span class="hljs-number">180</span> TB
+<span class="hljs-attribute">Day</span> <span class="hljs-number">7</span>–<span class="hljs-number">90</span>    Warm    HDD    read-only, force-merged       ~<span class="hljs-number">1</span>.<span class="hljs-number">8</span> PB
+<span class="hljs-attribute">Day</span> <span class="hljs-number">90</span>–<span class="hljs-number">365</span>  Cold    S3     searchable snapshots, cache   ~<span class="hljs-number">2</span>.<span class="hljs-number">75</span> PB
+<span class="hljs-attribute">Year</span> <span class="hljs-number">1</span>–<span class="hljs-number">7</span>    Archive S3     Parquet, query via Trino      ~<span class="hljs-number">22</span> PB</code></pre></div><ul>
+<li><strong>Force merge</strong> to one segment when moving to warm. This reduces file handles and heap use and speeds up searches, and it is safe because the index is read-only.</li>
+<li><strong>Searchable snapshots</strong> keep only a local cache of frequently accessed blocks on cold nodes, so 1 TB of local disk can front 20+ TB of object storage.</li>
+<li>Tier moves run during low-traffic hours with throttled recovery bandwidth, so they do not compete with ingestion.</li>
+</ul>
+<h3 id="section-14">Compression</h3>
+<table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>Typical gain</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>best_compression</code> (DEFLATE) codec on warm/cold</td>
+<td>15–25% smaller than LZ4</td>
+</tr>
+<tr>
+<td><code>norms: false</code>, no <code>doc_values</code> on unaggregated fields</td>
+<td>10–20% smaller index</td>
+</tr>
+<tr>
+<td>Not indexing <code>error.stack</code> and large payload fields</td>
+<td>Large reduction for stack-heavy services</td>
+</tr>
+<tr>
+<td>zstd Parquet for archive</td>
+<td>8–12x versus raw text</td>
+</tr>
+</tbody></table>
+<h2 id="section-15">Multi-Region and Disaster Recovery</h2>
 <ul>
-<li>Dedicated coordinator nodes</li>
-<li>Query result caching</li>
-<li>Shard allocation awareness</li>
-<li>Read replicas</li>
+<li>Ingest locally in each region so a regional network partition never blocks producers.</li>
+<li>Each region indexes its own logs. Cross-region search uses a federation layer (cross-cluster search) rather than replicating all data globally, which avoids paying for full replication of logs that are mostly never read.</li>
+<li>Disaster recovery: snapshots to object storage every 30 minutes for hot indexes, plus Kafka retention and the archive. Recovery can re-index the most recent hours from Kafka and restore older indexes from snapshots, which meets RPO &lt; 1 hour and RTO &lt; 4 hours.</li>
 </ul>
-<h2 id="section-4">Performance Optimization</h2>
-<h3 id="section-5">Ingestion</h3>
+<h2 id="section-16">Cost Optimization</h2>
+<table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Typical saving</th>
+<th>Trade-off</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Drop DEBUG in prod, sample INFO for high-volume services</td>
+<td>30–50% volume</td>
+<td>Less detail for some debugging</td>
+</tr>
+<tr>
+<td>7-day SSD tier instead of 90-day</td>
+<td>~60% of hot storage cost</td>
+<td>Slower queries on days 8–90</td>
+</tr>
+<tr>
+<td>Log-to-metric for repetitive access logs</td>
+<td>10–30% volume</td>
+<td>Lose individual lines for those events</td>
+</tr>
+<tr>
+<td>Spot instances for processors and archive jobs</td>
+<td>~60% of that compute</td>
+<td>Must tolerate restarts (Kafka offsets make this safe)</td>
+</tr>
+<tr>
+<td>Chargeback dashboards per team</td>
+<td>Behavioral: teams cut their own noise</td>
+<td>Requires accurate per-tenant metering</td>
+</tr>
+</tbody></table>
+<p>Chargeback is often the most effective lever. Once teams can see that one service produces 20% of the platform&#39;s cost, they usually fix it within a sprint.</p>
+<h2 id="section-17">Interview Talking Points</h2>
 <ul>
-<li>Batch indexing (1000 docs)</li>
-<li>Async replication</li>
-<li>Bulk API usage</li>
-<li>Compression</li>
+<li>Autoscale on consumer lag in seconds, because it directly measures freshness.</li>
+<li>Shard count, not data volume, is what destabilizes clusters. Group small tenants and use cells for very large scale.</li>
+<li>Move alerting and dashboards out of the index into streams and metrics.</li>
+<li>Treat cost as a scaling dimension: sampling, tiering and chargeback.</li>
 </ul>
-<h3 id="section-6">Search</h3>
-<ul>
-<li>Query caching</li>
-<li>Field data caching</li>
-<li>Index sorting</li>
-<li>Doc values</li>
-</ul>
-<h3 id="section-7">Storage</h3>
-<ul>
-<li>Best compression codec</li>
-<li>Force merge segments</li>
-<li>Shrink old indexes</li>
-<li>Tiered storage</li>
-</ul>
-<h2 id="section-8">Bottleneck Mitigation</h2>
-<h3 id="section-9">High Ingestion Rate</h3>
-<ul>
-<li>Increase Kafka partitions</li>
-<li>Scale Logstash workers</li>
-<li>Tune bulk size</li>
-<li>Disable replicas during bulk</li>
-</ul>
-<h3 id="section-10">Slow Queries</h3>
-<ul>
-<li>Query timeout</li>
-<li>Result size limits</li>
-<li>Shard request cache</li>
-<li>Aggregation optimization</li>
-</ul>
-<h3 id="section-11">Storage Growth</h3>
-<ul>
-<li>Index lifecycle policies</li>
-<li>Automatic rollover</li>
-<li>Snapshot to S3</li>
-<li>Delete old indexes</li>
-</ul>
-<h2 id="section-12">Cost Optimization</h2>
-<h3 id="section-13">Compute</h3>
-<ul>
-<li>Spot instances</li>
-<li>Right-sizing</li>
-<li>Auto-scaling</li>
-<li>Reserved capacity</li>
-</ul>
-<h3 id="section-14">Storage</h3>
-<ul>
-<li>Tiered storage</li>
-<li>Compression</li>
-<li>Lifecycle policies</li>
-<li>S3 for archives</li>
-</ul>
-<p>This scaling strategy ensures the log system can handle massive volumes efficiently.</p>
+
+
 
       </article>
 
@@ -181,25 +318,42 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
-<a href="#section-1" class="toc-link toc-link--sub">Ingestion Scaling</a>
-<a href="#section-2" class="toc-link toc-link--sub">Storage Scaling</a>
-<a href="#section-3" class="toc-link toc-link--sub">Query Scaling</a>
-<a href="#section-4" class="toc-link ">Performance Optimization</a>
-<a href="#section-5" class="toc-link toc-link--sub">Ingestion</a>
-<a href="#section-6" class="toc-link toc-link--sub">Search</a>
-<a href="#section-7" class="toc-link toc-link--sub">Storage</a>
-<a href="#section-8" class="toc-link ">Bottleneck Mitigation</a>
-<a href="#section-9" class="toc-link toc-link--sub">High Ingestion Rate</a>
-<a href="#section-10" class="toc-link toc-link--sub">Slow Queries</a>
-<a href="#section-11" class="toc-link toc-link--sub">Storage Growth</a>
-<a href="#section-12" class="toc-link ">Cost Optimization</a>
-<a href="#section-13" class="toc-link toc-link--sub">Compute</a>
-<a href="#section-14" class="toc-link toc-link--sub">Storage</a>
+        <a href="#section-0" class="toc-link ">The Scaling Problem in One Sentence</a>
+<a href="#section-1" class="toc-link ">Ingestion Scaling</a>
+<a href="#section-2" class="toc-link toc-link--sub">Agents</a>
+<a href="#section-3" class="toc-link toc-link--sub">Gateway and Kafka</a>
+<a href="#section-4" class="toc-link ">Indexing Scaling</a>
+<a href="#section-5" class="toc-link toc-link--sub">Bulk Indexing</a>
+<a href="#section-6" class="toc-link toc-link--sub">Shards and Cluster Size</a>
+<a href="#section-7" class="toc-link toc-link--sub">Hot Tier Write Hot Spots</a>
+<a href="#section-8" class="toc-link ">Query Scaling</a>
+<a href="#section-9" class="toc-link toc-link--sub">Reduce the Data Touched</a>
+<a href="#section-10" class="toc-link toc-link--sub">Protect the Cluster</a>
+<a href="#section-11" class="toc-link toc-link--sub">Move Work Out of the Index</a>
+<a href="#section-12" class="toc-link ">Storage Scaling</a>
+<a href="#section-13" class="toc-link toc-link--sub">Tier Transitions</a>
+<a href="#section-14" class="toc-link toc-link--sub">Compression</a>
+<a href="#section-15" class="toc-link ">Multi-Region and Disaster Recovery</a>
+<a href="#section-16" class="toc-link ">Cost Optimization</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

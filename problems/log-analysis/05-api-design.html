@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Log Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,62 +100,191 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Log Analysis System - API Design</h1>
-<h2 id="section-0">Search API</h2>
-<h3 id="section-1">Search Logs</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/logs/_search
-{
-  &quot;query&quot;: {
-    &quot;bool&quot;: {
-      &quot;must&quot;: [
-        {&quot;match&quot;: {&quot;message&quot;: &quot;error&quot;}},
-        {&quot;term&quot;: {&quot;level&quot;: &quot;ERROR&quot;}}
-      ],
-      &quot;filter&quot;: [
-        {&quot;range&quot;: {&quot;@timestamp&quot;: {&quot;gte&quot;: &quot;now-1h&quot;}}}
-      ]
-    }
-  },
-  &quot;size&quot;: 100,
-  &quot;sort&quot;: [{&quot;@timestamp&quot;: &quot;desc&quot;}]
-}
+        <h2 id="section-0">API Principles</h2>
+<ul>
+<li><strong>Do not expose the storage engine directly.</strong> Passing raw Elasticsearch/OpenSearch DSL to clients couples every user to one engine and makes it very hard to enforce tenant isolation and cost limits. The platform exposes its own query language and translates it internally.</li>
+<li><strong>Ingestion is asynchronous and idempotent.</strong> A <code>202 Accepted</code> means &quot;durably queued&quot;, not &quot;searchable&quot;.</li>
+<li><strong>Every query is bounded.</strong> Time range, result size and execution time all have limits.</li>
+<li><strong>Long-running work becomes a job.</strong> Cold-tier searches and large exports return a job ID instead of holding a connection open.</li>
+</ul>
+<h2 id="section-1">Ingestion API</h2>
+<h3 id="section-2">Batch Ingest (HTTP)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-keyword">POST</span> <span class="hljs-string">/v1/logs:ingest</span> <span class="hljs-meta">HTTP/1.1</span>
+<span class="hljs-attribute">Host</span><span class="hljs-punctuation">: </span>ingest.logs.example.com
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;tenant ingest token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/x-ndjson
+<span class="hljs-attribute">Content-Encoding</span><span class="hljs-punctuation">: </span>gzip
+<span class="hljs-attribute">Idempotency-Key</span><span class="hljs-punctuation">: </span>6f1c2e9a-batch-000123
 
-<span class="hljs-attribute">Response</span>:
+<span class="language-perl">{<span class="hljs-string">&quot;<span class="hljs-variable">@timestamp</span>&quot;</span>:<span class="hljs-string">&quot;2026-01-08T10:30:00.123Z&quot;</span>,<span class="hljs-string">&quot;service&quot;</span>:<span class="hljs-string">&quot;checkout-api&quot;</span>,<span class="hljs-string">&quot;level&quot;</span>:<span class="hljs-string">&quot;ERROR&quot;</span>,<span class="hljs-string">&quot;message&quot;</span>:<span class="hljs-string">&quot;Timeout calling payment gateway&quot;</span>,<span class="hljs-string">&quot;trace_id&quot;</span>:<span class="hljs-string">&quot;4bf9...&quot;</span>}
+{<span class="hljs-string">&quot;<span class="hljs-variable">@timestamp</span>&quot;</span>:<span class="hljs-string">&quot;2026-01-08T10:30:00.456Z&quot;</span>,<span class="hljs-string">&quot;service&quot;</span>:<span class="hljs-string">&quot;checkout-api&quot;</span>,<span class="hljs-string">&quot;level&quot;</span>:<span class="hljs-string">&quot;INFO&quot;</span>,<span class="hljs-string">&quot;message&quot;</span>:<span class="hljs-string">&quot;Retrying request&quot;</span>,<span class="hljs-string">&quot;attrs&quot;</span>:{<span class="hljs-string">&quot;retry&quot;</span>:<span class="hljs-number">2</span>}}</span></code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http"><span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">202</span> Accepted
 {
-  &quot;hits&quot;: {
-    &quot;total&quot;: 1523,
-    &quot;hits&quot;: [
-      {
-        &quot;_source&quot;: {
-          &quot;@timestamp&quot;: &quot;2026-01-08T10:30:00Z&quot;,
-          &quot;message&quot;: &quot;Database connection error&quot;,
-          &quot;level&quot;: &quot;ERROR&quot;,
-          &quot;service&quot;: &quot;api&quot;
-        }
-      }
-    ]
-  }
-}</code></pre></div><h3 id="section-2">Aggregation Query</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/logs/_search
+  &quot;accepted&quot;: 2,
+  &quot;rejected&quot;: 0,
+  &quot;batch_id&quot;: &quot;b_01HQ8Z...&quot;
+}</code></pre></div><ul>
+<li><strong>NDJSON</strong> lets the gateway stream-parse a batch without loading it fully into memory.</li>
+<li>Limits: at most 10 MB compressed or 10,000 events per request, and 32 KB per event (larger events are truncated and flagged <code>truncated: true</code>).</li>
+<li>The <code>Idempotency-Key</code> is stored for 24 hours, and a retried batch with the same key returns the original result without re-ingesting.</li>
+<li>Partial failures return <code>207 Multi-Status</code> with per-line reasons (<code>MISSING_TIMESTAMP</code>, <code>EVENT_TOO_LARGE</code>, <code>TIMESTAMP_OUT_OF_RANGE</code>).</li>
+<li>Quota exhaustion returns <code>429</code> with <code>Retry-After</code>. Agents must buffer and retry with exponential backoff and jitter.</li>
+</ul>
+<h3 id="section-3">Other Protocols</h3>
+<table>
+<thead>
+<tr>
+<th>Protocol</th>
+<th>Endpoint</th>
+<th>Use case</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OTLP/gRPC and OTLP/HTTP</td>
+<td><code>ingest.logs.example.com:4317</code>, <code>/v1/logs</code></td>
+<td>OpenTelemetry SDKs and collectors</td>
+</tr>
+<tr>
+<td>Syslog over TLS (RFC 5425)</td>
+<td><code>:6514</code></td>
+<td>Network devices, legacy hosts</td>
+</tr>
+<tr>
+<td>Cloud subscriptions</td>
+<td>Pull from cloud log sinks</td>
+<td>Managed service logs</td>
+</tr>
+</tbody></table>
+<p>Supporting OTLP natively means new services can send logs, traces and metrics through one collector, with consistent <code>trace_id</code> correlation.</p>
+<h2 id="section-4">Search API</h2>
+<h3 id="section-5">Query Language</h3>
+<p>A compact, Lucene-like syntax that the query service translates:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">service</span>:checkout-api <span class="hljs-variable">level</span>:ERROR <span class="hljs-string">&quot;payment gateway&quot;</span> -<span class="hljs-variable">host</span>:canary-*
+http.<span class="hljs-property">status</span>:&gt;=<span class="hljs-number">500</span> AND attrs.<span class="hljs-property">region</span>:eu-west-<span class="hljs-number">1</span></code></pre></div><h3 id="section-6">Search Logs</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/logs:search
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user token&gt;
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+
 {
-  &quot;size&quot;: 0,
-  &quot;aggs&quot;: {
-    &quot;errors_by_service&quot;: {
-      &quot;terms&quot;: {&quot;field&quot;: &quot;service&quot;},
-      &quot;aggs&quot;: {
-        &quot;error_count&quot;: {
-          &quot;filter&quot;: {&quot;term&quot;: {&quot;level&quot;: &quot;ERROR&quot;}}
-        }
-      }
-    }
-  }
-}</code></pre></div><h2 id="section-3">Ingestion API</h2>
-<h3 id="section-4">Bulk Index</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/_bulk
-{&quot;index&quot;: {&quot;_index&quot;: &quot;logs-2026.01.08&quot;}}
-{&quot;@timestamp&quot;: &quot;2026-01-08T10:30:00Z&quot;, &quot;message&quot;: &quot;Request processed&quot;, &quot;level&quot;: &quot;INFO&quot;}
-{&quot;index&quot;: {&quot;_index&quot;: &quot;logs-2026.01.08&quot;}}
-{&quot;@timestamp&quot;: &quot;2026-01-08T10:30:01Z&quot;, &quot;message&quot;: &quot;Error occurred&quot;, &quot;level&quot;: &quot;ERROR&quot;}</code></pre></div><p>This API design provides comprehensive log search and ingestion capabilities.</p>
+  &quot;query&quot;: &quot;service:checkout-api level:ERROR \&quot;timeout\&quot;&quot;,
+  &quot;time_range&quot;: {&quot;from&quot;: &quot;now-1h&quot;, &quot;to&quot;: &quot;now&quot;},
+  &quot;limit&quot;: 100,
+  &quot;sort&quot;: &quot;desc&quot;,
+  &quot;fields&quot;: [&quot;@timestamp&quot;, &quot;service&quot;, &quot;host&quot;, &quot;message&quot;, &quot;trace_id&quot;],
+  &quot;page_token&quot;: null
+}</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;results&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;@timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:00.123Z&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;checkout-api&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;host&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ip-10-0-12-34&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Timeout calling payment gateway after 3000 ms&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;trace_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;4bf92f3577b34da6a3ce929d0e0e4736&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;logs-checkout-2026.01.08-000003:AbC123&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;total&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1523</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;relation&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;eq&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;next_page_token&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;eyJzZWFyY2hfYWZ0ZXIiOlsxNzY3...&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;took_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">184</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;tiers_searched&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;hot&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;partial&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Design notes:</p>
+<ul>
+<li><strong><code>search_after</code> pagination</strong>, wrapped as an opaque <code>page_token</code>. Deep <code>from/size</code> offsets force every shard to collect and sort <code>from + size</code> hits, which becomes very expensive past a few thousand results.</li>
+<li><strong><code>total.relation</code></strong> can be <code>&quot;gte&quot;</code> when counting stops at 10,000 hits for performance. The UI shows &quot;10,000+&quot;.</li>
+<li><strong><code>partial: true</code></strong> is returned when some shards timed out. Partial results are more useful during an incident than an error.</li>
+<li><strong><code>tiers_searched</code></strong> tells the user whether slower cold data was included.</li>
+</ul>
+<h3 id="section-7">Get Context Around a Log Line</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/logs/logs-checkout-2026.01.08-000003:AbC123/context?before=50&amp;after=50</code></pre></div><p>Returns surrounding lines from the same host and container, ordered by time. This is the &quot;show me what happened just before this error&quot; workflow, and one of the most-used features in practice.</p>
+<h3 id="section-8">Aggregations</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/logs:aggregate
+{
+  &quot;query&quot;: &quot;service:checkout-api&quot;,
+  &quot;time_range&quot;: {&quot;from&quot;: &quot;now-24h&quot;, &quot;to&quot;: &quot;now&quot;},
+  &quot;group_by&quot;: [&quot;level&quot;],
+  &quot;interval&quot;: &quot;5m&quot;,
+  &quot;metrics&quot;: [{&quot;op&quot;: &quot;count&quot;}, {&quot;op&quot;: &quot;p95&quot;, &quot;field&quot;: &quot;http.duration_ms&quot;}],
+  &quot;max_groups&quot;: 20
+}</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;5m&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;series&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;group&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;level&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ERROR&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;points&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">[</span><span class="hljs-string">&quot;2026-01-07T10:30:00Z&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-number">12</span><span class="hljs-punctuation">,</span> <span class="hljs-number">3010</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;2026-01-07T10:35:00Z&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-number">45</span><span class="hljs-punctuation">,</span> <span class="hljs-number">3002</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;group&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;level&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;INFO&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>  <span class="hljs-attr">&quot;points&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">[</span><span class="hljs-string">&quot;2026-01-07T10:30:00Z&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-number">18233</span><span class="hljs-punctuation">,</span> <span class="hljs-number">120</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;took_ms&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">920</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p><code>max_groups</code> caps cardinality. Grouping by <code>trace_id</code> over 24 hours would otherwise try to build millions of buckets and exhaust coordinator memory.</p>
+<h3 id="section-9">Pattern Detection</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/logs:patterns
+{&quot;query&quot;: &quot;service:checkout-api level:ERROR&quot;, &quot;time_range&quot;: {&quot;from&quot;: &quot;now-1h&quot;, &quot;to&quot;: &quot;now&quot;}}</code></pre></div><div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;patterns&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;template&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Timeout calling payment gateway after &lt;NUM&gt; ms&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1203</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;first_seen&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T09:41:12Z&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;template&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Connection reset by peer &lt;IP&gt;:&lt;NUM&gt;&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;count&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">211</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;first_seen&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:02:55Z&quot;</span><span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>The service clusters messages by replacing variable tokens (numbers, IDs, IPs) with placeholders. This turns thousands of lines into a handful of distinct problems, and <code>first_seen</code> highlights new error types after a deploy.</p>
+<h2 id="section-10">Live Tail API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/logs:tail?query=service:checkout-api%20level:ERROR
+<span class="hljs-attribute">Upgrade</span><span class="hljs-punctuation">: </span>websocket</code></pre></div><p>Messages from the server:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;log&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;@timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-01-08T10:30:00.123Z&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Timeout ...&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sampled&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;rate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0.1</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;reason&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;rate_exceeds_200_per_sec&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;heartbeat&quot;</span><span class="hljs-punctuation">}</span></code></pre></div><ul>
+<li>Filtering happens server-side on the <code>logs-parsed</code> stream, so a client never receives the firehose.</li>
+<li>If matches exceed 200 lines per second, the server samples and tells the client explicitly. A browser cannot render more than that usefully.</li>
+<li>Sessions close automatically after 30 minutes of inactivity.</li>
+</ul>
+<h2 id="section-11">Async Search and Export</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/search-jobs
+{&quot;query&quot;: &quot;attrs.order_id:ord_8812&quot;, &quot;time_range&quot;: {&quot;from&quot;: &quot;2025-06-01&quot;, &quot;to&quot;: &quot;2025-12-31&quot;}}
+
+<span class="hljs-meta">HTTP/1.1</span> <span class="hljs-number">202</span> Accepted
+{&quot;job_id&quot;: &quot;sj_92ad&quot;, &quot;status&quot;: &quot;running&quot;, &quot;estimated_bytes_scanned&quot;: &quot;4.2 TB&quot;}
+
+<span class="language-bash">GET /v1/search-jobs/sj_92ad
+{<span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;complete&quot;</span>, <span class="hljs-string">&quot;result_count&quot;</span>: 37, <span class="hljs-string">&quot;results_url&quot;</span>: <span class="hljs-string">&quot;/v1/search-jobs/sj_92ad/results&quot;</span>}</span></code></pre></div><p>Searches that reach cold or archive tiers run as jobs. The estimate of bytes scanned is shown up front, which nudges users to narrow their queries and makes cost visible.</p>
+<h2 id="section-12">Management APIs</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST   /v1/saved-searches                {&quot;name&quot;: &quot;...&quot;, &quot;query&quot;: &quot;...&quot;, &quot;visibility&quot;: &quot;team&quot;}
+GET    /v1/dashboards/{id}
+PUT    /v1/dashboards/{id}               If-Match: &quot;7&quot;   (optimistic concurrency)
+POST   /v1/alert-rules                   {&quot;query&quot;: &quot;...&quot;, &quot;condition&quot;: {...}, &quot;channels&quot;: [...]}
+POST   /v1/alert-rules/{id}:test         dry-run against the last hour
+PUT    /v1/tenants/{id}/retention        {&quot;policy&quot;: &quot;logs-security-1y&quot;}
+POST   /v1/tenants/{id}/deletion-requests {&quot;query&quot;: &quot;attrs.user_id:u_123&quot;, &quot;reason&quot;: &quot;GDPR&quot;}</code></pre></div><h2 id="section-13">Limits and Errors</h2>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Max synchronous time range</td>
+<td>7 days (longer becomes a job)</td>
+</tr>
+<tr>
+<td>Max results per page</td>
+<td>1,000</td>
+</tr>
+<tr>
+<td>Max aggregation groups</td>
+<td>10,000</td>
+</tr>
+<tr>
+<td>Query timeout</td>
+<td>30 s (interactive), 1 h (jobs)</td>
+</tr>
+<tr>
+<td>Query rate</td>
+<td>20 req/s per user, 200 req/s per tenant</td>
+</tr>
+</tbody></table>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;code&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;QUERY_TOO_EXPENSIVE&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Time range exceeds 7d for synchronous search; use /v1/search-jobs&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;request_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;req_7c1e&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span></code></pre></div><h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>Put a platform-owned query language in front of the engine. This is what enables isolation, guardrails and engine migration.</li>
+<li>Use idempotent, asynchronous ingestion where <code>202</code> means durable, not searchable.</li>
+<li>Prefer <code>search_after</code> over deep offset pagination, and return partial results with a flag.</li>
+<li>Mention context, pattern detection and live tail. They are the features engineers use most during incidents.</li>
+</ul>
+
+
 
       </article>
 
@@ -154,15 +298,39 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Search API</a>
-<a href="#section-1" class="toc-link toc-link--sub">Search Logs</a>
-<a href="#section-2" class="toc-link toc-link--sub">Aggregation Query</a>
-<a href="#section-3" class="toc-link ">Ingestion API</a>
-<a href="#section-4" class="toc-link toc-link--sub">Bulk Index</a>
+        <a href="#section-0" class="toc-link ">API Principles</a>
+<a href="#section-1" class="toc-link ">Ingestion API</a>
+<a href="#section-2" class="toc-link toc-link--sub">Batch Ingest (HTTP)</a>
+<a href="#section-3" class="toc-link toc-link--sub">Other Protocols</a>
+<a href="#section-4" class="toc-link ">Search API</a>
+<a href="#section-5" class="toc-link toc-link--sub">Query Language</a>
+<a href="#section-6" class="toc-link toc-link--sub">Search Logs</a>
+<a href="#section-7" class="toc-link toc-link--sub">Get Context Around a Log Line</a>
+<a href="#section-8" class="toc-link toc-link--sub">Aggregations</a>
+<a href="#section-9" class="toc-link toc-link--sub">Pattern Detection</a>
+<a href="#section-10" class="toc-link ">Live Tail API</a>
+<a href="#section-11" class="toc-link ">Async Search and Export</a>
+<a href="#section-12" class="toc-link ">Management APIs</a>
+<a href="#section-13" class="toc-link ">Limits and Errors</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

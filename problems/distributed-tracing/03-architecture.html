@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Tracing</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -87,8 +102,34 @@
       <div class="gen-animation-embed"><iframe src="/animations/circuit-breaker.html" title="Interactive: Circuit Breaker Pattern" loading="lazy" sandbox="allow-scripts"></iframe></div>
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Tracing System - System Architecture</h1>
-<h2 id="section-0">High-Level Architecture</h2>
+        <h2 id="section-0">Design Goals Driving the Architecture</h2>
+<p>The scale analysis sets three numbers that shape everything below:</p>
+<table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th>Value</th>
+<th>Architectural consequence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Spans generated</td>
+<td>~10M/sec steady, 30M/sec peak</td>
+<td>Applications must not block on tracing; sampling must happen early</td>
+</tr>
+<tr>
+<td>Spans stored</td>
+<td>~100–150K/sec after sampling</td>
+<td>Storage tier is sized for the sampled stream, not the raw one</td>
+</tr>
+<tr>
+<td>Overhead budget</td>
+<td>&lt; 1% CPU, &lt; 0.1 ms per request</td>
+<td>Instrumentation is asynchronous, in-process, and lock-light</td>
+</tr>
+</tbody></table>
+<p>The architecture is a classic <strong>write-heavy telemetry pipeline</strong>: cheap capture at the edge, a durable buffer in the middle, and specialized stores for different read patterns at the end.</p>
+<h2 id="section-1">High-Level Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 500" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
   <!-- Instrumented Apps -->
   <rect x="130" y="10" width="460" height="50" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
@@ -133,28 +174,185 @@
   <!-- Query UI -->
   <rect x="220" y="460" width="280" height="35" rx="8" fill="#22c55e15" stroke="#22c55e" stroke-width="1.5"/>
   <text x="360" y="482" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="600">📊 Query API &amp; Jaeger UI</text>
-</svg><div class="arch-diagram-caption">Distributed Tracing — Collection &amp; Processing Pipeline</div></div><h2 id="section-1">Core Components</h2>
-<h3 id="section-2">Trace Collector</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Responsibilities</span>:
-<span class="hljs-literal">-</span> Receive spans from agents
-<span class="hljs-literal">-</span> Validate span data
-<span class="hljs-literal">-</span> Apply sampling decisions
-<span class="hljs-literal">-</span> Buffer and batch spans
-<span class="hljs-literal">-</span> Forward to processing</code></pre></div><h3 id="section-3">Span Processor</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Processing Pipeline:
-<span class="hljs-bullet">1.</span> Validation
-<span class="hljs-bullet">2.</span> Enrichment (add metadata)
-<span class="hljs-bullet">3.</span> Sampling decision
-<span class="hljs-bullet">4.</span> Aggregation
-<span class="hljs-bullet">5.</span> Storage write</code></pre></div><h3 id="section-4">Storage Layer</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Options</span>:
-<span class="hljs-literal">-</span> Cassandra: High write throughput
-<span class="hljs-literal">-</span> Elasticsearch: Rich query capabilities
-<span class="hljs-literal">-</span> ClickHouse: Fast analytics
+</svg><div class="arch-diagram-caption">Distributed Tracing — Collection &amp; Processing Pipeline</div></div><h2 id="section-2">Core Components</h2>
+<h3 id="section-3">1. Instrumentation SDK (in the application)</h3>
+<ul>
+<li><strong>Span creation</strong>: Wraps inbound requests, outbound calls, database queries, and queue operations. Auto-instrumentation covers common frameworks (HTTP servers, gRPC, JDBC, Kafka clients).</li>
+<li><strong>Context propagation</strong>: Injects and extracts the W3C <code>traceparent</code> header:<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+             ^ver ^------------trace_id------------^ ^--span_id-----^ ^flags (sampled)</code></pre></div>Context also flows through message queue headers and thread pools, so async work stays in the same trace.</li>
+<li><strong>Head sampling</strong>: The root service decides whether a trace is sampled and sets the <code>sampled</code> flag. Downstream services honor it, so a trace is either fully recorded or not at all.</li>
+<li><strong>Async export</strong>: Finished spans go into a bounded in-memory ring buffer. A background thread batches them, e.g. 512 spans or every 5 seconds. If the buffer fills, spans are <strong>dropped, never blocking</strong> the request thread.</li>
+</ul>
+<h3 id="section-4">2. Node Agent</h3>
+<p>Runs as a DaemonSet or sidecar on every host.</p>
+<ul>
+<li>Receives spans over localhost, which is cheap and does not leave the host.</li>
+<li>Adds resource attributes: host, pod, cluster, region, deployment version.</li>
+<li>Buffers to local disk during collector outages, typically 5–10 minutes of data.</li>
+<li>Applies per-service rate limits so one misbehaving service cannot flood the pipeline.</li>
+</ul>
+<h3 id="section-5">3. Collector Tier</h3>
+<ul>
+<li><p><strong>Validation and normalization</strong>: Rejects malformed spans, truncates oversized attributes (e.g. values &gt; 4 KB), and maps legacy formats (Zipkin, Jaeger Thrift) to the OTLP model.</p>
+</li>
+<li><p><strong>Trace-ID affinity</strong>: A load-balancing layer hashes <code>trace_id</code> so all spans of one trace reach the same collector. This is required for tail sampling.</p>
+</li>
+<li><p><strong>Tail-based sampling</strong>: Holds spans for each trace in memory for a decision window of about 10–30 seconds after the last span, then keeps the trace if it matches a policy:</p>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Keep rate</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Any span with error status</td>
+<td>100%</td>
+</tr>
+<tr>
+<td>Root duration &gt; service p99</td>
+<td>100%</td>
+</tr>
+<tr>
+<td>Rare operations (low volume endpoints)</td>
+<td>100%</td>
+</tr>
+<tr>
+<td>Everything else</td>
+<td>0.5–1% random</td>
+</tr>
+</tbody></table>
+</li>
+<li><p><strong>Batching</strong>: Writes to Kafka in compressed batches (zstd), typically reducing bytes 5–10x.</p>
+</li>
+</ul>
+<h3 id="section-6">4. Kafka Buffer</h3>
+<ul>
+<li>Topic <code>spans</code>, partitioned by <code>trace_id</code> hash, with ~3 days of retention.</li>
+<li><strong>Decoupling</strong>: A storage slowdown fills Kafka, not application memory.</li>
+<li><strong>Replay</strong>: If an indexer bug corrupts data, consumers can be rewound and the data rebuilt.</li>
+<li><strong>Fan-out</strong>: Independent consumer groups feed each store at its own pace.</li>
+</ul>
+<h3 id="section-7">5. Processing Consumers</h3>
+<table>
+<thead>
+<tr>
+<th>Consumer</th>
+<th>Output</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Span Writer</td>
+<td>Cassandra rows keyed by <code>trace_id</code></td>
+<td>Idempotent upserts keyed by <code>(trace_id, span_id)</code></td>
+</tr>
+<tr>
+<td>Indexer</td>
+<td>Elasticsearch documents</td>
+<td>Only indexes allowlisted tags, which bounds cardinality</td>
+</tr>
+<tr>
+<td>Aggregator</td>
+<td>ClickHouse rollups</td>
+<td>Computes RED metrics (Rate, Errors, Duration) per service/operation and dependency edges per minute</td>
+</tr>
+</tbody></table>
+<p>The aggregator runs on <strong>100% of spans before tail sampling</strong> where possible (in the collector), so service-level metrics stay accurate even though most traces are discarded.</p>
+<h3 id="section-8">6. Storage Layer</h3>
+<table>
+<thead>
+<tr>
+<th>Store</th>
+<th>Access pattern</th>
+<th>Why this store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cassandra</td>
+<td>Get all spans for one <code>trace_id</code></td>
+<td>High write throughput, TTL per row, simple key lookup</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Find trace IDs by service, operation, tag, duration, time</td>
+<td>Inverted indexes and flexible filters</td>
+</tr>
+<tr>
+<td>ClickHouse</td>
+<td>Percentiles, error rates, service graph over time</td>
+<td>Columnar aggregation, very fast scans</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>Long-term archive (90 days+)</td>
+<td>Cheapest per GB, queried rarely</td>
+</tr>
+</tbody></table>
+<h3 id="section-9">7. Query Service and UI</h3>
+<ol>
+<li><strong>Search</strong>: Query Elasticsearch for matching trace IDs (e.g. <code>service=checkout AND http.status_code=500 AND duration&gt;2s</code>, last 1 hour).</li>
+<li><strong>Fetch</strong>: Batch-get spans from Cassandra by trace ID.</li>
+<li><strong>Assemble</strong>: Build the span tree from <code>parent_span_id</code>, adjust for clock skew, and compute the critical path.</li>
+<li><strong>Render</strong>: Waterfall timeline, service map, latency histograms.</li>
+</ol>
+<p>Results for recently viewed traces are cached, because the same trace is often opened by several people during an incident.</p>
+<h2 id="section-10">Request Lifecycle Example</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">t=0ms    API Gateway receives request, SDK samples (flag=01), creates root span
+t=1ms    Gateway calls Checkout with traceparent header
+t=3ms    Checkout calls Inventory and Payment in parallel (child spans)
+t=180ms  Payment times out → span status=ERROR
+t=181ms  Spans finish → buffered → exported in next batch (&lt; 5 s)
+t=5s     Agent forwards to collector chosen by hash(trace_id)
+t=35s    Tail sampler window closes → trace kept (has error)
+t=36s    Written to Kafka → Cassandra, ES, ClickHouse within ~10–30 s
+t≈60s    Trace searchable in UI</code></pre></div><p>End-to-end freshness of about 1 minute is acceptable for debugging. Real-time alerting should use metrics derived in the collector, not trace search.</p>
+<h2 id="section-11">Clock Skew Handling</h2>
+<p>Spans come from thousands of hosts with imperfect clocks. A child span can appear to start before its parent. The query service corrects this at assembly time. If a child&#39;s span lies outside its parent&#39;s span, it shifts the child&#39;s subtree using the RPC client-send and server-receive timestamps, assuming symmetric network latency. Storage keeps the original timestamps unchanged.</p>
+<h2 id="section-12">Failure Modes and Degradation</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Collector down</td>
+<td>Agents buffer to disk, retry with backoff; LB routes to healthy collectors</td>
+</tr>
+<tr>
+<td>Kafka slow</td>
+<td>Collectors apply backpressure; agents drop the lowest-priority spans first</td>
+</tr>
+<tr>
+<td>Cassandra overloaded</td>
+<td>Writers lag; Kafka absorbs up to 3 days; traces arrive late, not lost</td>
+</tr>
+<tr>
+<td>Elasticsearch down</td>
+<td>Traces still stored and retrievable by ID; search unavailable</td>
+</tr>
+<tr>
+<td>Collector restart during tail window</td>
+<td>Traces in its buffer may be incomplete; accepted within the &lt; 0.1% loss budget</td>
+</tr>
+<tr>
+<td>Traffic spike</td>
+<td>Adaptive sampling lowers the random keep rate to hold stored volume constant</td>
+</tr>
+</tbody></table>
+<p>The guiding principle is that <strong>tracing must never take down the application</strong>. Every boundary drops data rather than applying backpressure into the request path.</p>
+<h2 id="section-13">Interview Talking Points</h2>
+<ul>
+<li>Separate the three read patterns (by ID, by search, by aggregate) and use a store suited to each.</li>
+<li>Trace-ID affinity at the collector is what makes tail-based sampling possible.</li>
+<li>Compute RED metrics before sampling so dashboards stay accurate.</li>
+<li>Kafka is the shock absorber between bursty ingest and storage.</li>
+<li>Instrumentation must be asynchronous and drop on overflow.</li>
+</ul>
 
-<span class="hljs-attribute">Chosen</span>: Cassandra + Elasticsearch
-<span class="hljs-literal">-</span> Cassandra for raw spans
-<span class="hljs-literal">-</span> Elasticsearch for queries</code></pre></div><p>This architecture provides scalable, low-latency distributed tracing.</p>
+
 
       </article>
 
@@ -168,15 +366,38 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
-<a href="#section-1" class="toc-link ">Core Components</a>
-<a href="#section-2" class="toc-link toc-link--sub">Trace Collector</a>
-<a href="#section-3" class="toc-link toc-link--sub">Span Processor</a>
-<a href="#section-4" class="toc-link toc-link--sub">Storage Layer</a>
+        <a href="#section-0" class="toc-link ">Design Goals Driving the Architecture</a>
+<a href="#section-1" class="toc-link ">High-Level Architecture</a>
+<a href="#section-2" class="toc-link ">Core Components</a>
+<a href="#section-3" class="toc-link toc-link--sub">1. Instrumentation SDK (in the application)</a>
+<a href="#section-4" class="toc-link toc-link--sub">2. Node Agent</a>
+<a href="#section-5" class="toc-link toc-link--sub">3. Collector Tier</a>
+<a href="#section-6" class="toc-link toc-link--sub">4. Kafka Buffer</a>
+<a href="#section-7" class="toc-link toc-link--sub">5. Processing Consumers</a>
+<a href="#section-8" class="toc-link toc-link--sub">6. Storage Layer</a>
+<a href="#section-9" class="toc-link toc-link--sub">7. Query Service and UI</a>
+<a href="#section-10" class="toc-link ">Request Lifecycle Example</a>
+<a href="#section-11" class="toc-link ">Clock Skew Handling</a>
+<a href="#section-12" class="toc-link ">Failure Modes and Degradation</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Resource Allocation</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 1 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -87,8 +102,44 @@
       <div class="gen-animation-embed"><iframe src="/animations/load-balancer.html" title="Interactive: Resource Distribution" loading="lazy" sandbox="allow-scripts" scrolling="no"></iframe></div>
 
       <article class="gen-article markdown-content">
-        <h1>Resource Allocation Service - System Architecture</h1>
-<h2 id="section-0">High-Level Architecture</h2>
+        <h2 id="section-0">Design Goals Driving the Architecture</h2>
+<p>The scale analysis sets the constraints that shape this design:</p>
+<table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th>Value</th>
+<th>Architectural consequence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fleet size</td>
+<td>Up to 50,000 heterogeneous nodes (CPU, GPU, high-memory)</td>
+<td>Scheduling must filter nodes cheaply before scoring them</td>
+</tr>
+<tr>
+<td>Allocation rate</td>
+<td>1,000/sec average, 10,000/sec peak</td>
+<td>Scheduler cannot do a full scan with strongly consistent writes per decision</td>
+</tr>
+<tr>
+<td>Quota checks</td>
+<td>5,000–50,000/sec</td>
+<td>Quota state must be cached and checked in memory</td>
+</tr>
+<tr>
+<td>Simple scheduling latency</td>
+<td>P99 &lt; 50 ms</td>
+<td>In-memory cluster state; persistence off the hot path where safe</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>No double allocation of the same resource</td>
+<td>A single source of truth with compare-and-swap writes</td>
+</tr>
+</tbody></table>
+<p>The core architectural pattern is <strong>&quot;in-memory decisions, durable commits&quot;</strong>: schedulers decide using a cached view of the cluster, then commit each allocation with an optimistic, versioned write. Conflicting commits are rejected and retried.</p>
+<h2 id="section-1">High-Level Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 470" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
   <!-- Client Apps -->
   <rect x="130" y="10" width="460" height="45" rx="8" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
@@ -132,26 +183,175 @@
   <!-- Monitoring -->
   <rect x="200" y="395" width="320" height="40" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="360" y="420" text-anchor="middle" fill="#60a5fa" font-size="11" font-weight="600">📊 Metrics Store (Prometheus) + Auto-scaling</text>
-</svg><div class="arch-diagram-caption">Resource Allocation — Distributed Scheduler Architecture</div></div><h2 id="section-1">Core Components</h2>
-<h3 id="section-2">Allocation Manager</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Responsibilities</span>:
-<span class="hljs-literal">-</span> Process allocation requests
-<span class="hljs-literal">-</span> Apply scheduling policies
-<span class="hljs-literal">-</span> Track resource usage
-<span class="hljs-literal">-</span> Handle preemption
-<span class="hljs-literal">-</span> Enforce quotas</code></pre></div><h3 id="section-3">Resource Tracker</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Tracks</span>:
-<span class="hljs-literal">-</span> Available resources
-<span class="hljs-literal">-</span> Allocated resources
-<span class="hljs-literal">-</span> Resource utilization
-<span class="hljs-literal">-</span> Tenant quotas
-<span class="hljs-literal">-</span> Historical usage</code></pre></div><h3 id="section-4">Scheduler</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Policies</span>:
-<span class="hljs-literal">-</span> Fair share scheduling
-<span class="hljs-literal">-</span> Priority-based allocation
-<span class="hljs-literal">-</span> Gang scheduling
-<span class="hljs-literal">-</span> Backfilling
-<span class="hljs-literal">-</span> Preemption logic</code></pre></div><p>This architecture provides scalable, fair, and efficient resource allocation across distributed systems.</p>
+</svg><div class="arch-diagram-caption">Resource Allocation — Distributed Scheduler Architecture</div></div><h2 id="section-2">Core Components</h2>
+<h3 id="section-3">1. API Gateway</h3>
+<ul>
+<li>Authenticates callers and maps them to a <strong>tenant</strong> and <strong>priority class</strong>.</li>
+<li>Applies per-tenant request rate limits, so one tenant submitting 100K jobs at once cannot overload the control plane.</li>
+<li>Exposes synchronous calls (allocate, release, get status) and a <strong>watch</strong> stream for allocation changes.</li>
+</ul>
+<h3 id="section-4">2. Admission Controller and Quota Service</h3>
+<p>Runs before anything is queued:</p>
+<ol>
+<li><strong>Validate</strong> the request: resource shape, constraints such as GPU type, affinity, and topology.</li>
+<li><strong>Quota check</strong> against a hierarchical quota tree:<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">org: ml-platform        guaranteed: 2,000 GPU   max: 3,000 GPU
+  team: training        guaranteed: 1,500 GPU   max: 2,500 GPU
+    project: llm-pretrain  guaranteed: 1,000 GPU
+  team: inference       guaranteed:   500 GPU   max: 1,000 GPU</code></pre></div><ul>
+<li>Usage within <strong>guaranteed</strong> is admitted and protected from preemption.</li>
+<li>Usage between guaranteed and <strong>max</strong> is admitted as <em>burst</em> capacity, which can be preempted.</li>
+<li>Requests above <strong>max</strong> are rejected or queued.</li>
+</ul>
+</li>
+<li><strong>Defaulting</strong>: assign the priority class, the default resource limits, and the preemption policy.</li>
+</ol>
+<p>Quota counters are held in memory and updated on every allocate/release. A background <strong>Quota Reconciler</strong> recomputes them from the allocation records every minute to correct drift.</p>
+<h3 id="section-5">3. Scheduling Queues</h3>
+<ul>
+<li><strong>Active queue</strong>: a priority heap ordered by <code>(priority_band, fair_share_deficit, enqueue_time)</code>.</li>
+<li><strong>Backoff queue</strong>: requests that failed to schedule, retried with exponential backoff, which avoids hot-looping on an unschedulable request.</li>
+<li><strong>Gang queue</strong>: groups of tasks that must all be placed together (e.g. 64 GPUs for distributed training). These are held until the whole gang fits.</li>
+<li><strong>Aging</strong>: a request&#39;s effective priority rises with wait time, which prevents starvation of low-priority work.</li>
+</ul>
+<p>Across tenants, the queue uses <strong>Dominant Resource Fairness (DRF)</strong>. Each tenant&#39;s share is its largest fractional use of any one resource, and the tenant with the lowest dominant share is served next.</p>
+<h3 id="section-6">4. Schedulers</h3>
+<p>Each scheduling cycle runs a pipeline:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">1. Pop request from queue
+2. Filter   : drop nodes lacking capacity, wrong GPU type, taints, anti-affinity
+              (sample-based: stop after finding enough feasible nodes, e.g. 5–10%
+               of a 50K fleet, to bound latency)
+3. Score    : bin-packing vs spreading, topology (NUMA, NVLink, rack), data locality
+4. Reserve  : tentatively deduct resources in the scheduler&#x27;s in-memory cache
+5. Commit   : CAS write to state store with node&#x27;s resource_version
+6. Bind     : node agent receives allocation via watch and starts the workload</code></pre></div><ul>
+<li><strong>Sharded schedulers</strong>: schedulers are split by resource pool (GPU, CPU, batch) or by node partition. This lets throughput grow horizontally.</li>
+<li><strong>Shared-state optimistic concurrency</strong> (the Omega model): all schedulers see the full cluster state. If two schedulers try to claim the same capacity, the second CAS fails and that request is retried. At typical conflict rates (&lt; 2–5%), this is much cheaper than locking.</li>
+<li><strong>Backfilling</strong>: while a large gang waits for capacity, short jobs whose expected runtime ends before the gang&#39;s reservation time may use the idle slots.</li>
+</ul>
+<h3 id="section-7">5. State Store</h3>
+<ul>
+<li><strong>etcd (or another Raft-replicated store)</strong> holds the authoritative state: node capacity, allocations, quotas, and reservations.</li>
+<li>Every node record carries a <code>resource_version</code>. Commits use a transaction: &quot;if version == N, write allocation and set version N+1.&quot;</li>
+<li>Five members across three availability zones tolerate two failures.</li>
+<li>Write volume is controlled by keeping heartbeats <strong>out</strong> of etcd. Heartbeats go to Redis; only meaningful state changes are committed.</li>
+</ul>
+<h3 id="section-8">6. Node Agents</h3>
+<ul>
+<li>Watch the state store for allocations assigned to their node.</li>
+<li>Enforce limits with cgroups (CPU shares/quota, memory limit), device plugins for GPUs, and I/O throttling.</li>
+<li>Report actual usage every 10 seconds and send heartbeats every second.</li>
+<li>On losing contact with the control plane, keep running existing workloads, which is safer than killing them.</li>
+</ul>
+<h3 id="section-9">7. Side Controllers</h3>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Preemption</td>
+<td>When a high-priority request cannot fit, pick the cheapest set of lower-priority victims (fewest evictions, lowest priority, most recently started) and issue graceful eviction notices</td>
+</tr>
+<tr>
+<td>Rebalancer / Descheduler</td>
+<td>Periodically consolidates fragmented nodes so large requests can fit; drains under-used nodes for scale-down</td>
+</tr>
+<tr>
+<td>Reservation</td>
+<td>Manages future time-window reservations using an interval tree</td>
+</tr>
+<tr>
+<td>Node Lifecycle</td>
+<td>Marks nodes unhealthy after missed heartbeats (e.g. 40 s) and reschedules their workloads</td>
+</tr>
+<tr>
+<td>Chargeback</td>
+<td>Streams allocation events into PostgreSQL for per-tenant billing</td>
+</tr>
+</tbody></table>
+<h2 id="section-10">Allocation Request Flow</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Client           Gateway   Admission/Quota   Queue   Scheduler    etcd      Node Agent
+  │ POST /allocate   │            │             │          │          │           │
+  │─────────────────►│ authN      │             │          │          │           │
+  │                  │───────────►│ quota OK    │          │          │           │
+  │                  │            │────────────►│ enqueue  │          │           │
+  │ 202 + alloc_id   │◄───────────│             │          │          │           │
+  │◄─────────────────│            │             │─────────►│ filter,  │           │
+  │                  │            │             │          │ score    │           │
+  │                  │            │             │          │─ CAS ───►│ commit    │
+  │                  │            │             │          │◄─ OK ────│           │
+  │                  │            │             │          │          │─ watch ──►│ start
+  │ watch: ALLOCATED │◄───────────────────────────────────────────────│           │</code></pre></div><p>Simple requests finish in 5–50 ms. Gang and complex-constraint requests are asynchronous, so the client receives an ID and watches for the result.</p>
+<h2 id="section-11">Consistency and Correctness</h2>
+<table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Prevention</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Double allocation of the same GPU</td>
+<td>CAS on node <code>resource_version</code>; device IDs assigned in the committed record</td>
+</tr>
+<tr>
+<td>Stale scheduler cache</td>
+<td>Cache is updated from the etcd watch stream; failed CAS triggers a cache refresh for that node</td>
+</tr>
+<tr>
+<td>Quota overshoot under concurrency</td>
+<td>Quota counters updated atomically with the allocation commit (same transaction), or a bounded overshoot reconciled within 1 minute</td>
+</tr>
+<tr>
+<td>Lost allocation on scheduler crash</td>
+<td>Uncommitted reservations live only in memory; the request is re-queued after a lease timeout</td>
+</tr>
+<tr>
+<td>Split brain in a control-plane component</td>
+<td>Leader election with leases for singleton controllers (preemption, reconciler)</td>
+</tr>
+</tbody></table>
+<h2 id="section-12">Failure Modes and Degradation</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>One scheduler shard down</td>
+<td>Its queue is taken over by another instance via leader election (&lt; 15 s)</td>
+</tr>
+<tr>
+<td>etcd loses quorum</td>
+<td>New allocations stop; running workloads continue; reads served from caches</td>
+</tr>
+<tr>
+<td>Node agent partitioned</td>
+<td>Node marked unhealthy after ~40 s; workloads rescheduled only after a grace period, avoiding duplicates</td>
+</tr>
+<tr>
+<td>Burst of 25K requests in 10 s</td>
+<td>Queues absorb them; admission applies per-tenant rate limits; schedulers scale out</td>
+</tr>
+<tr>
+<td>Preemption storm</td>
+<td>Rate limit evictions per minute and honor disruption budgets</td>
+</tr>
+</tbody></table>
+<h2 id="section-13">Interview Talking Points</h2>
+<ul>
+<li>&quot;In-memory decisions, durable commits&quot; with optimistic concurrency is how Borg/Omega-style schedulers scale.</li>
+<li>Hierarchical quotas with guaranteed versus burst capacity let utilization exceed 80% without breaking guarantees.</li>
+<li>DRF gives fairness across multiple resource types; aging prevents starvation.</li>
+<li>Keep heartbeats out of the consensus store; it should only hold real state changes.</li>
+<li>On control-plane failure, existing workloads keep running. Only new allocations pause.</li>
+</ul>
+
+
 
       </article>
 
@@ -165,15 +365,38 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">High-Level Architecture</a>
-<a href="#section-1" class="toc-link ">Core Components</a>
-<a href="#section-2" class="toc-link toc-link--sub">Allocation Manager</a>
-<a href="#section-3" class="toc-link toc-link--sub">Resource Tracker</a>
-<a href="#section-4" class="toc-link toc-link--sub">Scheduler</a>
+        <a href="#section-0" class="toc-link ">Design Goals Driving the Architecture</a>
+<a href="#section-1" class="toc-link ">High-Level Architecture</a>
+<a href="#section-2" class="toc-link ">Core Components</a>
+<a href="#section-3" class="toc-link toc-link--sub">1. API Gateway</a>
+<a href="#section-4" class="toc-link toc-link--sub">2. Admission Controller and Quota Service</a>
+<a href="#section-5" class="toc-link toc-link--sub">3. Scheduling Queues</a>
+<a href="#section-6" class="toc-link toc-link--sub">4. Schedulers</a>
+<a href="#section-7" class="toc-link toc-link--sub">5. State Store</a>
+<a href="#section-8" class="toc-link toc-link--sub">6. Node Agents</a>
+<a href="#section-9" class="toc-link toc-link--sub">7. Side Controllers</a>
+<a href="#section-10" class="toc-link ">Allocation Request Flow</a>
+<a href="#section-11" class="toc-link ">Consistency and Correctness</a>
+<a href="#section-12" class="toc-link ">Failure Modes and Degradation</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

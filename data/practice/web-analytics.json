@@ -1,0 +1,152 @@
+{
+ "slug": "web-analytics",
+ "title": "Design a Web Analytics Platform",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The platform ingests 100 billion events per day. What is the average ingestion rate?",
+   "answer": 1157000,
+   "tolerance": 0.2,
+   "unit": "events/sec",
+   "explain": "100,000,000,000 / 86,400 s ≈ 1.16 million events/second on average. Peaks reach about 5 million/second, so ingestion is sized for the peak plus headroom."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Each raw event is about 2 KB. How much raw event data arrives per day, before compression and metadata?",
+   "answer": 200,
+   "tolerance": 0.25,
+   "unit": "TB/day",
+   "explain": "100,000,000,000 × 2 KB = 200,000,000,000 KB ≈ 200 TB/day (about 240 TB with metadata). Columnar compression in ClickHouse brings the stored size down by roughly 10x."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How does the tracking snippet reliably send an event when the visitor closes the tab?",
+   "options": [
+    "A synchronous XMLHttpRequest in the unload handler",
+    "navigator.sendBeacon (or fetch with keepalive)",
+    "Writing the event to a cookie and sending it on the next visit",
+    "A WebSocket opened on page load"
+   ],
+   "answer": 1,
+   "explain": "sendBeacon queues a small POST that the browser delivers even after the page unloads, without blocking navigation. Synchronous requests in unload handlers are deprecated and hurt user experience."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How are sessions defined during stream processing?",
+   "options": [
+    "One session per calendar day",
+    "Events from the same visitor are grouped until a gap of inactivity (typically 30 minutes) closes the session",
+    "Each page view is its own session",
+    "A session ends when the visitor closes the browser, as reported by the browser"
+   ],
+   "answer": 1,
+   "explain": "Session windows keyed by visitor ID close after an inactivity gap. This needs keyed state in the stream processor, plus handling for late events that arrive after the window closed."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Daily unique visitors are known for Monday (40,000) and Tuesday (35,000). How do you get unique visitors for both days combined?",
+   "options": [
+    "Add them: 75,000",
+    "Take the larger: 40,000",
+    "Merge the two days' HyperLogLog sketches and estimate the union",
+    "Average them: 37,500"
+   ],
+   "answer": 2,
+   "explain": "Unique counts are not additive, because returning visitors appear on both days. HyperLogLog sketches are mergeable, so storing a sketch per day lets you answer any date range without rescanning raw events."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Which storage split does the design use?",
+   "options": [
+    "One PostgreSQL database for everything",
+    "Raw events in a columnar store (ClickHouse), pre-aggregated rollups for dashboards (Druid or materialized views), metadata in PostgreSQL",
+    "Only Redis, for speed",
+    "Raw events in a document store and dashboards read raw data directly"
+   ],
+   "answer": 1,
+   "explain": "Columnar storage compresses well and scans fast for ad-hoc queries, rollups make common dashboard queries cheap at 100K queries/second, and relational metadata (sites, users, goals) needs transactions and joins."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "One huge customer site generates 10% of all events. Partitioning by site_id alone causes a hot partition. What do you do?",
+   "options": [
+    "Reject the customer's traffic",
+    "Partition by (site_id, hash of visitor ID) so one site spreads across partitions, and merge results at query time",
+    "Use a single global partition",
+    "Partition by event type only"
+   ],
+   "answer": 1,
+   "explain": "A composite key spreads the big site's load while keeping each visitor's events together for sessionization. Queries for that site fan out to several partitions and combine partial results."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which practices make the analytics privacy-friendly? Select all that apply.",
+   "options": [
+    "Truncate or anonymize IP addresses before storage",
+    "Respect consent signals and do not track visitors who opt out",
+    "Use cookieless visitor IDs hashed with a daily rotating salt",
+    "Keep full IP addresses and user agents forever in case they are useful"
+   ],
+   "answers": [
+    0,
+    1,
+    2
+   ],
+   "explain": "Minimizing and anonymizing data reduces GDPR exposure. A daily salt means visitor IDs cannot be linked across days. Keeping full identifiers forever violates data minimization and storage limitation principles."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why might the design keep both a real-time streaming path and a periodic batch path (a Lambda-style architecture)?",
+   "options": [
+    "Batch is always faster",
+    "The stream gives low-latency dashboards, while batch recomputation fixes late data, bot filtering changes and bugs",
+    "To double storage costs for durability",
+    "Because streams cannot count"
+   ],
+   "answer": 1,
+   "explain": "Streaming answers \"what is happening now\" within seconds. Batch jobs over the complete data give the corrected, final numbers. A Kappa design achieves the same by replaying the stream, at the cost of keeping longer stream retention."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "08-variations-followups",
+   "q": "Design the \"active users right now\" panel that updates every few seconds for 10 million sites.",
+   "hints": [
+    "Define \"active\" precisely",
+    "Which data structure counts recent unique visitors cheaply?",
+    "How do updates reach the browser?"
+   ],
+   "answer": "Define active as visitors with any event in the last 5 minutes. In the stream processor, keep per-site state keyed by visitor ID with the last-seen time, or for big sites a per-minute HyperLogLog sketch, and compute the union of the last 5 minutes every few seconds. Write the result per site to Redis with a short TTL. Most of the 10 million sites have very few visitors, so the per-visitor approach is exact and cheap for them, and only large sites need sketches. The dashboard subscribes via Server-Sent Events or WebSockets to a fan-out service that reads Redis and pushes updates only to sites with an open dashboard. That avoids computing the number for sites nobody is watching. Label the number as approximate, and explain that it may lag by a few seconds."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "Ad blockers block 30% of tracking requests and bots generate 20% of the remaining traffic. How do you keep the numbers trustworthy?",
+   "hints": [
+    "Separate missing data from fake data",
+    "Where can bot detection happen?",
+    "How do you communicate uncertainty to customers?"
+   ],
+   "answer": "Treat the two problems separately. For blocked requests, offer a first-party collection endpoint on the customer's own domain so fewer blockers recognize it, and optionally server-side event collection for key conversions. Be transparent that client-side analytics undercounts. For bots, filter at several layers: known bot user agents and IAB lists at ingestion, data-center IP ranges, and behavioral signals in the stream processor, such as impossible click rates, no mouse or scroll events, or identical sessions. Keep filtered events in a separate table rather than deleting them, so rules can change and be re-applied in batch. In reports, show filtered traffic as its own metric. Interviewers like hearing that \"trustworthy\" means consistent and explainable, not perfectly complete."
+  }
+ ]
+}

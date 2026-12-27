@@ -1,0 +1,132 @@
+{
+ "slug": "ad-click-aggregation",
+ "title": "Design an Ad Click Aggregation System",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "The system processes 500 billion clicks per day. What is the average click rate?",
+   "answer": 5787000,
+   "tolerance": 0.2,
+   "unit": "clicks/sec",
+   "explain": "500,000,000,000 / 86,400 s ≈ 5.8 million clicks/second on average, with a 10 million/second peak."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "Click IDs are deduplicated in Redis over a 300-second window at the 10 million clicks/second peak, at about 50 bytes per entry. How much memory does this need?",
+   "answer": 150,
+   "tolerance": 0.25,
+   "unit": "GB",
+   "explain": "10,000,000 × 300 s × 50 bytes = 150,000,000,000 bytes ≈ 150 GB, spread across a Redis cluster. Flink keyed state is the authoritative deduplication; Redis is the fast path near the edge."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "04-database-design",
+   "q": "Kafka holds 20 TB/day of compressed click data for 7 days with replication factor 3. How much Kafka storage is that?",
+   "answer": 420,
+   "tolerance": 0.25,
+   "unit": "TB",
+   "explain": "20 TB × 7 days × 3 replicas = 420 TB. The 7 days are a replay budget: if a bug in aggregation is found, you can recompute a week of billing data from the log."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Why does the stream job pre-aggregate clicks in memory instead of writing every click to the aggregate store?",
+   "options": [
+    "Pre-aggregation is required by Kafka",
+    "It reduces 10M clicks/s to about 100K aggregate updates/s (a ~100x write reduction), which the store can handle",
+    "It improves fraud detection",
+    "It avoids the need for deduplication"
+   ],
+   "answer": 1,
+   "explain": "Within each one-minute window, all clicks for the same (ad, minute, dimensions) combine into one row. Writing 10M rows/second would overwhelm any OLAP store."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "A mobile SDK delivers clicks that happened 3 hours ago, after the device came back online. How does billing account for them?",
+   "options": [
+    "They are discarded because the window has closed",
+    "The real-time view ignores them, but a reconciliation batch job recomputes the affected hours from raw clicks and corrects the billing ledger",
+    "They are added to the current minute",
+    "They are double counted to be safe"
+   ],
+   "answer": 1,
+   "explain": "Watermarks let the stream close windows on time for the real-time dashboard, while late events go to a side output. Because the output is money, batch reconciliation over raw data produces the final, correct numbers."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "Which combination gives exactly-once counts for billing?",
+   "options": [
+    "At-most-once delivery from the edge",
+    "Deduplication by click ID, plus Flink checkpoints with a transactional or idempotent sink",
+    "Retrying writes until they succeed, with no IDs",
+    "Counting in the browser"
+   ],
+   "answer": 1,
+   "explain": "Checkpoints restore consistent state after failures and the transactional or idempotent sink stops replayed output from being double counted. Deduplication by click ID removes duplicates created upstream."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which signals suggest click fraud? Select all that apply.",
+   "options": [
+    "Bursts of clicks from the same IP or device on the same ad",
+    "Clicks from data-center IP ranges",
+    "Click-through rates far above the campaign's normal level with no conversions",
+    "Clicks coming from mobile phones"
+   ],
+   "answers": [
+    0,
+    1,
+    2
+   ],
+   "explain": "Repetition, non-residential sources and abnormal ratios are classic fraud signals. Mobile traffic is normal and is not suspicious on its own."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "Minute aggregates roll up to hours and days. How are unique-user counts kept correct across rollups?",
+   "options": [
+    "Sum the minute-level unique counts",
+    "Store mergeable states (for example ClickHouse uniqState / HyperLogLog) and merge them for larger windows",
+    "Recompute from raw clicks for every query",
+    "Uniques are not supported"
+   ],
+   "answer": 1,
+   "explain": "Unique counts are not additive across minutes. Mergeable sketch states can be combined into hour and day states, which keeps rollups cheap and approximately correct."
+  },
+  {
+   "id": "q9",
+   "type": "open",
+   "section": "06-scaling-considerations",
+   "q": "A Super Bowl ad pushes a single ad_id to 100x its normal click rate within seconds. How does the pipeline cope?",
+   "hints": [
+    "Which component sees the hot key first?",
+    "Look into two-phase aggregation and key salting"
+   ],
+   "answer": "The risk is a hot key: with partitioning by ad_id, one Kafka partition and one Flink task receive all the clicks while others sit idle. Use two-phase aggregation. In the first phase, key by ad_id plus a small random salt (for example 0–15), so the load spreads over 16 tasks that each produce partial counts per minute. In the second phase, key by ad_id alone and sum the 16 partial results, which is a tiny amount of data. Flink's local pre-aggregation within a task further reduces traffic. Size the cluster for peak plus fraud-storm headroom, and monitor per-key throughput so hot ads are detected automatically. Deduplication and fraud scoring for that ad must also scale, so they key on click ID rather than ad ID."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "An advertiser disputes their invoice and claims they were billed for 2 million clicks too many. How does your design help resolve this?",
+   "hints": [
+    "What raw data do you keep, and for how long?",
+    "Can you reproduce the number?"
+   ],
+   "answer": "The design keeps every raw click, with its click ID, timestamps, fraud score and filtering decision, in ClickHouse for 90 days and in archive for longer, and the billing ledger is append-only. To resolve the dispute, recompute the advertiser's billable clicks for the period directly from raw data with the same versioned fraud rules, and compare with the ledger. You can then show the breakdown: total clicks received, duplicates removed, invalid clicks filtered by reason, and billable clicks. If the recomputation differs, the reconciliation job finds which hours were wrong, and corrections are recorded as new ledger entries rather than edits. The key point for the interviewer is reproducibility: because the input log, code version and rules are all retained, any billed number can be explained and re-derived."
+  }
+ ]
+}

@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Locking</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -85,16 +100,16 @@
       <div class="gen-animation-embed"><iframe src="/animations/raft-consensus.html" title="Interactive: Raft Consensus & Leader Election" loading="lazy" sandbox="allow-scripts" scrolling="no"></iframe></div>
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Locking System - System Architecture</h1>
-<h2 id="section-0">High-Level Architecture Overview</h2>
+        <h2 id="section-0">High-Level Architecture Overview</h2>
 <h3 id="section-1">System Architecture Principles</h3>
 <ul>
 <li><strong>Consensus-Based</strong>: Raft/Paxos for state replication</li>
 <li><strong>Leader-Based Writes</strong>: Single leader for all writes</li>
-<li><strong>Quorum Reads</strong>: Majority reads for consistency</li>
-<li><strong>Session-Based</strong>: Client sessions with heartbeats</li>
-<li><strong>Watch-Based Notifications</strong>: Event-driven updates</li>
+<li><strong>Quorum Reads</strong>: Majority (or ReadIndex) reads for linearizability</li>
+<li><strong>Session-Based</strong>: Client sessions with heartbeats and leases</li>
+<li><strong>Watch-Based Notifications</strong>: Event-driven updates instead of polling</li>
 <li><strong>Fault Tolerant</strong>: Survive minority node failures</li>
+<li><strong>Fencing Everywhere</strong>: Every grant carries a monotonically increasing token</li>
 </ul>
 <h3 id="section-2">Core Architecture Components</h3>
 <div class="arch-diagram"><svg viewBox="0 0 720 520" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"><defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
@@ -161,22 +176,199 @@
   <rect x="180" y="432" width="360" height="50" rx="8" fill="#3b82f615" stroke="#3b82f6" stroke-width="1.5"/>
   <text x="360" y="453" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="600">💾 Persistent Store (RocksDB / LevelDB)</text>
   <text x="360" y="471" text-anchor="middle" fill="#64748b" font-size="9">Lock State • TTL Management • Session Data</text>
-</svg><div class="arch-diagram-caption">Distributed Locking — Consensus-Based Architecture</div></div><h2 id="section-3">Raft Consensus Algorithm</h2>
-<h3 id="section-4">Raft Overview</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Raft Components:
-<span class="hljs-bullet">1.</span> Leader Election
-<span class="hljs-bullet">2.</span> Log Replication
-<span class="hljs-bullet">3.</span> Safety Guarantees
+</svg><div class="arch-diagram-caption">Distributed Locking — Consensus-Based Architecture</div></div><h3 id="section-3">Inside a Single Node</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">┌────────────────────────────────────────────────────────┐
+│                       <span class="hljs-title class_">Lock</span> <span class="hljs-title class_">Node</span>                        │
+│                                                        │
+│  ┌──────────────┐   ┌───────────────┐   ┌───────────┐  │
+│  │ gRPC <span class="hljs-title class_">Server</span>  │──►│ <span class="hljs-title class_">Request</span> <span class="hljs-title class_">Router</span>│──►│ <span class="hljs-title class_">Watch</span> <span class="hljs-title class_">Hub</span> │  │
+│  │ (sessions,   │   │ (forward      │   │ (fan-out  │  │
+│  │  streams)    │   │  writes to    │   │  events)  │  │
+│  └──────┬───────┘   │  leader)      │   └─────▲─────┘  │
+│         │           └──────┬────────┘         │        │
+│  ┌──────▼───────┐   ┌──────▼────────┐   ┌─────┴─────┐  │
+│  │ <span class="hljs-title class_">Lease</span> <span class="hljs-title class_">Manager</span>│   │ <span class="hljs-title class_">Raft</span> <span class="hljs-title class_">Module</span>   │──►│ <span class="hljs-title class_">State</span>     │  │
+│  │ (TTL timers, │◄──│ (log, votes,  │   │ <span class="hljs-title class_">Machine</span>   │  │
+│  │  expiry)     │   │  replication) │   │ (locks,   │  │
+│  └──────────────┘   └──────┬────────┘   │  sessions)│  │
+│                            │            └─────┬─────┘  │
+│                     ┌──────▼────────┐         │        │
+│                     │ WAL + <span class="hljs-title class_">RocksDB</span> │◄────────┘        │
+│                     │ + <span class="hljs-title class_">Snapshots</span>   │                  │
+│                     └───────────────┘                  │
+└────────────────────────────────────────────────────────┘</code></pre></div><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>gRPC server</td>
+<td>Holds client connections, session streams, and watch streams</td>
+</tr>
+<tr>
+<td>Request router</td>
+<td>Serves linearizable reads locally via ReadIndex; forwards writes to the leader</td>
+</tr>
+<tr>
+<td>Raft module</td>
+<td>Leader election, log replication, commit index</td>
+</tr>
+<tr>
+<td>State machine</td>
+<td>Applies committed entries: lock table, wait queues, sessions, revision counter</td>
+</tr>
+<tr>
+<td>Lease manager</td>
+<td>Runs only on the leader; proposes <code>ExpireSession</code> entries when TTLs lapse</td>
+</tr>
+<tr>
+<td>Watch hub</td>
+<td>Streams state-change events to subscribers, ordered by revision</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>WAL for durability, RocksDB for the applied state, periodic snapshots</td>
+</tr>
+</tbody></table>
+<h2 id="section-4">Raft Consensus Algorithm</h2>
+<h3 id="section-5">Raft Overview</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Raft</span> <span class="hljs-title class_">Components</span>:
+<span class="hljs-number">1</span>. <span class="hljs-title class_">Leader</span> <span class="hljs-title class_">Election</span>
+<span class="hljs-number">2</span>. <span class="hljs-title class_">Log</span> <span class="hljs-title class_">Replication</span>
+<span class="hljs-number">3</span>. <span class="hljs-title class_">Safety</span> <span class="hljs-title class_">Guarantees</span>
 
-Node States:
-<span class="hljs-bullet">-</span> Leader: Handles all writes, replicates to followers
-<span class="hljs-bullet">-</span> Follower: Receives log entries, votes in elections
-<span class="hljs-bullet">-</span> Candidate: Requests votes during election
+<span class="hljs-title class_">Node</span> <span class="hljs-title class_">States</span>:
+- <span class="hljs-title class_">Leader</span>: <span class="hljs-title class_">Handles</span> all writes, replicates to followers
+- <span class="hljs-title class_">Follower</span>: <span class="hljs-title class_">Receives</span> log entries, votes <span class="hljs-keyword">in</span> elections
+- <span class="hljs-title class_">Candidate</span>: <span class="hljs-title class_">Requests</span> votes during election
 
-Terms:
-<span class="hljs-bullet">-</span> Monotonically increasing election term
-<span class="hljs-bullet">-</span> Each term has at most one leader
-<span class="hljs-bullet">-</span> Used to detect stale information</code></pre></div>
+<span class="hljs-title class_">Terms</span>:
+- <span class="hljs-title class_">Monotonically</span> increasing election term
+- <span class="hljs-title class_">Each</span> term has at most one leader
+- <span class="hljs-title class_">Used</span> to detect stale information</code></pre></div><h3 id="section-6">Write Path: Acquiring a Lock</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client          Follower         Leader           Followers <span class="hljs-punctuation">(</span>quorum<span class="hljs-punctuation">)</span>
+  │  Acquire<span class="hljs-punctuation">(</span>/<span class="hljs-keyword">a</span><span class="hljs-punctuation">)</span>   │                │                    │
+  │───────────────►│  forward       │                    │
+  │                │───────────────►│ append log[i]      │
+  │                │                │───AppendEntries───►│
+  │                │                │◄──────ack <span class="hljs-punctuation">(</span><span class="hljs-number">2</span> of <span class="hljs-number">4</span><span class="hljs-punctuation">)</span>─│
+  │                │                │ commit i, apply:   │
+  │                │                │  /<span class="hljs-keyword">a</span> free → grant   │
+  │                │                │  token = revision  │
+  │◄───────────────┴────────────────│ <span class="hljs-punctuation">(</span>acquired, token<span class="hljs-punctuation">)</span>  │</code></pre></div><p>Latency is one network round trip from the leader to the fastest quorum, plus an <code>fsync</code> on each node. Within one datacenter that is about 2-5ms, which meets the &lt; 10ms target.</p>
+<p><strong>The fencing token is the Raft revision</strong> (or log index) at which the grant was committed. That makes it globally monotonic for free. A later grant of the same lock always has a larger token, even across leader changes.</p>
+<h3 id="section-7">Read Path</h3>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Mechanism</th>
+<th>Latency</th>
+<th>Guarantee</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Linearizable (default)</td>
+<td>ReadIndex: leader confirms it still holds leadership via a heartbeat round, then serves at commit index</td>
+<td>~1 RTT</td>
+<td>Sees all committed writes</td>
+</tr>
+<tr>
+<td>Lease read</td>
+<td>Leader serves locally while its leader lease is valid</td>
+<td>~0 RTT</td>
+<td>Linearizable only if clocks drift within bounds</td>
+</tr>
+<tr>
+<td>Serializable / stale</td>
+<td>Any follower serves from local state</td>
+<td>Local</td>
+<td>May be behind by a few ms</td>
+</tr>
+</tbody></table>
+<p>Lock-state checks that guard correctness must use linearizable reads. Dashboards and service discovery can use stale reads to offload the leader.</p>
+<h3 id="section-8">Leader Election</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Election <span class="hljs-variable">timeout</span>: randomized <span class="hljs-number">150</span>-<span class="hljs-number">300</span><span class="hljs-title function_ invoke__">ms</span> (LAN), <span class="hljs-number">1</span>-<span class="hljs-number">2</span><span class="hljs-title function_ invoke__">s</span> (WAN)
+Heartbeat <span class="hljs-variable">interval</span>: <span class="hljs-number">50</span><span class="hljs-title function_ invoke__">ms</span> (LAN)
+
+<span class="hljs-number">1.</span> Follower hears no heartbeat within timeout → becomes Candidate, term++
+<span class="hljs-number">2.</span> Votes <span class="hljs-keyword">for</span> itself, sends RequestVote to <span class="hljs-literal">all</span> peers
+<span class="hljs-number">3.</span> Peers grant vote <span class="hljs-keyword">if</span> candidate&#x27;s log is at least as up-to-date
+<span class="hljs-number">4.</span> Majority votes → Leader; sends heartbeats immediately
+<span class="hljs-number">5.</span> PreVote phase prevents a partitioned node from disrupting the cluster
+   <span class="hljs-keyword">with</span> ever-increasing terms when it rejoins</code></pre></div><p>A new leader must commit a no-op entry in its own term before serving linearizable reads. It also <strong>restarts lease timers</strong> using its own clock. Clients get a grace period equal to the session TTL, so a failover never expires healthy sessions early.</p>
+<h2 id="section-9">Sessions and Leases</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Session lifecycle:
+CreateSession(ttl=<span class="hljs-number">10</span>s) → session_id, committed through Raft
+KeepAlive every ttl/<span class="hljs-number">3</span> (~<span class="hljs-number">3</span>s) → handled <span class="hljs-keyword">by</span> leader, NOT written <span class="hljs-built_in">to</span> <span class="hljs-keyword">the</span> <span class="hljs-built_in">log</span>
+Leader tracks <span class="hljs-keyword">last</span>-seen <span class="hljs-built_in">time</span> <span class="hljs-keyword">in</span> memory
+If now - last_seen &gt; ttl → leader proposes ExpireSession(session_id)
+On apply: release all locks owned <span class="hljs-keyword">by</span> <span class="hljs-keyword">the</span> session, <span class="hljs-built_in">delete</span> ephemeral <span class="hljs-built_in">keys</span>,
+          promote next waiters, emit watch events</code></pre></div><p>Not logging each heartbeat is critical. With 10K clients sending one heartbeat a second, logging them would add 10K writes/sec of pure overhead to Raft. Only the <em>expiry decision</em> goes through consensus, so every replica agrees exactly when the locks were released.</p>
+<h2 id="section-10">Lock Queuing and Fairness</h2>
+<p>Waiters are stored as ordered entries under the lock path, similar to ZooKeeper&#39;s sequential ephemeral nodes:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">/locks/orders-batch/
+  waiter-<span class="hljs-number">0000000041</span>  <span class="hljs-punctuation">(</span>session <span class="hljs-keyword">A</span><span class="hljs-punctuation">)</span>  ← holder <span class="hljs-punctuation">(</span>lowest sequence<span class="hljs-punctuation">)</span>
+  waiter-<span class="hljs-number">0000000042</span>  <span class="hljs-punctuation">(</span>session B<span class="hljs-punctuation">)</span>  watches <span class="hljs-number">41</span>
+  waiter-<span class="hljs-number">0000000043</span>  <span class="hljs-punctuation">(</span>session C<span class="hljs-punctuation">)</span>  watches <span class="hljs-number">42</span></code></pre></div><p>Each waiter watches <strong>only its predecessor</strong>, not the lock itself. When the holder releases, exactly one client is notified. That avoids the <strong>herd effect</strong>, where 1,000 waiters all wake up and race for a lock only one can get.</p>
+<h2 id="section-11">Fencing Tokens End to End</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Client <span class="hljs-keyword">A</span> acquires /<span class="hljs-keyword">a</span>       → token <span class="hljs-number">100</span>
+Client <span class="hljs-keyword">A</span> pauses <span class="hljs-punctuation">(</span>GC, <span class="hljs-number">15</span>s<span class="hljs-punctuation">)</span>  → session expires
+Client B acquires /<span class="hljs-keyword">a</span>       → token <span class="hljs-number">107</span>
+Client B writes storage<span class="hljs-punctuation">(</span>token=<span class="hljs-number">107</span><span class="hljs-punctuation">)</span>  → accepted, storage records max=<span class="hljs-number">107</span>
+Client <span class="hljs-keyword">A</span> wakes, writes storage<span class="hljs-punctuation">(</span>token=<span class="hljs-number">100</span><span class="hljs-punctuation">)</span> → REJECTED <span class="hljs-punctuation">(</span><span class="hljs-number">100</span> &lt; <span class="hljs-number">107</span><span class="hljs-punctuation">)</span></code></pre></div><p>A lock service alone <strong>cannot</strong> guarantee mutual exclusion against a client that pauses after checking its lease. The protected resource must check the fencing token. The architecture exposes the token on every grant, and the client library attaches it to downstream calls.</p>
+<h2 id="section-12">Failure Scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Behaviour</th>
+<th>Client impact</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Follower crash</td>
+<td>Quorum still available</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Leader crash</td>
+<td>Election in ~300ms-1s; new leader extends leases</td>
+<td>Brief write pause, no lock loss</td>
+</tr>
+<tr>
+<td>Network partition, minority side</td>
+<td>Minority cannot commit; its clients fail over</td>
+<td>Writes rejected on the minority side</td>
+</tr>
+<tr>
+<td>Network partition, leader in minority</td>
+<td>Leader steps down after failing to reach quorum (CheckQuorum)</td>
+<td>Writes resume on the majority side</td>
+</tr>
+<tr>
+<td>Client process pause</td>
+<td>Session may expire; lock reassigned</td>
+<td>Fencing token blocks the stale holder</td>
+</tr>
+<tr>
+<td>Disk full on a node</td>
+<td>Node stops accepting entries and is marked unhealthy</td>
+<td>Cluster continues if quorum remains</td>
+</tr>
+</tbody></table>
+<h2 id="section-13">Interview Talking Points</h2>
+<ul>
+<li><strong>The fencing token comes from the Raft revision</strong>, so it is monotonic across leader changes at no extra cost.</li>
+<li><strong>Heartbeats stay off the log, expiry goes on it</strong>, so all replicas agree on when locks were released.</li>
+<li><strong>Each waiter watches its predecessor</strong>, which avoids the herd effect.</li>
+<li><strong>ReadIndex vs. lease reads</strong> trades latency against reliance on clocks.</li>
+<li><strong>Locks are advisory without fencing</strong>, so resources must validate tokens.</li>
+</ul>
+
+
       </article>
 
       <nav class="gen-pagination">
@@ -192,12 +384,35 @@ Terms:
         <a href="#section-0" class="toc-link ">High-Level Architecture Overview</a>
 <a href="#section-1" class="toc-link toc-link--sub">System Architecture Principles</a>
 <a href="#section-2" class="toc-link toc-link--sub">Core Architecture Components</a>
-<a href="#section-3" class="toc-link ">Raft Consensus Algorithm</a>
-<a href="#section-4" class="toc-link toc-link--sub">Raft Overview</a>
+<a href="#section-3" class="toc-link toc-link--sub">Inside a Single Node</a>
+<a href="#section-4" class="toc-link ">Raft Consensus Algorithm</a>
+<a href="#section-5" class="toc-link toc-link--sub">Raft Overview</a>
+<a href="#section-6" class="toc-link toc-link--sub">Write Path: Acquiring a Lock</a>
+<a href="#section-7" class="toc-link toc-link--sub">Read Path</a>
+<a href="#section-8" class="toc-link toc-link--sub">Leader Election</a>
+<a href="#section-9" class="toc-link ">Sessions and Leases</a>
+<a href="#section-10" class="toc-link ">Lock Queuing and Fairness</a>
+<a href="#section-11" class="toc-link ">Fencing Tokens End to End</a>
+<a href="#section-12" class="toc-link ">Failure Scenarios</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

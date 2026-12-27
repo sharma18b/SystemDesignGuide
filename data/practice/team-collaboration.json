@@ -1,0 +1,152 @@
+{
+  "slug": "team-collaboration",
+  "title": "Design a Team Collaboration Tool (Slack)",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "10M daily users each send about 100 messages per day. What is the average message write rate per second?",
+      "answer": 11574,
+      "tolerance": 0.15,
+      "unit": "messages/sec",
+      "explain": "10M × 100 = 1B messages/day; 1B / 86,400 ≈ 11.6K/sec, with peaks around the start of the workday 3–5× higher."
+    },
+    {
+      "id": "q2",
+      "type": "mcq",
+      "section": "04-database-design",
+      "q": "Why is sharding by workspace (team) a natural choice for Slack-like systems?",
+      "options": [
+        "Workspaces are all the same size",
+        "Most queries are scoped to one workspace, so co-locating its channels, members and messages avoids cross-shard queries and isolates tenants",
+        "It is required by law",
+        "It removes the need for indexes"
+      ],
+      "answer": 1,
+      "explain": "Workspace-scoped sharding keeps reads local. Very large enterprise workspaces may need further sharding by channel."
+    },
+    {
+      "id": "q3",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "A message is posted in a channel with 5,000 members. How is it delivered to online members?",
+      "options": [
+        "Each member polls every second",
+        "The message service persists it, publishes an event, and gateway servers holding connections for channel members push it in real time",
+        "Email to all members",
+        "Peer-to-peer"
+      ],
+      "answer": 1,
+      "explain": "Persist first, then fan out through pub/sub to the gateways that hold the online members' WebSockets. Offline members see it when they next load the channel."
+    },
+    {
+      "id": "q4",
+      "type": "multi",
+      "section": "06-scaling-considerations",
+      "q": "Which data is best computed or cached rather than queried live? Select all that apply.",
+      "options": [
+        "Unread counts per channel per user",
+        "Channel member lists for fan-out",
+        "The exact text of each message",
+        "Users' presence status"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Unread counts, member lists and presence are hot and frequently read; keep them in Redis. Message text lives in the durable store and is cached opportunistically."
+    },
+    {
+      "id": "q5",
+      "type": "mcq",
+      "section": "03-architecture",
+      "q": "How does search across a workspace's messages usually work?",
+      "options": [
+        "SQL LIKE queries on the messages table",
+        "Messages are streamed (for example via Kafka) into a search index such as Elasticsearch, partitioned by workspace with permission filtering at query time",
+        "Search on the client only",
+        "Grep over log files"
+      ],
+      "answer": 1,
+      "explain": "An inverted index provides relevance and speed. Access control must filter to the channels a user can see."
+    },
+    {
+      "id": "q6",
+      "type": "mcq",
+      "section": "07-tradeoffs-alternatives",
+      "q": "What is a key benefit of an append-only (event-sourced) message log?",
+      "options": [
+        "It uses less storage",
+        "Edits and deletes become events, which makes audit, compliance exports and history replay straightforward",
+        "It makes queries simpler than updates",
+        "It removes the need for backups"
+      ],
+      "answer": 1,
+      "explain": "Enterprise customers need retention policies, legal holds and exports, and an event log supports these naturally."
+    },
+    {
+      "id": "q7",
+      "type": "multi",
+      "section": "09-security-privacy",
+      "q": "Which features matter for enterprise customers? Select all that apply.",
+      "options": [
+        "SSO via SAML/OIDC and SCIM provisioning",
+        "Data retention policies and eDiscovery exports",
+        "Allowing any external app to read all channels by default",
+        "Encryption at rest with customer-managed keys (EKM)"
+      ],
+      "answers": [
+        0,
+        1,
+        3
+      ],
+      "explain": "Enterprises expect identity integration, governance controls and key management. Third-party apps must use scoped OAuth permissions."
+    },
+    {
+      "id": "q8",
+      "type": "mcq",
+      "section": "05-api-design",
+      "q": "Why do bot integrations often use the Events API with signed requests?",
+      "options": [
+        "To save bandwidth",
+        "So the bot server can verify that each webhook really came from the platform (HMAC signature and timestamp) and reject replays",
+        "Because JSON requires it",
+        "To avoid HTTPS"
+      ],
+      "answer": 1,
+      "explain": "HMAC signatures plus timestamp checks prevent spoofed and replayed events."
+    },
+    {
+      "id": "q9",
+      "type": "numeric",
+      "section": "02-scale-constraints",
+      "q": "Each message averages 1 KB including metadata and indexes. How much storage do 1B messages/day need per year (in TB), before replication?",
+      "answer": 365,
+      "tolerance": 0.2,
+      "unit": "TB/year",
+      "explain": "1B × 1 KB = 1 TB/day; × 365 ≈ 365 TB/year. File uploads are much larger and go to object storage."
+    },
+    {
+      "id": "q10",
+      "type": "open",
+      "section": "07-tradeoffs-alternatives",
+      "q": "How would you make \"unread\" badges accurate across a user's laptop and phone?",
+      "hints": [
+        "Where is the source of truth for read position?"
+      ],
+      "answer": "Store a per-user, per-channel last-read message ID (read cursor) on the server; that is the source of truth. When a device marks a channel read, it updates the cursor (idempotent, monotonic max) and the server broadcasts the change to the user's other connected devices.\n\nUnread counts are derived from the newest message ID minus the cursor (cached in Redis) and recomputed lazily. Offline devices fetch cursors on reconnect, so badges converge without double counting."
+    },
+    {
+      "id": "q11",
+      "type": "open",
+      "section": "10-interview-tips",
+      "q": "Which two or three deep dives would you offer in a Slack interview?",
+      "hints": [
+        "Pick the hardest, most distinctive parts."
+      ],
+      "answer": "1) Real-time fan-out: WebSocket gateways, the session registry, pub/sub per channel, and handling large channels and reconnect storms.\n\n2) Data model and sharding by workspace, including how to handle very large enterprise workspaces and cross-workspace shared channels.\n\n3) Search with permissions: indexing pipeline, per-workspace indexes, and filtering results by channel membership at query time. Mention unread state and notifications as follow-ups."
+    }
+  ]
+}

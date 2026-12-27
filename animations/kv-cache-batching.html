@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta name="robots" content="noindex, follow">
+<meta charset="UTF-8">
+<script src="/animations/anim-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Continuous Batching & the KV Cache — Interactive</title>
+<meta name="description" content="Interactive LLM serving demo: requests prefill and decode into a paged KV cache on one GPU. Compare static batching with continuous batching and watch utilisation and tokens per step.">
+<link rel="canonical" href="https://learnsystemdesign.in/animations/kv-cache-batching.html">
+<style>
+:root{--ink:#0b1220;--panel:#111a2e;--panel2:#0d1628;--line:#24324f;--chalk:#e7edf6;--slate:#93a1b8;--dim:#64748b;
+--signal:#4cc3f5;--amber:#f2b14a;--pass:#5fd39a;--miss:#f2766b;--syn:#b59cff;--syn-f:rgba(181,156,255,.14)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--ink);color:var(--chalk);font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:100vh;padding:14px}
+.container{max-width:720px;width:100%;min-height:430px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.header{text-align:center}
+.header h2{font-size:12px;color:var(--syn);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+.header h1{font-size:18px;color:var(--chalk);margin-top:2px;font-weight:700}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;align-items:center;font-size:12px;color:var(--slate)}
+.controls label{display:flex;align-items:center;gap:6px}
+.controls input[type=range]{width:96px;accent-color:var(--syn)}
+.controls output{color:var(--chalk);font-weight:700;font-variant-numeric:tabular-nums;min-width:26px}
+.tgl{font:600 12px Inter,-apple-system,sans-serif;color:var(--slate);background:var(--panel2);border:1px solid var(--line);
+border-radius:999px;padding:4px 11px;cursor:pointer}
+.tgl[aria-pressed=true]{color:var(--ink);background:var(--syn);border-color:var(--syn)}
+.tgl:hover{border-color:var(--syn)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.stats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.stat{background:var(--panel2);border:1px solid var(--line);padding:5px 11px;border-radius:6px;text-align:center;min-width:84px}
+.stat .label{font-size:10px;color:var(--slate);text-transform:uppercase;letter-spacing:.05em}
+.stat .value{font-size:15px;font-weight:700;color:var(--chalk);font-variant-numeric:tabular-nums}
+.stat .value.pass{color:var(--pass)}.stat .value.miss{color:var(--miss)}.stat .value.syn{color:var(--syn)}.stat .value.amber{color:var(--amber)}
+.tok{display:inline-block;font:12px/1.5 'JetBrains Mono',ui-monospace,Menlo,monospace;padding:1px 6px;border:1px solid var(--line);
+border-radius:4px;background:var(--panel2);color:var(--chalk);white-space:nowrap}
+.note{font-size:11px;color:var(--slate);text-align:center}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+.mode{display:flex;justify-content:center;gap:6px}
+.board{display:grid;grid-template-columns:150px 1fr;gap:12px;flex:1}
+.queue{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:5px;min-height:150px}
+.qh{font-size:10px;color:var(--slate);text-transform:uppercase;letter-spacing:.06em}
+.qi{font:11px 'JetBrains Mono',ui-monospace,Menlo,monospace;color:var(--chalk);border:1px dashed var(--line);border-radius:4px;padding:2px 6px;display:flex;justify-content:space-between}
+.qi span{color:var(--slate)}
+.qmore{font-size:11px;color:var(--slate)}
+.right{display:flex;flex-direction:column;gap:8px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(16,1fr);gap:3px}
+.cell{aspect-ratio:1/1;border-radius:3px;background:#0a1222;border:1px solid #1b2742;font:9px/1 'JetBrains Mono',ui-monospace,monospace;
+color:rgba(11,18,32,.85);display:flex;align-items:center;justify-content:center}
+.cell.prefill{background:var(--amber);border-color:var(--amber)}
+.cell.decode{background:var(--syn);border-color:var(--syn)}
+.cell.done{background:#3b4660;border-color:#3b4660;color:#cbd5e1}
+.cell.freed{box-shadow:0 0 0 2px var(--pass) inset}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.slot{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:11px 'JetBrains Mono',ui-monospace,monospace;min-height:38px}
+.slot .id{color:var(--chalk)} .slot .ph{float:right;font-size:10px}
+.slot .bar{height:4px;background:#1b2742;border-radius:2px;margin-top:4px;overflow:hidden}
+.slot .bar i{display:block;height:100%;background:var(--syn)}
+.slot.prefill .ph{color:var(--amber)} .slot.decode .ph{color:var(--syn)}
+.slot.idle{border-style:dashed;color:var(--dim)} .slot.idle .ph{color:var(--miss)}
+.slot.finished .ph{color:var(--slate)}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;font-size:11px;color:var(--slate)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media (max-width:560px){.board{grid-template-columns:1fr}.queue{min-height:0;flex-direction:row;flex-wrap:wrap}.slots{grid-template-columns:repeat(2,1fr)}}</style>
+</head>
+<body>
+<div class="container">
+  <div class="header"><h2>LLM serving</h2><h1>Continuous batching &amp; the KV cache</h1></div>
+  <div class="controls">
+    <div class="mode" role="group" aria-label="Batching mode">
+      <button type="button" class="tgl" id="mStatic" aria-pressed="false">Static batching</button>
+      <button type="button" class="tgl" id="mCont" aria-pressed="true">Continuous batching</button>
+    </div>
+    <label>Arrivals / step <input type="range" id="rate" min="1" max="10" value="5" aria-label="Request arrival rate"><output id="rateV">0.5</output></label>
+    <label>Prompt length <input type="range" id="ctx" min="1" max="6" value="3" aria-label="Average prompt length in KV blocks"><output id="ctxV">48</output></label>
+  </div>
+  <div class="board">
+    <div class="queue" aria-label="Waiting requests"><div class="qh">Waiting queue</div><div id="queue"></div></div>
+    <div class="right">
+      <div class="qh">GPU KV cache · 64 blocks × 16 tokens</div>
+      <div class="grid" id="grid" role="img" aria-label="KV cache blocks"></div>
+      <div class="qh">Batch slots (max 8)</div>
+      <div class="slots" id="slots"></div>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="label">Tokens this step</div><div class="value syn" id="sTok">0</div></div>
+    <div class="stat"><div class="label">Slots busy</div><div class="value" id="sSlots">0/8</div></div>
+    <div class="stat"><div class="label">KV in use</div><div class="value" id="sKv">0%</div></div>
+    <div class="stat"><div class="label">Avg tokens / step</div><div class="value pass" id="sAvg">0</div></div>
+    <div class="stat"><div class="label">Avg queue wait</div><div class="value amber" id="sWait">0</div></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--amber)"></i>prefill (prompt)</span><span><i style="background:var(--syn)"></i>decode (generated)</span><span><i style="background:#3b4660"></i>finished, still held</span></div>
+  <p class="note">Simplified model: one step = one decode iteration that emits 16 tokens per running request. Numbers are illustrative, not a benchmark.</p>
+</div>
+<script>
+// One step = one scheduler iteration. A request needs ceil(prompt) blocks at prefill, then one more
+// 16-token block per decode step until its output is done. Continuous batching (iteration-level
+// scheduling) admits new requests whenever a slot and enough free blocks exist; static batching only
+// forms a new batch when every request in the current batch has finished.
+const BLOCKS = 64, SLOTS = 8, BT = 16;
+let mode = 'continuous', rate = 5, ctx = 3;
+let s, history = [];
+
+function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function fresh() {
+  return { step: 0, seed: 11, nextId: 1, queue: [], slots: Array(SLOTS).fill(null), blocks: Array(BLOCKS).fill(null),
+    emitted: 0, tokSteps: 0, waitSum: 0, admitted: 0, lastTok: 0, freed: [],
+    text: 'Press play or step forward. Requests arrive, prefill their prompt into KV blocks, then decode one block per step.' };
+}
+function snapshot() { history.push(JSON.stringify(s)); if (history.length > 300) history.shift(); }
+function freeBlocks() { return s.blocks.filter(b => b === null).length; }
+function grab(id, n, kind) { let got = 0; for (let i = 0; i < BLOCKS && got < n; i++) if (s.blocks[i] === null) { s.blocks[i] = { id, kind }; got++; } return got; }
+function release(id) { for (let i = 0; i < BLOCKS; i++) if (s.blocks[i] && s.blocks[i].id === id) { s.blocks[i] = null; s.freed.push(i); } }
+
+function step() {
+  snapshot();
+  const r = rng(s.seed + s.step * 7919);
+  s.step++; s.freed = [];
+  const notes = [];
+  // arrivals: Bernoulli with p = rate/10, sometimes two
+  const p = rate / 10;
+  for (let k = 0; k < 2; k++) if (r() < p * (k ? 0.35 : 1)) {
+    const prompt = Math.max(1, Math.round(ctx + (r() - 0.5) * 2));
+    const out = 2 + Math.floor(r() * 5);
+    s.queue.push({ id: s.nextId++, prompt, out, arrived: s.step });
+  }
+  // decode for running requests (those that finished prefill last step)
+  let tok = 0;
+  s.slots.forEach(q => {
+    if (!q || q.state === 'finished') return;
+    if (q.state === 'prefill') { q.state = 'decode'; return; }
+    if (freeBlocks() === 0) { q.stalled = true; return; }
+    q.stalled = false;
+    grab(q.id, 1, 'decode'); q.gen++; tok += BT;
+    if (q.gen >= q.out) {
+      q.state = 'finished';
+      if (mode === 'continuous') { release(q.id); notes.push(`R${q.id} finished and freed its blocks`); }
+      else { for (const b of s.blocks) if (b && b.id === q.id) b.kind = 'done'; notes.push(`R${q.id} finished but its slot idles until the batch ends`); }
+    }
+  });
+  if (mode === 'continuous') s.slots = s.slots.map(q => (q && q.state === 'finished') ? null : q);
+  // static: when all slots finished or empty, release everything
+  if (mode === 'static' && s.slots.every(q => !q || q.state === 'finished') && s.slots.some(q => q)) {
+    s.slots.forEach(q => q && release(q.id)); s.slots = Array(SLOTS).fill(null); notes.push('whole batch done: blocks released, a new batch can form');
+  }
+  // admission
+  const canAdmit = mode === 'continuous' || s.slots.every(q => !q);
+  if (canAdmit) {
+    for (let i = 0; i < SLOTS && s.queue.length; i++) {
+      if (s.slots[i]) continue;
+      const q = s.queue[0];
+      if (freeBlocks() < q.prompt + 1) break; // keep room to decode
+      s.queue.shift();
+      grab(q.id, q.prompt, 'prefill'); tok += q.prompt * BT;
+      s.slots[i] = { ...q, state: 'prefill', gen: 0 };
+      s.waitSum += s.step - q.arrived; s.admitted++;
+      notes.push(`R${q.id} joins slot ${i + 1} and prefills ${q.prompt * BT} prompt tokens`);
+    }
+  }
+  s.lastTok = tok; s.emitted += tok; s.tokSteps++;
+  const busy = s.slots.filter(q => q && q.state !== 'finished').length;
+  const idle = s.slots.filter(q => q && q.state === 'finished').length;
+  let t = notes.length ? notes.slice(0, 2).join('; ') + '.' : `Decoding ${busy} request${busy === 1 ? '' : 's'}.`;
+  if (mode === 'static' && idle) t += ` ${idle} slot${idle === 1 ? '' : 's'} idle while the batch waits for its longest request.`;
+  if (s.slots.some(q => q && q.stalled)) t += ' KV cache is full: decoding stalls until blocks free up.';
+  s.text = t;
+  render();
+}
+
+function render() {
+  const g = document.getElementById('grid');
+  if (!g.children.length) for (let i = 0; i < BLOCKS; i++) { const c = document.createElement('div'); c.className = 'cell'; g.appendChild(c); }
+  for (let i = 0; i < BLOCKS; i++) {
+    const b = s.blocks[i], c = g.children[i];
+    c.className = 'cell' + (b ? ' ' + b.kind : '') + (s.freed.includes(i) ? ' freed' : '');
+    c.textContent = b ? b.id : '';
+  }
+  const qEl = document.getElementById('queue');
+  qEl.innerHTML = s.queue.slice(0, 6).map(q => `<div class="qi">R${q.id}<span>${q.prompt * BT} tok</span></div>`).join('') +
+    (s.queue.length > 6 ? `<div class="qmore">+${s.queue.length - 6} more</div>` : '') + (s.queue.length ? '' : '<div class="qmore">empty</div>');
+  document.getElementById('slots').innerHTML = s.slots.map((q, i) => {
+    if (!q) return `<div class="slot idle" aria-label="Slot ${i + 1} empty"><span class="id">slot ${i + 1}</span><span class="ph">${mode === 'static' && s.slots.some(Boolean) ? 'idle' : 'free'}</span></div>`;
+    const ph = q.state === 'finished' ? 'done · idle' : q.state;
+    const cls = q.state === 'finished' ? 'slot idle finished' : 'slot ' + q.state;
+    return `<div class="${cls}" aria-label="Slot ${i + 1}: request ${q.id}, ${ph}"><span class="id">R${q.id}</span><span class="ph">${ph}</span><div class="bar"><i style="width:${Math.round(100 * q.gen / q.out)}%"></i></div></div>`;
+  }).join('');
+  const used = BLOCKS - freeBlocks();
+  const busy = s.slots.filter(q => q && q.state !== 'finished').length;
+  document.getElementById('sTok').textContent = s.lastTok;
+  document.getElementById('sSlots').textContent = `${busy}/${SLOTS}`;
+  document.getElementById('sKv').textContent = Math.round(100 * used / BLOCKS) + '%';
+  document.getElementById('sAvg').textContent = s.tokSteps ? Math.round(s.emitted / s.tokSteps) : 0;
+  document.getElementById('sWait').textContent = s.admitted ? (s.waitSum / s.admitted).toFixed(1) + ' st' : '0';
+  document.getElementById('mStatic').setAttribute('aria-pressed', mode === 'static');
+  document.getElementById('mCont').setAttribute('aria-pressed', mode === 'continuous');
+  document.getElementById('rateV').textContent = (rate / 10).toFixed(1);
+  document.getElementById('ctxV').textContent = ctx * BT;
+}
+function restart(msg) { s = fresh(); history = []; s.text = msg; render(); if (window.AnimKit) AnimKit.refreshCaption(); }
+document.getElementById('mStatic').addEventListener('click', () => { mode = 'static'; restart('Static batching: a batch of up to 8 runs until its longest request finishes; no one joins mid-batch.'); });
+document.getElementById('mCont').addEventListener('click', () => { mode = 'continuous'; restart('Continuous batching: finished requests leave every step and waiting ones join immediately.'); });
+document.getElementById('rate').addEventListener('input', e => { rate = +e.target.value; restart(`Arrival rate ${(rate / 10).toFixed(1)} requests per step.`); });
+document.getElementById('ctx').addEventListener('input', e => { ctx = +e.target.value; restart(`Average prompt ≈ ${ctx * BT} tokens (${ctx} KV blocks). Longer prompts fill the cache faster.`); });
+
+s = fresh(); render();
+setInterval(step, 1100);
+window.animCaption = () => s.text;
+AnimKit.register({ stepped: true, stepForward: step,
+  stepBack: () => { if (history.length) { s = JSON.parse(history.pop()); render(); } },
+  canStepBack: () => history.length > 0, reset: () => { s = fresh(); history = []; render(); } });
+</script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<script id="lsd-hide-when-framed">if(window.self!==window.top){var f=document.querySelector(".lsd-legal-footer");if(f)f.style.display="none";}</script>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

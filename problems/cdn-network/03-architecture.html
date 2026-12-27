@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Cdn Network</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Architecture</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 3 of 10</span>
         </div>
       </header>
@@ -85,7 +100,7 @@
       <div class="gen-animation-embed"><iframe src="/animations/cache-flow.html" title="Interactive: cache flow" loading="lazy" sandbox="allow-scripts"></iframe></div>
 
       <article class="gen-article markdown-content">
-        <h1>CDN Network - Architecture</h1>
+        <p>The CDN is a three-tier cache hierarchy (edge, origin shield, origin) wrapped by a global routing layer and a separate control plane. The data plane serves 10-50M requests/sec and 100-500 Tbps of egress; the control plane pushes configuration, certificates, and purges to every PoP within seconds. Keeping those two planes independent is the most important architectural decision: a control-plane outage must never stop content from being served.</p>
 <h2 id="section-0">Global Architecture</h2>
 <div class="arch-diagram"><svg viewBox="0 0 720 560" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
   <defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>
@@ -166,39 +181,212 @@
   <rect x="50" y="500" width="200" height="35" rx="6" fill="#ef444415" stroke="#ef4444" stroke-width="1" stroke-dasharray="4,3"/>
   <text x="150" y="522" text-anchor="middle" fill="#fca5a5" font-size="9">🔄 Cache Invalidation (Purge API)</text>
   <line x1="150" y1="500" x2="150" y2="330" stroke="#ef4444" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-</svg><div class="arch-diagram-caption">CDN Global Architecture — Multi-tier cache hierarchy with GeoDNS routing and TLS termination at edge</div></div><h2 id="section-1">Edge Location Components</h2>
+</svg><div class="arch-diagram-caption">CDN Global Architecture — Multi-tier cache hierarchy with GeoDNS routing and TLS termination at edge</div></div><h2 id="section-1">Data Plane vs. Control Plane</h2>
+<table>
+<thead>
+<tr>
+<th>Plane</th>
+<th>Responsibility</th>
+<th>Scale</th>
+<th>Failure behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Data plane</td>
+<td>Terminate TLS, serve from cache, fetch from origin</td>
+<td>10-50M req/s, 100-500 Tbps</td>
+<td>Must keep serving; degrades per-PoP</td>
+</tr>
+<tr>
+<td>Control plane</td>
+<td>Customer config, certificates, purge, routing policy</td>
+<td>~10K config changes/min</td>
+<td>Edges keep last-known-good config</td>
+</tr>
+<tr>
+<td>Telemetry plane</td>
+<td>Logs, metrics, real-user measurements</td>
+<td>~1M log lines/s after sampling</td>
+<td>Lossy by design; never blocks serving</td>
+</tr>
+</tbody></table>
+<p>Each edge server holds a full, versioned snapshot of the configuration it needs (routing rules, cache keys, TLS certificates for its tenants). Updates arrive as diffs over a pub/sub fan-out tree. If the control plane is down, edges continue with the snapshot they have; only new configuration is delayed.</p>
+<h2 id="section-2">Inside an Edge PoP</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">                 Anycast VIP (BGP-announced from every PoP)
+                              │
+                  ┌───────────▼───────────┐
+                  │  L4 load balancer     │  ECMP + consistent hashing
+                  │  (XDP / eBPF, DDoS    │  on the 5-tuple, SYN cookies
+                  │   scrubbing)          │
+                  └───────────┬───────────┘
+          ┌───────────────────┼───────────────────┐
+          ▼                   ▼                   ▼
+   ┌────────────┐      ┌────────────┐      ┌────────────┐
+   │ Edge server│      │ Edge server│      │ Edge server│   40-100 Gbps each
+   │ TLS + HTTP │◄────►│ TLS + HTTP │◄────►│ TLS + HTTP │   peer fill inside
+   │ WAF, rules │      │ WAF, rules │      │ WAF, rules │   the PoP
+   │ RAM cache  │      │ RAM cache  │      │ RAM cache  │
+   │ SSD / HDD  │      │ SSD / HDD  │      │ SSD / HDD  │
+   └─────┬──────┘      └─────┬──────┘      └─────┬──────┘
+         └───────────────────┼───────────────────┘
+                             ▼
+                   Origin shield (regional)</code></pre></div><p>A Tier 1 PoP has 100-200 such servers. Two details matter:</p>
 <ul>
-<li><strong>Load Balancer</strong>: Distribute traffic across edge servers</li>
-<li><strong>Cache Servers</strong>: Store and serve cached content</li>
-<li><strong>WAF</strong>: Web Application Firewall for security</li>
-<li><strong>DDoS Protection</strong>: Mitigate attacks at edge</li>
-<li><strong>SSL/TLS Termination</strong>: Handle HTTPS at edge</li>
-<li><strong>Edge Computing</strong>: Run serverless functions</li>
+<li><strong>Consistent hashing inside the PoP.</strong> The L4 balancer spreads connections, but each URL has an &quot;owner&quot; server chosen by hashing the cache key. A non-owner that misses asks the owner first (peer fill) before going upstream. Without this, a 200-server PoP would store each popular object up to 200 times and its effective capacity would collapse to that of one server.</li>
+<li><strong>Hot-object replication.</strong> The top 0.1% of objects (a viral video segment, a homepage bundle) are replicated to every server&#39;s RAM. This avoids overloading the owner server.</li>
 </ul>
-<h2 id="section-2">Request Flow</h2>
-<ol>
-<li>User requests content</li>
-<li>GeoDNS routes to nearest edge</li>
-<li>Edge checks cache (hit → serve, miss → fetch from origin)</li>
-<li>Edge caches response</li>
-<li>Edge serves content to user</li>
-</ol>
-<h2 id="section-3">Caching Hierarchy</h2>
+<h2 id="section-3">Request Flow in Detail</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">1. DNS / Anycast   client → nearest PoP (typ. &lt; 20 ms RTT)
+2. TLS             session resumption or 0-RTT on HTTP/3; certificate from local store
+3. WAF + rules     block / rate-limit / rewrite; ~0.2 ms budget
+4. Cache key       host + path + normalized query + selected headers (Vary)
+5. Lookup          RAM → SSD → HDD on this server, then owner peer in PoP
+6. Miss            request coalescing: only one upstream fetch per key per PoP
+7. Shield          regional shield checks its cache; coalesces again
+8. Origin          fetch with connection pooling; stream the body back
+9. Store + serve   stream to client while writing to cache (no store-then-serve)</code></pre></div><p>Streaming while writing (step 9) keeps time-to-first-byte close to the origin&#39;s own TTFB on a miss, instead of adding the full object transfer time.</p>
+<h2 id="section-4">Caching Hierarchy</h2>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Medium</th>
+<th>Latency</th>
+<th>Holds</th>
+<th>Typical hit share</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>L1 edge RAM</td>
+<td>256-512 GB per server</td>
+<td>&lt; 1 ms</td>
+<td>Top 0.1% of objects</td>
+<td>40-60%</td>
+</tr>
+<tr>
+<td>L2 edge disk</td>
+<td>SSD hot / HDD warm, ~5.5 PB per Tier 1 PoP</td>
+<td>1-10 ms</td>
+<td>Long tail for the metro</td>
+<td>25-40%</td>
+</tr>
+<tr>
+<td>L3 origin shield</td>
+<td>50-200 TB per region</td>
+<td>10-50 ms</td>
+<td>Regional union of misses</td>
+<td>5-10%</td>
+</tr>
+<tr>
+<td>Origin</td>
+<td>Customer infrastructure</td>
+<td>50-300 ms</td>
+<td>Source of truth</td>
+<td>2-5% of requests</td>
+</tr>
+</tbody></table>
+<p>With these numbers the combined hit ratio is 95%+. The 5-15% of requests that miss at the edge are mostly absorbed by the shield, so the origin sees roughly 2-5%.</p>
+<h2 id="section-5">Request Coalescing and Shielding</h2>
+<p>When a popular object expires or is purged, thousands of concurrent requests can miss at the same moment. The fix happens at two levels:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-python"><span class="hljs-comment"># Per-PoP coalescing: one upstream fetch per cache key</span>
+inflight: <span class="hljs-built_in">dict</span>[<span class="hljs-built_in">str</span>, Future] = {}
+
+<span class="hljs-keyword">async</span> <span class="hljs-keyword">def</span> <span class="hljs-title function_">get</span>(<span class="hljs-params">key</span>):
+    <span class="hljs-keyword">if</span> obj := cache.<span class="hljs-title function_ invoke__">lookup</span>(key):
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> obj.<span class="hljs-property">expired</span>:
+            <span class="hljs-keyword">return</span> obj
+        <span class="hljs-keyword">if</span> obj.<span class="hljs-title function_ invoke__">within_stale_while_revalidate</span>():
+            spawn(refresh(key))          <span class="hljs-comment"># serve stale, refresh in background</span>
+            <span class="hljs-keyword">return</span> obj
+    <span class="hljs-keyword">if</span> key <span class="hljs-keyword">in</span> inflight:
+        <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> inflight[key]       <span class="hljs-comment"># piggyback on the in-flight fetch</span>
+    inflight[key] = fut = spawn(fetch_upstream(key))
+    <span class="hljs-keyword">try</span>:
+        <span class="hljs-keyword">return</span> <span class="hljs-keyword">await</span> fut
+    <span class="hljs-keyword">finally</span>:
+        inflight.<span class="hljs-title function_ invoke__">pop</span>(key, <span class="hljs-literal">None</span>)</code></pre></div><p>The origin shield does the same thing across PoPs, so 300 PoPs missing at once become one request to the origin. <code>stale-while-revalidate</code> and <code>stale-if-error</code> let edges keep serving during origin slowness or outages.</p>
+<h2 id="section-6">Intelligent Routing</h2>
+<table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>How it works</th>
+<th>Strength</th>
+<th>Weakness</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Anycast</td>
+<td>Same IP announced via BGP from every PoP</td>
+<td>Fast failover (BGP withdraw), absorbs DDoS</td>
+<td>BGP picks &quot;shortest AS path&quot;, not lowest latency</td>
+</tr>
+<tr>
+<td>GeoDNS</td>
+<td>Resolver IP → location → PoP</td>
+<td>Fine-grained control per region</td>
+<td>Resolver may be far from user; DNS TTL delays failover</td>
+</tr>
+<tr>
+<td>Latency-based (RUM)</td>
+<td>Real-user measurements feed a PoP-ranking map</td>
+<td>Picks the actually fastest PoP</td>
+<td>Needs a large measurement pipeline</td>
+</tr>
+<tr>
+<td>Load/cost-aware</td>
+<td>Shift traffic off hot or expensive PoPs</td>
+<td>Protects capacity, cuts transit cost</td>
+<td>Can raise latency for some users</td>
+</tr>
+</tbody></table>
+<p>Most large CDNs combine them: anycast for the network layer and DDoS absorption, plus a DNS layer driven by real-user measurements that hands out PoP-specific addresses when anycast routing is poor.</p>
+<h2 id="section-7">Failure Modes</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Detection</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Single edge server dies</td>
+<td>L4 health check (1-2 s)</td>
+<td>Removed from ECMP; consistent hashing remaps only its keys</td>
+</tr>
+<tr>
+<td>Whole PoP down or overloaded</td>
+<td>BGP session drop, RUM alarms</td>
+<td>Withdraw anycast route; DNS steers to next-nearest PoP</td>
+</tr>
+<tr>
+<td>Origin outage</td>
+<td>5xx / timeouts from origin</td>
+<td>Serve stale (<code>stale-if-error</code>), shield absorbs retries</td>
+</tr>
+<tr>
+<td>Bad config push</td>
+<td>Canary PoPs, error-rate SLOs</td>
+<td>Staged rollout (1 PoP → 1% → 10% → 100%), instant rollback to previous version</td>
+</tr>
+<tr>
+<td>Purge storm</td>
+<td>Purge queue depth</td>
+<td>Rate-limit purges per tenant; tag-based purge instead of millions of URLs</td>
+</tr>
+</tbody></table>
+<p>The bad-config row has caused most major real-world CDN outages, which is why config rollout is staged like a code deploy.</p>
+<h2 id="section-8">Interview Talking Points</h2>
 <ul>
-<li><strong>L1 (Edge)</strong>: Memory cache, &lt;1ms latency</li>
-<li><strong>L2 (Regional)</strong>: SSD cache, &lt;10ms latency</li>
-<li><strong>L3 (Origin Shield)</strong>: Protect origin, &lt;50ms latency</li>
-<li><strong>Origin</strong>: Source of truth, &lt;100ms latency</li>
+<li>Separate the data plane from the control plane, and make edges serve from last-known-good config.</li>
+<li>Use consistent hashing inside a PoP so storage is not duplicated across servers, and replicate only the hottest objects.</li>
+<li>Request coalescing at the edge and at the shield prevents a thundering herd when popular content expires.</li>
+<li>Anycast gives resilience and DDoS absorption; a DNS layer driven by real-user data fixes the cases where BGP routing is suboptimal.</li>
+<li>Roll out config changes in stages, because a global config push is the most common cause of a global outage.</li>
 </ul>
-<h2 id="section-4">Intelligent Routing</h2>
-<ul>
-<li><strong>GeoDNS</strong>: Route based on user location</li>
-<li><strong>Anycast</strong>: Single IP, multiple locations</li>
-<li><strong>Health Checks</strong>: Route around failures</li>
-<li><strong>Performance-Based</strong>: Route to fastest edge</li>
-<li><strong>Cost-Based</strong>: Optimize for cost</li>
-</ul>
-<p>This architecture provides global content delivery with low latency and high availability.</p>
+
+
 
       </article>
 
@@ -213,14 +401,32 @@
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
         <a href="#section-0" class="toc-link ">Global Architecture</a>
-<a href="#section-1" class="toc-link ">Edge Location Components</a>
-<a href="#section-2" class="toc-link ">Request Flow</a>
-<a href="#section-3" class="toc-link ">Caching Hierarchy</a>
-<a href="#section-4" class="toc-link ">Intelligent Routing</a>
+<a href="#section-1" class="toc-link ">Data Plane vs. Control Plane</a>
+<a href="#section-2" class="toc-link ">Inside an Edge PoP</a>
+<a href="#section-3" class="toc-link ">Request Flow in Detail</a>
+<a href="#section-4" class="toc-link ">Caching Hierarchy</a>
+<a href="#section-5" class="toc-link ">Request Coalescing and Shielding</a>
+<a href="#section-6" class="toc-link ">Intelligent Routing</a>
+<a href="#section-7" class="toc-link ">Failure Modes</a>
+<a href="#section-8" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

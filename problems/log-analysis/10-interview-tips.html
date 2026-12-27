@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Log Analysis</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -85,112 +100,198 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Log Analysis System - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
+        <p>A log analysis question (&quot;Design Splunk / ELK / Datadog Logs&quot;) tests whether you can build a high-throughput write path and a flexible read path on the same data, and whether you understand what that costs. The interviewer is looking for clear numbers, a buffered pipeline, a deliberate indexing strategy, and honest trade-offs about cost and loss.</p>
+<h2 id="section-0">A 45-Minute Plan</h2>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Time</th>
+<th>Goal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Clarify requirements</td>
+<td>5 min</td>
+<td>Volume, retention, query types, loss tolerance</td>
+</tr>
+<tr>
+<td>Estimate scale</td>
+<td>5 min</td>
+<td>Logs/sec, bytes/day, storage per tier</td>
+</tr>
+<tr>
+<td>High-level design</td>
+<td>10 min</td>
+<td>Agents → Kafka → processors → index → query</td>
+</tr>
+<tr>
+<td>Deep dives</td>
+<td>15–20 min</td>
+<td>Indexing, tiering, reliability, search performance</td>
+</tr>
+<tr>
+<td>Trade-offs and wrap-up</td>
+<td>5 min</td>
+<td>Alternatives, failure modes, what you&#39;d do next</td>
+</tr>
+</tbody></table>
 <h3 id="section-1">1. Clarify Requirements (5 minutes)</h3>
-<p><strong>Key Questions</strong>:</p>
+<p>Ask questions whose answers change the design:</p>
 <ul>
-<li>Log volume: Logs per second?</li>
-<li>Log types: Structured or unstructured?</li>
-<li>Retention: How long to keep logs?</li>
-<li>Search patterns: Real-time or historical?</li>
-<li>Compliance: Any regulatory requirements?</li>
+<li><strong>Volume</strong>: &quot;How many log lines per day, and what&#39;s the peak-to-average ratio?&quot; (Base case: 100B/day ≈ 1.16M/sec, ~3M/sec peak.)</li>
+<li><strong>Retention</strong>: &quot;How long must logs be searchable versus just retained?&quot; (90 days searchable vs. 7 years archived is a 25x storage difference.)</li>
+<li><strong>Query patterns</strong>: &quot;Mostly recent needle-in-haystack searches, or analytics over months?&quot;</li>
+<li><strong>Loss tolerance</strong>: &quot;Is losing 0.01% of DEBUG logs acceptable? What about audit logs?&quot;</li>
+<li><strong>Freshness</strong>: &quot;How quickly must a log be searchable after it is written?&quot; (Typical: &lt;10 seconds.)</li>
+<li><strong>Tenancy</strong>: &quot;One company&#39;s services, or a SaaS for many customers?&quot;</li>
 </ul>
-<h3 id="section-2">2. High-Level Design (10 minutes)</h3>
-<p><strong>Components</strong>:</p>
+<h3 id="section-2">2. Estimate Scale (5 minutes)</h3>
+<p>Do the arithmetic out loud:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">100B logs/day ÷ 86,400 s     ≈ 1.16M logs/sec average, ~3M/sec peak
+500 bytes/log × 100B          = 50 TB/day raw
+5:1 compression               = 10 TB/day stored
+7 days hot (SSD), ×2 replicas ≈ 140 TB + index overhead ≈ 180 TB
+90 days searchable            ≈ 900 TB compressed (≈1.8 PB with replicas)
+7 years cold (object storage) ≈ 25 PB</code></pre></div><p>Then state the implication: &quot;Storage, not CPU, dominates cost, so tiering is the main design lever.&quot;</p>
+<h3 id="section-3">3. High-Level Design (10 minutes)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text"> Apps/hosts ──► Agents (Fluent Bit / Filebeat) ──► Kafka (72h retention)
+                                                      │
+                               ┌──────────────────────┼─────────────────────┐
+                               ▼                      ▼                     ▼
+                       Parse / enrich /         Live-tail stream      Archive writer
+                       redact (stateless)        (WebSocket)          (Parquet → S3)
+                               │
+                               ▼
+                   Elasticsearch / OpenSearch
+                   hot (NVMe, 7d) → warm (HDD, 90d)
+                               │
+                               ▼
+                 Query service ── UI / alerts / API</code></pre></div><p>Explain each choice in one sentence:</p>
 <ul>
-<li>Log collectors (Filebeat, Fluentd)</li>
-<li>Message queue (Kafka)</li>
-<li>Processing pipeline (Logstash)</li>
-<li>Storage (Elasticsearch)</li>
-<li>Visualization (Kibana)</li>
+<li><strong>Agents</strong> tail files and spool locally, so app writes never block on the network.</li>
+<li><strong>Kafka</strong> decouples bursty producers from slower indexers and enables replay.</li>
+<li><strong>Processors</strong> are stateless, so they scale horizontally on consumer lag.</li>
+<li><strong>Time-based indices</strong> make retention a cheap index deletion instead of millions of document deletes.</li>
 </ul>
-<h3 id="section-3">3. Deep Dive (20 minutes)</h3>
-<p><strong>Focus Areas</strong>:</p>
+<h3 id="section-4">4. Deep Dives (15–20 minutes)</h3>
+<p>Pick two or three, or let the interviewer choose:</p>
+<p><strong>Indexing strategy</strong></p>
 <ul>
-<li>Log parsing and enrichment</li>
-<li>Elasticsearch indexing strategy</li>
-<li>Query optimization</li>
-<li>Tiered storage</li>
-<li>Scaling approach</li>
+<li>Daily indices or rollover at ~50 GB/shard; avoid thousands of tiny shards.</li>
+<li>Explicit mappings: <code>keyword</code> for IDs, <code>text</code> only for the message, <code>flattened</code> for unknown JSON.</li>
+<li>A refresh interval of 5–30s trades freshness for indexing throughput.</li>
 </ul>
-<h3 id="section-4">4. Tradeoffs (10 minutes)</h3>
-<p><strong>Discuss</strong>:</p>
+<p><strong>Reliability</strong></p>
 <ul>
-<li>Elasticsearch vs alternatives</li>
-<li>Agent-based vs agentless</li>
-<li>Real-time vs batch processing</li>
-<li>Full collection vs sampling</li>
+<li>At-least-once delivery end to end; deterministic <code>_id</code> for idempotent retries.</li>
+<li>A dead-letter topic for poison messages.</li>
+<li>72h Kafka retention as a replay buffer after bugs or mapping mistakes.</li>
 </ul>
-<h2 id="section-5">Common Pitfalls</h2>
-<h3 id="section-6">Don&#39;t</h3>
+<p><strong>Search performance</strong></p>
 <ul>
-<li>Ignore log parsing complexity</li>
-<li>Forget about PII in logs</li>
-<li>Overlook storage costs</li>
-<li>Ignore query performance</li>
-<li>Forget about retention policies</li>
+<li>Time-range pruning first; most queries cover the last 1–24 hours.</li>
+<li>Query guardrails against leading wildcards and unbounded regex.</li>
+<li>Separate coordinating nodes so heavy aggregations don&#39;t starve ingestion.</li>
 </ul>
-<h3 id="section-7">Do</h3>
+<p><strong>Cost</strong></p>
 <ul>
-<li>Discuss index lifecycle management</li>
-<li>Consider operational complexity</li>
-<li>Think about cost optimization</li>
-<li>Mention security and compliance</li>
-<li>Discuss failure modes</li>
+<li>Hot/warm/cold tiers, sampling of chatty INFO logs, and Parquet for compliance archives.</li>
 </ul>
-<h2 id="section-8">Key Topics</h2>
-<h3 id="section-9">Log Collection</h3>
+<h3 id="section-5">5. Trade-offs (5 minutes)</h3>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Option A</th>
+<th>Option B</th>
+<th>Typical choice</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Index engine</td>
+<td>Full inverted index (Elasticsearch)</td>
+<td>Label index + chunk scan (Loki-style)</td>
+<td>ES for rich search; Loki when cost matters most</td>
+</tr>
+<tr>
+<td>Collection</td>
+<td>Agent on every host</td>
+<td>Agentless (syslog / API push)</td>
+<td>Agent: buffering and enrichment</td>
+</tr>
+<tr>
+<td>Processing</td>
+<td>Real-time stream</td>
+<td>Micro-batch</td>
+<td>Stream, with batch for reprocessing</td>
+</tr>
+<tr>
+<td>Coverage</td>
+<td>Keep everything</td>
+<td>Sample INFO/DEBUG</td>
+<td>Keep WARN+ fully, sample the rest</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>All on SSD</td>
+<td>Tiered SSD/HDD/object store</td>
+<td>Tiered</td>
+</tr>
+</tbody></table>
+<h2 id="section-6">Common Pitfalls</h2>
+<h3 id="section-7">Don&#39;t</h3>
 <ul>
-<li>Collection methods</li>
-<li>Reliability guarantees</li>
-<li>Backpressure handling</li>
-<li>Multi-source support</li>
+<li>Write directly from apps to Elasticsearch; the first spike causes data loss and back-pressure into production.</li>
+<li>Claim &quot;exactly-once&quot; without explaining how; say &quot;at-least-once with idempotent writes&quot; instead.</li>
+<li>Put 90 days on SSD with two replicas without noticing the cost.</li>
+<li>Ignore PII; logs leak credentials and personal data constantly.</li>
+<li>Forget mapping explosions and shard-count limits.</li>
+<li>Treat retention as a delete query.</li>
 </ul>
-<h3 id="section-10">Storage</h3>
+<h3 id="section-8">Do</h3>
 <ul>
-<li>Index design</li>
-<li>Sharding strategy</li>
-<li>Tiered storage</li>
-<li>Lifecycle management</li>
+<li>Derive numbers and let them drive decisions.</li>
+<li>Name the buffer (Kafka) and its retention, and explain what happens when consumers lag.</li>
+<li>Separate the write path from the read path.</li>
+<li>Mention operational concerns: monitoring the pipeline itself, schema changes, upgrades.</li>
+<li>Offer a cost-reduction plan with rough percentages.</li>
 </ul>
-<h3 id="section-11">Search</h3>
+<h2 id="section-9">Strong Signals</h2>
+<h3 id="section-10">Technical Depth</h3>
 <ul>
-<li>Full-text search</li>
-<li>Query optimization</li>
-<li>Aggregations</li>
-<li>Real-time streaming</li>
+<li>Knows that an inverted index makes term search fast but costs 1.1–1.5x the raw size in disk.</li>
+<li>Understands shard sizing, refresh intervals and segment merging.</li>
+<li>Knows Kafka&#39;s producer settings for durability (<code>acks=all</code>, <code>min.insync.replicas</code>).</li>
+<li>Can explain the difference between event time and ingest time.</li>
 </ul>
-<h3 id="section-12">Scaling</h3>
+<h3 id="section-11">System Thinking</h3>
 <ul>
-<li>Horizontal scaling</li>
-<li>Performance optimization</li>
-<li>Cost management</li>
-<li>High availability</li>
+<li>Treats the pipeline as a product with its own SLOs (ingest lag &lt;30s, search p95 &lt;2s).</li>
+<li>Plans for the incident scenario: logs spike exactly when people need them most.</li>
+<li>Considers multi-tenancy and noisy neighbors.</li>
+<li>Thinks about who can read logs (access control) as well as how fast.</li>
 </ul>
-<h2 id="section-13">Strong Signals</h2>
-<h3 id="section-14">Technical Depth</h3>
-<ul>
-<li>Understand Elasticsearch internals</li>
-<li>Know log parsing techniques</li>
-<li>Familiar with Kafka</li>
-<li>Understand distributed systems</li>
-</ul>
-<h3 id="section-15">System Thinking</h3>
-<ul>
-<li>Consider operational aspects</li>
-<li>Think about cost</li>
-<li>Discuss failure modes</li>
-<li>Consider security</li>
-</ul>
-<h2 id="section-16">Sample Answers</h2>
-<p><strong>Q: How do you handle 1M logs/sec?</strong>
-A: Kafka with 1000 partitions, multiple Logstash workers, Elasticsearch cluster with 200 nodes, bulk indexing, compression.</p>
-<p><strong>Q: How do you optimize search?</strong>
-A: Index optimization, query caching, shard allocation, field data caching, doc values, query DSL optimization.</p>
+<h2 id="section-12">Sample Answers</h2>
+<p><strong>Q: How do you handle 1M logs/sec, peaking at 3M?</strong>
+A: Agents batch and compress, and send to a Kafka topic with ~1,000 partitions on ~30 brokers. About 50 stateless processor nodes parse and enrich at 25–60K logs/sec each and bulk-index into ~200 Elasticsearch data nodes. Peaks above indexing capacity accumulate as Kafka lag, which drains after the burst; we alert on lag and autoscale processors.</p>
+<p><strong>Q: A query over the last 30 days times out. What do you do?</strong>
+A: Check whether it hits warm nodes and whether it uses a leading wildcard or a high-cardinality aggregation. Fixes include narrowing the time range, adding a keyword field for the filter, pre-aggregating with a rollup or transform job, or running it asynchronously and notifying the user.</p>
 <p><strong>Q: How do you handle PII?</strong>
-A: Redaction at ingestion, field-level encryption, access controls, audit logging, compliance policies.</p>
-<p>This structured approach demonstrates comprehensive understanding of log analysis systems.</p>
+A: Redact in the agent before data leaves the host, using pattern detectors plus a field denylist. Replace values with HMAC tokens where correlation is needed, restrict sensitive fields with field-level security, and audit every search.</p>
+<p><strong>Q: Why not just use Elasticsearch for 7 years?</strong>
+A: 25 PB of indexed, replicated data would cost far more than object storage. Keep 90 days searchable, archive the rest as compressed Parquet, and query archives on demand with a batch engine (Athena/Trino) when an audit needs it.</p>
+<h2 id="section-13">Interview Talking Points</h2>
+<ul>
+<li>&quot;Storage dominates cost, so tiering is the main lever&quot;: say this right after the estimate.</li>
+<li>Kafka is the shock absorber for spikes, outages and replays.</li>
+<li>Use at-least-once delivery with deterministic IDs instead of claiming exactly-once.</li>
+<li>Time-based indices make retention and time-range queries cheap.</li>
+<li>Redact PII at the edge and audit access to logs.</li>
+<li>Close with what you&#39;d monitor: ingest lag, parse-failure rate, indexing rejections, search latency.</li>
+</ul>
+
+
 
       </article>
 
@@ -204,27 +305,38 @@ A: Redaction at ingestion, field-level encryption, access controls, audit loggin
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Interview Approach</a>
+        <a href="#section-0" class="toc-link ">A 45-Minute Plan</a>
 <a href="#section-1" class="toc-link toc-link--sub">1. Clarify Requirements (5 minutes)</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. High-Level Design (10 minutes)</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Deep Dive (20 minutes)</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Tradeoffs (10 minutes)</a>
-<a href="#section-5" class="toc-link ">Common Pitfalls</a>
-<a href="#section-6" class="toc-link toc-link--sub">Don&#39;t</a>
-<a href="#section-7" class="toc-link toc-link--sub">Do</a>
-<a href="#section-8" class="toc-link ">Key Topics</a>
-<a href="#section-9" class="toc-link toc-link--sub">Log Collection</a>
-<a href="#section-10" class="toc-link toc-link--sub">Storage</a>
-<a href="#section-11" class="toc-link toc-link--sub">Search</a>
-<a href="#section-12" class="toc-link toc-link--sub">Scaling</a>
-<a href="#section-13" class="toc-link ">Strong Signals</a>
-<a href="#section-14" class="toc-link toc-link--sub">Technical Depth</a>
-<a href="#section-15" class="toc-link toc-link--sub">System Thinking</a>
-<a href="#section-16" class="toc-link ">Sample Answers</a>
+<a href="#section-2" class="toc-link toc-link--sub">2. Estimate Scale (5 minutes)</a>
+<a href="#section-3" class="toc-link toc-link--sub">3. High-Level Design (10 minutes)</a>
+<a href="#section-4" class="toc-link toc-link--sub">4. Deep Dives (15–20 minutes)</a>
+<a href="#section-5" class="toc-link toc-link--sub">5. Trade-offs (5 minutes)</a>
+<a href="#section-6" class="toc-link ">Common Pitfalls</a>
+<a href="#section-7" class="toc-link toc-link--sub">Don&#39;t</a>
+<a href="#section-8" class="toc-link toc-link--sub">Do</a>
+<a href="#section-9" class="toc-link ">Strong Signals</a>
+<a href="#section-10" class="toc-link toc-link--sub">Technical Depth</a>
+<a href="#section-11" class="toc-link toc-link--sub">System Thinking</a>
+<a href="#section-12" class="toc-link ">Sample Answers</a>
+<a href="#section-13" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

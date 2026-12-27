@@ -1,0 +1,153 @@
+{
+ "slug": "instagram",
+ "title": "Design Instagram",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "100 million photos are uploaded per day. What is the average upload rate per second?",
+   "answer": 1157,
+   "tolerance": 0.15,
+   "unit": "photos/sec",
+   "explain": "100,000,000 / 86,400 ≈ 1,157 photos/sec; peaks reach ~3× (≈3,500/sec)."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Each upload is stored as ~4 resized variants totaling ~2 MB. How much new image storage is added per day for 100M uploads (in TB)?",
+   "answer": 200,
+   "tolerance": 0.2,
+   "unit": "TB/day",
+   "explain": "100M × 2 MB = 200,000,000 MB = 200 TB/day before replication. With 3× replication that is ~600 TB/day of raw disk, which is why media goes to object storage with lifecycle tiering."
+  },
+  {
+   "id": "q3",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why is image processing (resizing, filters, thumbnails) done asynchronously after upload?",
+   "options": [
+    "Resizing cannot be done on servers",
+    "So the upload request returns quickly and processing workers can scale and retry independently",
+    "To avoid storing the original file",
+    "Because CDNs require it"
+   ],
+   "answer": 1,
+   "explain": "The client gets an immediate success once the original is durable; a queue feeds processing workers that generate variants. Failures retry without the user waiting, and workers scale with backlog."
+  },
+  {
+   "id": "q4",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "How do clients usually upload large media to an Instagram-like system?",
+   "options": [
+    "Through the API servers as a base64 JSON field",
+    "Directly to object storage using a pre-signed URL issued by the Upload Service",
+    "Over WebSocket to the feed service",
+    "By email"
+   ],
+   "answer": 1,
+   "explain": "Pre-signed URLs let clients stream bytes straight to object storage, keeping API servers stateless and cheap. The API only records metadata and kicks off processing."
+  },
+  {
+   "id": "q5",
+   "type": "multi",
+   "section": "04-database-design",
+   "q": "Which data fits a wide-column store like Cassandra in this design? Select all that apply.",
+   "options": [
+    "Posts keyed by user_id with a time-ordered clustering key",
+    "Likes and comments (engagement) at very high write volume",
+    "User account records needing unique username constraints",
+    "Stories with a 24-hour TTL"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "High-volume, key-based, append-heavy data with TTLs (stories) fits Cassandra well. Account data with uniqueness constraints and transactions fits PostgreSQL."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "03-architecture",
+   "q": "What makes Stories different from feed posts from a storage point of view?",
+   "options": [
+    "Stories are larger files",
+    "Stories expire after 24 hours, so TTL-based storage and short cache lifetimes fit them",
+    "Stories are never cached",
+    "Stories must be strongly consistent globally"
+   ],
+   "answer": 1,
+   "explain": "Ephemeral content benefits from TTL expiry (e.g. Cassandra TTL and Redis expiry) so the system never has to scan for deletions."
+  },
+  {
+   "id": "q7",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "What carries most of the image read traffic?",
+   "options": [
+    "The primary PostgreSQL database",
+    "The CDN edge caches",
+    "The upload service",
+    "Kafka"
+   ],
+   "answer": 1,
+   "explain": "Images are immutable once processed, so they cache extremely well at the edge. The origin object store serves only CDN misses."
+  },
+  {
+   "id": "q8",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "Which practices protect user privacy for photos? Select all that apply.",
+   "options": [
+    "Strip EXIF metadata such as GPS location from uploaded images",
+    "Enforce private-account visibility checks on feed and media URL access",
+    "Use guessable sequential media URLs",
+    "Signed or expiring URLs for private content"
+   ],
+   "answers": [
+    0,
+    1,
+    3
+   ],
+   "explain": "EXIF GPS data can reveal where someone lives. Private accounts need authorization checks; unguessable or signed URLs prevent enumeration."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "For the home feed, why do Instagram-style designs use a hybrid push/pull fan-out?",
+   "options": [
+    "Because photos cannot be pushed",
+    "Push is cheap for typical accounts, but accounts with hundreds of millions of followers make push prohibitively expensive",
+    "Pull is never used",
+    "Ranking requires push only"
+   ],
+   "answer": 1,
+   "explain": "Same reasoning as Twitter: push for normal accounts, pull and merge for celebrity accounts at read time."
+  },
+  {
+   "id": "q10",
+   "type": "open",
+   "section": "07-tradeoffs-alternatives",
+   "q": "How would you serve the right image size to phones, tablets and desktops while keeping storage manageable?",
+   "hints": [
+    "Consider pre-generated variants vs on-the-fly resizing.",
+    "Think about CDN caching and modern formats."
+   ],
+   "answer": "Pre-generate a small set of variants at upload time (thumbnail, ~640px, ~1080px, original) in efficient formats such as WebP or AVIF with JPEG fallback. The client requests a variant based on screen width and pixel density, and the CDN caches each variant at the edge.\n\nFor rare sizes, an on-the-fly resizing service behind the CDN can generate and cache a variant on first request. This keeps storage bounded (a few variants per photo) while still giving each device an appropriately sized, fast image."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "What are the three biggest scaling challenges for Instagram you would call out, and one mitigation for each?",
+   "hints": [
+    "Think about writes, reads and storage separately."
+   ],
+   "answer": "1) Media storage and egress: hundreds of TB per day of new images. Mitigate with object storage, lifecycle tiering and a CDN with high hit rate.\n\n2) Feed fan-out for celebrity accounts: mitigate with a hybrid push/pull model and caching of celebrity posts.\n\n3) Hot engagement on viral posts (likes, comments): mitigate with sharded or batched counters, async writes through a queue, and caching counts with short TTLs."
+  }
+ ]
+}

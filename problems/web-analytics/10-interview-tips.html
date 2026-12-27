@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Analytics</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Interview Tips</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 10 of 10</span>
         </div>
       </header>
@@ -85,140 +100,168 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Analytics Tool - Interview Tips</h1>
-<h2 id="section-0">Interview Approach</h2>
-<h3 id="section-1">1. Clarify Requirements (5 minutes)</h3>
-<p><strong>Key Questions</strong>:</p>
+        <p>&quot;Design Google Analytics&quot; is a data-pipeline question in disguise. Interviewers want to see that you can ingest a firehose without hurting customers&#39; websites, turn raw events into sessions and aggregates, answer dashboard queries fast, and stay honest about accuracy (approximate unique counts, late data, bots, sampling).</p>
+<h2 id="section-0">A 45-Minute Plan</h2>
+<table>
+<thead>
+<tr>
+<th>Minutes</th>
+<th>Goal</th>
+<th>What to cover</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0-5</td>
+<td>Clarify</td>
+<td>Which reports (traffic, sources, funnels)? Real-time needed? Number of sites and events? Retention? Privacy rules (cookies, consent)?</td>
+</tr>
+<tr>
+<td>5-10</td>
+<td>Estimate</td>
+<td>100B events/day → 1.16M/s average, 5M/s peak; ~200 TB/day raw, ~50 TB/day compressed; ~100K dashboard queries/s</td>
+</tr>
+<tr>
+<td>10-20</td>
+<td>High-level design</td>
+<td>JS tag/SDK → collectors (CDN-fronted) → Kafka → stream processing (sessionize, enrich, bot filter) → OLAP store (ClickHouse/Druid) + rollups → query API with cache → dashboards; batch path for corrections</td>
+</tr>
+<tr>
+<td>20-35</td>
+<td>Deep dives (2-3)</td>
+<td>Collection without slowing sites, sessionization, unique visitor counting, rollups and query serving, late and duplicate events</td>
+</tr>
+<tr>
+<td>35-42</td>
+<td>Trade-offs and failures</td>
+<td>Real-time vs accuracy, pre-aggregation vs raw queries, sampling, collector or Kafka outages</td>
+</tr>
+<tr>
+<td>42-45</td>
+<td>Wrap up</td>
+<td>Privacy, multi-tenancy, cost</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">Clarifying Questions That Change the Design</h2>
+<ol>
+<li><strong>&quot;Do dashboards need real-time numbers?&quot;</strong> Real-time means a streaming path; otherwise hourly batch is much simpler.</li>
+<li><strong>&quot;How exact must unique visitor counts be?&quot;</strong> Approximate (HyperLogLog) makes rollups mergeable and cheap; exact counts need raw scans.</li>
+<li><strong>&quot;Are customers allowed to define custom dimensions and events?&quot;</strong> Arbitrary dimensions push you toward a columnar raw store, not just fixed rollups.</li>
+<li><strong>&quot;What privacy constraints apply?&quot;</strong> Cookieless modes, IP truncation, consent handling and deletion requests affect identifiers and storage.</li>
+<li><strong>&quot;How long is data kept?&quot;</strong> Retention drives storage tiers (hot OLAP for months, data lake for years).</li>
+</ol>
+<h2 id="section-2">Estimation to Say Out Loud</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Events:        100B/day → 1.16M/s average, 5M/s peak
+Event size:    ~2 KB raw (URL, referrer, user agent, properties) → 200 TB/day
+Compressed:    ~50 TB/day in columnar storage (4:1)
+Per year:      ~18 PB compressed → hot OLAP for recent months, lake for history
+Sites:         10M, extremely skewed (a few huge sites, millions of tiny ones)
+Queries:       ~100K/s, mostly the same few dashboards per site → caching works</code></pre></div><p>Insight to mention: <strong>site traffic is wildly skewed</strong>, so partitioning by site ID needs special handling for the largest sites (split them across partitions).</p>
+<h2 id="section-3">Must-Cover Topics</h2>
+<h3 id="section-4">Collection that never hurts the customer&#39;s site</h3>
 <ul>
-<li>Scale: How many websites? Events per day?</li>
-<li>Latency: Real-time (&lt;5s) or near real-time (&lt;1min)?</li>
-<li>Features: Just tracking or also reporting?</li>
-<li>Accuracy: 100% accurate or sampling acceptable?</li>
-<li>Budget: Cost constraints?</li>
+<li>An async script loaded after the page; events sent with <code>sendBeacon</code> or keepalive fetch; tiny payloads; 204 responses.</li>
+<li>Collectors behind a CDN/anycast, stateless, writing straight to Kafka.</li>
+<li>If collection fails, the website must not notice; losing a small fraction of events is acceptable.</li>
 </ul>
-<h3 id="section-2">2. High-Level Design (10 minutes)</h3>
-<p><strong>Components to Cover</strong>:</p>
+<h3 id="section-5">Sessionization</h3>
 <ul>
-<li>Client SDK (JavaScript, mobile)</li>
-<li>Ingestion layer (load balancer, API)</li>
-<li>Message queue (Kafka)</li>
-<li>Stream processing (Flink)</li>
-<li>Storage (ClickHouse, Druid)</li>
-<li>Query layer</li>
-<li>Dashboard/API</li>
+<li>A session = events from one visitor with gaps under 30 minutes (and, by convention, a new session at midnight or on a new campaign source).</li>
+<li>Done in the stream processor with keyed state per visitor and session-gap windows; late events within an allowed lateness extend or merge sessions.</li>
+<li>Bounce rate, session duration and entry/exit pages come from sessions, not raw events.</li>
 </ul>
-<h3 id="section-3">3. Deep Dive (20 minutes)</h3>
-<p><strong>Focus Areas</strong>:</p>
+<h3 id="section-6">Counting unique visitors</h3>
 <ul>
-<li>Data model and partitioning</li>
-<li>Real-time vs batch processing</li>
-<li>Query optimization</li>
-<li>Scaling strategy</li>
-<li>Cost optimization</li>
+<li>Exact distinct counts over billions of IDs are expensive and cannot be summed across days.</li>
+<li><strong>HyperLogLog</strong> sketches (~1.5 KB for ~2% error) per site per hour can be merged into days, weeks and arbitrary ranges.</li>
+<li>Be explicit: &quot;visitors&quot; is an estimate, and it depends on cookies or rotating IDs, so it is approximate anyway.</li>
 </ul>
-<h3 id="section-4">4. Tradeoffs (10 minutes)</h3>
-<p><strong>Discuss</strong>:</p>
+<h3 id="section-7">Rollups and query serving</h3>
 <ul>
-<li>Accuracy vs latency</li>
-<li>Cost vs performance</li>
-<li>Sampling vs full data</li>
-<li>Privacy vs functionality</li>
+<li>Stream jobs write raw events to a columnar store and maintain rollups (site × hour × common dimensions such as page, source, country, device).</li>
+<li>Dashboards hit rollups (milliseconds); ad-hoc queries hit raw data with limits and sampling for huge sites.</li>
+<li>Cache results per (site, query, aligned time range); complete days are immutable after correction and can be cached for long periods.</li>
 </ul>
-<h2 id="section-5">Common Pitfalls</h2>
-<h3 id="section-6">Don&#39;t</h3>
+<h3 id="section-8">Accuracy over time</h3>
 <ul>
-<li>Jump to implementation without clarifying requirements</li>
-<li>Ignore scale constraints</li>
-<li>Forget about data privacy (GDPR)</li>
-<li>Overlook bot filtering</li>
-<li>Ignore cost considerations</li>
-<li>Forget about data retention</li>
+<li><strong>Late events:</strong> accept within a window and update affected aggregates.</li>
+<li><strong>Duplicates:</strong> event IDs and deduplication within a window.</li>
+<li><strong>Bots:</strong> filter known bots and suspicious patterns before aggregation.</li>
+<li><strong>Batch correction:</strong> a nightly job recomputes the previous day from raw data and replaces streaming aggregates (a lambda-style correction), so &quot;yesterday&quot; is final.</li>
 </ul>
-<h3 id="section-7">Do</h3>
+<h2 id="section-9">Common Pitfalls</h2>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Why it hurts</th>
+<th>Better</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Writing events straight into a relational database</td>
+<td>Cannot absorb 5M writes/s</td>
+<td>Kafka buffer + columnar store</td>
+</tr>
+<tr>
+<td>Synchronous tracking calls</td>
+<td>Slows customers&#39; pages</td>
+<td>Async beacon, fire-and-forget</td>
+</tr>
+<tr>
+<td>Exact <code>COUNT(DISTINCT)</code> everywhere</td>
+<td>Slow and not mergeable</td>
+<td>HyperLogLog sketches in rollups</td>
+</tr>
+<tr>
+<td>Partitioning only by site ID</td>
+<td>The biggest sites overload single partitions</td>
+<td>Split large sites by visitor hash</td>
+</tr>
+<tr>
+<td>No plan for late or duplicate data</td>
+<td>Numbers drift and double count</td>
+<td>Event IDs, allowed lateness, batch correction</td>
+</tr>
+<tr>
+<td>Storing raw IP addresses</td>
+<td>Privacy and compliance risk</td>
+<td>Truncate or drop at the collector</td>
+</tr>
+</tbody></table>
+<h2 id="section-10">Strong Signals vs Weak Signals</h2>
+<p><strong>Strong:</strong></p>
 <ul>
-<li>Start with high-level architecture</li>
-<li>Discuss tradeoffs explicitly</li>
-<li>Consider edge cases</li>
-<li>Think about operational aspects</li>
-<li>Mention monitoring and alerting</li>
-<li>Discuss data quality</li>
+<li>Separates ingestion, processing, storage and serving, and scales each independently.</li>
+<li>Explains sessionization and HyperLogLog concretely.</li>
+<li>Talks about skew (huge sites), late data, bots and how numbers become final.</li>
+<li>Brings up privacy: consent modes, cookieless tracking, deletion requests, retention.</li>
 </ul>
-<h2 id="section-8">Key Topics to Cover</h2>
-<h3 id="section-9">Data Ingestion</h3>
+<p><strong>Weak:</strong></p>
 <ul>
-<li>Client-side tracking (SDK)</li>
-<li>Server-side tracking (API)</li>
-<li>Batch vs streaming</li>
-<li>Data validation and enrichment</li>
-<li>Bot detection</li>
+<li>One database for everything.</li>
+<li>Assumes every dashboard query scans raw data.</li>
+<li>Treats unique visitors as exact.</li>
 </ul>
-<h3 id="section-10">Data Processing</h3>
+<h2 id="section-11">Sample Questions and Answers</h2>
+<p><strong>&quot;How do you handle 100B events a day?&quot;</strong>
+&quot;Stateless collectors behind a CDN write to Kafka, partitioned by site and visitor hash so huge sites spread across partitions. A Flink cluster enriches, filters bots, sessionizes and writes both raw events to ClickHouse and rollups. Queries use rollups first. A nightly Spark job on the data lake recomputes yesterday for accuracy.&quot;</p>
+<p><strong>&quot;How do you keep dashboards fast?&quot;</strong>
+&quot;Pre-aggregated hourly and daily rollups for common dimensions, HyperLogLog for uniques, result caching with aligned time ranges, and for ad-hoc queries on huge sites, sampling with the sample rate shown to the user.&quot;</p>
+<p><strong>&quot;How do you ensure accuracy?&quot;</strong>
+&quot;Event IDs for deduplication, allowed lateness in the stream, bot filtering before aggregation, and a batch correction job that makes each day final. Metrics like &#39;visitors&#39; are documented as estimates.&quot;</p>
+<p><strong>&quot;How do you handle a deletion request?&quot;</strong>
+&quot;Map the request to visitor IDs, delete matching raw events from the OLAP store and lake through asynchronous jobs, rebuild affected rollups if they contain visitor-level data (sketches do not expose individuals), and confirm within the legal deadline. Short raw retention limits how much needs deleting.&quot;</p>
+<h2 id="section-12">Interview Talking Points</h2>
 <ul>
-<li>Stream processing (Flink)</li>
-<li>Batch processing (Spark)</li>
-<li>Sessionization</li>
-<li>Aggregation strategies</li>
-<li>Late-arriving data</li>
+<li>Anchor on 5M events/s peak, ~50 TB/day compressed and ~100K queries/s.</li>
+<li>Collection must be asynchronous and invisible to the customer&#39;s site.</li>
+<li>Kafka → stream processing (sessionize, enrich, filter) → columnar raw store + rollups → cached query API.</li>
+<li>HyperLogLog for mergeable unique counts; sampling for huge ad-hoc queries, clearly flagged.</li>
+<li>Handle skew, late events, duplicates and bots; finalize each day with batch correction.</li>
+<li>Build privacy in: IP truncation, consent-aware tracking, retention and deletion.</li>
 </ul>
-<h3 id="section-11">Data Storage</h3>
-<ul>
-<li>Time-series database (ClickHouse)</li>
-<li>OLAP store (Druid)</li>
-<li>Caching (Redis)</li>
-<li>Tiered storage</li>
-<li>Data retention</li>
-</ul>
-<h3 id="section-12">Query Performance</h3>
-<ul>
-<li>Pre-aggregation</li>
-<li>Materialized views</li>
-<li>Query caching</li>
-<li>Sampling</li>
-<li>Approximate algorithms</li>
-</ul>
-<h3 id="section-13">Scaling</h3>
-<ul>
-<li>Horizontal scaling</li>
-<li>Sharding strategy</li>
-<li>Replication</li>
-<li>Load balancing</li>
-<li>Auto-scaling</li>
-</ul>
-<h2 id="section-14">Strong Signals</h2>
-<h3 id="section-15">Technical Depth</h3>
-<ul>
-<li>Understand time-series databases</li>
-<li>Know stream processing frameworks</li>
-<li>Familiar with OLAP concepts</li>
-<li>Understand distributed systems</li>
-<li>Know caching strategies</li>
-</ul>
-<h3 id="section-16">System Thinking</h3>
-<ul>
-<li>Consider end-to-end flow</li>
-<li>Think about failure modes</li>
-<li>Discuss monitoring</li>
-<li>Consider operational aspects</li>
-<li>Think about cost</li>
-</ul>
-<h3 id="section-17">Communication</h3>
-<ul>
-<li>Clear explanations</li>
-<li>Draw diagrams</li>
-<li>Discuss tradeoffs</li>
-<li>Ask clarifying questions</li>
-<li>Adapt to feedback</li>
-</ul>
-<h2 id="section-18">Sample Questions and Answers</h2>
-<p><strong>Q: How do you handle 100B events/day?</strong>
-A: Kafka with 10K partitions, Flink cluster with 1000 nodes, ClickHouse with 500 nodes, sharding by website_id, sampling for high-traffic sites.</p>
-<p><strong>Q: How do you ensure data accuracy?</strong>
-A: Deduplication with bloom filters, reconciliation jobs, data validation, monitoring for anomalies, batch reprocessing for corrections.</p>
-<p><strong>Q: How do you optimize query performance?</strong>
-A: Pre-aggregated data in Druid, materialized views, query result caching, sampling for large datasets, approximate algorithms (HyperLogLog).</p>
-<p><strong>Q: How do you handle GDPR deletion requests?</strong>
-A: User ID mapping, async deletion jobs, purge from all stores including backups, deletion confirmation within 30 days.</p>
-<p>This structured approach demonstrates comprehensive understanding of web analytics systems at scale.</p>
+
+
 
       </article>
 
@@ -232,29 +275,37 @@ A: User ID mapping, async deletion jobs, purge from all stores including backups
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Interview Approach</a>
-<a href="#section-1" class="toc-link toc-link--sub">1. Clarify Requirements (5 minutes)</a>
-<a href="#section-2" class="toc-link toc-link--sub">2. High-Level Design (10 minutes)</a>
-<a href="#section-3" class="toc-link toc-link--sub">3. Deep Dive (20 minutes)</a>
-<a href="#section-4" class="toc-link toc-link--sub">4. Tradeoffs (10 minutes)</a>
-<a href="#section-5" class="toc-link ">Common Pitfalls</a>
-<a href="#section-6" class="toc-link toc-link--sub">Don&#39;t</a>
-<a href="#section-7" class="toc-link toc-link--sub">Do</a>
-<a href="#section-8" class="toc-link ">Key Topics to Cover</a>
-<a href="#section-9" class="toc-link toc-link--sub">Data Ingestion</a>
-<a href="#section-10" class="toc-link toc-link--sub">Data Processing</a>
-<a href="#section-11" class="toc-link toc-link--sub">Data Storage</a>
-<a href="#section-12" class="toc-link toc-link--sub">Query Performance</a>
-<a href="#section-13" class="toc-link toc-link--sub">Scaling</a>
-<a href="#section-14" class="toc-link ">Strong Signals</a>
-<a href="#section-15" class="toc-link toc-link--sub">Technical Depth</a>
-<a href="#section-16" class="toc-link toc-link--sub">System Thinking</a>
-<a href="#section-17" class="toc-link toc-link--sub">Communication</a>
-<a href="#section-18" class="toc-link ">Sample Questions and Answers</a>
+        <a href="#section-0" class="toc-link ">A 45-Minute Plan</a>
+<a href="#section-1" class="toc-link ">Clarifying Questions That Change the Design</a>
+<a href="#section-2" class="toc-link ">Estimation to Say Out Loud</a>
+<a href="#section-3" class="toc-link ">Must-Cover Topics</a>
+<a href="#section-4" class="toc-link toc-link--sub">Collection that never hurts the customer&#39;s site</a>
+<a href="#section-5" class="toc-link toc-link--sub">Sessionization</a>
+<a href="#section-6" class="toc-link toc-link--sub">Counting unique visitors</a>
+<a href="#section-7" class="toc-link toc-link--sub">Rollups and query serving</a>
+<a href="#section-8" class="toc-link toc-link--sub">Accuracy over time</a>
+<a href="#section-9" class="toc-link ">Common Pitfalls</a>
+<a href="#section-10" class="toc-link ">Strong Signals vs Weak Signals</a>
+<a href="#section-11" class="toc-link ">Sample Questions and Answers</a>
+<a href="#section-12" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

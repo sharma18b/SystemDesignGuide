@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Web Analytics</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">API Design</h1>
         <div class="gen-meta">
-          <span>📖 3 min read</span>
+          <span>📖 6 min read</span>
           <span>📄 Part 5 of 10</span>
         </div>
       </header>
@@ -85,196 +100,164 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Web Analytics Tool - API Design</h1>
-<h2 id="section-0">API Overview</h2>
-<h3 id="section-1">API Categories</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-number">1</span>. Tracking API: Event ingestion from clients
-<span class="hljs-number">2</span>. Reporting API: Query analytics <span class="hljs-meta">data</span>
-<span class="hljs-number">3</span>. Management API: Configure websites <span class="hljs-keyword">and</span> settings
-<span class="hljs-number">4</span>. Real-time API: WebSocket for live updates
-<span class="hljs-number">5</span>. <span class="hljs-meta">Data</span> <span class="hljs-meta">Export</span> API: Bulk <span class="hljs-meta">data</span> <span class="hljs-meta">export</span></code></pre></div><h2 id="section-2">1. Tracking API</h2>
-<h3 id="section-3">Track Event (Measurement Protocol)</h3>
+        <p>A web analytics product (Google Analytics- or Plausible-style) has an extremely lopsided API: the <strong>tracking API</strong> receives ~1.16M events/s on average and 5M/s at peak from 10M websites, while the <strong>reporting API</strong> serves ~100K dashboard queries/s from 1M concurrent users. The two are designed, deployed and scaled separately.</p>
+<h2 id="section-0">API Categories</h2>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Callers</th>
+<th>Volume</th>
+<th>Design priorities</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tracking (collect)</td>
+<td>Browser script, mobile SDKs, servers</td>
+<td>5M events/s peak</td>
+<td>Tiny payloads, fire-and-forget, never slow the website</td>
+</tr>
+<tr>
+<td>Reporting</td>
+<td>Dashboards, customers&#39; scripts</td>
+<td>~100K queries/s</td>
+<td>Fast aggregates, caching, query limits</td>
+</tr>
+<tr>
+<td>Real-time</td>
+<td>Live dashboards</td>
+<td>~1M concurrent viewers</td>
+<td>Push small updates every few seconds</td>
+</tr>
+<tr>
+<td>Management</td>
+<td>Site owners, admins</td>
+<td>Low</td>
+<td>Correctness, permissions, audit</td>
+</tr>
+<tr>
+<td>Export</td>
+<td>Data teams</td>
+<td>Low, heavy</td>
+<td>Asynchronous jobs, large files</td>
+</tr>
+</tbody></table>
+<h2 id="section-1">1. Tracking API</h2>
+<h3 id="section-2">Single event</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /collect
-<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
-
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>text/plain        # avoids a CORS preflight request from browsers
 {
-  &quot;v&quot;: &quot;1&quot;,
-  &quot;tid&quot;: &quot;UA-XXXXX-Y&quot;,
-  &quot;cid&quot;: &quot;555&quot;,
-  &quot;t&quot;: &quot;pageview&quot;,
-  &quot;dh&quot;: &quot;example.com&quot;,
-  &quot;dp&quot;: &quot;/home&quot;,
-  &quot;dt&quot;: &quot;Homepage&quot;,
-  &quot;dr&quot;: &quot;https://google.com&quot;
+  &quot;site&quot;: &quot;site_8f3a&quot;,
+  &quot;type&quot;: &quot;pageview&quot;,
+  &quot;url&quot;: &quot;https://shop.example.com/products/42?utm_source=newsletter&quot;,
+  &quot;ref&quot;: &quot;https://www.google.com/&quot;,
+  &quot;vid&quot;: &quot;7c1e9b...&quot;,            # anonymous visitor ID (first-party cookie or hashed, rotating ID)
+  &quot;sid&quot;: &quot;s_31a8&quot;,               # session ID
+  &quot;ts&quot;: 1767875400123,
+  &quot;vp&quot;: &quot;390x844&quot;,
+  &quot;lang&quot;: &quot;en-US&quot;
 }
 
-<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>200 OK
+204 No Content</code></pre></div><h3 id="section-3">Batched events</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /collect/batch
+<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>text/plain
+{&quot;site&quot;: &quot;site_8f3a&quot;, &quot;events&quot;: [
+  {&quot;type&quot;: &quot;pageview&quot;, &quot;url&quot;: &quot;...&quot;, &quot;ts&quot;: 1767875400123, &quot;vid&quot;: &quot;...&quot;, &quot;sid&quot;: &quot;...&quot;},
+  {&quot;type&quot;: &quot;event&quot;, &quot;name&quot;: &quot;add_to_cart&quot;, &quot;props&quot;: {&quot;product_id&quot;: &quot;42&quot;, &quot;price&quot;: 1999}, &quot;ts&quot;: 1767875412004, &quot;vid&quot;: &quot;...&quot;, &quot;sid&quot;: &quot;...&quot;}
+]}
+204 No Content</code></pre></div><h3 id="section-4">Design rules for tracking</h3>
+<ul>
+<li><strong>Never block the page:</strong> the browser script sends with <code>navigator.sendBeacon()</code> (survives page unload) or <code>fetch(..., {keepalive: true})</code>; failures are ignored after a retry or two.</li>
+<li><strong>Small and cheap:</strong> a few hundred bytes per event; the server responds <code>204</code> with no body.</li>
+<li><strong>Server-side enrichment:</strong> the client does not send IP-derived data; the collector derives country and device from the request (then discards or truncates the IP), and parses user agents server-side.</li>
+<li><strong>Accept, then process:</strong> collectors validate the site ID and basic schema, write to Kafka and return immediately. Heavy processing (sessionization, bot filtering) happens downstream.</li>
+<li><strong>Idempotency:</strong> each event can carry an event ID; downstream deduplication drops duplicates from retries.</li>
+<li><strong>Abuse protection:</strong> per-site and per-IP rate limits; events for unknown or disabled sites are dropped; bot traffic flagged by known user agents, data-center IP ranges and behavior.</li>
+<li><strong>Consent:</strong> if the visitor has not consented (where required), the script sends cookieless events with no persistent ID, or nothing, according to the site&#39;s configuration.</li>
+</ul>
+<h3 id="section-5">Server-side tracking (Measurement-Protocol-style)</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/sites/site_8f3a/events
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;site-secret&gt;
+{&quot;events&quot;: [{&quot;name&quot;: &quot;purchase&quot;, &quot;vid&quot;: &quot;7c1e9b...&quot;, &quot;props&quot;: {&quot;order_id&quot;: &quot;o_991&quot;, &quot;revenue&quot;: 5998, &quot;currency&quot;: &quot;USD&quot;}, &quot;ts&quot;: 1767875500000}]}
+202 Accepted</code></pre></div><p>Used for purchases and other events that must not be blocked by ad blockers; authenticated with a per-site secret.</p>
+<h2 id="section-6">2. Reporting API</h2>
+<h3 id="section-7">Aggregate query</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/sites/site_8f3a/query
+<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer &lt;user-token&gt;
 {
-  &quot;status&quot;: &quot;ok&quot;,
-  &quot;received&quot;: 1
-}</code></pre></div><h3 id="section-4">Batch Track Events</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /batch
-<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
-
-{
-  &quot;tracking_id&quot;: &quot;UA-XXXXX-Y&quot;,
-  &quot;events&quot;: [
-    {
-      &quot;type&quot;: &quot;pageview&quot;,
-      &quot;page&quot;: &quot;/home&quot;,
-      &quot;timestamp&quot;: 1704729600000
-    },
-    {
-      &quot;type&quot;: &quot;event&quot;,
-      &quot;category&quot;: &quot;button&quot;,
-      &quot;action&quot;: &quot;click&quot;,
-      &quot;label&quot;: &quot;signup&quot;,
-      &quot;timestamp&quot;: 1704729605000
-    }
-  ]
-}
-
-<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>200 OK
-{
-  &quot;status&quot;: &quot;ok&quot;,
-  &quot;received&quot;: 2,
-  &quot;failed&quot;: 0
-}</code></pre></div><h2 id="section-5">2. Reporting API</h2>
-<h3 id="section-6">Get Real-time Metrics</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /api/v1/websites/{website_id}/realtime
-<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
-
-<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>200 OK
-{
-  &quot;website_id&quot;: &quot;123e4567-e89b-12d3-a456-426614174000&quot;,
-  &quot;timestamp&quot;: &quot;2026-01-08T10:30:00Z&quot;,
-  &quot;active_users&quot;: 1523,
-  &quot;pageviews_per_minute&quot;: 245,
-  &quot;top_pages&quot;: [
-    {&quot;page&quot;: &quot;/home&quot;, &quot;active_users&quot;: 423},
-    {&quot;page&quot;: &quot;/products&quot;, &quot;active_users&quot;: 312}
-  ],
-  &quot;top_countries&quot;: [
-    {&quot;country&quot;: &quot;US&quot;, &quot;active_users&quot;: 645},
-    {&quot;country&quot;: &quot;UK&quot;, &quot;active_users&quot;: 234}
-  ]
-}</code></pre></div><h3 id="section-7">Query Page Views</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/websites/{website_id}/query
-<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
-<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
-
-{
-  &quot;date_range&quot;: {
-    &quot;start_date&quot;: &quot;2026-01-01&quot;,
-    &quot;end_date&quot;: &quot;2026-01-07&quot;
-  },
-  &quot;metrics&quot;: [&quot;pageviews&quot;, &quot;unique_users&quot;, &quot;bounce_rate&quot;],
+  &quot;metrics&quot;: [&quot;visitors&quot;, &quot;pageviews&quot;, &quot;bounce_rate&quot;, &quot;avg_session_duration&quot;],
   &quot;dimensions&quot;: [&quot;page&quot;, &quot;country&quot;],
-  &quot;filters&quot;: [
-    {&quot;dimension&quot;: &quot;device_type&quot;, &quot;operator&quot;: &quot;equals&quot;, &quot;value&quot;: &quot;mobile&quot;}
-  ],
-  &quot;order_by&quot;: [{&quot;metric&quot;: &quot;pageviews&quot;, &quot;direction&quot;: &quot;desc&quot;}],
-  &quot;limit&quot;: 100
+  &quot;filters&quot;: [{&quot;dimension&quot;: &quot;device&quot;, &quot;op&quot;: &quot;eq&quot;, &quot;value&quot;: &quot;mobile&quot;}],
+  &quot;date_range&quot;: {&quot;start&quot;: &quot;2026-01-01&quot;, &quot;end&quot;: &quot;2026-01-07&quot;},
+  &quot;granularity&quot;: &quot;day&quot;,
+  &quot;order_by&quot;: [{&quot;metric&quot;: &quot;pageviews&quot;, &quot;dir&quot;: &quot;desc&quot;}],
+  &quot;limit&quot;: 50
 }
 
-<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>200 OK
+200 OK
 {
-  &quot;query_id&quot;: &quot;q_abc123&quot;,
   &quot;rows&quot;: [
-    {
-      &quot;page&quot;: &quot;/home&quot;,
-      &quot;country&quot;: &quot;US&quot;,
-      &quot;pageviews&quot;: 15234,
-      &quot;unique_users&quot;: 8932,
-      &quot;bounce_rate&quot;: 0.42
-    }
+    {&quot;date&quot;: &quot;2026-01-01&quot;, &quot;page&quot;: &quot;/products/42&quot;, &quot;country&quot;: &quot;US&quot;, &quot;visitors&quot;: 1840, &quot;pageviews&quot;: 2960,
+     &quot;bounce_rate&quot;: 0.41, &quot;avg_session_duration&quot;: 132}
   ],
-  &quot;total_rows&quot;: 1523,
+  &quot;totals&quot;: {&quot;visitors&quot;: 52110, &quot;pageviews&quot;: 98422},
   &quot;sampled&quot;: false,
-  &quot;query_time_ms&quot;: 234
-}</code></pre></div><h2 id="section-8">3. Management API</h2>
-<h3 id="section-9">Create Website</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/websites
-<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
-<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+  &quot;data_freshness&quot;: &quot;2026-01-08T09:55:00Z&quot;
+}</code></pre></div><ul>
+<li>Queries over pre-aggregated rollups (hourly and daily) return in tens of milliseconds; ad-hoc dimension combinations run on the raw event store (ClickHouse) with time and row limits.</li>
+<li><strong>Unique visitors</strong> are computed with HyperLogLog sketches in rollups (~1-2% error) and exact counts on raw data for small ranges; the response says which.</li>
+<li><strong>Sampling:</strong> for very large sites and long ranges, the engine may query a sample and set <code>&quot;sampled&quot;: true</code> with the sample rate, so users know numbers are estimates.</li>
+<li><strong>Freshness:</strong> the response reports how recent the data is (real-time stream vs batch-corrected).</li>
+</ul>
+<h3 id="section-8">Common shortcuts</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">GET /v1/sites/site_8f3a/timeseries?metric=visitors&amp;period=30d&amp;interval=day
+GET /v1/sites/site_8f3a/breakdown?property=source&amp;period=7d&amp;limit=10
+GET /v1/sites/site_8f3a/funnels/f_12?period=30d</code></pre></div><h3 id="section-9">Caching and limits</h3>
+<ul>
+<li>Results cached per (site, query hash, aligned time range) for 1-5 minutes; past complete days cached for 24 hours.</li>
+<li>Per-user and per-site query rate limits; query cost limits (rows scanned) prevent one heavy report from slowing others.</li>
+<li>Cursor pagination for large breakdowns.</li>
+</ul>
+<h2 id="section-10">3. Real-time API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">GET /v1/sites/site_8f3a/realtime  (WebSocket upgrade or server-sent events)
 
-{
-  &quot;domain&quot;: &quot;example.com&quot;,
-  &quot;name&quot;: &quot;Example Website&quot;,
-  &quot;timezone&quot;: &quot;America/New_York&quot;,
-  &quot;currency&quot;: &quot;USD&quot;,
-  &quot;industry&quot;: &quot;E-commerce&quot;
-}
+server → client every 5 s:
+{&quot;active_visitors&quot;: 1284, &quot;top_pages&quot;: [{&quot;page&quot;: &quot;/sale&quot;, &quot;visitors&quot;: 402}], &quot;top_sources&quot;: [...], &quot;ts&quot;: 1767875405}</code></pre></div><ul>
+<li>Computed from the stream processor&#39;s 1-minute and 5-minute windows (active visitors = distinct visitors in the last 5 minutes, using HyperLogLog).</li>
+<li>Pushed every few seconds; many dashboards watching the same site share one computed snapshot.</li>
+</ul>
+<h2 id="section-11">4. Management API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/sites                    {&quot;domain&quot;: &quot;shop.example.com&quot;, &quot;timezone&quot;: &quot;America/Los_Angeles&quot;}
+POST /v1/sites/site_8f3a/goals    {&quot;name&quot;: &quot;Signup&quot;, &quot;type&quot;: &quot;event&quot;, &quot;event_name&quot;: &quot;signup&quot;}
+POST /v1/sites/site_8f3a/funnels  {&quot;name&quot;: &quot;Checkout&quot;, &quot;steps&quot;: [&quot;/cart&quot;, &quot;/checkout&quot;, &quot;event:purchase&quot;]}
+PUT  /v1/sites/site_8f3a/settings {&quot;exclude_ips&quot;: [&quot;203.0.113.0/24&quot;], &quot;cookieless&quot;: true, &quot;retention_days&quot;: 760}
+POST /v1/sites/site_8f3a/members  {&quot;email&quot;: &quot;analyst@example.com&quot;, &quot;role&quot;: &quot;viewer&quot;}</code></pre></div><ul>
+<li>Role-based access per site (owner, admin, editor, viewer); every change is audited.</li>
+<li>Settings changes (filters, goals) apply going forward; reprocessing history is a separate, explicit job.</li>
+</ul>
+<h2 id="section-12">5. Data Export API</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /v1/sites/site_8f3a/exports
+{&quot;format&quot;: &quot;parquet&quot;, &quot;date_range&quot;: {&quot;start&quot;: &quot;2025-12-01&quot;, &quot;end&quot;: &quot;2025-12-31&quot;}, &quot;fields&quot;: [&quot;ts&quot;, &quot;type&quot;, &quot;url&quot;, &quot;country&quot;, &quot;device&quot;]}
+202 Accepted   {&quot;export_id&quot;: &quot;ex_77&quot;, &quot;status&quot;: &quot;queued&quot;}
 
-<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>201 Created
-{
-  &quot;website_id&quot;: &quot;123e4567-e89b-12d3-a456-426614174000&quot;,
-  &quot;tracking_id&quot;: &quot;UA-XXXXX-Y&quot;,
-  &quot;domain&quot;: &quot;example.com&quot;,
-  &quot;created_at&quot;: &quot;2026-01-08T10:30:00Z&quot;
-}</code></pre></div><h3 id="section-10">Create Goal</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/websites/{website_id}/goals
-<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
-<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
+GET /v1/exports/ex_77
+200 OK         {&quot;status&quot;: &quot;complete&quot;, &quot;files&quot;: [&quot;https://exports.example.com/ex_77/part-0000.parquet?sig=...&quot;], &quot;expires_at&quot;: &quot;...&quot;}</code></pre></div><p>Exports run as batch jobs over the data lake and are delivered as signed, expiring URLs (or pushed to the customer&#39;s own bucket or warehouse).</p>
+<h2 id="section-13">Privacy and Data Rights in the API</h2>
+<ul>
+<li>Visitor data deletion: <code>DELETE /v1/sites/{site}/visitors/{vid}</code> removes events for one visitor ID (for GDPR requests), processed asynchronously across raw stores and rollups.</li>
+<li>IP addresses are truncated or dropped at the collector; raw IPs never reach storage.</li>
+<li>Per-site retention settings delete raw events after the configured period; aggregates may be kept longer.</li>
+</ul>
+<h2 id="section-14">Interview Talking Points</h2>
+<ul>
+<li>Separate the tracking API (5M events/s, tiny, fire-and-forget, 204 responses) from the reporting API (~100K queries/s, cached aggregates).</li>
+<li>Use <code>sendBeacon</code>/<code>keepalive</code>, batching and <code>text/plain</code> to avoid slowing pages and CORS preflights.</li>
+<li>Enrich and anonymize at the collector; write to Kafka and process downstream.</li>
+<li>Reporting serves rollups first, raw data for ad-hoc queries, HyperLogLog for unique visitors, and flags sampled results.</li>
+<li>Real-time dashboards get pushed snapshots from stream windows; exports are asynchronous jobs with signed URLs.</li>
+</ul>
 
-{
-  &quot;name&quot;: &quot;Purchase Complete&quot;,
-  &quot;type&quot;: &quot;destination&quot;,
-  &quot;match_type&quot;: &quot;equals&quot;,
-  &quot;value&quot;: &quot;/thank-you&quot;,
-  &quot;value_numeric&quot;: 50.00
-}
 
-<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>201 Created
-{
-  &quot;goal_id&quot;: &quot;goal_abc123&quot;,
-  &quot;name&quot;: &quot;Purchase Complete&quot;,
-  &quot;created_at&quot;: &quot;2026-01-08T10:30:00Z&quot;
-}</code></pre></div><h2 id="section-11">4. Real-time API (WebSocket)</h2>
-<h3 id="section-12">Connect to Real-time Stream</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-javascript"><span class="hljs-keyword">const</span> ws = <span class="hljs-keyword">new</span> <span class="hljs-title class_">WebSocket</span>(<span class="hljs-string">&#x27;wss://analytics.example.com/realtime&#x27;</span>);
-
-ws.<span class="hljs-property">onopen</span> = <span class="hljs-function">() =&gt;</span> {
-  ws.<span class="hljs-title function_">send</span>(<span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">stringify</span>({
-    <span class="hljs-attr">action</span>: <span class="hljs-string">&#x27;subscribe&#x27;</span>,
-    <span class="hljs-attr">website_id</span>: <span class="hljs-string">&#x27;123e4567-e89b-12d3-a456-426614174000&#x27;</span>,
-    <span class="hljs-attr">token</span>: <span class="hljs-string">&#x27;bearer_token&#x27;</span>
-  }));
-};
-
-ws.<span class="hljs-property">onmessage</span> = <span class="hljs-function">(<span class="hljs-params">event</span>) =&gt;</span> {
-  <span class="hljs-keyword">const</span> data = <span class="hljs-title class_">JSON</span>.<span class="hljs-title function_">parse</span>(event.<span class="hljs-property">data</span>);
-  <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">&#x27;Real-time update:&#x27;</span>, data);
-};
-
-<span class="hljs-comment">// Server sends updates</span>
-{
-  <span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;metrics_update&quot;</span>,
-  <span class="hljs-string">&quot;timestamp&quot;</span>: <span class="hljs-string">&quot;2026-01-08T10:30:00Z&quot;</span>,
-  <span class="hljs-string">&quot;active_users&quot;</span>: <span class="hljs-number">1523</span>,
-  <span class="hljs-string">&quot;pageviews_last_minute&quot;</span>: <span class="hljs-number">245</span>
-}</code></pre></div><h2 id="section-13">5. Data Export API</h2>
-<h3 id="section-14">Export Raw Data</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-http">POST /api/v1/websites/{website_id}/export
-<span class="hljs-attribute">Authorization</span><span class="hljs-punctuation">: </span>Bearer {token}
-<span class="hljs-attribute">Content-Type</span><span class="hljs-punctuation">: </span>application/json
-
-{
-  &quot;date_range&quot;: {
-    &quot;start_date&quot;: &quot;2026-01-01&quot;,
-    &quot;end_date&quot;: &quot;2026-01-07&quot;
-  },
-  &quot;format&quot;: &quot;csv&quot;,
-  &quot;fields&quot;: [&quot;timestamp&quot;, &quot;page&quot;, &quot;user_id&quot;, &quot;country&quot;],
-  &quot;filters&quot;: []
-}
-
-<span class="hljs-attribute">Response</span><span class="hljs-punctuation">: </span>202 Accepted
-{
-  &quot;export_id&quot;: &quot;exp_abc123&quot;,
-  &quot;status&quot;: &quot;processing&quot;,
-  &quot;estimated_completion&quot;: &quot;2026-01-08T10:35:00Z&quot;
-}</code></pre></div><p>This API design provides comprehensive access to analytics functionality while maintaining performance and security.</p>
 
       </article>
 
@@ -288,25 +271,39 @@ ws.<span class="hljs-property">onmessage</span> = <span class="hljs-function">(<
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">API Overview</a>
-<a href="#section-1" class="toc-link toc-link--sub">API Categories</a>
-<a href="#section-2" class="toc-link ">1. Tracking API</a>
-<a href="#section-3" class="toc-link toc-link--sub">Track Event (Measurement Protocol)</a>
-<a href="#section-4" class="toc-link toc-link--sub">Batch Track Events</a>
-<a href="#section-5" class="toc-link ">2. Reporting API</a>
-<a href="#section-6" class="toc-link toc-link--sub">Get Real-time Metrics</a>
-<a href="#section-7" class="toc-link toc-link--sub">Query Page Views</a>
-<a href="#section-8" class="toc-link ">3. Management API</a>
-<a href="#section-9" class="toc-link toc-link--sub">Create Website</a>
-<a href="#section-10" class="toc-link toc-link--sub">Create Goal</a>
-<a href="#section-11" class="toc-link ">4. Real-time API (WebSocket)</a>
-<a href="#section-12" class="toc-link toc-link--sub">Connect to Real-time Stream</a>
-<a href="#section-13" class="toc-link ">5. Data Export API</a>
-<a href="#section-14" class="toc-link toc-link--sub">Export Raw Data</a>
+        <a href="#section-0" class="toc-link ">API Categories</a>
+<a href="#section-1" class="toc-link ">1. Tracking API</a>
+<a href="#section-2" class="toc-link toc-link--sub">Single event</a>
+<a href="#section-3" class="toc-link toc-link--sub">Batched events</a>
+<a href="#section-4" class="toc-link toc-link--sub">Design rules for tracking</a>
+<a href="#section-5" class="toc-link toc-link--sub">Server-side tracking (Measurement-Protocol-style)</a>
+<a href="#section-6" class="toc-link ">2. Reporting API</a>
+<a href="#section-7" class="toc-link toc-link--sub">Aggregate query</a>
+<a href="#section-8" class="toc-link toc-link--sub">Common shortcuts</a>
+<a href="#section-9" class="toc-link toc-link--sub">Caching and limits</a>
+<a href="#section-10" class="toc-link ">3. Real-time API</a>
+<a href="#section-11" class="toc-link ">4. Management API</a>
+<a href="#section-12" class="toc-link ">5. Data Export API</a>
+<a href="#section-13" class="toc-link ">Privacy and Data Rights in the API</a>
+<a href="#section-14" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

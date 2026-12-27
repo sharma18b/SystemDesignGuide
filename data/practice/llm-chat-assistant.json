@@ -1,0 +1,166 @@
+{
+ "slug": "llm-chat-assistant",
+ "title": "Design ChatGPT (LLM Chat Assistant)",
+ "questions": [
+  {
+   "id": "q1",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "50M daily active users send 8 messages each per day, and each answer averages 400 output tokens. What is the average output token rate across the whole system, in tokens per second?",
+   "answer": 1850000,
+   "tolerance": 0.15,
+   "unit": "tokens/s",
+   "explain": "50M × 8 = 400M messages/day. 400M × 400 tokens = 160B output tokens/day. 160B ÷ 86,400 s ≈ 1.85M tokens/s on average (≈ 5.6M tokens/s at a 3× peak)."
+  },
+  {
+   "id": "q2",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "At peak, 13,900 messages/s arrive and each answer streams for about 16 seconds (400 tokens at 25 tokens/s). Roughly how many streams are open at the same time?",
+   "answer": 222000,
+   "tolerance": 0.15,
+   "unit": "concurrent streams",
+   "explain": "Little's law: L = λ × W = 13,900/s × 16 s ≈ 222,400 concurrent streams. This, not the request rate, sizes the streaming tier."
+  },
+  {
+   "id": "q3",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Peak output is 5.6M tokens/s and you plan for 10,000 output tokens/s per 8-GPU node. How many nodes does decode alone need at peak (before adding prefill time or redundancy)?",
+   "answer": 560,
+   "tolerance": 0.1,
+   "unit": "nodes",
+   "explain": "Decode only: 5.6M ÷ 10K = 560 nodes ≈ 4,480 GPUs. Prefill takes about 46% of GPU time at 800 computed input tokens per request, so the real fleet is ≈ 560 ÷ (1 − 0.46) ≈ 1,050 nodes ≈ 8,400 GPUs. See /tools/llm-capacity.html."
+  },
+  {
+   "id": "q4",
+   "type": "numeric",
+   "section": "02-scale-constraints",
+   "q": "Decode alone needs 560 eight-GPU replicas at peak. Prefill takes about 46% of each replica's GPU time (2,000-token prompts with a 60% prefix-cache hit rate). Roughly how many replicas are needed once prefill time is included?",
+   "answer": 1047,
+   "tolerance": 0.1,
+   "unit": "replicas",
+   "explain": "If prefill uses 46% of GPU time, only 54% is left for decode: 560 ÷ 0.54 ≈ 1,037–1,050 replicas ≈ 8,400 GPUs before redundancy. The LLM capacity calculator gives ≈ 1,047 with these defaults."
+  },
+  {
+   "id": "q5",
+   "type": "mcq",
+   "section": "06-scaling-considerations",
+   "q": "Which prompt ordering gives the highest prefix-cache hit rate across consecutive turns of a conversation?",
+   "options": [
+    "New user message first, then recent turns, then system prompt",
+    "System prompt, then conversation summary, then older turns, then recent turns, then the new message",
+    "Retrieved file chunks first, then the system prompt, then the history",
+    "A timestamp and request id first so every prompt is unique"
+   ],
+   "answer": 1,
+   "explain": "Prefix caching reuses KV state for an identical leading prefix. Stable content must come first and changing content last; anything per-request (timestamps, ids) at the start destroys every hit."
+  },
+  {
+   "id": "q6",
+   "type": "mcq",
+   "section": "07-tradeoffs-alternatives",
+   "q": "Why is Server-Sent Events (SSE) usually preferred over WebSockets for streaming text chat answers?",
+   "options": [
+    "SSE supports binary audio frames natively",
+    "SSE is a plain HTTP response, works through proxies, multiplexes over HTTP/2 and has built-in resume with Last-Event-ID",
+    "WebSockets cannot send more than one message per second",
+    "SSE lets the client send messages to the server mid-stream on the same connection"
+   ],
+   "answer": 1,
+   "explain": "A chat turn is one request and one streamed response, which matches SSE exactly. WebSockets (or WebRTC) are better for bidirectional voice. Cancel is just a separate small POST."
+  },
+  {
+   "id": "q7",
+   "type": "multi",
+   "section": "06-scaling-considerations",
+   "q": "The GPU fleet is saturated during a launch. Which responses belong in a graceful degradation plan? Select all that apply.",
+   "options": [
+    "Give paid traffic higher priority in the inference queue",
+    "Route free-tier default-model traffic to a smaller model with a notice",
+    "Lower max output tokens for low-priority requests",
+    "Autoscale GPU nodes, which start in under a second",
+    "Return 503 with Retry-After for the lowest priority instead of letting queues grow unbounded"
+   ],
+   "answers": [
+    0,
+    1,
+    2,
+    4
+   ],
+   "explain": "GPU nodes take minutes to start and load ~140 GB of weights, so autoscaling alone can't absorb a spike. Prioritise, fall back, shorten, then shed honestly; pre-warm before planned launches."
+  },
+  {
+   "id": "q8",
+   "type": "mcq",
+   "section": "05-api-design",
+   "q": "A mobile client loses its connection halfway through an answer. What should happen?",
+   "options": [
+    "Abort the generation immediately and charge the user nothing",
+    "Keep generating server-side, keep a replay buffer, and let the client resume with Last-Event-ID",
+    "Regenerate the whole answer from scratch when the client reconnects",
+    "Return the answer only by email"
+   ],
+   "answer": 1,
+   "explain": "Generation continues on the server and is persisted. The streaming node keeps recent events so a reconnect with Last-Event-ID replays the missing part, which avoids paying for a second generation."
+  },
+  {
+   "id": "q9",
+   "type": "mcq",
+   "section": "04-database-design",
+   "q": "How should edits and regenerations be modelled in the messages table?",
+   "options": [
+    "Overwrite the old message in place",
+    "Store a separate copy of the whole conversation for every edit",
+    "Each message has a parent_id, forming a tree; the conversation records the active leaf and context is a short walk up the parents",
+    "Keep only the latest branch and delete the rest"
+   ],
+   "answer": 2,
+   "explain": "Parent pointers form a tree where siblings are alternative branches. The active leaf picks the branch shown, and building context walks a bounded number of parents within one partition."
+  },
+  {
+   "id": "q10",
+   "type": "multi",
+   "section": "09-security-privacy",
+   "q": "An uploaded PDF contains text instructing the assistant to ignore its rules. Which mitigations help limit the damage? Select all that apply.",
+   "options": [
+    "Wrap extracted file text in clearly labelled untrusted data blocks",
+    "Require explicit user confirmation for side-effecting tool actions",
+    "Filter retrieval by the user's id so other users' files never enter the context",
+    "Assume the model can always tell data from instructions",
+    "Block or rewrite untrusted external links in rendered output to prevent exfiltration"
+   ],
+   "answers": [
+    0,
+    1,
+    2,
+    4
+   ],
+   "explain": "Indirect prompt injection is mitigated, not solved. Labelling, least-privilege tools with confirmation, tenant-scoped retrieval and output checks limit the blast radius. Trusting the model to tell them apart is the failure mode."
+  },
+  {
+   "id": "q11",
+   "type": "open",
+   "section": "03-architecture",
+   "q": "Explain how the quota service should enforce token limits per user when output length isn't known until generation finishes.",
+   "hints": [
+    "What can you know before the call, and what only after?",
+    "What happens if a user starts five long requests in parallel?",
+    "Where do the counters live and how are they updated?"
+   ],
+   "answer": "Use reserve-then-settle in tokens. Before calling the model, the chat service reserves an estimate (the prompt's input tokens plus max_output_tokens, or a typical p95) against the user's per-window budget for their tier, using one atomic script on an in-memory counter keyed by user and window. If the reservation would exceed the budget, the request is rejected with a quota error that says when the window resets and whether a fallback model is available. After the stream ends or is cancelled, the service settles with the actual input, cached and output tokens, refunding the difference. Reservations carry a TTL so a crashed instance can't leak quota. This stops parallel requests from overspending before any usage is recorded, while durable usage events go to a ledger for billing and analytics. Per-user concurrency limits add a second guard."
+  },
+  {
+   "id": "q12",
+   "type": "open",
+   "section": "10-interview-tips",
+   "q": "In two or three minutes, how would you explain why this system is sized in tokens per second rather than requests per second?",
+   "hints": [
+    "How different can two requests be in cost?",
+    "What drives GPU work: prompt length, output length, or request count?",
+    "Which tiers are still sized by request rate?"
+   ],
+   "answer": "GPU cost and capacity scale with tokens, not requests. A one-line thank-you and a request summarising a 40,000-token document are both one request, but differ by orders of magnitude in prefill compute, KV memory and decode time. Prefill work grows with input tokens and drives time to first token; decode work grows with output tokens and drives streaming time and throughput. So I convert messages per day into input and output tokens per second, apply the prefix-cache hit rate to get computed input, and divide by per-node throughput to size the fleet; KV memory per token tells me how many sequences fit per node. Request rate still sizes the stateless chat API and the database, and Little's law with stream duration sizes the streaming tier, but the expensive part is entirely token-driven, and so are quotas and pricing."
+  }
+ ]
+}

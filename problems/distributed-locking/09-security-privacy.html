@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Distributed Locking</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Security & Privacy</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 8 min read</span>
           <span>📄 Part 9 of 10</span>
         </div>
       </header>
@@ -85,73 +100,272 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Distributed Locking System - Security and Privacy</h1>
-<h2 id="section-0">Authentication and Authorization</h2>
-<h3 id="section-1">Client Authentication</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">Methods:
-<span class="hljs-bullet">1.</span> TLS Client Certificates
-<span class="hljs-bullet">   -</span> Mutual TLS (mTLS)
-<span class="hljs-bullet">   -</span> Certificate-based identity
-<span class="hljs-bullet">   -</span> Strong security
+        <h2 id="section-0">Why Security Matters for a Lock Service</h2>
+<p>A lock service looks like low-risk infrastructure, but it is a <strong>control plane</strong>. Whoever can acquire, release, or hold a lock controls which process is the leader, which job runs, and who may write to shared state. A compromised or misused lock service can cause outages and data corruption without stealing a single byte.</p>
+<h3 id="section-1">Threat Model</h3>
+<table>
+<thead>
+<tr>
+<th>Threat</th>
+<th>Example</th>
+<th>Impact</th>
+<th>Primary control</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lock hijacking</td>
+<td>Attacker releases or steals <code>/payments/leader</code></td>
+<td>Two leaders, double processing</td>
+<td>Authentication, path ACLs, token-checked release</td>
+</tr>
+<tr>
+<td>Denial of service by hoarding</td>
+<td>Buggy or malicious client acquires 1M locks, or holds critical locks forever</td>
+<td>Starvation, stalled jobs</td>
+<td>Quotas, max lease duration, admin revoke</td>
+</tr>
+<tr>
+<td>Watch / read reconnaissance</td>
+<td>Listing lock paths reveals internal service topology</td>
+<td>Information disclosure</td>
+<td>Read ACLs, path naming hygiene</td>
+</tr>
+<tr>
+<td>Cluster takeover</td>
+<td>Rogue node joins the Raft group</td>
+<td>Arbitrary state changes</td>
+<td>Peer mTLS, explicit membership changes</td>
+</tr>
+<tr>
+<td>Snapshot / backup theft</td>
+<td>Snapshot copied from disk or object storage</td>
+<td>Exposure of config values and secrets stored by mistake</td>
+<td>Encryption at rest, &quot;no secrets&quot; policy</td>
+</tr>
+<tr>
+<td>Replay of stale credentials</td>
+<td>Leaked token reused after a client is decommissioned</td>
+<td>Unauthorized access</td>
+<td>Short-lived credentials, revocation</td>
+</tr>
+</tbody></table>
+<h2 id="section-2">Authentication and Authorization</h2>
+<h3 id="section-3">Client Authentication</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Methods</span>:
+<span class="hljs-number">1</span>. TLS <span class="hljs-title class_">Client</span> <span class="hljs-title class_">Certificates</span> (recommended)
+   - <span class="hljs-title class_">Mutual</span> TLS (mTLS)
+   - <span class="hljs-title class_">Certificate</span>-based identity (SPIFFE <span class="hljs-title class_">IDs</span>, e.g. spiffe:<span class="hljs-comment">//corp/billing/worker)</span>
+   - <span class="hljs-title class_">Short</span>-lived certs (hours) issued by an internal CA
+   - <span class="hljs-title class_">Strong</span> security, no shared secrets
 
-<span class="hljs-bullet">2.</span> Token-Based Auth
-<span class="hljs-bullet">   -</span> JWT tokens
-<span class="hljs-bullet">   -</span> API keys
-<span class="hljs-bullet">   -</span> Session tokens
+<span class="hljs-number">2</span>. <span class="hljs-title class_">Token</span>-<span class="hljs-title class_">Based</span> <span class="hljs-title class_">Auth</span>
+   - JWT / OIDC tokens from the platform identity provider
+   - <span class="hljs-title class_">Short</span> TTL (≤ <span class="hljs-number">1</span> hour), audience-restricted to the lock service
+   - <span class="hljs-title class_">Avoid</span> long-lived <span class="hljs-keyword">static</span> API keys
 
-<span class="hljs-bullet">3.</span> Username/Password
-<span class="hljs-bullet">   -</span> Basic authentication
-<span class="hljs-bullet">   -</span> LDAP/AD integration
-<span class="hljs-bullet">   -</span> Less secure, not recommended</code></pre></div><h3 id="section-2">Authorization Model</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Role-Based Access Control (RBAC)</span><span class="hljs-punctuation">:
-</span>
-<span class="hljs-attribute">Roles</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Admin: Full cluster access</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">User: Lock operations only</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">ReadOnly: Read-only access</span>
+<span class="hljs-number">3</span>. <span class="hljs-title class_">Username</span>/<span class="hljs-title class_">Password</span>
+   - <span class="hljs-title class_">Basic</span> authentication
+   - LDAP/AD integration
+   - <span class="hljs-title class_">Less</span> secure, not recommended</code></pre></div><p>Authentication happens <strong>once per connection or session</strong>. The authenticated identity is bound to the session, and every lock acquired under the session is attributed to that identity. One client therefore cannot reuse another client&#39;s <code>session_id</code>, even if it learns the ID.</p>
+<h3 id="section-4">Peer (Server-to-Server) Authentication</h3>
+<ul>
+<li>All Raft traffic uses mTLS with a <strong>separate CA</strong> from client traffic.</li>
+<li>Membership changes (<code>AddMember</code> / <code>RemoveMember</code>) are explicit, audited admin operations. A node with a valid certificate still cannot join unless an admin adds it.</li>
+<li>Use different ports for client traffic and peer traffic, and allow the peer port only between cluster nodes.</li>
+</ul>
+<h3 id="section-5">Authorization Model</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Role</span>-<span class="hljs-title class_">Based</span> <span class="hljs-title class_">Access</span> <span class="hljs-title class_">Control</span> (RBAC):
 
-<span class="hljs-attribute">Permissions</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">lock.acquire</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">lock.release</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">lock.read</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">cluster.admin</span>
+<span class="hljs-title class_">Roles</span>:
+- <span class="hljs-title class_">Admin</span>: <span class="hljs-title class_">Full</span> cluster access (membership, snapshots, revoke)
+- <span class="hljs-title class_">User</span>: <span class="hljs-title class_">Lock</span> operations <span class="hljs-keyword">on</span> permitted prefixes
+- <span class="hljs-title class_">ReadOnly</span>: <span class="hljs-title class_">Read</span> and watch <span class="hljs-keyword">on</span> permitted prefixes
+- <span class="hljs-title class_">Operator</span>: <span class="hljs-title class_">Revoke</span> stuck locks, view sessions; no data writes
 
-<span class="hljs-attribute">Example</span><span class="hljs-punctuation">:</span>
-<span class="hljs-attribute">User &quot;app1&quot; can</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Acquire locks under /app1/*</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Cannot access /app2/*</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Cannot modify cluster config</span></code></pre></div><h2 id="section-3">Encryption</h2>
-<h3 id="section-4">Transport Security</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">TLS Configuration</span><span class="hljs-punctuation">:</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">TLS 1.3 required</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Strong cipher suites</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Certificate validation</span>
-<span class="hljs-bullet">-</span> <span class="hljs-string">Perfect forward secrecy</span>
+<span class="hljs-title class_">Permissions</span>:
+- lock.acquire
+- lock.release
+- lock.read
+- lock.watch
+- lock.revoke (admin/<span class="hljs-keyword">operator</span> only)
+- cluster.admin
 
-<span class="hljs-attribute">Client-Server</span><span class="hljs-punctuation">:</span> <span class="hljs-string">TLS</span>
-<span class="hljs-attribute">Server-Server</span><span class="hljs-punctuation">:</span> <span class="hljs-string">mTLS</span></code></pre></div><h3 id="section-5">Data at Rest</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Encryption</span> <span class="hljs-built_in">Options</span><span class="hljs-operator">:</span>
-<span class="hljs-number">1.</span> <span class="hljs-built_in">Disk</span> <span class="hljs-variable">Encryption</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">OS</span><span class="hljs-operator">-</span><span class="hljs-variable">level</span><span class="hljs-punctuation">)</span>
-<span class="hljs-number">2.</span> <span class="hljs-variable">Database</span> <span class="hljs-variable">Encryption</span> <span class="hljs-punctuation">(</span><span class="hljs-variable">RocksDB</span><span class="hljs-punctuation">)</span>
-<span class="hljs-number">3.</span> <span class="hljs-built_in">Application</span><span class="hljs-operator">-</span><span class="hljs-variable">level</span> <span class="hljs-variable">Encryption</span>
+<span class="hljs-title class_">Example</span>:
+<span class="hljs-title class_">User</span> <span class="hljs-string">&quot;app1&quot;</span> can:
+- <span class="hljs-title class_">Acquire</span> locks under /app1<span class="hljs-comment">/*
+- Cannot access /app2/*
+- Cannot modify cluster config</span></code></pre></div><h3 id="section-6">Prefix-Based ACLs</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-attr">roles:</span>
+  <span class="hljs-attr">billing-workers:</span>
+    <span class="hljs-attr">allow:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">prefix:</span> <span class="hljs-string">/billing/</span>
+        <span class="hljs-attr">permissions:</span> [<span class="hljs-string">lock.acquire</span>, <span class="hljs-string">lock.release</span>, <span class="hljs-string">lock.read</span>, <span class="hljs-string">lock.watch</span>]
+  <span class="hljs-attr">billing-dashboard:</span>
+    <span class="hljs-attr">allow:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">prefix:</span> <span class="hljs-string">/billing/</span>
+        <span class="hljs-attr">permissions:</span> [<span class="hljs-string">lock.read</span>, <span class="hljs-string">lock.watch</span>]
+  <span class="hljs-attr">sre-operators:</span>
+    <span class="hljs-attr">allow:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">prefix:</span> <span class="hljs-string">/</span>
+        <span class="hljs-attr">permissions:</span> [<span class="hljs-string">lock.read</span>, <span class="hljs-string">lock.revoke</span>]
 
-<span class="hljs-variable">Recommended</span><span class="hljs-operator">:</span> <span class="hljs-built_in">Disk</span> <span class="hljs-variable">encryption</span> <span class="hljs-operator">+</span> <span class="hljs-variable">TLS</span></code></pre></div><h2 id="section-6">Audit Logging</h2>
-<h3 id="section-7">Security Events</h3>
+<span class="hljs-attr">bindings:</span>
+  <span class="hljs-attr">spiffe://corp/billing/worker:</span>    [<span class="hljs-string">billing-workers</span>]
+  <span class="hljs-attr">spiffe://corp/billing/dashboard:</span> [<span class="hljs-string">billing-dashboard</span>]
+  <span class="hljs-attr">group:sre-oncall:</span>                [<span class="hljs-string">sre-operators</span>]</code></pre></div><ul>
+<li><strong>Deny by default.</strong> A new service has no access until a role binding is added.</li>
+<li>Namespace by team or service (<code>/billing/</code>, <code>/search/</code>). That keeps ACLs simple and limits the blast radius.</li>
+<li>ACL changes go through the Raft log, so they are consistent across nodes and recorded in the audit log.</li>
+</ul>
+<h2 id="section-7">Protecting Lock Semantics</h2>
+<h3 id="section-8">Token-Checked Operations</h3>
+<p>Authorization answers &quot;may this identity touch this path?&quot;. It does not answer &quot;is this the current holder?&quot;. Release and renew therefore require <strong>both</strong>:</p>
+<ol>
+<li>An identity with <code>lock.release</code> on the path.</li>
+<li>A matching session and fencing token for the current grant.</li>
+</ol>
+<p>That stops a legitimate but stale client from releasing a lock now held by a newer holder. This is a correctness bug that looks exactly like an attack.</p>
+<h3 id="section-9">Fencing at the Resource</h3>
+<p>Fencing tokens are also a <strong>security control</strong>. A protected storage system that rejects writes with a token lower than the highest it has seen is safe from a delayed or malicious client acting on an old grant. Resources should treat the token as untrusted input. They compare it against their own recorded maximum, and never trust a client&#39;s claim that it &quot;holds the lock&quot;.</p>
+<h3 id="section-10">Quotas and Limits</h3>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Default</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Sessions per identity</td>
+<td>100</td>
+<td>Stop session leaks</td>
+</tr>
+<tr>
+<td>Locks held per session</td>
+<td>1,000</td>
+<td>Stop hoarding</td>
+</tr>
+<tr>
+<td>Waiters per lock</td>
+<td>10,000</td>
+<td>Bound queue memory</td>
+</tr>
+<tr>
+<td>Max lease duration</td>
+<td>5 minutes</td>
+<td>Force renewal; prevent &quot;forever&quot; locks</td>
+</tr>
+<tr>
+<td>Requests/sec per identity</td>
+<td>1,000</td>
+<td>Protect the leader from noisy clients</td>
+</tr>
+<tr>
+<td>Watch streams per identity</td>
+<td>100</td>
+<td>Bound fan-out cost</td>
+</tr>
+</tbody></table>
+<p>When a quota is exceeded, return a clear error (<code>RESOURCE_EXHAUSTED</code>). Never drop the request silently. A client that thinks it holds a lock it doesn&#39;t is far worse than a client that gets an error.</p>
+<h3 id="section-11">Administrative Revoke</h3>
+<p>Operators sometimes need to break a lock, for example when a holder is hung but still heartbeating. Revoke is:</p>
+<ul>
+<li>A privileged permission (<code>lock.revoke</code>), ideally requiring a ticket reference.</li>
+<li>Implemented as a Raft entry that expires the holder&#39;s session or grant, so the <strong>fencing token advances</strong>.</li>
+<li>Always audited, and the affected client is notified through its watch or session stream.</li>
+</ul>
+<h2 id="section-12">Encryption</h2>
+<h3 id="section-13">Transport Security</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-">TLS <span class="hljs-title class_">Configuration</span>:
+- TLS <span class="hljs-number">1.3</span> <span class="hljs-keyword">required</span> (TLS <span class="hljs-number">1.2</span> only <span class="hljs-keyword">for</span> legacy clients, <span class="hljs-keyword">with</span> an allowlist)
+- <span class="hljs-title class_">Strong</span> cipher suites (AEAD only)
+- <span class="hljs-title class_">Certificate</span> validation, including SAN checks
+- <span class="hljs-title class_">Perfect</span> forward secrecy
+- <span class="hljs-title class_">Automated</span> certificate rotation without restarts
+
+<span class="hljs-title class_">Client</span>-<span class="hljs-title class_">Server</span>: TLS (mTLS recommended)
+<span class="hljs-title class_">Server</span>-<span class="hljs-title class_">Server</span>: mTLS (separate CA)</code></pre></div><h3 id="section-14">Data at Rest</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-title class_">Encryption</span> <span class="hljs-title class_">Options</span>:
+<span class="hljs-number">1</span>. <span class="hljs-title class_">Disk</span> <span class="hljs-title class_">Encryption</span> (OS-level, e.g. LUKS / cloud volume encryption)
+<span class="hljs-number">2</span>. <span class="hljs-title class_">Database</span> <span class="hljs-title class_">Encryption</span> (<span class="hljs-title class_">RocksDB</span> encryption env)
+<span class="hljs-number">3</span>. <span class="hljs-title class_">Application</span>-level <span class="hljs-title class_">Encryption</span> (encrypt values before writing)
+
+<span class="hljs-title class_">Recommended</span>: <span class="hljs-title class_">Disk</span> encryption + TLS, plus encrypted snapshot backups</code></pre></div><p>Lock state is mostly metadata (paths, session IDs, tokens), but snapshots and WAL files also contain any configuration values clients stored. Encrypt <strong>snapshot backups</strong> with a KMS-managed key, and limit who can restore them. A restored snapshot is effectively a full copy of the cluster.</p>
+<h3 id="section-15">Data Minimisation</h3>
+<ul>
+<li><strong>Do not store secrets</strong> in the lock service. Use a secrets manager, and store only references.</li>
+<li>Avoid PII in lock paths (<code>/users/jane.doe@example.com/lock</code>). Use opaque IDs (<code>/users/u_8812/lock</code>), because paths appear in logs, metrics, and audit records.</li>
+<li>Keep values small and non-sensitive. The lock service replicates every byte to every node.</li>
+</ul>
+<h2 id="section-16">Audit Logging</h2>
+<h3 id="section-17">Security Events</h3>
 <div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-json"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">&quot;timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2024-01-03T19:30:00Z&quot;</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;lock_acquired&quot;</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;client_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;app1&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;identity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;spiffe://corp/billing/worker&quot;</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;lock_path&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/app/resource&quot;</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;fencing_token&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12345</span><span class="hljs-punctuation">,</span>
   <span class="hljs-attr">&quot;session_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sess_abc123&quot;</span><span class="hljs-punctuation">,</span>
-  <span class="hljs-attr">&quot;source_ip&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;10.0.1.100&quot;</span>
-<span class="hljs-punctuation">}</span></code></pre></div><h3 id="section-8">Compliance</h3>
-<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-attribute">Requirements</span>:
-<span class="hljs-literal">-</span> SOC 2 compliance
-<span class="hljs-literal">-</span> Audit trail retention (7 years)
-<span class="hljs-literal">-</span> Access logging
-<span class="hljs-literal">-</span> Change tracking
-<span class="hljs-literal">-</span> Incident response</code></pre></div><p>This security guide ensures the locking system meets enterprise security and compliance requirements.</p>
+  <span class="hljs-attr">&quot;source_ip&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;10.0.1.100&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;raft_term&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">42</span>
+<span class="hljs-punctuation">}</span></code></pre></div><p>Events worth auditing:</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Events</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lock lifecycle</td>
+<td>acquired, released, expired, revoked (sampled for very hot paths)</td>
+</tr>
+<tr>
+<td>Sessions</td>
+<td>created, expired, closed, authentication failures</td>
+</tr>
+<tr>
+<td>Authorization</td>
+<td>permission denied, ACL changes, role binding changes</td>
+</tr>
+<tr>
+<td>Cluster</td>
+<td>member add/remove, leader change, snapshot create/restore</td>
+</tr>
+<tr>
+<td>Admin</td>
+<td>revoke, quota overrides, config changes</td>
+</tr>
+</tbody></table>
+<p>High-rate lock events (thousands per second) can be sampled or aggregated. <strong>Denials, revokes, ACL changes, and membership changes are never sampled.</strong> Ship audit events to an external, append-only store, so a cluster admin cannot erase their own trail.</p>
+<h3 id="section-18">Compliance</h3>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-"><span class="hljs-variable">Requirements</span>:
+- SOC <span class="hljs-number">2</span> <span class="hljs-title function_ invoke__">compliance</span> (access control, change management, monitoring evidence)
+- Audit trail <span class="hljs-title function_ invoke__">retention</span> (per policy; e.<span class="hljs-property">g</span>., <span class="hljs-number">1</span> year online, longer in archive)
+- Access logging <span class="hljs-keyword">for</span> <span class="hljs-literal">all</span> admin operations
+- Change tracking <span class="hljs-keyword">for</span> ACLs <span class="hljs-keyword">and</span> membership
+- Incident response <span class="hljs-title function_ invoke__">runbooks</span> (stuck locks, split-brain suspicion, credential leak)</code></pre></div><h2 id="section-19">Operational Security Checklist</h2>
+<ul>
+<li>Client and peer ports are bound to internal networks only, never exposed to the internet.</li>
+<li>mTLS everywhere, with short-lived certificates and automated rotation.</li>
+<li>Deny-by-default prefix ACLs, owned by each service team.</li>
+<li>Quotas and a max lease duration are enforced server-side.</li>
+<li>Encrypted snapshots, with restricted restore permissions.</li>
+<li>Audit events go to external, append-only storage.</li>
+<li>Alerts on spikes in auth failures, revokes, and leader changes.</li>
+</ul>
+<h2 id="section-20">Interview Talking Points</h2>
+<ul>
+<li>A lock service is a <strong>control plane</strong>, so the threat is hijacked coordination, not stolen data.</li>
+<li><strong>Release requires both authorization and a matching fencing token.</strong></li>
+<li><strong>Quotas and max lease duration</strong> stop hoarding, whether by bugs or by attackers.</li>
+<li><strong>Peer mTLS plus explicit membership changes</strong> prevent rogue nodes from joining the Raft group.</li>
+<li><strong>Keep secrets and PII out of lock paths and values</strong>, because everything is replicated and logged.</li>
+</ul>
+
+
 
       </article>
 
@@ -165,19 +379,45 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Authentication and Authorization</a>
-<a href="#section-1" class="toc-link toc-link--sub">Client Authentication</a>
-<a href="#section-2" class="toc-link toc-link--sub">Authorization Model</a>
-<a href="#section-3" class="toc-link ">Encryption</a>
-<a href="#section-4" class="toc-link toc-link--sub">Transport Security</a>
-<a href="#section-5" class="toc-link toc-link--sub">Data at Rest</a>
-<a href="#section-6" class="toc-link ">Audit Logging</a>
-<a href="#section-7" class="toc-link toc-link--sub">Security Events</a>
-<a href="#section-8" class="toc-link toc-link--sub">Compliance</a>
+        <a href="#section-0" class="toc-link ">Why Security Matters for a Lock Service</a>
+<a href="#section-1" class="toc-link toc-link--sub">Threat Model</a>
+<a href="#section-2" class="toc-link ">Authentication and Authorization</a>
+<a href="#section-3" class="toc-link toc-link--sub">Client Authentication</a>
+<a href="#section-4" class="toc-link toc-link--sub">Peer (Server-to-Server) Authentication</a>
+<a href="#section-5" class="toc-link toc-link--sub">Authorization Model</a>
+<a href="#section-6" class="toc-link toc-link--sub">Prefix-Based ACLs</a>
+<a href="#section-7" class="toc-link ">Protecting Lock Semantics</a>
+<a href="#section-8" class="toc-link toc-link--sub">Token-Checked Operations</a>
+<a href="#section-9" class="toc-link toc-link--sub">Fencing at the Resource</a>
+<a href="#section-10" class="toc-link toc-link--sub">Quotas and Limits</a>
+<a href="#section-11" class="toc-link toc-link--sub">Administrative Revoke</a>
+<a href="#section-12" class="toc-link ">Encryption</a>
+<a href="#section-13" class="toc-link toc-link--sub">Transport Security</a>
+<a href="#section-14" class="toc-link toc-link--sub">Data at Rest</a>
+<a href="#section-15" class="toc-link toc-link--sub">Data Minimisation</a>
+<a href="#section-16" class="toc-link ">Audit Logging</a>
+<a href="#section-17" class="toc-link toc-link--sub">Security Events</a>
+<a href="#section-18" class="toc-link toc-link--sub">Compliance</a>
+<a href="#section-19" class="toc-link ">Operational Security Checklist</a>
+<a href="#section-20" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

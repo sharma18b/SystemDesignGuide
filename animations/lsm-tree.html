@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta name="robots" content="noindex, follow">
+<meta charset="UTF-8">
+<script src="/animations/anim-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>LSM Tree Write Path — Memtable, WAL, SSTables, Compaction</title>
+<meta name="description" content="Step through an LSM tree: writes go to the WAL and memtable, flush to immutable SSTables, and compact into larger sorted runs. Compare with in-place B-tree updates.">
+<link rel="canonical" href="https://learnsystemdesign.in/animations/lsm-tree.html">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a; color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex; justify-content: center; align-items: center;
+  min-height: 100vh; padding: 16px;
+}
+.container {
+  max-width: 700px; width: 100%; min-height: 430px;
+  background: #1e293b; border-radius: 12px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.header { text-align: center; }
+.header h2 { font-size: 12px; color: #94a3b8; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; }
+.header h1 { font-size: 18px; color: #f1f5f9; margin-top: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.actions button {
+  padding: 5px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0;
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.actions button:hover { background: #334155; }
+.actions button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.grid { display: grid; grid-template-columns: 1fr 190px; gap: 10px; flex: 1; min-height: 0; }
+.col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tier { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 6px 8px; transition: border-color .25s, box-shadow .25s; }
+.tier.hot { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.18); }
+.tier.probe { border-color: #22d3ee; box-shadow: 0 0 0 3px rgba(34,211,238,.18); }
+.tier h3 { font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
+.tier h3 small { color: #64748b; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; min-height: 22px; }
+.k {
+  font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 4px 6px; border-radius: 4px;
+  background: #1e293b; color: #e2e8f0; border: 1px solid #334155; white-space: nowrap;
+}
+.k.new { background: #312e81; border-color: #6366f1; }
+.k.tomb { color: #fca5a5; text-decoration: line-through; }
+.k.hit { background: #155e75; border-color: #22d3ee; }
+.runs { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
+.run { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; border-radius: 6px; background: #1e293b; border: 1px dashed #475569; }
+.run .tag { font-size: 9px; color: #64748b; align-self: center; margin-right: 2px; }
+.wal { display: flex; gap: 3px; overflow: hidden; margin-top: 5px; min-height: 22px; }
+.wal .k { background: #3f2d0c; border-color: #b45309; }
+.side { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 8px; font-size: 11px; color: #94a3b8; display: flex; flex-direction: column; gap: 6px; }
+.side h3 { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #94a3b8; }
+.metric { display: flex; justify-content: space-between; gap: 6px; font-variant-numeric: tabular-nums; }
+.metric b { color: #f1f5f9; }
+.vs { border-top: 1px solid #334155; padding-top: 6px; line-height: 1.45; }
+.vs strong { color: #e2e8f0; }
+@media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .tier { transition: none; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Storage engines</h2>
+    <h1>LSM Tree Write Path</h1>
+  </div>
+  <div class="actions" role="group" aria-label="Operations">
+    <button type="button" id="bPut">Put key</button>
+    <button type="button" id="bDel">Delete key</button>
+    <button type="button" id="bGet">Get key</button>
+  </div>
+  <div class="grid">
+    <div class="col">
+      <div class="tier" id="tWal"><h3>Write-ahead log <small>append-only, on disk</small></h3><div class="wal" id="wal"></div></div>
+      <div class="tier" id="tMem"><h3>Memtable <small id="memCap">sorted, in memory</small></h3><div class="keys" id="mem"></div></div>
+      <div class="tier" id="tL0"><h3>Level 0 SSTables <small>immutable, newest first</small></h3><div class="runs" id="l0"></div></div>
+      <div class="tier" id="tL1"><h3>Level 1 <small>one merged sorted run</small></h3><div class="runs" id="l1"></div></div>
+    </div>
+    <div class="side">
+      <h3>Cost so far</h3>
+      <div class="metric"><span>Keys written by you</span><b id="mUser">0</b></div>
+      <div class="metric"><span>Keys written to disk</span><b id="mDisk">0</b></div>
+      <div class="metric"><span>Write amplification</span><b id="mAmp">–</b></div>
+      <div class="metric"><span>Places checked by last get</span><b id="mProbe">–</b></div>
+      <div class="vs"><strong>B-tree instead:</strong> each put rewrites a page in place (a random disk write), but a get checks one place. <strong>LSM:</strong> writes are sequential appends; reads may check several runs, and compaction rewrites data later.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const MEM_CAP = 4, L0_MAX = 3;
+const KEYS = ['ant', 'bee', 'cat', 'dog', 'eel', 'fox', 'gnu', 'hen', 'ibis', 'jay'];
+let s, history = [];
+
+function fresh() {
+  return { tick: 0, wal: [], mem: [], l0: [], l1: [], user: 0, disk: 0, probe: null, hot: null, probeTiers: [], hit: null,
+           queue: [], text: 'Press play: random puts fill the memtable, which flushes to SSTables that later compact.' };
+}
+function snap() { history.push(JSON.stringify(s)); if (history.length > 300) history.shift(); }
+function rnd(n) { s.tick = (Math.imul(s.tick, 1103515245) + 12345) >>> 0; return (s.tick >>> 16) % n; }
+function sortRun(run) { return run.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0); }
+
+function put(k, tomb) {
+  s.wal.push({ k, tomb }); if (s.wal.length > 12) s.wal.shift();
+  const i = s.mem.findIndex(e => e.k === k);
+  if (i >= 0) s.mem[i] = { k, tomb, fresh: true }; else s.mem.push({ k, tomb, fresh: true });
+  sortRun(s.mem);
+  s.user++; s.disk++; // the WAL append
+  s.hot = 'tMem'; s.probeTiers = []; s.hit = null;
+  s.text = tomb
+    ? `Delete "${k}": deletes are writes too. A tombstone goes to the WAL and memtable; the old value is removed later, during compaction.`
+    : `Put "${k}": appended to the WAL (sequential, crash-safe), then inserted into the sorted memtable. ${s.mem.length}/${MEM_CAP} slots used.`;
+}
+function flush() {
+  s.l0.unshift(s.mem.map(e => ({ k: e.k, tomb: e.tomb })));
+  s.disk += s.mem.length;
+  s.mem = []; s.wal = [];
+  s.hot = 'tL0'; s.probeTiers = []; s.hit = null;
+  s.text = `Memtable full: written to disk as a new immutable SSTable in level 0 (one sequential write). The WAL can now be discarded.`;
+}
+function compact() {
+  const merged = new Map();
+  s.l1.forEach(r => r.forEach(e => merged.set(e.k, e)));
+  [...s.l0].reverse().forEach(r => r.forEach(e => merged.set(e.k, e))); // newer runs overwrite older
+  const before = s.l0.reduce((n, r) => n + r.length, 0) + s.l1.reduce((n, r) => n + r.length, 0);
+  const out = sortRun([...merged.values()].filter(e => !e.tomb));
+  s.disk += out.length;
+  s.l1 = out.length ? [out] : []; s.l0 = [];
+  s.hot = 'tL1'; s.probeTiers = []; s.hit = null;
+  s.text = `Compaction: ${before} entries in ${L0_MAX}+ SSTables merged into one sorted run of ${out.length}. Newest value wins, tombstones and overwritten keys are dropped.`;
+}
+function get(k) {
+  const tiers = [], order = [['tMem', s.mem]].concat(s.l0.map(r => ['tL0', r])).concat(s.l1.map(r => ['tL1', r]));
+  let found = null, probes = 0;
+  for (const [tier, run] of order) {
+    probes++; if (!tiers.includes(tier)) tiers.push(tier);
+    const e = run.find(x => x.k === k);
+    if (e) { found = e; break; }
+  }
+  s.probe = probes; s.probeTiers = tiers; s.hit = k; s.hot = null;
+  s.text = found
+    ? (found.tomb ? `Get "${k}": found a tombstone after checking ${probes} place(s), so the key is deleted.`
+                  : `Get "${k}": found after checking ${probes} place(s), newest first (memtable, then each SSTable). Real engines skip most runs with Bloom filters.`)
+    : `Get "${k}": checked all ${probes} place(s) and found nothing. Misses are the slowest reads in an LSM tree; Bloom filters avoid most of these checks.`;
+}
+
+// One step = one visible event. Structural work (flush/compaction) takes its own step.
+function step(op) {
+  snap();
+  s.mem.forEach(e => { e.fresh = false; });
+  if (s.mem.length >= MEM_CAP) flush();
+  else if (s.l0.length >= L0_MAX) compact();
+  else if (op) op();
+  else {
+    const r = rnd(10);
+    const k = KEYS[rnd(KEYS.length)];
+    if (r < 7) put(k, false); else if (r < 8) put(k, true); else get(k);
+  }
+  render();
+}
+
+function render() {
+  const keyEl = (e, extra) => `<span class="k${e.tomb ? ' tomb' : ''}${extra || ''}" title="${e.tomb ? 'tombstone' : 'value'}">${e.k}</span>`;
+  document.getElementById('wal').innerHTML = s.wal.map(e => `<span class="k">${e.tomb ? '−' : '+'}${e.k}</span>`).join('');
+  document.getElementById('mem').innerHTML = s.mem.map(e => keyEl(e, (e.fresh ? ' new' : '') + (s.hit === e.k ? ' hit' : ''))).join('') || '<span style="font-size:11px;color:#64748b">empty</span>';
+  document.getElementById('memCap').textContent = `sorted, in memory · ${s.mem.length}/${MEM_CAP}`;
+  const runs = (rs, label) => rs.map((r, i) => `<div class="run"><span class="tag">${label(i)}</span>${r.map(e => keyEl(e, s.hit === e.k ? ' hit' : '')).join('')}</div>`).join('') || '<span style="font-size:11px;color:#64748b">empty</span>';
+  document.getElementById('l0').innerHTML = runs(s.l0, i => 'SST' + (s.l0.length - i));
+  document.getElementById('l1').innerHTML = runs(s.l1, () => 'L1');
+  ['tWal', 'tMem', 'tL0', 'tL1'].forEach(id => {
+    const el = document.getElementById(id);
+    el.classList.toggle('hot', s.hot === id || (id === 'tWal' && s.hot === 'tMem'));
+    el.classList.toggle('probe', s.probeTiers.includes(id));
+  });
+  document.getElementById('mUser').textContent = s.user;
+  document.getElementById('mDisk').textContent = s.disk;
+  document.getElementById('mAmp').textContent = s.user ? (s.disk / s.user).toFixed(2) + '×' : '–';
+  document.getElementById('mProbe').textContent = s.probe == null ? '–' : s.probe;
+}
+
+document.getElementById('bPut').addEventListener('click', () => step(() => put(KEYS[rnd(KEYS.length)], false)));
+document.getElementById('bDel').addEventListener('click', () => {
+  const live = s.mem.concat(...s.l0, ...s.l1).filter(e => !e.tomb);
+  step(() => put(live.length ? live[rnd(live.length)].k : KEYS[0], true));
+});
+document.getElementById('bGet').addEventListener('click', () => step(() => get(KEYS[rnd(KEYS.length)])));
+
+s = fresh();
+render();
+setInterval(() => step(), 1500);
+
+window.animCaption = () => s.text;
+AnimKit.register({
+  stepped: true,
+  stepForward: () => step(),
+  stepBack: () => { if (history.length) { s = JSON.parse(history.pop()); render(); } },
+  canStepBack: () => history.length > 0,
+  reset: () => { s = fresh(); history = []; render(); }
+});
+</script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<script id="lsd-hide-when-framed">if(window.self!==window.top){var f=document.querySelector(".lsd-legal-footer");if(f)f.style.display="none";}</script>
+<!-- /SITE-FOOTER -->
+</body>
+</html>

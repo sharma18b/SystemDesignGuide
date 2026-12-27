@@ -31,13 +31,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- GOOGLE-TAGS -->
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500,region:['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']});
+gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted'});
+gtag('js',new Date());gtag('config','G-H64CQT0BF7');</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-H64CQT0BF7"></script>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9850125413842669" crossorigin="anonymous"></script>
+<!-- /GOOGLE-TAGS -->
+<link rel="stylesheet" href="/css/practice.css">
+<script src="/js/practice.js" defer></script>
+<link rel="stylesheet" href="/css/search.css">
+<script src="/js/search.js" defer></script>
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/section-chips.css">
+<script src="/js/section-icons.js" defer></script>
 </head>
 <body class="generated-page" data-theme="dark">
   <div id="reading-progress-bar"></div>
 
   <!-- Nav -->
   <nav class="gen-nav" id="gen-nav">
-    <a href="/" class="gen-nav-brand">⚡ <span>System Design</span></a>
+    <a href="/" class="gen-nav-brand lsd-brand" aria-label="Learn System Design home">learn<span class="lsd-brand-slash">/</span>system-design</a>
     <div class="gen-nav-center">
       <span class="gen-nav-problem">Monitoring System</span>
     </div>
@@ -77,7 +92,7 @@
         </nav>
         <h1 class="gen-title">Scaling Considerations</h1>
         <div class="gen-meta">
-          <span>📖 2 min read</span>
+          <span>📖 7 min read</span>
           <span>📄 Part 6 of 10</span>
         </div>
       </header>
@@ -85,89 +100,222 @@
       
 
       <article class="gen-article markdown-content">
-        <h1>Metrics Monitoring System - Scaling Considerations</h1>
-<h2 id="section-0">Horizontal Scaling</h2>
-<h3 id="section-1">Scraper Scaling</h3>
+        <h2 id="section-0">What Actually Limits a Metrics System</h2>
+<p>Raw sample throughput is rarely the first wall. The three constraints that break monitoring systems in practice are:</p>
+<table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th>Why it hurts</th>
+<th>Typical symptom</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Active series (cardinality)</strong></td>
+<td>Each series costs index memory and a head chunk in RAM (~3–8 KB)</td>
+<td>Ingesters run out of memory after someone adds a <code>user_id</code> label</td>
+</tr>
+<tr>
+<td><strong>Query fan-out</strong></td>
+<td>A broad query touches millions of series across many shards</td>
+<td>Dashboards time out during incidents, exactly when they are needed</td>
+</tr>
+<tr>
+<td><strong>Long-range reads</strong></td>
+<td>30-day queries over raw 15 s data read billions of samples</td>
+<td>Slow dashboards, expensive object-storage reads</td>
+</tr>
+</tbody></table>
+<p>The scale numbers from the constraints section are about 667K samples/sec average, 2M/sec peak, and up to 100M active series. The design below scales each tier independently.</p>
+<h2 id="section-1">Horizontal Scaling Architecture</h2>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">            ┌──────────────┐     ┌──────────────┐
+ Targets ──►│ Scrapers /   │────►│ Distributors │  stateless: validate, rate-limit,
+            │ Agents       │     │ (N, behind LB)│  hash series → ingesters
+            └──────────────┘     └──────┬───────┘
+                                        │ consistent hashing ring, RF=3
+                    ┌───────────────────┼───────────────────┐
+              ┌─────▼─────┐       ┌─────▼─────┐       ┌─────▼─────┐
+              │ Ingester 1│       │ Ingester 2│  ...  │ Ingester N│  in-memory head
+              │ WAL + head│       │ WAL + head│       │ WAL + head│  (last ~2h)
+              └─────┬─────┘       └─────┬─────┘       └─────┬─────┘
+                    └──────── flush 2h blocks ──────────────┘
+                                        ▼
+                          ┌────────────────────────┐
+                          │ Object storage (S3/GCS)│  long-term blocks
+                          └───────────┬────────────┘
+                                      │ compactor: merge, dedupe, downsample
+           ┌─────────────┐     ┌──────▼───────┐
+ Grafana ─►│ Query       │────►│ Queriers     │──► ingesters (recent) +
+           │ Frontend    │     │ (stateless)  │    store gateways (historical)
+           │ split/cache │     └──────────────┘
+           └─────────────┘</code></pre></div><p>This is the architecture used by Cortex, Mimir, and Thanos-style systems. Every component except ingesters and store gateways is stateless, so it scales by adding replicas.</p>
+<h2 id="section-2">Scaling the Write Path</h2>
+<h3 id="section-3">Scrapers</h3>
 <ul>
-<li>Multiple scraper instances with consistent hashing</li>
-<li>Target distribution across scrapers</li>
-<li>Auto-scaling based on target count</li>
-<li>Health checking and failover</li>
+<li><strong>Sharding targets</strong>: Assign targets to scrapers with consistent hashing on the target URL. A scraper handles about 5–10K targets, so 100K targets need 10–20 scrapers, plus headroom.</li>
+<li><strong>Failover</strong>: When a scraper dies, the hash ring moves its targets to neighbors within one or two scrape intervals.</li>
+<li><strong>HA pairs</strong>: For critical targets, two scrapers scrape the same target. The distributor deduplicates using an elected-leader label per HA pair, so only one copy is stored.</li>
 </ul>
-<h3 id="section-2">Storage Scaling</h3>
+<h3 id="section-4">Distributors</h3>
 <ul>
-<li>Sharding by metric hash</li>
-<li>Replication factor of 3</li>
-<li>Add nodes for capacity</li>
-<li>Automatic rebalancing</li>
+<li>Validate labels, apply per-tenant limits, then hash <code>(tenant, sorted labels)</code> to pick 3 ingesters on the ring.</li>
+<li>A write succeeds when a <strong>quorum</strong> (2 of 3) acknowledges it, so one slow or failed ingester does not block ingestion.</li>
+<li>At ~50K samples/sec per distributor core, the 2M/sec peak needs about 40 cores, spread over 10+ instances.</li>
 </ul>
-<h3 id="section-3">Query Scaling</h3>
+<h3 id="section-5">Ingesters</h3>
 <ul>
-<li>Query node pool</li>
-<li>Load balancing across nodes</li>
-<li>Query result caching</li>
-<li>Read replicas</li>
+<li>Keep the most recent ~2 hours of each series in memory as compressed chunks (Gorilla encoding, ~1.3 bytes per sample).</li>
+<li>Write every sample to a <strong>write-ahead log</strong> first, so a crash loses nothing that was acknowledged.</li>
+<li>Every 2 hours, cut an immutable block and upload it to object storage.</li>
 </ul>
-<h2 id="section-4">Performance Optimization</h2>
-<h3 id="section-5">Write Path</h3>
+<p><strong>Memory sizing:</strong></p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">Active series:          100M
+Replication factor:     3   → 300M series replicas
+Memory per series:      ~5 KB (labels, index entry, head chunk)
+Total ingester memory:  300M × 5 KB ≈ 1.5 TB
+Per ingester (64 GB usable): ~24 ingesters minimum → run ~35 for headroom</code></pre></div><p>Series count, not sample rate, decides how many ingesters you need.</p>
+<h3 id="section-6">Adding Ingesters</h3>
+<p>New ingesters join the ring and take ownership of token ranges. Existing in-memory series are not moved; they age out at the next block cut. This keeps scale-up cheap but means rebalancing takes up to 2 hours to finish. Scale-down requires the leaving ingester to flush its head block first.</p>
+<h2 id="section-7">Scaling the Read Path</h2>
+<h3 id="section-8">Query Frontend</h3>
 <ul>
-<li>Batch writes (1000 samples)</li>
-<li>Compression (10:1 ratio)</li>
-<li>Async replication</li>
-<li>Write-ahead logging</li>
+<li><strong>Splitting</strong>: Break a 7-day query into 7 one-day queries and run them in parallel across queriers.</li>
+<li><strong>Sharding</strong>: Split an aggregation such as <code>sum(rate(x[5m]))</code> into 16 sub-queries, one per shard of series, then merge partial sums. This parallelizes even a single-day query.</li>
+<li><strong>Results cache</strong>: Cache results per (query, day, step) in Memcached or Redis. Completed past days never change, so only the newest slice is recomputed.</li>
+<li><strong>Queueing with fairness</strong>: A per-tenant queue keeps one team&#39;s expensive queries from starving everyone else during an incident.</li>
 </ul>
-<h3 id="section-6">Read Path</h3>
+<h3 id="section-9">Queriers</h3>
 <ul>
-<li>Query result caching</li>
-<li>Downsampling for long ranges</li>
-<li>Parallel query execution</li>
-<li>Index optimization</li>
+<li>Stateless. Read recent data from ingesters and historical data from store gateways, then merge and deduplicate.</li>
+<li>Scale horizontally with query load: at ~4K queries/sec average and 15K peak, with ~50 ms median CPU per query, expect around 200–750 querier cores at peak.</li>
 </ul>
-<h3 id="section-7">Storage</h3>
+<h3 id="section-10">Store Gateways</h3>
 <ul>
-<li>Columnar format</li>
-<li>Delta encoding</li>
-<li>Block compression</li>
-<li>Tiered storage</li>
+<li>Serve historical blocks from object storage.</li>
+<li>Cache <strong>index headers</strong> and frequently read chunks locally, so most queries avoid slow object-store round trips.</li>
+<li>Shard blocks across gateways by hash of block ID.</li>
 </ul>
-<h2 id="section-8">Bottleneck Mitigation</h2>
-<h3 id="section-9">High Cardinality</h3>
+<h3 id="section-11">Downsampling</h3>
+<table>
+<thead>
+<tr>
+<th>Data age</th>
+<th>Resolution</th>
+<th>Samples per series per day</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0–15 days</td>
+<td>15 s raw</td>
+<td>5,760</td>
+</tr>
+<tr>
+<td>15 days–3 months</td>
+<td>5 min</td>
+<td>288</td>
+</tr>
+<tr>
+<td>3 months–1 year</td>
+<td>1 hour</td>
+<td>24</td>
+</tr>
+</tbody></table>
+<p>The compactor writes downsampled blocks that hold <code>min</code>, <code>max</code>, <code>sum</code>, <code>count</code>, and <code>counter</code> aggregates per window, so <code>avg</code>, <code>max</code>, and <code>rate</code> stay correct at lower resolution. A 1-year query at 1-hour resolution reads 240x fewer samples than raw.</p>
+<h3 id="section-12">Recording Rules</h3>
+<p>Expensive, frequently used expressions are precomputed every 30–60 seconds into new series:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-yaml"><span class="hljs-bullet">-</span> <span class="hljs-attr">record:</span> <span class="hljs-string">service:http_requests:rate5m</span>
+  <span class="hljs-attr">expr:</span> <span class="hljs-string">sum</span> <span class="hljs-string">by</span> <span class="hljs-string">(service)</span> <span class="hljs-string">(rate(http_requests_total[5m]))</span></code></pre></div><p>A dashboard that would aggregate 50,000 pod-level series now reads one series per service.</p>
+<h2 id="section-13">Cardinality Management</h2>
+<p>Cardinality explosions are the most common cause of monitoring outages.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Where</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Per-tenant active-series limit</td>
+<td>Distributor</td>
+<td>Rejects new series beyond the limit with <code>429</code></td>
+</tr>
+<tr>
+<td>Per-metric series limit</td>
+<td>Distributor</td>
+<td>Stops one bad metric from consuming a tenant&#39;s whole budget</td>
+</tr>
+<tr>
+<td>Label value length limit</td>
+<td>Distributor</td>
+<td>Blocks URLs, stack traces, and UUIDs as label values</td>
+</tr>
+<tr>
+<td>Relabeling / drop rules</td>
+<td>Scraper</td>
+<td>Drop or aggregate unneeded labels before they are sent</td>
+</tr>
+<tr>
+<td>Cardinality dashboard</td>
+<td>Query layer</td>
+<td>Shows top metrics and labels by series count per tenant</td>
+</tr>
+</tbody></table>
+<p>Example of a cardinality mistake and its fix:</p>
+<div class="code-block"><button class="copy-btn" onclick="copyCode(this)" aria-label="Copy code">Copy</button><pre><code class="hljs language-text">http_requests_total{path=&quot;/users/839201/orders&quot;}     ✗ one series per user
+http_requests_total{route=&quot;/users/:id/orders&quot;}       ✓ bounded by number of routes</code></pre></div><h2 id="section-14">Alert Evaluation at Scale</h2>
 <ul>
-<li>Label limits</li>
-<li>Metric relabeling</li>
-<li>Cardinality monitoring</li>
-<li>Drop high-cardinality metrics</li>
+<li>Shard rule groups across <strong>rulers</strong> by hashing the group name. Each group runs on exactly one ruler.</li>
+<li>Rulers query through the same read path, so expensive rules benefit from recording rules too.</li>
+<li>For high availability, run two rulers per shard and deduplicate notifications in the Alertmanager cluster, which uses gossip to share notification state.</li>
+<li>Keep evaluation independent from dashboards. Dedicated querier capacity for rulers means that heavy dashboard load during an incident cannot delay alerts.</li>
 </ul>
-<h3 id="section-10">Query Load</h3>
+<h2 id="section-15">Multi-Region and Meta-Monitoring</h2>
 <ul>
-<li>Query timeout</li>
-<li>Rate limiting</li>
-<li>Query complexity limits</li>
-<li>Result size limits</li>
+<li>Run one cluster per region and let a global query layer fan out, rather than shipping all raw samples across regions.</li>
+<li><strong>Monitor the monitoring system from outside it.</strong> A small independent stack (or a &quot;dead man&#39;s switch&quot; alert that must fire continuously) detects when the main system is down. Otherwise an outage of the monitoring system is silent.</li>
 </ul>
-<h3 id="section-11">Storage Growth</h3>
+<h2 id="section-16">Cost Optimization</h2>
+<table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Typical savings</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Drop unused metrics (never queried in 30 days)</td>
+<td>20–40% of series</td>
+</tr>
+<tr>
+<td>Downsample and shorten raw retention</td>
+<td>50–80% of long-term storage</td>
+</tr>
+<tr>
+<td>Object storage instead of block storage for history</td>
+<td>3–5x cheaper per GB</td>
+</tr>
+<tr>
+<td>Recording rules for heavy dashboards</td>
+<td>Large reduction in query CPU</td>
+</tr>
+<tr>
+<td>Spot instances for queriers and compactors</td>
+<td>60–70% on those tiers</td>
+</tr>
+</tbody></table>
+<p>Ingesters and distributors should stay on on-demand capacity, because losing many at once risks dropping writes.</p>
+<h2 id="section-17">Interview Talking Points</h2>
 <ul>
-<li>Retention policies</li>
-<li>Automatic downsampling</li>
-<li>Compaction</li>
-<li>Archival to object storage</li>
+<li>Size ingesters by active series, not by samples per second.</li>
+<li>Separate write and read paths so a query storm cannot block ingestion.</li>
+<li>Splitting, sharding, and step-aligned caching make dashboards fast.</li>
+<li>Downsampling and recording rules are what make long-range queries affordable.</li>
+<li>Cardinality limits at the distributor are the most important protection.</li>
+<li>Meta-monitoring is required, because a monitoring outage should never be silent.</li>
 </ul>
-<h2 id="section-12">Cost Optimization</h2>
-<h3 id="section-13">Compute</h3>
-<ul>
-<li>Spot instances for non-critical</li>
-<li>Right-sizing</li>
-<li>Auto-scaling</li>
-<li>Reserved instances</li>
-</ul>
-<h3 id="section-14">Storage</h3>
-<ul>
-<li>Tiered storage</li>
-<li>Compression</li>
-<li>Retention policies</li>
-<li>Object storage for archives</li>
-</ul>
-<p>This scaling strategy ensures the monitoring system can grow with demand while controlling costs.</p>
+
+
 
       </article>
 
@@ -181,25 +329,42 @@
     <aside class="gen-toc" id="gen-toc">
       <div class="gen-toc-header">On this page</div>
       <nav class="gen-toc-nav">
-        <a href="#section-0" class="toc-link ">Horizontal Scaling</a>
-<a href="#section-1" class="toc-link toc-link--sub">Scraper Scaling</a>
-<a href="#section-2" class="toc-link toc-link--sub">Storage Scaling</a>
-<a href="#section-3" class="toc-link toc-link--sub">Query Scaling</a>
-<a href="#section-4" class="toc-link ">Performance Optimization</a>
-<a href="#section-5" class="toc-link toc-link--sub">Write Path</a>
-<a href="#section-6" class="toc-link toc-link--sub">Read Path</a>
-<a href="#section-7" class="toc-link toc-link--sub">Storage</a>
-<a href="#section-8" class="toc-link ">Bottleneck Mitigation</a>
-<a href="#section-9" class="toc-link toc-link--sub">High Cardinality</a>
-<a href="#section-10" class="toc-link toc-link--sub">Query Load</a>
-<a href="#section-11" class="toc-link toc-link--sub">Storage Growth</a>
-<a href="#section-12" class="toc-link ">Cost Optimization</a>
-<a href="#section-13" class="toc-link toc-link--sub">Compute</a>
-<a href="#section-14" class="toc-link toc-link--sub">Storage</a>
+        <a href="#section-0" class="toc-link ">What Actually Limits a Metrics System</a>
+<a href="#section-1" class="toc-link ">Horizontal Scaling Architecture</a>
+<a href="#section-2" class="toc-link ">Scaling the Write Path</a>
+<a href="#section-3" class="toc-link toc-link--sub">Scrapers</a>
+<a href="#section-4" class="toc-link toc-link--sub">Distributors</a>
+<a href="#section-5" class="toc-link toc-link--sub">Ingesters</a>
+<a href="#section-6" class="toc-link toc-link--sub">Adding Ingesters</a>
+<a href="#section-7" class="toc-link ">Scaling the Read Path</a>
+<a href="#section-8" class="toc-link toc-link--sub">Query Frontend</a>
+<a href="#section-9" class="toc-link toc-link--sub">Queriers</a>
+<a href="#section-10" class="toc-link toc-link--sub">Store Gateways</a>
+<a href="#section-11" class="toc-link toc-link--sub">Downsampling</a>
+<a href="#section-12" class="toc-link toc-link--sub">Recording Rules</a>
+<a href="#section-13" class="toc-link ">Cardinality Management</a>
+<a href="#section-14" class="toc-link ">Alert Evaluation at Scale</a>
+<a href="#section-15" class="toc-link ">Multi-Region and Meta-Monitoring</a>
+<a href="#section-16" class="toc-link ">Cost Optimization</a>
+<a href="#section-17" class="toc-link ">Interview Talking Points</a>
       </nav>
     </aside>
   </div>
 
   <script src="/js/generated-page.js"></script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a><a href="/privacy.html#consent" id="lsd-privacy-settings">Privacy settings</a>
+  </nav>
+  <script>document.getElementById("lsd-privacy-settings").addEventListener("click",function(e){if(window.googlefc&&typeof googlefc.showRevocationMessage==="function"){e.preventDefault();googlefc.showRevocationMessage();}});</script>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<!-- /SITE-FOOTER -->
 </body>
 </html>

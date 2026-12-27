@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="google-adsense-account" content="ca-pub-9850125413842669">
+  <meta name="robots" content="noindex, follow">
+<meta charset="UTF-8">
+<script src="/animations/anim-kit.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Snowflake ID Generator — 64-bit Layout, Sequence and Clock Skew</title>
+<meta name="description" content="Generate Snowflake-style 64-bit IDs and see the timestamp, datacenter, worker and sequence bits, what happens on bursts within one millisecond, and how a clock moving backwards is handled.">
+<link rel="canonical" href="https://learnsystemdesign.in/animations/snowflake-id.html">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a; color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex; justify-content: center; align-items: center;
+  min-height: 100vh; padding: 16px;
+}
+.container {
+  max-width: 700px; width: 100%; min-height: 430px;
+  background: #1e293b; border-radius: 12px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 9px;
+}
+.header { text-align: center; }
+.header h2 { font-size: 12px; color: #94a3b8; font-weight: 500; text-transform: uppercase; letter-spacing: .08em; }
+.header h1 { font-size: 18px; color: #f1f5f9; margin-top: 2px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; font-size: 12px; color: #94a3b8; }
+.toolbar button, .toolbar select {
+  padding: 5px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0;
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.toolbar button:hover { background: #334155; }
+.toolbar button:focus-visible, .toolbar select:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.bits { display: flex; gap: 1px; justify-content: center; flex-wrap: nowrap; overflow: hidden; }
+.bit { width: 9px; height: 22px; font: 600 8px/22px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; border-radius: 2px; color: #0f172a; }
+.bit.sign { background: #64748b; } .bit.ts { background: #a5b4fc; } .bit.dc { background: #86efac; } .bit.wk { background: #5eead4; } .bit.seq { background: #fcd34d; }
+.bit.zero { opacity: .45; }
+.fields { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.field { background: #0f172a; border: 1px solid #334155; border-top-width: 3px; border-radius: 6px; padding: 5px 6px; min-width: 0; }
+.field .fl { font-size: 9px; color: #94a3b8; text-transform: uppercase; letter-spacing: .05em; }
+.field .fv { font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: #f1f5f9; overflow: hidden; text-overflow: ellipsis; }
+.field .fd { font-size: 9px; color: #64748b; }
+.f-sign { border-top-color: #64748b; } .f-ts { border-top-color: #a5b4fc; } .f-dc { border-top-color: #86efac; } .f-wk { border-top-color: #5eead4; } .f-seq { border-top-color: #fcd34d; }
+.idline { text-align: center; font: 700 17px ui-monospace, SFMono-Regular, Menlo, monospace; color: #f1f5f9; letter-spacing: .02em; }
+.idline small { display: block; font: 400 10px -apple-system, sans-serif; color: #64748b; letter-spacing: 0; }
+.clock { display: flex; justify-content: center; gap: 14px; font-size: 11px; color: #94a3b8; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.clock b { color: #f1f5f9; }
+.clock .warn { color: #fca5a5; }
+.list { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 6px 8px; flex: 1; min-height: 70px; overflow: hidden; font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.list div { display: flex; justify-content: space-between; gap: 8px; color: #cbd5e1; }
+.list div span:last-child { color: #64748b; }
+.list div.wait { color: #fca5a5; }
+@media (max-width: 560px) { .fields { grid-template-columns: repeat(2, 1fr); } .bit { width: 5px; font-size: 0; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h2>Unique IDs</h2>
+    <h1>Snowflake ID Generator</h1>
+  </div>
+  <div class="toolbar">
+    <button type="button" id="bOne">Generate 1 ID</button>
+    <button type="button" id="bBurst">Burst: 5 IDs in 1 ms</button>
+    <button type="button" id="bSkew">Clock jumps back 3 ms</button>
+    <label>Worker <select id="worker" aria-label="Worker ID"><option value="1">dc 1 · worker 3</option><option value="2">dc 2 · worker 7</option><option value="3">dc 4 · worker 17</option></select></label>
+  </div>
+  <div class="idline" id="idline">–<small>decimal ID (fits in a signed 64-bit integer)</small></div>
+  <div class="bits" id="bits" aria-hidden="true"></div>
+  <div class="fields">
+    <div class="field f-sign"><div class="fl">Sign · 1 bit</div><div class="fv" id="vSign">0</div><div class="fd">always 0</div></div>
+    <div class="field f-ts"><div class="fl">Time · 41 bits</div><div class="fv" id="vTs">–</div><div class="fd">ms since epoch, ~69 yrs</div></div>
+    <div class="field f-dc"><div class="fl">Datacenter · 5</div><div class="fv" id="vDc">–</div><div class="fd">0–31</div></div>
+    <div class="field f-wk"><div class="fl">Worker · 5</div><div class="fv" id="vWk">–</div><div class="fd">0–31</div></div>
+    <div class="field f-seq"><div class="fl">Sequence · 12</div><div class="fv" id="vSeq">–</div><div class="fd">4,096 per ms</div></div>
+  </div>
+  <div class="clock" id="clock"></div>
+  <div class="list" id="list" aria-label="Recently generated IDs"></div>
+</div>
+
+<script>
+// Layout (Twitter-style): 1 sign | 41 timestamp | 5 datacenter | 5 worker | 12 sequence.
+const EPOCH = 1735689600000n;              // custom epoch: 2025-01-01T00:00:00Z
+const WORKERS = { 1: [1, 3], 2: [2, 7], 3: [4, 17] };
+let s, history = [];
+
+function fresh() {
+  return { wall: 1767225600000, lastTs: -1, seq: 0, worker: 1, ids: [], cur: null, waitUntil: null,
+           text: 'Press play: each step generates an ID. IDs from one generator always increase, because time is the high-order part.' };
+}
+function snap() { history.push(JSON.stringify(s)); if (history.length > 300) history.shift(); }
+
+function makeId(ts, dc, wk, seq) {
+  return ((BigInt(ts) - EPOCH) << 22n) | (BigInt(dc) << 17n) | (BigInt(wk) << 12n) | BigInt(seq);
+}
+function gen(sameMs) {
+  const [dc, wk] = WORKERS[s.worker];
+  if (!sameMs) s.wall += 1 + (s.wall % 3);   // time moves on between steps
+  let ts = s.wall;
+  if (ts < s.lastTs) {
+    // Clock went backwards: refuse to issue IDs until it passes the last timestamp used,
+    // otherwise we could repeat an ID or break ordering.
+    s.waitUntil = s.lastTs;
+    s.ids.unshift({ wait: true, text: `clock ${ts - s.lastTs} ms behind: waiting` });
+    s.text = `The clock moved backwards (now ${s.lastTs - ts} ms behind the last ID). The generator waits until time passes ${s.lastTs} instead of risking duplicate or out-of-order IDs.`;
+    trim(); return;
+  }
+  s.waitUntil = null;
+  if (ts === s.lastTs) {
+    s.seq = (s.seq + 1) & 4095;
+    if (s.seq === 0) { ts = s.lastTs + 1; s.wall = ts; }   // 4,096 used up: move to the next ms
+  } else {
+    s.seq = 0;
+  }
+  s.lastTs = ts;
+  const id = makeId(ts, dc, wk, s.seq);
+  s.cur = { id: id.toString(), ts, dc, wk, seq: s.seq };
+  s.ids.unshift({ id: id.toString(), note: `t=${ts - Number(EPOCH)} seq=${s.seq}` });
+  trim();
+  s.text = sameMs && s.seq > 0
+    ? `Same millisecond as the previous ID, so the 12-bit sequence increments to ${s.seq}. One worker can issue 4,096 IDs per ms before it must wait for the next ms.`
+    : `New millisecond: sequence resets to 0. Time (41 bits) + datacenter ${dc} + worker ${wk} make the ID unique with no coordination between servers.`;
+}
+function trim() { if (s.ids.length > 7) s.ids.length = 7; }
+
+function step(kind) {
+  snap();
+  if (kind === 'burst') { gen(false); for (let i = 0; i < 4; i++) gen(true); }
+  else if (kind === 'skew') {
+    s.wall -= 3;
+    s.text = `The system clock was stepped back 3 ms (for example by NTP). The next ID request will notice its timestamp is older than the last one.`;
+    s.ids.unshift({ wait: true, text: 'clock adjusted −3 ms' }); trim();
+  } else if (s.waitUntil != null) {
+    s.wall += 1;
+    if (s.wall >= s.waitUntil) { s.waitUntil = null; gen(true); }
+    else { s.text = `Still waiting: clock is ${s.waitUntil - s.wall} ms behind the last issued timestamp.`; }
+  } else gen(false);
+  render();
+}
+
+function render() {
+  const c = s.cur;
+  document.getElementById('idline').innerHTML = (c ? c.id : '–') + '<small>decimal ID (fits in a signed 64-bit integer)</small>';
+  const bits = document.getElementById('bits');
+  const bin = c ? BigInt(c.id).toString(2).padStart(64, '0') : '0'.repeat(64);
+  bits.innerHTML = [...bin].map((b, i) => {
+    const cls = i === 0 ? 'sign' : i < 42 ? 'ts' : i < 47 ? 'dc' : i < 52 ? 'wk' : 'seq';
+    return `<span class="bit ${cls}${b === '0' ? ' zero' : ''}">${b}</span>`;
+  }).join('');
+  document.getElementById('vTs').textContent = c ? (c.ts - Number(EPOCH)).toLocaleString() : '–';
+  document.getElementById('vDc').textContent = c ? c.dc : '–';
+  document.getElementById('vWk').textContent = c ? c.wk : '–';
+  document.getElementById('vSeq').textContent = c ? c.seq : '–';
+  const behind = s.lastTs > s.wall ? s.lastTs - s.wall : 0;
+  document.getElementById('clock').innerHTML =
+    `<span>Wall clock: <b>${new Date(s.wall).toISOString().slice(11, 23)}</b></span>` +
+    `<span>Last ID time: <b>${s.lastTs < 0 ? '–' : new Date(s.lastTs).toISOString().slice(11, 23)}</b></span>` +
+    (behind ? `<span class="warn">clock behind by ${behind} ms</span>` : '');
+  document.getElementById('list').innerHTML = s.ids.map(e => e.wait
+    ? `<div class="wait"><span>${e.text}</span><span></span></div>`
+    : `<div><span>${e.id}</span><span>${e.note}</span></div>`).join('') || '<div><span style="color:#64748b">no IDs yet</span></div>';
+  document.getElementById('worker').value = s.worker;
+}
+
+document.getElementById('bOne').addEventListener('click', () => step());
+document.getElementById('bBurst').addEventListener('click', () => step('burst'));
+document.getElementById('bSkew').addEventListener('click', () => step('skew'));
+document.getElementById('worker').addEventListener('change', e => { snap(); s.worker = +e.target.value; s.text = 'Different worker: same time and sequence, different middle bits, so IDs never collide across servers.'; render(); });
+
+s = fresh();
+render();
+setInterval(() => step(), 1500);
+
+window.animCaption = () => s.text;
+AnimKit.register({
+  stepped: true,
+  stepForward: () => step(),
+  stepBack: () => { if (history.length) { s = JSON.parse(history.pop()); render(); } },
+  canStepBack: () => history.length > 0,
+  reset: () => { s = fresh(); history = []; render(); }
+});
+</script>
+<!-- SITE-FOOTER -->
+<style>
+.lsd-legal-footer{margin:48px 0 0;padding:20px 16px;border-top:1px solid var(--border-color,rgba(127,127,127,.25));text-align:center;font:14px/1.6 Inter,-apple-system,sans-serif;color:var(--text-secondary,#9aa3b2)}
+.lsd-legal-footer a{color:inherit;text-decoration:none;margin:0 10px}
+.lsd-legal-footer a:hover{text-decoration:underline}
+</style>
+<footer class="lsd-legal-footer" role="contentinfo">
+  <nav aria-label="Site information">
+    <a href="/about.html">About</a><a href="/contact.html">Contact</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Use</a>
+  </nav>
+  <div>&copy; 2026 Learn System Design</div>
+</footer>
+<script id="lsd-hide-when-framed">if(window.self!==window.top){var f=document.querySelector(".lsd-legal-footer");if(f)f.style.display="none";}</script>
+<!-- /SITE-FOOTER -->
+</body>
+</html>
